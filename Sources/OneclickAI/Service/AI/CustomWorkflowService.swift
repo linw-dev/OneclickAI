@@ -6,6 +6,18 @@ struct CustomWorkflowPreviewResult: Sendable {
     var applyText: String
     var errorText: String?
     var rawResponseText: String
+
+    /// Live and offline previews use the same write-back rules as execution.
+    func validateForExecution() throws {
+        if let error = errorText?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !error.isEmpty && error != "false" && error != "0" {
+            throw AIServiceError.message(tr("工作流返回了错误字段，已停止写回。请在工作流设置中检查响应。"))
+        }
+        guard !applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AIServiceError.emptyResponse
+        }
+    }
 }
 
 extension CustomWorkflow {
@@ -49,14 +61,7 @@ final class CustomWorkflowService: Sendable {
     @MainActor
     func execute(selection: SelectionSnapshot) async throws -> AIServiceExecutionResult {
         let preview = try await preview(selection: selection)
-        if let error = preview.errorText?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !error.isEmpty && error != "false" && error != "0" {
-            throw AIServiceError.message(tr("工作流返回了错误字段，已停止写回。请在工作流设置中检查响应。"))
-        }
-        guard !preview.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !preview.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AIServiceError.emptyResponse
-        }
+        try preview.validateForExecution()
         return .init(
             displayText: preview.displayText,
             applyText: preview.applyText,
@@ -70,12 +75,38 @@ final class CustomWorkflowService: Sendable {
         try renderedRequestBody(selection: WorkflowInput(selection, workflow: workflow)).text
     }
 
+    typealias MappingFailure = @MainActor @Sendable (_ request: String, _ response: String) -> Void
+
     @MainActor
-    func preview(selection: SelectionSnapshot) async throws -> CustomWorkflowPreviewResult {
-        try await performPreview(input: WorkflowInput(selection, workflow: workflow))
+    func preview(selection: SelectionSnapshot, onMappingFailure: MappingFailure? = nil) async throws -> CustomWorkflowPreviewResult {
+        try await performPreview(input: WorkflowInput(selection, workflow: workflow), onMappingFailure: onMappingFailure)
     }
 
-    private func performPreview(input: WorkflowInput) async throws -> CustomWorkflowPreviewResult {
+    /// Evaluate a user-supplied response with the production template and
+    /// projections. No endpoint, saved headers or network access is needed.
+    @MainActor
+    func simulate(selection: SelectionSnapshot, response: String) async throws -> CustomWorkflowPreviewResult {
+        try await performSimulation(input: WorkflowInput(selection, workflow: workflow), response: response)
+    }
+
+    @MainActor
+    func localRequestBody(selection: SelectionSnapshot) async throws -> String {
+        try await prepareLocalBody(WorkflowInput(selection, workflow: workflow))
+    }
+
+    private func prepareLocalBody(_ input: WorkflowInput) async throws -> String {
+        try Task.checkCancellation()
+        return try renderedRequestBody(selection: input).text
+    }
+
+    private func performSimulation(input: WorkflowInput, response: String) async throws -> CustomWorkflowPreviewResult {
+        try Task.checkCancellation()
+        guard response.utf8.count <= HTTPTransport.bodyLimit else { throw HTTPTransport.responseTooLarge }
+        let body = try renderedRequestBody(selection: input)
+        return try project(body: body.text, data: Data(response.utf8))
+    }
+
+    private func performPreview(input: WorkflowInput, onMappingFailure: MappingFailure?) async throws -> CustomWorkflowPreviewResult {
         try Task.checkCancellation()
         let renderedRequestBody = try renderedRequestBody(selection: input)
         let saved = try await vault.values(workflow.references, for: workflow.trimmedEndpointURL, in: .workflows)
@@ -86,9 +117,24 @@ final class CustomWorkflowService: Sendable {
                 throw AIServiceError.httpError(http.statusCode, tr("请检查工作流地址、请求格式和鉴权配置。"))
             }
         }
+        do {
+            return try project(body: renderedRequestBody.text, data: data)
+        } catch {
+            // Only an explicit test may inspect a successful HTTP response that
+            // could not be projected. Error pages and live actions never reach it.
+            try Task.checkCancellation()
+            if let onMappingFailure {
+                await onMappingFailure(renderedRequestBody.text, String(decoding: data, as: UTF8.self))
+            }
+            throw error
+        }
+    }
+
+    private func project(body: String, data: Data) throws -> CustomWorkflowPreviewResult {
+        try Task.checkCancellation()
         let responsePayload = try parseResponsePayload(from: data)
         let rawText = responsePayload.rawText
-        let projectedErrorText = responsePayload.extractOptionalString(
+        let projectedErrorText = try responsePayload.extractOptionalString(
             path: workflow.responseErrorPath,
             extractionMode: workflow.responseTextExtractionMode,
             prettyPrintedObjects: false
@@ -108,7 +154,7 @@ final class CustomWorkflowService: Sendable {
         )
 
         return .init(
-            requestBodyText: renderedRequestBody.text,
+            requestBodyText: body,
             displayText: displayText,
             applyText: applyText,
             errorText: projectedErrorText?.nonEmpty,
@@ -117,7 +163,7 @@ final class CustomWorkflowService: Sendable {
     }
 
     private func renderedRequestBody(selection: WorkflowInput) throws -> (data: Data, text: String) {
-        try RequestTemplateRenderer.render(
+        let rendered = try RequestTemplateRenderer.render(
             template: workflow.requestBodyTemplate,
             context: RequestTemplateContext.make(
                 selection: selection,
@@ -125,6 +171,10 @@ final class CustomWorkflowService: Sendable {
             ),
             mode: workflow.requestBodyMode
         )
+        guard workflow.httpMethod != .get || rendered.data.isEmpty else {
+            throw AIServiceError.message(tr("GET 请求不能携带请求体，请清空模板或改用 POST。"))
+        }
+        return rendered
     }
 
     private func makeRequest(bodyData: Data, saved: [UUID: String]) throws -> URLRequest {
@@ -140,9 +190,6 @@ final class CustomWorkflowService: Sendable {
         request.setValue(workflow.responseBodyMode.acceptHeader, forHTTPHeaderField: "Accept")
 
         if !bodyData.isEmpty {
-            guard workflow.httpMethod != .get else {
-                throw AIServiceError.message(tr("GET 请求不能携带请求体，请清空模板或改用 POST。"))
-            }
             request.httpBody = bodyData
             request.setValue(workflow.requestBodyMode.contentType, forHTTPHeaderField: "Content-Type")
         }
@@ -217,7 +264,7 @@ private enum WorkflowResponsePayload {
                 return try ResponseProjector.stringify(responseObject, prettyPrinted: prettyPrintedObjects)
             }
 
-            guard let value = ResponseProjector.value(at: trimmedPath, in: responseObject) else {
+            guard let value = try ResponseProjector.value(at: trimmedPath, in: responseObject) else {
                 throw AIServiceError.message(tr("未在工作流响应中找到\(fallbackLabel)：\(trimmedPath)"))
             }
             return try ResponseProjector.stringify(value, prettyPrinted: prettyPrintedObjects)
@@ -227,12 +274,13 @@ private enum WorkflowResponsePayload {
             guard !trimmedPath.isEmpty else {
                 return fallbackValue ?? text
             }
-            return try PlainTextResponseExtractor.extract(
+            guard let value = try PlainTextResponseExtractor.extract(
                 from: text,
                 expression: trimmedPath,
                 mode: extractionMode,
                 label: fallbackLabel
-            )
+            ) else { throw AIServiceError.message(tr("未在纯文本响应中匹配到\(fallbackLabel)")) }
+            return value
         }
     }
 
@@ -240,20 +288,20 @@ private enum WorkflowResponsePayload {
         path: String,
         extractionMode: CustomWorkflowTextExtractionMode,
         prettyPrintedObjects: Bool
-    ) -> String? {
+    ) throws -> String? {
         switch self {
         case .json(let responseObject, _):
             let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedPath.isEmpty else { return nil }
-            guard let value = ResponseProjector.value(at: trimmedPath, in: responseObject) else { return nil }
-            return try? ResponseProjector.stringify(value, prettyPrinted: prettyPrintedObjects)
+            guard let value = try ResponseProjector.value(at: trimmedPath, in: responseObject) else { return nil }
+            return try ResponseProjector.stringify(value, prettyPrinted: prettyPrintedObjects)
         case .plainText(let text):
             // Full-text mode hides the extraction fields. A saved error path
             // from a previous mode must not turn every response into an error.
             guard extractionMode != .fullText else { return nil }
             let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedPath.isEmpty else { return nil }
-            return try? PlainTextResponseExtractor.extract(
+            return try PlainTextResponseExtractor.extract(
                 from: text,
                 expression: trimmedPath,
                 mode: extractionMode,
@@ -347,7 +395,7 @@ private enum RequestTemplateRenderer {
         for match in matches.reversed() {
             let rawExpression = source.substring(with: match.range(at: 1))
             let expression = rawExpression.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let value = ResponseProjector.value(at: expression, in: context) else {
+            guard let value = try ResponseProjector.value(at: expression, in: context) else {
                 throw AIServiceError.message(tr("请求体模板变量不存在：\(expression)"))
             }
             let replacement = try fragment(for: value, mode: mode)
@@ -444,7 +492,7 @@ private enum PlainTextResponseExtractor {
         expression: String,
         mode: CustomWorkflowTextExtractionMode,
         label: String
-    ) throws -> String {
+    ) throws -> String? {
         switch mode {
         case .fullText:
             return text
@@ -462,24 +510,24 @@ private enum PlainTextResponseExtractor {
         from text: String,
         pattern: String,
         label: String
-    ) throws -> String {
+    ) throws -> String? {
         let regex: NSRegularExpression
         do {
             regex = try NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators])
         } catch {
-            throw AIServiceError.message(tr("\(label)正则表达式无效：\(error.localizedDescription)"))
+            throw AIServiceError.message(tr("\(label)正则表达式无效，请检查语法。"))
         }
 
         let fullRange = NSRange(text.startIndex ..< text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, options: [], range: fullRange) else {
-            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
+            return nil
         }
 
         let captureRange = match.numberOfRanges > 1 ? match.range(at: 1) : match.range
         guard captureRange.location != NSNotFound,
               let range = Range(captureRange, in: text)
         else {
-            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
+            return nil
         }
 
         return String(text[range])
@@ -490,23 +538,23 @@ private enum PlainTextResponseExtractor {
         expression: String,
         label: String,
         sourceDescription: String
-    ) throws -> String {
+    ) throws -> String? {
         let document: XMLDocument
         do {
             document = try XMLDocument(xmlString: text, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever])
         } catch {
-            throw AIServiceError.message(tr("纯文本响应无法按 HTML 解析，暂时不能使用\(sourceDescription)提取：\(error.localizedDescription)"))
+            throw AIServiceError.message(tr("无法按 HTML 解析响应，请检查\(sourceDescription)和响应格式。"))
         }
 
         let nodes: [Any]
         do {
             nodes = try document.nodes(forXPath: expression)
         } catch {
-            throw AIServiceError.message(tr("\(sourceDescription)无效：\(error.localizedDescription)"))
+            throw AIServiceError.message(tr("\(sourceDescription)无效，请检查语法。"))
         }
 
         guard !nodes.isEmpty else {
-            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
+            return nil
         }
 
         let values = nodes.compactMap { node -> String? in
@@ -523,7 +571,7 @@ private enum PlainTextResponseExtractor {
         }
 
         guard !values.isEmpty else {
-            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
+            return nil
         }
 
         return values.joined(separator: "\n")
@@ -774,12 +822,12 @@ private enum ResponseProjector {
         case index(Int)
     }
 
-    static func value(at path: String, in root: Any) -> Any? {
+    static func value(at path: String, in root: Any) throws -> Any? {
         let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPath.isEmpty else { return root }
 
         let tokens = parse(path: trimmedPath)
-        guard !tokens.isEmpty else { return nil }
+        guard !tokens.isEmpty else { throw AIServiceError.message(tr("字段路径无效，请使用 data[0].text 这样的格式。")) }
 
         var current: Any? = root
         for token in tokens {
@@ -820,50 +868,26 @@ private enum ResponseProjector {
         }
     }
 
+    /// A syntactically valid optional error field can be absent. A malformed
+    /// expression must stop execution instead of silently disabling the check.
     private static func parse(path: String) -> [PathToken] {
-        var tokens: [PathToken] = []
-        var currentKey = ""
-        var indexBuffer = ""
-        var isReadingIndex = false
-
-        func flushKey() {
-            let trimmedKey = currentKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedKey.isEmpty {
-                tokens.append(.key(trimmedKey))
-            }
-            currentKey.removeAll(keepingCapacity: true)
-        }
-
-        for character in path {
-            switch character {
-            case ".":
-                if isReadingIndex {
-                    indexBuffer.append(character)
-                } else {
-                    flushKey()
-                }
-            case "[":
-                guard !isReadingIndex else { return [] }
-                flushKey()
-                isReadingIndex = true
-            case "]":
-                guard isReadingIndex,
-                      let index = Int(indexBuffer.trimmingCharacters(in: .whitespacesAndNewlines)),
-                      index >= 0 else { return [] }
+        var tokens = [PathToken]()
+        for (position, raw) in path.split(separator: ".", omittingEmptySubsequences: false).enumerated() {
+            let component = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !component.isEmpty else { return [] }
+            let rawKey = component.prefix(while: { $0 != "[" })
+            let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.contains("]"), !key.isEmpty || position == 0 else { return [] }
+            if !key.isEmpty { tokens.append(.key(key)) }
+            var tail = component[rawKey.endIndex...]
+            while !tail.isEmpty {
+                guard tail.first == "[", let end = tail.firstIndex(of: "]") else { return [] }
+                let value = tail[..<end].dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+                guard value.utf8.allSatisfy({ (48...57).contains($0) }), let index = Int(value) else { return [] }
                 tokens.append(.index(index))
-                indexBuffer.removeAll(keepingCapacity: true)
-                isReadingIndex = false
-            default:
-                if isReadingIndex {
-                    indexBuffer.append(character)
-                } else {
-                    currentKey.append(character)
-                }
+                tail = tail[tail.index(after: end)...].drop(while: \.isWhitespace)
             }
         }
-
-        guard !isReadingIndex else { return [] }
-        flushKey()
         return tokens
     }
 }

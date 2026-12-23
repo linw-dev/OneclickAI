@@ -237,10 +237,7 @@
 "请求体模板变量编码失败" = "Couldn’t encode a template variable.";
 "请求体模板变量包装失败" = "Couldn’t wrap a template variable.";
 "工作流表单参数编码失败" = "Couldn’t encode the form fields.";
-"%@正则表达式无效：%@" = "%@ has an invalid regular expression. %@";
 "未在纯文本响应中匹配到%@" = "No match for %@ in the response.";
-"纯文本响应无法按 HTML 解析，暂时不能使用%@提取：%@" = "Couldn’t parse the text as HTML for %@ extraction. %@";
-"%@无效：%@" = "Invalid %@. %@";
 "CSS 选择器不能为空" = "Enter a CSS selector.";
 "CSS 选择器中的 class 不能为空" = "A CSS class cannot be empty.";
 "CSS 选择器中的 id 不能为空" = "A CSS ID cannot be empty.";
@@ -534,9 +531,6 @@
 "路径支持 `data.answer`、`result.output.text`、`choices[0].message.content` 这类点路径与数组下标写法。" = "Use dot paths and array indices, such as data.answer, result.output.text or choices[0].message.content.";
 "纯文本提取方式" = "Text extraction";
 "当前会直接使用整段响应文本；结果窗口显示、写回和错误提示都不再配置单独表达式。" = "Use the entire response for display and write-back. Separate field and error expressions are ignored.";
-"测试请求 / 预览响应字段映射" = "Test the request and preview response mapping";
-"测试中…" = "Testing…";
-"测试请求" = "Test request";
 "测试成功" = "Test succeeded";
 "渲染后的请求体" = "Rendered request body";
 "原始响应" = "Raw response";
@@ -546,8 +540,6 @@
 "如果你选中的内容本身就是网页请求负载 JSON，可直接使用 `{{selection.rawJSON}}` 作为整个请求体。" = "If the selection is a JSON payload, use {{selection.rawJSON}} for the entire request body.";
 "如果接口根本不需要请求体，可以直接留空；测试请求时也支持空输入。" = "Leave the template empty if the endpoint needs no body. Tests can also use empty input.";
 "如果你已经拿到完整表单串，可直接贴整段；若只想把当前选中文本作为某个字段，可把它插入到对应 key 的值位置。固定分隔符 `=` / `&` 请直接写在模板里。" = "Paste a full form string or insert a variable as a field value. Include the = and & separators in the template.";
-"使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并展示原始响应与 display / apply / error 字段映射结果。" = "Sends a real request with the test text as the selection. Shows the raw response and mapped display, write-back and error fields.";
-"使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并按当前纯文本提取方式预览 display / apply / error 的结果。" = "Sends a real request with the test text as the selection. Previews the display, write-back and error values using the selected extraction method.";
 "结果窗口显示正则（命中后取第一个捕获组，否则取整段匹配）" = "Display regex (first capture group or entire match)";
 "结果窗口显示 CSS 选择器" = "Display CSS selector";
 "结果窗口显示 XPath" = "Display XPath";
@@ -561,7 +553,6 @@
 "正则模式支持 NSRegularExpression 语法；若表达式包含捕获组，则默认取第一个捕获组。" = "Use NSRegularExpression syntax. The first capture group is used if present.";
 "CSS 模式支持常见选择器：`tag`、`.class`、`#id`、`tag.class`、`父 子`、`父 > 子`、`[attr=value]`。提取结果默认取节点文本内容。" = "CSS extracts node text. Supported selectors include tag, .class, #id, tag.class, parent child, parent > child and [attr=value].";
 "XPath 模式适合复杂 HTML 提取，例如 `//div[@class='answer']/text()`。提取结果默认按命中顺序换行拼接。" = "XPath supports expressions like //div[@class='answer']/text(). Matches are joined in order with line breaks.";
-"测试失败：%@" = "Test failed · %@";
 "处理后文本" = "Processed text";
 "原始文本" = "Original text";
 "原始 JSON 负载" = "Selected JSON";
@@ -578,8 +569,6 @@
 "删除请求头和已保存的值？" = "Delete this header and its saved value?";
 "Header 值" = "Header value";
 "请输入完整值，含所需前缀，如 Bearer 和一个空格。" = "Include any required prefix, such as Bearer followed by a space.";
-"留空 = 默认" = "Leave blank for the default";
-"未命中或未配置" = "No match or mapping";
 
 /* Permissions and display */
 "辅助功能权限" = "Accessibility access";
@@ -789,3 +778,24 @@
 "无法读取 Agent 配置，已暂停调用。" = "Agents are paused because their settings could not be read.";
 "原数据仍在本机。请检查应用版本或恢复备份后重新载入。本地工具和独立工作流仍可使用。" = "Your settings are still on this Mac. Check the app version or restore a backup, then reload. Offline tools and independent workflows remain available.";
 "重新载入" = "Reload";
+"已在本机生成请求体，没有发送。" = "Request body rendered locally. Nothing was sent.";
+"本地映射通过，没有发送。" = "Mapping passed locally. Nothing was sent.";
+"测试工作流" = "Test workflow";
+"测试方式" = "Test mode";
+"本地预览" = "Offline preview";
+"实际请求" = "Live request";
+"只在本机检查模板和响应映射，不联网或读取钥匙串。" = "Check the template and mappings locally. No network or Keychain access.";
+"请求会使用已保存的请求头，可能产生费用或修改远端数据。取消无法撤回已发送的请求。" = "Uses saved headers and may incur charges or change remote data. Cancellation can’t recall a sent request.";
+"测试文本" = "Test input";
+"示例响应（留空只检查请求体）" = "Sample response (leave blank to preview only the request body)";
+"填入示例响应" = "Insert sample response";
+"发送一次 %@ 请求" = "Send one %@ request";
+"用此响应离线调试" = "Reuse response offline";
+"无请求体" = "No request body";
+"向 %@ 发送 DELETE 请求？" = "Send a DELETE request to %@?";
+"发送 DELETE" = "Send DELETE";
+"这会向配置的地址发出真实请求，可能永久删除服务器上的数据。" = "This sends a live request and may permanently delete server data.";
+"%@正则表达式无效，请检查语法。" = "Invalid regular expression for %@. Check the syntax.";
+"无法按 HTML 解析响应，请检查%@和响应格式。" = "Could not read the HTML. Check the %@ and response format.";
+"%@无效，请检查语法。" = "Invalid %@. Check the syntax.";
+"字段路径无效，请使用 data[0].text 这样的格式。" = "Invalid field path. Use a path like data[0].text.";

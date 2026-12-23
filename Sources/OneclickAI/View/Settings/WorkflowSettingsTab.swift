@@ -207,24 +207,15 @@ struct CustomWorkflowSettingsTab: View {
         if endpoint.isEmpty {
             return tr("\(workflow.httpMethod.displayName) · 未填写请求 URL")
         }
-        return "\(workflow.httpMethod.displayName) · \(endpoint)"
+        let origin = HTTPTransport.displayOrigin(endpoint) ?? tr("请检查地址、协议和端口。")
+        return "\(workflow.httpMethod.displayName) · \(origin)"
     }
 }
 
 private struct CustomWorkflowConfigurationDetailView: View {
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @Binding var workflow: CustomWorkflow
-
-    @ViewState private var testInputText = ""
-    @ViewState private var renderedRequestBodyText = ""
-    @ViewState private var previewDisplayText = ""
-    @ViewState private var previewApplyText = ""
-    @ViewState private var previewErrorText = ""
-    @ViewState private var previewRawResponseText = ""
-    @ViewState private var previewStatusMessage: String?
-    @ViewState private var isTestingRequest = false
-
-    private let preprocessor = SelectionPreprocessor()
+    @StateObject private var tester = WorkflowTestModel()
 
     var body: some View {
         Form {
@@ -404,69 +395,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             }
 
-            Section(tr("测试请求 / 预览响应字段映射")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextEditor(text: $testInputText)
-                        .frame(minHeight: 96)
-                        .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color(nsColor: .controlBackgroundColor))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-                        )
-
-                    HStack {
-                        Button(isTestingRequest ? tr("测试中…") : tr("测试请求")) {
-                            Task {
-                                await runWorkflowPreview()
-                            }
-                        }
-                        .disabled(isTestingRequest)
-
-                        if let previewStatusMessage {
-                            Text(previewStatusMessage)
-                                .font(.caption)
-                                .foregroundStyle(previewStatusMessage == tr("测试成功") ? Color.green : Color.secondary)
-                        }
-                    }
-
-                    Text(previewHelpText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !renderedRequestBodyText.isEmpty {
-                    WorkflowPreviewBlock(title: tr("渲染后的请求体"), text: renderedRequestBodyText)
-                }
-
-                if !previewRawResponseText.isEmpty {
-                    WorkflowPreviewBlock(title: tr("原始响应"), text: previewRawResponseText)
-                }
-
-                if !previewDisplayText.isEmpty || !previewApplyText.isEmpty || !previewErrorText.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        WorkflowMappedValueRow(
-                            title: tr("显示字段"),
-                            path: workflow.responseDisplayPath,
-                            value: previewDisplayText
-                        )
-                        WorkflowMappedValueRow(
-                            title: tr("写回字段"),
-                            path: workflow.responseApplyPath,
-                            value: previewApplyText
-                        )
-                        WorkflowMappedValueRow(
-                            title: tr("错误字段"),
-                            path: workflow.responseErrorPath,
-                            value: previewErrorText
-                        )
-                    }
-                    .padding(.top, 2)
-                }
-            }
+            WorkflowTestSection(workflow: workflow, model: tester)
         }
         .formStyle(.grouped)
     }
@@ -494,15 +423,6 @@ private struct CustomWorkflowConfigurationDetailView: View {
             return tr("如果接口根本不需要请求体，可以直接留空；测试请求时也支持空输入。")
         case .formURLEncoded:
             return tr("如果你已经拿到完整表单串，可直接贴整段；若只想把当前选中文本作为某个字段，可把它插入到对应 key 的值位置。固定分隔符 `=` / `&` 请直接写在模板里。")
-        }
-    }
-
-    private var previewHelpText: String {
-        switch workflow.responseBodyMode {
-        case .json:
-            return tr("使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并展示原始响应与 display / apply / error 字段映射结果。")
-        case .plainText:
-            return tr("使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并按当前纯文本提取方式预览 display / apply / error 的结果。")
         }
     }
 
@@ -568,58 +488,6 @@ private struct CustomWorkflowConfigurationDetailView: View {
         workflow.requestBodyTemplate += workflow.requestBodyTemplate.hasSuffix("\n") ? token : "\n\(token)"
     }
 
-    private func makePreviewSelection() -> SelectionSnapshot {
-        let rawText = testInputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Testing a workflow must not disclose another app's identity.
-        let application = FrontmostApplicationInfo(
-            displayName: "Example Editor", bundleIdentifier: "test.example.editor", processIdentifier: 0
-        )
-
-        return .init(
-            application: application,
-            rawText: rawText,
-            fullText: rawText,
-            processed: preprocessor.prepare(rawText),
-            focusedElement: nil,
-            selectedRange: nil,
-            selectionBounds: nil,
-            insertionBounds: nil,
-            capturedAt: Date(),
-            autoSelectedMode: nil
-        )
-    }
-
-    private func runWorkflowPreview() async {
-        isTestingRequest = true
-        defer { isTestingRequest = false }
-
-        let service = CustomWorkflowService(workflow: workflow)
-        let selection = makePreviewSelection()
-
-        previewStatusMessage = nil
-        previewDisplayText = ""
-        previewApplyText = ""
-        previewErrorText = ""
-        previewRawResponseText = ""
-
-        do {
-            renderedRequestBodyText = try service.renderRequestBody(selection: selection)
-            let preview = try await service.preview(selection: selection)
-            renderedRequestBodyText = preview.requestBodyText
-            previewDisplayText = preview.displayText
-            previewApplyText = preview.applyText
-            previewErrorText = preview.errorText ?? ""
-            previewRawResponseText = preview.rawResponseText
-            previewStatusMessage = tr("测试成功")
-        } catch {
-            if renderedRequestBodyText.isEmpty {
-                renderedRequestBodyText = (try? service.renderRequestBody(selection: selection)) ?? ""
-            }
-            previewRawResponseText = error.localizedDescription
-            previewStatusMessage = tr("测试失败：\(error.localizedDescription)")
-        }
-    }
-
     private var workflowVariableItems: [WorkflowVariableInsertItem] {
         [
             .init(title: tr("处理后文本"), token: "{{selection.processed.text}}"),
@@ -635,36 +503,6 @@ private struct CustomWorkflowConfigurationDetailView: View {
             .init(title: tr("工作流名称"), token: "{{workflow.name}}"),
             .init(title: tr("工作流 URL"), token: "{{workflow.url}}"),
         ]
-    }
-}
-
-private struct WorkflowPreviewBlock: View {
-    let title: String
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-            ScrollView {
-                Text(text)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-            .frame(minHeight: 80, maxHeight: 180)
-            .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-            )
-        }
     }
 }
 
@@ -699,33 +537,6 @@ private struct WorkflowHeaderRow: View {
                     Text(tr("请输入完整值，含所需前缀，如 Bearer 和一个空格。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-            }
-        }
-    }
-}
-
-private struct WorkflowMappedValueRow: View {
-    let title: String
-    let path: String
-    let value: String
-
-    var body: some View {
-        SettingsRuleCard {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(title)
-                        .font(.headline)
-                    Text(path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("留空 = 默认") : path)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Text(value.isEmpty ? tr("未命中或未配置") : value)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(value.isEmpty ? .secondary : .primary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
