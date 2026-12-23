@@ -1,0 +1,123 @@
+import Foundation
+import SwiftUI
+
+protocol SecuredConfiguration: Identifiable, Codable, Equatable where ID == UUID {
+    var references: [CredentialReference] { get }
+    mutating func takeLegacySecrets(into pending: inout [CredentialReference: String])
+}
+
+extension AIServiceConfig: SecuredConfiguration {
+    var references: [CredentialReference] { credential.map { [$0] } ?? [] }
+
+    mutating func takeLegacySecrets(into pending: inout [CredentialReference: String]) {
+        guard !apiKey.isEmpty else { return }
+        let reference = CredentialReference(id: id, endpoint: endpointURLString)
+        pending[reference] = apiKey
+        credential = reference
+        apiKey = ""
+    }
+}
+
+extension CustomWorkflow: SecuredConfiguration {
+    var references: [CredentialReference] { customHeaders.compactMap(\.credential) }
+
+    mutating func takeLegacySecrets(into pending: inout [CredentialReference: String]) {
+        for i in customHeaders.indices where !customHeaders[i].value.isEmpty {
+            let reference = CredentialReference(id: customHeaders[i].id, endpoint: trimmedEndpointURL)
+            pending[reference] = customHeaders[i].value
+            customHeaders[i].credential = reference
+            customHeaders[i].value = ""
+        }
+    }
+}
+
+/// Configuration edits stay synchronous. Only migration and explicit credential
+/// changes touch the Keychain. Unreadable or unmigrated data is never overwritten.
+@MainActor
+class SecureConfigurations<Item: SecuredConfiguration>: ObservableObject {
+    @Published private(set) var items: [Item] = []
+    @Published private(set) var isSaving = false
+    @Published private(set) var storageIssue: String?
+    @Published private(set) var needsMigration = false
+    private(set) var isDamaged = false
+    var canEdit: Bool { !isSaving && !needsMigration && !isDamaged }
+
+    private let store: UserDefaultsStore
+    private let preferenceKey: String
+    private let vault: CredentialVault
+    private let category: CredentialVault.Category
+    private var pending: [CredentialReference: String] = [:]
+
+    init(store: UserDefaultsStore, key: String, vault: CredentialVault, category: CredentialVault.Category,
+         defaults: @autoclosure () -> [Item], prepare: ([Item]) -> [Item] = { $0 }) {
+        self.store = store
+        preferenceKey = key
+        self.vault = vault
+        self.category = category
+        do {
+            let saved = try store.readConfiguration([Item].self, forKey: key)
+            var initial = prepare(saved ?? defaults())
+            guard Set(initial.map(\.id)).count == initial.count else { throw CredentialError.damagedPreferences }
+            for i in initial.indices { initial[i].takeLegacySecrets(into: &pending) }
+            let references = initial.flatMap(\.references)
+            guard Set(references.map(\.id)).count == references.count else { throw CredentialError.damagedPreferences }
+            needsMigration = !pending.isEmpty
+            items = initial
+            if !needsMigration, initial != saved { store.saveCodable(initial, forKey: key) }
+        } catch {
+            isDamaged = true
+            storageIssue = CredentialError.damagedPreferences.localizedDescription
+        }
+    }
+
+    func migrateIfNeeded() async {
+        guard needsMigration, !isSaving, !isDamaged else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await vault.update(category, saving: pending)
+            store.saveCodable(items, forKey: preferenceKey)
+            pending.removeAll()
+            storageIssue = nil
+            needsMigration = false
+        } catch {
+            storageIssue = error.localizedDescription
+        }
+    }
+
+    func edit(_ change: (inout [Item]) -> Void) {
+        guard canEdit else { return }
+        var updated = items
+        change(&updated)
+        // An ordinary edit cannot implicitly replace or discard credentials.
+        guard Set(updated.flatMap(\.references)) == Set(items.flatMap(\.references)) else { return }
+        commit(updated)
+    }
+
+    func changeCredentials(to updated: [Item], saving: [CredentialReference: String] = [:]) async -> Bool {
+        guard canEdit else { return false }
+        let kept = Set(updated.flatMap(\.references))
+        let removed = items.flatMap(\.references).filter { !kept.contains($0) }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await vault.update(category, saving: saving, removing: removed)
+            commit(updated)
+            storageIssue = nil
+            return true
+        } catch {
+            storageIssue = error.localizedDescription
+            return false
+        }
+    }
+
+    func dismissIssue() {
+        if canEdit { storageIssue = nil }
+    }
+
+    private func commit(_ updated: [Item]) {
+        guard updated != items else { return }
+        store.saveCodable(updated, forKey: preferenceKey)
+        items = updated
+    }
+}

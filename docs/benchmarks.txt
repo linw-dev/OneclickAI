@@ -1,0 +1,29 @@
+Run 1
+Selection 212 chars | old 873.10 µs | agent 0.31 µs (2822.5x) | with language 848.23 µs (1.0x)
+Selection 11359 chars | old 1173.22 µs | agent 0.43 µs (2741.2x) | with language 858.85 µs (1.4x)
+Selection 255599 chars | old 8117.08 µs | agent 24.07 µs (337.2x) | with language 878.53 µs (9.2x)
+Selection 224 chars | old 229.37 µs | agent 0.40 µs (568.5x) | with language 218.67 µs (1.0x)
+Selection 11200 chars | old 1084.85 µs | agent 41.86 µs (25.9x) | with language 290.20 µs (3.7x)
+Selection 252000 chars | old 19729.12 µs | agent 447.86 µs (44.1x) | with language 690.35 µs (28.6x)
+History  7d, 100 records | original 1027.08 µs | cold 5.41 µs (189.7x) | cached 0.83 µs (1236.6x)
+History 30d, 100 records | original 2633.67 µs | cold 16.49 µs (159.7x) | cached 0.99 µs (2657.9x)
+
+Run 2
+Selection 212 chars | old 866.46 µs | agent 0.32 µs (2712.6x) | with language 851.64 µs (1.0x)
+Selection 11359 chars | old 1171.76 µs | agent 0.43 µs (2726.6x) | with language 851.72 µs (1.4x)
+Selection 255599 chars | old 8050.25 µs | agent 24.03 µs (334.9x) | with language 872.24 µs (9.2x)
+Selection 224 chars | old 231.14 µs | agent 0.45 µs (519.0x) | with language 218.68 µs (1.1x)
+Selection 11200 chars | old 1083.16 µs | agent 43.76 µs (24.8x) | with language 289.62 µs (3.7x)
+Selection 252000 chars | old 19690.50 µs | agent 466.55 µs (42.2x) | with language 719.17 µs (27.4x)
+History  7d, 100 records | original 637.28 µs | cold 5.35 µs (119.0x) | cached 0.83 µs (766.9x)
+History 30d, 100 records | original 2649.54 µs | cold 16.15 µs (164.1x) | cached 0.98 µs (2707.5x)
+
+Run 3
+Selection 212 chars | old 912.12 µs | agent 0.32 µs (2871.3x) | with language 862.50 µs (1.1x)
+Selection 11359 chars | old 1177.86 µs | agent 0.42 µs (2782.9x) | with language 845.29 µs (1.4x)
+Selection 255599 chars | old 8043.88 µs | agent 23.88 µs (336.9x) | with language 867.90 µs (9.3x)
+Selection 224 chars | old 230.30 µs | agent 0.41 µs (566.2x) | with language 219.36 µs (1.0x)
+Selection 11200 chars | old 1077.84 µs | agent 42.05 µs (25.6x) | with language 286.51 µs (3.8x)
+Selection 252000 chars | old 19595.00 µs | agent 451.75 µs (43.4x) | with language 694.24 µs (28.2x)
+History  7d, 100 records | original 1109.62 µs | cold 5.51 µs (201.3x) | cached 0.83 µs (1341.8x)
+History 30d, 100 records | original 2637.78 µs | cold 16.46 µs (160.3x) | cached 1.00 µs (2630.9x)

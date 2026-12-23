@@ -1,0 +1,104 @@
+import AppKit
+import Testing
+@testable import OneclickAI
+
+@MainActor
+struct PanelTests {
+    @Test func agentSwitcherDoesNotRequireShortcuts() {
+        var agents = AIAgent.defaults
+        agents[0].name = "   "
+        agents[1].name = "  Proofread  "
+        let options = ResultPanelAgentOption.options(for: agents + [agents[0]])
+        #expect(options.map(\.id) == agents.map(\.id))
+        #expect(options[0].name == "未命名 Agent")
+        #expect(options[1].name == "Proofread")
+    }
+
+    private func panel() -> ResultPanelState {
+        let state = ResultPanelState()
+        state.configureLoading(
+            title: "翻译", subtitle: "Mock", summaryText: "private source", statusText: "Waiting",
+            isPinned: false, actionLayout: .bottomBar, preferredWidth: 520, maxPanelHeight: 570
+        )
+        return state
+    }
+
+    @Test func waitingRowsAreNeverActionable() {
+        let state = panel()
+        let id = UUID()
+        state.upsertServiceGroup(id: id, serviceName: "A", contentText: "", order: 0, isStreaming: true)
+        state.upsertServiceGroup(id: UUID(), serviceName: "B", contentText: "", isQueued: true, order: 1, isStreaming: true)
+        state.upsertServiceGroup(id: UUID(), serviceName: "C", contentText: "failed", order: 2, isError: true)
+        #expect(!state.actionsEnabled)
+        #expect(state.activeActionText.isEmpty)
+        var applied: String?
+        state.onPrimaryAction = { applied = $0 }
+        state.performPrimaryAction()
+        #expect(applied == nil)
+        state.toggleServiceGroupExpansion(id: id)
+        state.upsertServiceGroup(id: id, serviceName: "A", contentText: "partial", order: 0, isStreaming: true)
+        #expect(!state.expandedServiceGroupIDs.contains(id))
+        #expect(state.actionsEnabled)
+        state.onActionExecuted = { [weak state] in state?.keepPartialResult() }
+        state.performPrimaryAction()
+        #expect(applied == "partial")
+        #expect(state.phase == .completed)
+        #expect(state.serviceGroups.count == 1)
+        #expect(state.serviceGroups.first?.isStreaming == false)
+        state.upsertServiceGroup(id: id, serviceName: "A", contentText: "late", order: 0, isStreaming: true)
+        #expect(state.activeActionText == "partial")
+        state.clearContent()
+        #expect(state.activeActionText.isEmpty)
+        #expect(state.text.isEmpty)
+        #expect(state.onPrimaryAction == nil)
+    }
+
+    @Test func customWorkflowKeepsDisplayAndWriteBackSeparate() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let state = ResultPanelState(clipboard: PasteboardManager(pasteboard: board))
+        state.upsertServiceGroup(id: UUID(), serviceName: "A", contentText: "Preview", order: 0, isPrimary: true)
+        state.apply(snapshot: .init(
+            title: "Show", subtitle: "A", text: "Display", actionText: "  Write back\n",
+            statusText: "Ready", statusSymbol: "checkmark", primaryActionTitle: "Apply",
+            secondaryActionTitle: nil, onSecondaryAction: nil, onClose: {}
+        ))
+        #expect(state.activeResultText == "Display")
+        #expect(state.activeActionText == "  Write back\n")
+        #expect(state.serviceGroups.isEmpty)
+        state.copyActiveResult()
+        #expect(state.copyTitle == "已复制")
+        #expect(board.string(forType: .string) == "Display")
+        state.actionText = ""
+        #expect(state.activeActionText.isEmpty)
+        #expect(!state.actionsEnabled && state.canCopy)
+        state.clearContent()
+        #expect(state.copyTitle == "复制" && !state.canCopy)
+    }
+
+    @Test func primaryAdoptionAndStaleCallbacks() {
+        let state = panel()
+        let first = ResultPanelServiceGroup(serviceName: "Slow", contentText: "One")
+        let second = ResultPanelServiceGroup(serviceName: "Fast", contentText: "Two", isPrimary: true)
+        state.apply(snapshot: .init(
+            title: "Compare", subtitle: "Two", text: "Two", statusText: "Ready",
+            statusSymbol: "checkmark", primaryActionTitle: "Apply", secondaryActionTitle: nil,
+            onSecondaryAction: nil, onClose: {}, serviceGroups: [first, second]
+        ))
+        #expect(state.activeActionText == "Two")
+        state.adoptServiceGroup(id: first.id)
+        #expect(state.activeActionText == "One")
+        #expect(state.serviceGroups.first?.id == first.id)
+        state.updateLoading(statusText: "late preview")
+        #expect(state.phase == .completed)
+        #expect(state.statusText == "Ready")
+        state.clearContent()
+    }
+
+    @Test func manualCommandsMatchTheirLabels() {
+        #expect(AIResultHandlingMode.showFloatingPanel.manualActions.secondary == .appendAfterSelection)
+        #expect(AIResultHandlingMode.showFloatingPanel.manualActions.primary == .replaceSelection)
+        #expect(AIResultHandlingMode.appendAfterSelection.manualActions.secondary == .replaceSelection)
+        #expect(AIResultHandlingMode.replaceSelection.manualActions.secondary == .appendAfterSelection)
+    }
+}

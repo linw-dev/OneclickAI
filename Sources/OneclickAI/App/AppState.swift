@@ -1,0 +1,1078 @@
+import AppKit
+import Foundation
+
+@MainActor
+final class AppState: ObservableObject {
+    static let shared = AppState()
+
+    @Published var selectedSettingsTab: SettingsTab = .workbench
+    @Published var selectedApplicationSettingsBundleIdentifier: String?
+    @Published var selectedWorkflowSettingsID: UUID?
+    @Published var lastStatusMessage = "准备就绪"
+    @Published var hasAccessibilityPermission = false
+    @Published var inputMonitoringPermissionStatus: InputMonitoringPermissionStatus = .unknown
+    @Published var isProcessing = false
+
+    private let accessibilityHelper = AccessibilityHelper.shared
+    private let inputMonitoringHelper = InputMonitoringPermissionHelper.shared
+    private let hotkeyManager = HotkeyManager.shared
+    private let floatingPanel = FloatingPanel.shared
+    private let replacementService = TextReplacementService.shared
+    private let agentManager = AIAgentManager.shared
+    private let autoSelectionManager = AutoSelectionManager.shared
+    private let resultHandlingManager = ResultHandlingManager.shared
+    private let customWorkflowManager = CustomWorkflowManager.shared
+    private let serviceRegistry = AIServiceRegistry.shared
+    private let historyStore = HistoryStore.shared
+
+    private var didBootstrap = false
+    private var isSelectionProcessingInFlight = false
+    private var activeExecutionTask: Task<AIServiceExecutionBundle, Error>?
+    private var currentProcessingCancellationRequested = false
+
+    private init() {}
+
+    func bootstrap() {
+        guard !didBootstrap else { return }
+        didBootstrap = true
+        Task {
+            await serviceRegistry.migrateIfNeeded()
+            await customWorkflowManager.migrateIfNeeded()
+        }
+        applyAppearancePreference()
+        hotkeyManager.onTrigger = { [weak self] target, application in
+            Task { @MainActor in
+                await self?.processSelection(in: application, triggerTarget: target)
+            }
+        }
+        floatingPanel.onResultWindowCloseRequested = { [weak self] in
+            self?.handleResultWindowCloseRequest()
+        }
+        floatingPanel.onActionExecutedDuringLoading = { [weak self] in
+            self?.handleActionExecutedDuringLoading()
+        }
+        hotkeyManager.start()
+        refreshPermissionStatus(reloadHotkeyRegistration: false)
+        let store = UserDefaultsStore.shared
+        let firstOpen = !store.bool(for: PreferenceKeys.didOpenWorkbench, default: false)
+        let hasShortcuts = !hotkeyManager.agentShortcutAssignments.isEmpty || !hotkeyManager.workflowShortcutAssignments.isEmpty
+        if CommandLine.arguments.contains("--workbench") || (firstOpen && !hasShortcuts) {
+            openSettings(.workbench)
+        } else if hasShortcuts {
+            presentPermissionGuideIfNeeded()
+        }
+        if firstOpen { store.set(true, for: PreferenceKeys.didOpenWorkbench) }
+    }
+
+    func refreshAccessibilityPermission(prompt: Bool) {
+        hasAccessibilityPermission = accessibilityHelper.refreshPermission(prompt: prompt)
+    }
+
+    func refreshPermissionStatus(reloadHotkeyRegistration: Bool) {
+        refreshAccessibilityPermission(prompt: false)
+        inputMonitoringPermissionStatus = inputMonitoringHelper.refreshStatus()
+        if reloadHotkeyRegistration {
+            hotkeyManager.refreshRegistration()
+        }
+    }
+
+    func requestAccessibilityPermissionFromGuide() {
+        PermissionGuideWindowController.shared.yieldForPermissionPrompt()
+        refreshAccessibilityPermission(prompt: true)
+
+        guard hasAccessibilityPermission else {
+            PermissionGuideWindowController.shared.prepareForSystemSettingsReturn(requireInitialSettingsAppearance: true)
+            lastStatusMessage = "系统已发起辅助功能授权请求，请先完成系统弹窗或在系统设置中授权后返回重新检查"
+            return
+        }
+
+        refreshPermissionStatus(reloadHotkeyRegistration: true)
+        presentPermissionGuideIfNeeded()
+    }
+
+    func requestInputMonitoringPermissionFromGuide() {
+        let previousStatus = inputMonitoringPermissionStatus
+        let granted = inputMonitoringHelper.requestPermission()
+        refreshPermissionStatus(reloadHotkeyRegistration: true)
+        if granted || inputMonitoringPermissionStatus == .granted {
+            lastStatusMessage = "监控键盘输入权限已授权"
+        } else {
+            lastStatusMessage = previousStatus == .denied
+                ? "系统不会重复弹出输入监控授权框，请在系统设置中手动开启后返回重新检查"
+                : "若未看到系统授权框，请在系统设置中手动开启“监控键盘输入”后返回重新检查"
+            inputMonitoringHelper.openInputMonitoringSettings()
+        }
+        presentPermissionGuideIfNeeded()
+    }
+
+    func openAccessibilitySettingsFromGuide() {
+        PermissionGuideWindowController.shared.prepareForSystemSettingsReturn()
+        accessibilityHelper.openAccessibilitySettings()
+    }
+
+    func openInputMonitoringSettingsFromGuide() {
+        PermissionGuideWindowController.shared.prepareForSystemSettingsReturn()
+        inputMonitoringHelper.openInputMonitoringSettings()
+    }
+
+    func recheckPermissionsFromGuide() {
+        refreshPermissionStatus(reloadHotkeyRegistration: true)
+        presentPermissionGuideIfNeeded()
+    }
+
+    func handleReturnFromSystemSettingsForPermissionGuide() {
+        refreshPermissionStatus(reloadHotkeyRegistration: true)
+        presentPermissionGuideIfNeeded()
+    }
+
+    var needsPermissionGuide: Bool {
+        !hasAccessibilityPermission || requiresKeyboardInputPermissionGuidance
+    }
+
+    var requiresKeyboardInputPermissionGuidance: Bool {
+        hotkeyManager.requiresFnEventTap && !hotkeyManager.isFnEventTapEnabled
+    }
+
+    func presentPermissionGuideIfNeeded() {
+        if needsPermissionGuide {
+            lastStatusMessage = permissionGuideStatusMessage
+            PermissionGuideWindowController.shared.show()
+        } else {
+            PermissionGuideWindowController.shared.close()
+        }
+    }
+
+    private var permissionGuideStatusMessage: String {
+        if !hasAccessibilityPermission && requiresKeyboardInputPermissionGuidance {
+            return "请先授予辅助功能权限，并检查键盘输入监控权限"
+        }
+        if !hasAccessibilityPermission {
+            return "请先授予辅助功能权限"
+        }
+        return hotkeyManager.lastRegistrationMessage
+    }
+
+    private func processSelection(
+        in application: FrontmostApplicationInfo,
+        triggerTarget: ExecutionTriggerTarget?,
+        localAction: LocalTextAction? = nil
+    ) async {
+        guard !isSelectionProcessingInFlight else {
+            floatingPanel.showHint(text: "正在处理，请等待或先取消本次请求")
+            return
+        }
+        isSelectionProcessingInFlight = true
+        defer { isSelectionProcessingInFlight = false }
+        refreshAccessibilityPermission(prompt: false)
+        guard hasAccessibilityPermission else {
+            presentPermissionGuideIfNeeded()
+            return
+        }
+        let includeFullText: Bool
+        if case .workflow(let id) = triggerTarget {
+            includeFullText = customWorkflowManager.workflows.first { $0.id == id }?.requiresFullText == true
+        } else {
+            includeFullText = false
+        }
+        let position = UserDefaults.standard.string(forKey: PreferenceKeys.resultWindowPositionMode)
+        guard await FrontmostApplication.ensureActive(application),
+              let selection = await accessibilityHelper.captureSelection(
+                in: application, autoSelectionMode: autoSelectionManager.mode(for: application),
+                includeFullText: includeFullText, needsAnchor: position == ResultWindowPositionMode.inputCursorRight.rawValue
+              ) else {
+            lastStatusMessage = "未获取到选区，请选中文本后重试"
+            floatingPanel.showHint(text: lastStatusMessage)
+            return
+        }
+        if let localAction {
+            await runLocalAction(localAction, selection: selection)
+        } else {
+            await executeSelectionProcessing(selection: selection, triggerTarget: triggerTarget)
+        }
+    }
+
+    private func runLocalAction(_ action: LocalTextAction, selection: SelectionSnapshot) async {
+        do {
+            let text = selection.rawText
+            let output = try await Task.detached(priority: .userInitiated) {
+                try action.transform(text)
+            }.value
+            guard !output.isEmpty else {
+                floatingPanel.showHint(text: "未生成有效文本")
+                return
+            }
+            floatingPanel.showResult(
+                model: .init(
+                    title: action.title, subtitle: selection.application.displayName, text: output,
+                    statusText: "本地处理 · 未发送到网络", statusSymbol: "lock.fill",
+                    primaryActionTitle: "回填替换", onPrimaryAction: writeAction(.replaceSelection, selection: selection),
+                    secondaryActionTitle: "增添", onSecondaryAction: writeAction(.appendAfterSelection, selection: selection),
+                    onClose: { [weak self] in self?.floatingPanel.hideResult() }
+                ),
+                anchorRect: selection.preferredResultWindowAnchorBounds
+            )
+        } catch {
+            lastStatusMessage = error.localizedDescription
+            floatingPanel.showHint(text: lastStatusMessage)
+        }
+    }
+
+    private func handleResultWindowCloseRequest() {
+        if isProcessing {
+            cancelCurrentProcessing()
+        } else {
+            floatingPanel.hideResult()
+        }
+    }
+
+    private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> (String) -> Void {
+        { [weak self] text in
+            Task { @MainActor [weak self] in
+                guard let self, !text.isEmpty else { return }
+                let applied = await self.replacementService.applyResult(text, mode: mode, snapshot: selection, manual: true)
+                self.lastStatusMessage = applied ? "已写回原应用" : "未能确认写回，请检查原文或复制结果"
+                self.floatingPanel.showHint(text: self.lastStatusMessage)
+            }
+        }
+    }
+
+    private func handleActionExecutedDuringLoading() {
+        guard isProcessing else { return }
+        currentProcessingCancellationRequested = true
+        activeExecutionTask?.cancel()
+        floatingPanel.keepPartialResult()
+    }
+
+    private func finishCancellation() {
+        // Preserve a partial result explicitly kept by the user. A provider
+        // cancellation without a user action must also end the loading state.
+        if !currentProcessingCancellationRequested { floatingPanel.hideResult() }
+        lastStatusMessage = "已取消当前处理"
+        floatingPanel.hideProgress()
+    }
+
+    func cancelCurrentProcessing() {
+        currentProcessingCancellationRequested = true
+        activeExecutionTask?.cancel()
+        activeExecutionTask = nil
+        isProcessing = false
+        lastStatusMessage = "已取消当前处理"
+        floatingPanel.hideResult()
+        floatingPanel.hideProgress()
+    }
+
+    private func executeSelectionProcessing(
+        selection: SelectionSnapshot,
+        triggerTarget: ExecutionTriggerTarget?,
+        preserveCurrentWindowPosition: Bool = false,
+        forceLargeWindowDuringProcessing: Bool = false,
+        handlingModeOverride: AIResultHandlingMode? = nil
+    ) async {
+        let isWorkflowTrigger = {
+            if case .workflow = triggerTarget {
+                return true
+            }
+            return false
+        }()
+
+        if selection.processed.shouldIgnore && !isWorkflowTrigger {
+            lastStatusMessage = selection.processed.ignoreReason ?? "该选中文本已被忽略"
+            floatingPanel.showHint(text: lastStatusMessage)
+            return
+        }
+
+        if case .workflow(let workflowID)? = triggerTarget {
+            guard !customWorkflowManager.needsMigration else {
+                lastStatusMessage = CredentialError.migrationRequired.localizedDescription
+                floatingPanel.showHint(text: lastStatusMessage)
+                openSettings(.workflows)
+                return
+            }
+            guard let workflow = customWorkflowManager.workflows.first(where: { $0.id == workflowID }) else {
+                lastStatusMessage = "指定的工作流不存在，请前往工作流页检查配置"
+                floatingPanel.showHint(text: lastStatusMessage)
+                openSettings(.workflows)
+                return
+            }
+            await executeCustomWorkflowProcessing(
+                selection: selection,
+                workflow: workflow,
+                preserveCurrentWindowPosition: preserveCurrentWindowPosition,
+                forceLargeWindowDuringProcessing: forceLargeWindowDuringProcessing,
+                handlingModeOverride: handlingModeOverride
+            )
+            return
+        }
+
+        let preferredAgentID: UUID?
+        if case .agent(let agentID)? = triggerTarget {
+            preferredAgentID = agentID
+        } else {
+            preferredAgentID = nil
+        }
+
+        // An explicitly chosen Agent can run from the menu even without a shortcut.
+        let resolvedAgent = if let preferredAgentID {
+            agentManager.agents.first { $0.id == preferredAgentID }
+        } else {
+            agentManager.agent(for: selection.application)
+        }
+        guard let agent = resolvedAgent else {
+            lastStatusMessage = "请先在 Agent 页启用全局快捷键，或在当前应用里新增快捷键规则"
+            floatingPanel.showHint(text: lastStatusMessage)
+            openApplicationSettings(for: applicationPreset(for: selection.application))
+            return
+        }
+        let resultHandlingMode = handlingModeOverride ?? resultHandlingManager.mode(for: selection.application)
+        guard let query = providerQuery(for: agent, mode: resultHandlingMode) else { return }
+        isProcessing = true
+        currentProcessingCancellationRequested = false
+        let usesLargeWindowDuringProcessing = forceLargeWindowDuringProcessing || resultHandlingMode == .showFloatingPanel
+        if usesLargeWindowDuringProcessing {
+            let loadingActions = loadingActionTitles(for: resultHandlingMode)
+            let loadingHeader = loadingHeaderMetadata(for: query.services, useParallelQuery: query.compares)
+            floatingPanel.beginLiveResult(
+                title: agent.name,
+                subtitle: loadingHeader.serviceName,
+                providerName: loadingHeader.providerName,
+                summaryText: String(selection.processed.text.prefix(180)),
+                statusText: processingStatusText(for: query),
+                primaryActionTitle: loadingActions.primary,
+                secondaryActionTitle: loadingActions.secondary,
+                onPrimaryAction: writeAction(resultHandlingMode.manualActions.primary, selection: selection),
+                onSecondaryAction: writeAction(resultHandlingMode.manualActions.secondary, selection: selection),
+                anchorRect: selection.preferredResultWindowAnchorBounds,
+                preserveCurrentWindowPosition: preserveCurrentWindowPosition
+            )
+        } else {
+            floatingPanel.hideResult()
+            let initialProgressText = query.duplicateCount > 0
+                ? "已合并 \(query.duplicateCount) 个重复服务配置"
+                : "\(agent.name) · \(selection.application.displayName)"
+            floatingPanel.showProgress(text: initialProgressText)
+        }
+        defer {
+            isProcessing = false
+            activeExecutionTask = nil
+        }
+
+        do {
+            let executionBundle = try await runQuery(
+                query, text: selection.processed.text, inWindow: usesLargeWindowDuringProcessing
+            )
+            guard !currentProcessingCancellationRequested else { return }
+            let executionResult = executionBundle.primary
+
+            let autoApplied = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
+            guard !currentProcessingCancellationRequested else { return }
+
+            lastStatusMessage = statusMessage(for: resultHandlingMode, autoApplied: autoApplied)
+            historyStore.add(
+                .init(
+                    id: UUID(),
+                    createdAt: Date(),
+                    applicationName: selection.application.displayName,
+                    bundleIdentifier: selection.application.bundleIdentifier,
+                    agentName: agent.name,
+                    serviceName: executionResult.service.displayName,
+                    sourceText: selection.rawText,
+                    outputText: executionResult.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionResult.displayText : executionResult.applyText,
+                    detectedLanguage: selection.processed.detectedLanguage,
+                    autoApplied: autoApplied,
+                    notes: [
+                        "完成动作：\(resultHandlingMode.displayName)",
+                        selection.autoSelectedMode.map { "已自动选中\($0.displayName)" },
+                        selection.processed.wasNormalized ? "已执行驼峰/下划线拆分" : nil,
+                    ]
+                    .compactMap { $0 }
+                    .joined(separator: " · ")
+                )
+            )
+            if resultHandlingMode == .showFloatingPanel || !autoApplied {
+                floatingPanel.showResult(
+                    model: resultPanelModel(
+                        agent: agent,
+                        executionBundle: executionBundle,
+                        handlingMode: resultHandlingMode,
+                        autoApplied: autoApplied,
+                        selection: selection
+                    ),
+                    anchorRect: selection.preferredResultWindowAnchorBounds,
+                    preserveCurrentWindowPosition: preserveCurrentWindowPosition
+                )
+            } else {
+                floatingPanel.hideResult()
+                floatingPanel.hideProgress()
+                floatingPanel.showHint(text: lastStatusMessage)
+            }
+        } catch is CancellationError {
+            finishCancellation()
+        } catch {
+            guard !currentProcessingCancellationRequested else { return }
+            lastStatusMessage = error.localizedDescription
+            floatingPanel.showResult(
+                model: .init(
+                    title: "处理失败",
+                    subtitle: selection.application.displayName,
+                    text: error.localizedDescription,
+                    statusText: "请求失败",
+                    statusSymbol: "exclamationmark.triangle.fill",
+                    primaryActionTitle: "关闭",
+                    onPrimaryAction: { [weak self] _ in
+                        self?.floatingPanel.hideResult()
+                    },
+                    secondaryActionTitle: nil,
+                    onSecondaryAction: nil,
+                    onClose: { [weak self] in
+                        self?.floatingPanel.hideResult()
+                    },
+                    serviceGroups: []
+                ),
+                anchorRect: selection.preferredResultWindowAnchorBounds,
+                preserveCurrentWindowPosition: preserveCurrentWindowPosition
+            )
+        }
+    }
+
+    private func executeCustomWorkflowProcessing(
+        selection: SelectionSnapshot,
+        workflow: CustomWorkflow,
+        preserveCurrentWindowPosition: Bool = false,
+        forceLargeWindowDuringProcessing: Bool = false,
+        handlingModeOverride: AIResultHandlingMode? = nil
+    ) async {
+        guard !workflow.trimmedEndpointURL.isEmpty else {
+            lastStatusMessage = "当前工作流尚未填写请求 URL，请先在工作流页完成配置"
+            floatingPanel.showHint(text: lastStatusMessage)
+            openWorkflowSettings(focusing: workflow.id)
+            return
+        }
+
+        guard (try? HTTPTransport.endpoint(workflow.trimmedEndpointURL)) != nil else {
+            lastStatusMessage = "当前工作流的请求 URL 无效，请先在工作流页修正"
+            floatingPanel.showHint(text: lastStatusMessage)
+            openWorkflowSettings(focusing: workflow.id)
+            return
+        }
+
+        let workflowService = CustomWorkflowService(workflow: workflow)
+        let placeholderService = AIServiceConfig.workflowPlaceholder(for: workflow)
+        let resultHandlingMode = handlingModeOverride ?? resultHandlingManager.mode(for: selection.application)
+        let usesLargeWindowDuringProcessing = forceLargeWindowDuringProcessing || resultHandlingMode == .showFloatingPanel
+        isProcessing = true
+        currentProcessingCancellationRequested = false
+
+        if usesLargeWindowDuringProcessing {
+            let loadingActions = loadingActionTitles(for: resultHandlingMode)
+            floatingPanel.beginLiveResult(
+                title: workflow.resolvedName,
+                subtitle: placeholderService.displayName,
+                providerName: "工作流",
+                summaryText: String(selection.processed.text.prefix(180)),
+                statusText: "正在执行工作流…",
+                primaryActionTitle: loadingActions.primary,
+                secondaryActionTitle: loadingActions.secondary,
+                onPrimaryAction: writeAction(resultHandlingMode.manualActions.primary, selection: selection),
+                onSecondaryAction: writeAction(resultHandlingMode.manualActions.secondary, selection: selection),
+                anchorRect: selection.preferredResultWindowAnchorBounds,
+                preserveCurrentWindowPosition: preserveCurrentWindowPosition
+            )
+            floatingPanel.upsertLiveServiceGroup(
+                id: placeholderService.id,
+                serviceName: placeholderService.displayName,
+                providerName: "工作流",
+                contentText: "",
+                order: 0,
+                isPrimary: false,
+                isError: false,
+                isStreaming: true
+            )
+        } else {
+            floatingPanel.hideResult()
+            floatingPanel.showProgress(text: "\(workflow.resolvedName) · \(selection.application.displayName)")
+        }
+
+        defer {
+            isProcessing = false
+            activeExecutionTask = nil
+        }
+
+        do {
+            let executionTask = Task { @MainActor [weak self] in
+                guard let self else { throw CancellationError() }
+                if usesLargeWindowDuringProcessing {
+                    self.floatingPanel.updateLiveResult(statusText: "正在请求 \(placeholderService.displayName)…")
+                } else {
+                    self.floatingPanel.showProgress(text: "正在请求 \(placeholderService.displayName)…")
+                }
+
+                let result = try await workflowService.execute(selection: selection)
+                guard !self.currentProcessingCancellationRequested else { throw CancellationError() }
+
+                if usesLargeWindowDuringProcessing {
+                    self.floatingPanel.updateLiveResult(statusText: "\(placeholderService.displayName) 已完成")
+                    self.floatingPanel.upsertLiveServiceGroup(
+                        id: placeholderService.id,
+                        serviceName: placeholderService.displayName,
+                        providerName: "工作流",
+                        contentText: result.displayText,
+                        order: 0,
+                        isPrimary: true,
+                        isError: false,
+                        isStreaming: false
+                    )
+                } else {
+                    self.floatingPanel.showProgress(text: "\(placeholderService.displayName) 已完成")
+                }
+
+                return AIServiceExecutionBundle(primary: result)
+            }
+            activeExecutionTask = executionTask
+            let executionBundle = try await executionTask.value
+            guard !currentProcessingCancellationRequested else { return }
+            let executionResult = executionBundle.primary
+
+            let autoApplied = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
+            guard !currentProcessingCancellationRequested else { return }
+
+            lastStatusMessage = statusMessage(for: resultHandlingMode, autoApplied: autoApplied)
+            historyStore.add(
+                .init(
+                    id: UUID(),
+                    createdAt: Date(),
+                    applicationName: selection.application.displayName,
+                    bundleIdentifier: selection.application.bundleIdentifier,
+                    agentName: workflow.resolvedName,
+                    serviceName: executionResult.service.displayName,
+                    sourceText: selection.rawText,
+                    outputText: executionResult.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionResult.displayText : executionResult.applyText,
+                    detectedLanguage: selection.processed.detectedLanguage,
+                    autoApplied: autoApplied,
+                    notes: [
+                        "执行路径：工作流",
+                        "完成动作：\(resultHandlingMode.displayName)",
+                        selection.autoSelectedMode.map { "已自动选中\($0.displayName)" },
+                        selection.processed.wasNormalized ? "已执行驼峰/下划线拆分" : nil,
+                    ]
+                    .compactMap { $0 }
+                    .joined(separator: " · ")
+                )
+            )
+
+            if resultHandlingMode == .showFloatingPanel || !autoApplied {
+                floatingPanel.showResult(
+                    model: workflowResultPanelModel(
+                        workflow: workflow,
+                        executionResult: executionResult,
+                        handlingMode: resultHandlingMode,
+                        autoApplied: autoApplied,
+                        selection: selection
+                    ),
+                    anchorRect: selection.preferredResultWindowAnchorBounds,
+                    preserveCurrentWindowPosition: preserveCurrentWindowPosition
+                )
+            } else {
+                floatingPanel.hideResult()
+                floatingPanel.hideProgress()
+                floatingPanel.showHint(text: lastStatusMessage)
+            }
+        } catch is CancellationError {
+            finishCancellation()
+        } catch {
+            guard !currentProcessingCancellationRequested else { return }
+            lastStatusMessage = error.localizedDescription
+            floatingPanel.showResult(
+                model: .init(
+                    title: workflow.resolvedName,
+                    subtitle: selection.application.displayName,
+                    text: error.localizedDescription,
+                    statusText: "工作流执行失败",
+                    statusSymbol: "exclamationmark.triangle.fill",
+                    primaryActionTitle: "关闭",
+                    onPrimaryAction: { [weak self] _ in
+                        self?.floatingPanel.hideResult()
+                    },
+                    secondaryActionTitle: nil,
+                    onSecondaryAction: nil,
+                    onClose: { [weak self] in
+                        self?.floatingPanel.hideResult()
+                    },
+                    serviceGroups: []
+                ),
+                anchorRect: selection.preferredResultWindowAnchorBounds,
+                preserveCurrentWindowPosition: preserveCurrentWindowPosition
+            )
+        }
+    }
+
+    private func switchResultPanelAgent(
+        to agentID: UUID,
+        selection: SelectionSnapshot,
+        handlingMode: AIResultHandlingMode
+    ) async {
+        guard !isSelectionProcessingInFlight else { return }
+        isSelectionProcessingInFlight = true
+        defer { isSelectionProcessingInFlight = false }
+
+        hotkeyManager.setPreferredAgent(agentID, for: applicationPreset(for: selection.application))
+        await executeSelectionProcessing(
+            selection: selection,
+            triggerTarget: .agent(agentID),
+            preserveCurrentWindowPosition: true,
+            forceLargeWindowDuringProcessing: true,
+            handlingModeOverride: handlingMode
+        )
+    }
+
+    func openSettings(_ tab: SettingsTab) {
+        selectedSettingsTab = tab
+        SettingsWindowController.shared.show()
+    }
+
+    func openWorkflowSettings(focusing workflowID: UUID? = nil) {
+        selectedWorkflowSettingsID = workflowID
+        openSettings(.workflows)
+    }
+
+    func openApplicationSettings(for application: KnownApplicationPreset) {
+        ManagedApplicationsStore.shared.add(application)
+        selectedApplicationSettingsBundleIdentifier = application.bundleIdentifier
+        openSettings(.applications)
+    }
+
+    func processSelectionFromStatusMenu(
+        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget? = nil, localAction: LocalTextAction? = nil
+    ) async {
+        StatusBarController.shared.closePopover()
+        guard let target else {
+            floatingPanel.showHint(text: "请先在其他应用中选中文本")
+            return
+        }
+        await processSelection(in: target, triggerTarget: trigger, localAction: localAction)
+    }
+
+    func applyAppearancePreference() {
+        let rawValue = UserDefaultsStore.shared.string(for: PreferenceKeys.appearancePreference, default: AppearancePreference.system.rawValue)
+        switch AppearancePreference(rawValue: rawValue) ?? .system {
+        case .system:
+            NSApp.appearance = nil
+        case .light:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
+    private func providerQuery(for agent: AIAgent, mode: AIResultHandlingMode) -> ProviderQuery? {
+        let defaults = UserDefaultsStore.shared
+        let services = serviceRegistry.enabledServices
+        let query = ProviderQuery(
+            agent: agent, services: services, mode: mode,
+            compare: defaults.bool(for: PreferenceKeys.useParallelServiceRace, default: false),
+            maximumConcurrent: defaults.integer(for: PreferenceKeys.parallelServiceMaxConcurrency, default: 2)
+        )
+        guard !query.services.isEmpty else {
+            if serviceRegistry.needsMigration {
+                lastStatusMessage = CredentialError.migrationRequired.localizedDescription
+            } else if services.isEmpty {
+                lastStatusMessage = "请先在设置中启用至少一个 AI 服务"
+            } else {
+                lastStatusMessage = "当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置"
+            }
+            floatingPanel.showHint(text: lastStatusMessage)
+            openSettings(services.isEmpty ? .services : .agents)
+            return nil
+        }
+        return query
+    }
+
+    private func processingStatusText(for query: ProviderQuery) -> String {
+        let count = query.services.count
+        let status = if query.compares {
+            query.limit < count ? "并发查询 \(query.limit)/\(count) 个供应商，其余排队中" : "并发查询 \(count) 个供应商"
+        } else {
+            "准备处理选中文本"
+        }
+        return query.duplicateCount > 0 ? "\(status) · 已合并 \(query.duplicateCount) 个重复配置" : status + "…"
+    }
+
+    private func runQuery(_ query: ProviderQuery, text: String, inWindow: Bool) async throws -> AIServiceExecutionBundle {
+        if query.compares && inWindow {
+            for (index, service) in query.services.enumerated() {
+                floatingPanel.upsertLiveServiceGroup(
+                    id: service.id, serviceName: service.displayName, providerName: service.providerKind.rawValue,
+                    contentText: "", isQueued: index >= query.limit, order: index, isStreaming: true
+                )
+            }
+        }
+        let task = Task { @MainActor [weak self] in
+            try await query.run(text, onUpdate: { [weak self] index, progress in
+                guard let self, !self.currentProcessingCancellationRequested, !Task.isCancelled else { return }
+                self.showQueryProgress(progress, at: index, for: query, inWindow: inWindow)
+            })
+        }
+        activeExecutionTask = task
+        return try await task.value
+    }
+
+    private func showQueryProgress(_ progress: ProviderQuery.Progress, at index: Int, for query: ProviderQuery, inWindow: Bool) {
+        let service = query.services[index]
+        let name = service.displayName
+        var status: String?
+        var content = ""
+        var isPrimary = false
+        var isError = false
+        var isStreaming = true
+        switch progress {
+        case .started:
+            // The initial comparison rows were already inserted in priority order.
+            if query.compares && index < query.limit { return }
+            if !query.compares { status = "正在请求 \(name)…" }
+        case .preview(let partial):
+            content = partial
+            if !query.compares { status = inWindow ? "\(name) 正在返回…" : "\(name) · \(partial.suffix(40))" }
+        case .finished(let row, let count):
+            content = row.text ?? row.errorMessage ?? "服务未返回结果"
+            isPrimary = row.isPrimary
+            isError = !row.isSuccess
+            isStreaming = false
+            if query.compares {
+                status = "已返回 \(count)/\(query.services.count) · \(name)"
+            } else if row.isSuccess {
+                status = "\(name) 已完成"
+            } else {
+                status = count < query.services.count ? "\(name) 失败，尝试下一个服务…" : "\(name) 请求失败"
+            }
+        }
+        if inWindow {
+            if let status { floatingPanel.updateLiveResult(statusText: status) }
+            floatingPanel.upsertLiveServiceGroup(
+                id: service.id, serviceName: name, providerName: service.providerKind.rawValue,
+                contentText: content, order: index, isPrimary: isPrimary, isError: isError, isStreaming: isStreaming
+            )
+        } else if let status {
+            floatingPanel.showProgress(text: status)
+        }
+    }
+
+    private func statusMessage(for mode: AIResultHandlingMode, autoApplied: Bool) -> String {
+        guard autoApplied else {
+            switch mode {
+            case .replaceSelection:
+                return "未确认写回，请检查原文后再操作"
+            case .appendAfterSelection:
+                return "未确认增添，请检查原文后再操作"
+            case .showFloatingPanel:
+                return "处理完成，结果已显示在浮窗中"
+            }
+        }
+
+        switch mode {
+        case .replaceSelection:
+            return "处理完成并自动回填原文"
+        case .appendAfterSelection:
+            return "处理完成并自动增添到原文后"
+        case .showFloatingPanel:
+            return "处理完成，结果已显示在浮窗中"
+        }
+    }
+
+    private func loadingActionTitles(for mode: AIResultHandlingMode) -> (primary: String, secondary: String?) {
+        switch mode {
+        case .replaceSelection:
+            return ("回填替换", "增添")
+        case .appendAfterSelection:
+            return ("增添到原文后", "回填替换")
+        case .showFloatingPanel:
+            return ("回填替换", "增添")
+        }
+    }
+
+    private func loadingHeaderMetadata(
+        for services: [AIServiceConfig],
+        useParallelQuery: Bool
+    ) -> (serviceName: String, providerName: String?) {
+        guard let firstService = services.first else {
+            return ("未选择服务", nil)
+        }
+
+        if useParallelQuery {
+            return ("并发查询", "\(services.count) 个供应商")
+        }
+
+        return (firstService.displayName, firstService.providerKind.rawValue)
+    }
+
+    private func applicationPreset(for application: FrontmostApplicationInfo) -> KnownApplicationPreset {
+        .init(
+            displayName: application.displayName,
+            bundleIdentifier: application.bundleIdentifier,
+            appPath: application.runningApplication?.bundleURL?.path
+        )
+    }
+
+    private func resultPanelModel(
+        agent: AIAgent,
+        executionBundle: AIServiceExecutionBundle,
+        handlingMode: AIResultHandlingMode,
+        autoApplied: Bool,
+        selection: SelectionSnapshot
+    ) -> ResultPanelModel {
+        let resultText = executionBundle.primary.displayText
+        let serviceName = executionBundle.primary.service.displayName
+        let agentOptions = ResultPanelAgentOption.options(for: agentManager.agents)
+        let status: (text: String, symbol: String)
+        let primaryTitle: String
+        let secondaryTitle: String?
+        let inlinePromptPlaceholder: String?
+
+        switch handlingMode {
+        case .replaceSelection:
+            status = autoApplied ? ("已自动回填原文", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
+            primaryTitle = autoApplied ? "再次回填" : "回填替换"
+            secondaryTitle = "增添"
+            inlinePromptPlaceholder = autoApplied ? nil : "请先确认原文，再输入修改要求…"
+        case .appendAfterSelection:
+            status = autoApplied ? ("已自动增添结果", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
+            primaryTitle = autoApplied ? "再次增添" : "增添到原文后"
+            secondaryTitle = "回填替换"
+            inlinePromptPlaceholder = autoApplied ? nil : "请先确认原文，再输入修改要求…"
+        case .showFloatingPanel:
+            status = ("仅浮窗显示，尚未写回原文", "sparkles")
+            primaryTitle = "回填替换"
+            secondaryTitle = "增添"
+            inlinePromptPlaceholder = "继续调整\(agent.name)…"
+        }
+
+        return .init(
+            title: agent.name,
+            subtitle: serviceName,
+            providerName: executionBundle.primary.service.providerKind.rawValue,
+            agentOptions: agentOptions,
+            selectedAgentID: agent.id,
+            text: resultText,
+            actionText: executionBundle.primary.applyText,
+            statusText: status.text,
+            statusSymbol: status.symbol,
+            onAgentSelected: { [weak self] selectedAgentID in
+                guard selectedAgentID != agent.id else { return }
+                Task { @MainActor in
+                    await self?.switchResultPanelAgent(
+                        to: selectedAgentID,
+                        selection: selection,
+                        handlingMode: handlingMode
+                    )
+                }
+            },
+            inlinePromptPlaceholder: inlinePromptPlaceholder,
+            onInlinePromptSubmit: { [weak self] instruction, currentDisplayedText in
+                Task { @MainActor in
+                    await self?.reviseResultInFloatingPanel(
+                        instruction: instruction,
+                        selection: selection,
+                        agent: agent,
+                        currentResultText: currentDisplayedText,
+                        handlingMode: handlingMode
+                    )
+                }
+            },
+            primaryActionTitle: primaryTitle,
+            onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
+            secondaryActionTitle: secondaryTitle,
+            onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
+            onClose: { [weak self] in
+                self?.floatingPanel.hideResult()
+            },
+            serviceGroups: executionBundle.parallelResults.map {
+                .init(
+                    id: $0.service.id,
+                    serviceName: $0.service.displayName,
+                    providerName: $0.service.providerKind.rawValue,
+                    contentText: $0.text ?? ($0.errorMessage ?? "服务未返回结果"),
+                    isPrimary: $0.isPrimary,
+                    isError: !$0.isSuccess,
+                    isStreaming: false
+                )
+            }
+        )
+    }
+
+    private func workflowResultPanelModel(
+        workflow: CustomWorkflow,
+        executionResult: AIServiceExecutionResult,
+        handlingMode: AIResultHandlingMode,
+        autoApplied: Bool,
+        selection: SelectionSnapshot
+    ) -> ResultPanelModel {
+        let status: (text: String, symbol: String)
+        let primaryTitle: String
+        let secondaryTitle: String?
+
+        switch handlingMode {
+        case .replaceSelection:
+            status = autoApplied ? ("已自动回填原文", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
+            primaryTitle = autoApplied ? "再次回填" : "回填替换"
+            secondaryTitle = "增添"
+        case .appendAfterSelection:
+            status = autoApplied ? ("已自动增添结果", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
+            primaryTitle = autoApplied ? "再次增添" : "增添到原文后"
+            secondaryTitle = "回填替换"
+        case .showFloatingPanel:
+            status = ("仅浮窗显示，尚未写回原文", "sparkles")
+            primaryTitle = "回填替换"
+            secondaryTitle = "增添"
+        }
+
+        return .init(
+            title: workflow.resolvedName,
+            subtitle: executionResult.service.displayName,
+            providerName: "工作流",
+            text: executionResult.displayText,
+            actionText: executionResult.applyText,
+            statusText: status.text,
+            statusSymbol: status.symbol,
+            primaryActionTitle: primaryTitle,
+            onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
+            secondaryActionTitle: secondaryTitle,
+            onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
+            onClose: { [weak self] in
+                self?.floatingPanel.hideResult()
+            },
+            serviceGroups: []
+        )
+    }
+
+    private func reviseResultInFloatingPanel(
+        instruction: String,
+        selection: SelectionSnapshot,
+        agent previousAgent: AIAgent,
+        currentResultText: String,
+        handlingMode: AIResultHandlingMode
+    ) async {
+        guard !isSelectionProcessingInFlight else { return }
+        isSelectionProcessingInFlight = true
+        defer { isSelectionProcessingInFlight = false }
+        let trimmedInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedInstruction.isEmpty else { return }
+
+        guard let agent = agentManager.agents.first(where: { $0.id == previousAgent.id }) else {
+            floatingPanel.showHint(text: "原 Agent 已删除，请重新选择 Agent")
+            return
+        }
+        guard let query = providerQuery(for: agent, mode: handlingMode) else { return }
+        let revisionInput = revisedPromptInput(
+            originalText: selection.processed.text,
+            currentResultText: currentResultText,
+            instruction: trimmedInstruction
+        )
+
+        isProcessing = true
+        currentProcessingCancellationRequested = false
+        defer {
+            isProcessing = false
+            activeExecutionTask = nil
+        }
+
+        let loadingActions = loadingActionTitles(for: handlingMode)
+        let loadingHeader = loadingHeaderMetadata(for: query.services, useParallelQuery: query.compares)
+        floatingPanel.beginLiveResult(
+            title: agent.name,
+            subtitle: loadingHeader.serviceName,
+            providerName: loadingHeader.providerName,
+            summaryText: trimmedInstruction,
+            statusText: "根据你的补充说明重新生成…",
+            primaryActionTitle: loadingActions.primary,
+            secondaryActionTitle: loadingActions.secondary,
+            onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
+            onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
+            anchorRect: selection.preferredResultWindowAnchorBounds,
+            preserveCurrentWindowPosition: true
+        )
+
+        do {
+            let executionBundle = try await runQuery(query, text: revisionInput, inWindow: true)
+            guard !currentProcessingCancellationRequested else { return }
+
+            lastStatusMessage = "已根据补充说明更新浮窗结果"
+            historyStore.add(
+                .init(
+                    id: UUID(),
+                    createdAt: Date(),
+                    applicationName: selection.application.displayName,
+                    bundleIdentifier: selection.application.bundleIdentifier,
+                    agentName: agent.name,
+                    serviceName: executionBundle.primary.service.displayName,
+                    sourceText: selection.rawText,
+                    outputText: executionBundle.primary.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionBundle.primary.displayText : executionBundle.primary.applyText,
+                    detectedLanguage: selection.processed.detectedLanguage,
+                    autoApplied: false,
+                    notes: "浮窗修订"
+                )
+            )
+            floatingPanel.showResult(
+                model: resultPanelModel(
+                    agent: agent,
+                    executionBundle: executionBundle,
+                    handlingMode: handlingMode,
+                    autoApplied: false,
+                    selection: selection
+                ),
+                anchorRect: selection.preferredResultWindowAnchorBounds,
+                preserveCurrentWindowPosition: true
+            )
+        } catch is CancellationError {
+            finishCancellation()
+        } catch {
+            guard !currentProcessingCancellationRequested else { return }
+            lastStatusMessage = error.localizedDescription
+            floatingPanel.showResult(
+                model: .init(
+                    title: "\(agent.name) · 修订失败",
+                    subtitle: selection.application.displayName,
+                    text: error.localizedDescription,
+                    statusText: "请求失败",
+                    statusSymbol: "exclamationmark.triangle.fill",
+                    inlinePromptPlaceholder: "输入新的修改说明后可再次尝试",
+                    onInlinePromptSubmit: { [weak self] newInstruction, displayedText in
+                        Task { @MainActor in
+                            await self?.reviseResultInFloatingPanel(
+                                instruction: newInstruction,
+                                selection: selection,
+                                agent: agent,
+                                currentResultText: currentResultText,
+                                handlingMode: handlingMode
+                            )
+                        }
+                    },
+                    primaryActionTitle: "关闭",
+                    onPrimaryAction: { [weak self] _ in
+                        self?.floatingPanel.hideResult()
+                    },
+                    secondaryActionTitle: nil,
+                    onSecondaryAction: nil,
+                    onClose: { [weak self] in
+                        self?.floatingPanel.hideResult()
+                    },
+                    serviceGroups: []
+                ),
+                anchorRect: selection.preferredResultWindowAnchorBounds,
+                preserveCurrentWindowPosition: true
+            )
+        }
+    }
+
+    private func revisedPromptInput(originalText: String, currentResultText: String, instruction: String) -> String {
+        """
+        原始文本：
+        \(originalText)
+
+        当前生成结果：
+        \(currentResultText)
+
+        用户补充要求：
+        \(instruction)
+
+        请严格根据“用户补充要求”修改“当前生成结果”，必要时回看“原始文本”校正事实与表达。只输出修改后的最终结果，不要附加解释。
+        """
+    }
+}

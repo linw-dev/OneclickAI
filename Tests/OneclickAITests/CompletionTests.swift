@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+@testable import OneclickAI
+
+func sse(_ text: String) throws -> String {
+    let data = try JSONSerialization.data(withJSONObject: ["choices": [["delta": ["content": text]]]])
+    return "data: " + String(decoding: data, as: UTF8.self)
+}
+
+@Test func streamPreservesUnicodeLiteralsAndFinalTail() throws {
+    var stream = CompletionStream(structured: false)
+    #expect(try stream.receive(": keep-alive") == .skip)
+    #expect(try stream.receive(#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#) == .skip)
+    #expect(try stream.receive(sse("data: 🍵"), elapsed: .zero) == .preview("data: 🍵"))
+    #expect(try stream.receive(sse("\n中文"), elapsed: .milliseconds(5)) == .skip)
+    #expect(try stream.receive(sse(" data:"), elapsed: .milliseconds(34)) == .preview("data: 🍵\n中文 data:"))
+    #expect(try stream.receive(sse("!"), elapsed: .milliseconds(35)) == .skip)
+    #expect(try stream.receive("data: [DONE]") == .done)
+    #expect(try stream.finish().text == "data: 🍵\n中文 data:!")
+}
+
+@Test func structuredPreviewHidesEnvelopesAndSplitEscapes() throws {
+    var stream = CompletionStream(structured: true)
+    #expect(try stream.receive(sse(#"{"transformed_text":"line\n\"ok\""#), elapsed: .zero) == .preview("line\n\"ok\""))
+    #expect(try stream.receive(sse(#"\uD83D"#), elapsed: .milliseconds(40)) == .skip)
+    #expect(try stream.receive(sse(#"\uDE80"}"#), elapsed: .milliseconds(80)) == .preview("line\n\"ok\"🚀"))
+    _ = try stream.receive("data: [DONE]")
+    #expect(try stream.finish().text == "line\n\"ok\"🚀")
+}
+
+@Test func plainCompletionWhenServerIgnoresStreamFlag() throws {
+    var stream = CompletionStream(structured: false)
+    _ = try stream.receive("{")
+    _ = try stream.receive(#""choices": [{"message":{"content":[{"text":"你好"},{"content":" 🌍"}]}}]"#)
+    _ = try stream.receive("}")
+    #expect(try stream.finish().text == "你好 🌍")
+}
+
+@Test func doesNotWriteBackIncompleteOrMalformedStreams() throws {
+    var stream = CompletionStream(structured: false)
+    _ = try stream.receive(sse("start"))
+    #expect(throws: AIServiceError.self) { try stream.finish() }
+    #expect(throws: AIServiceError.self) { try CompletionDecoder.finalize(#"{"transformed_text":"cut"#, structured: true) }
+    #expect(throws: AIServiceError.self) { try stream.receive("data: {bad json") }
+    #expect(throws: AIServiceError.self) { try stream.receive(#"data: {"error":{"message":"service down"}}"#) }
+    #expect(throws: AIServiceError.self) { try stream.receive(#"data: {"choices":[{"finish_reason":"length"}]}"#) }
+    #expect(throws: AIServiceError.self) { try CompletionDecoder.finalize("  ") }
+    #expect(throws: AIServiceError.self) { try CompletionDecoder.finalize(#"{"transformed_text":" "}"#) }
+}
+
+@Test func codeBlocksStayIntact() throws {
+    let fence = String(repeating: "\u{0060}", count: 3)
+    let markdown = "\(fence)swift\nprint(\"test\")\n\(fence)\n\n\(fence)sh\npwd\n\(fence)"
+    #expect(try CompletionDecoder.finalize(markdown).text == markdown)
+    #expect(try CompletionDecoder.finalize("    print(1)\n").text == "    print(1)\n")
+    #expect(try CompletionDecoder.finalize(#"{"transformed_text":"   some text\n"}"#).text == "   some text\n")
+    let structured = "\(fence)json\n{\"transformed_text\":\"Ready\"}\n\(fence)"
+    #expect(try CompletionDecoder.finalize(structured).text == "Ready")
+}
+
+@Test func streamBurstDoesNotQueueOneUIUpdatePerToken() throws {
+    var stream = CompletionStream(structured: false)
+    let delta = try sse("中 🌊")
+    var previews = 0
+    for tick in 0..<10_000 {
+        if case .preview = try stream.receive(delta, elapsed: .microseconds(tick * 100)) { previews += 1 }
+    }
+    #expect(previews == 31)
+    _ = try stream.receive(#"data: {"choices":[{"finish_reason":"stop"}]}"#)
+    #expect(try stream.finish().text == String(repeating: "中 🌊", count: 10_000))
+}
+
+@Test func endpointsAndRequestIdentity() throws {
+    var first = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    first.baseURL = "https://api.example.test/Deployment?version=1"
+    #expect(first.endpointURLString == "https://api.example.test/Deployment/chat/completions?version=1")
+    #expect(try HTTPTransport.endpoint(first.endpointURLString).host == "api.example.test")
+    for invalid in ["", "/v1", "file:///private/file", "https://user:pwd@example.org", "https://example.org/#hidden",
+                    "https://a.test:0", "http://a.test:88888", "http://a.test:", "https://bad url.test", "https://bad%20url.test"] {
+        #expect(throws: AIServiceError.self) { try HTTPTransport.endpoint(invalid) }
+    }
+    #expect(throws: AIServiceError.self) { try HTTPTransport.validateHeader(name: "X-Field", value: "a\r\nb") }
+    #expect(throws: AIServiceError.self) { try HTTPTransport.validateHeader(name: "Content-Length", value: "900") }
+
+    var second = first
+    second.id = UUID()
+    second.displayName = "Another name"
+    var agent = AIAgent.defaults[0]
+    let id = try OpenAICompatibleService(config: first).requestIdentity(for: agent)
+    #expect(try OpenAICompatibleService(config: second).requestIdentity(for: agent) == id)
+    var override = AgentServiceParameterOverride.fromDefinition(second.modelParameters[0])
+    override.doubleValue = 0.93
+    agent.serviceBindings = [.init(serviceID: second.id, parameterOverrides: [override])]
+    #expect(try OpenAICompatibleService(config: second).requestIdentity(for: agent) != id)
+    agent.serviceBindings = []
+    second.baseURL = first.baseURL.lowercased()
+    #expect(try OpenAICompatibleService(config: second).requestIdentity(for: agent) != id)
+}
+
+@Test func providerBaseURLDoesNotSilentlyRepairInvalidInput() throws {
+    var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    for address in ["https://a.test/with space", "https://a.test/v1\\extra", "https://a.test:/v1",
+                    "https://a.test:9999999999999999999999999/v1", "http://[::1]:0", "http://[::1]:/v1"] {
+        service.baseURL = address
+        #expect(throws: AIServiceError.self) { try HTTPTransport.endpoint(service.endpointURLString) }
+        #expect(CredentialReference(endpoint: service.endpointURLString).origin == nil)
+    }
+    for address in ["http://[::1]/v1", "http://[::1]:11434/v1", "https://api.example.test:65535/test%20path"] {
+        service.baseURL = address
+        let url = try HTTPTransport.endpoint(service.endpointURLString)
+        #expect(url.absoluteString == address + "/chat/completions")
+    }
+}

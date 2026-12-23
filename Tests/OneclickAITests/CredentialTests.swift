@@ -1,0 +1,213 @@
+import Foundation
+import Testing
+@testable import OneclickAI
+
+/// Tests use a vault scoped to a single test. No access to the login Keychain.
+final class MemoryCredentials: CredentialBackend, @unchecked Sendable {
+    enum Failure { case none, read, write, ignoreWrite }
+    private let lock = NSLock()
+    private var items: [String: Data] = [:]
+    private var failure = Failure.none
+    private var calls = 0
+    var accessCount: Int { lock.withLock { calls } }
+
+    func simulate(_ value: Failure) { lock.withLock { failure = value } }
+    func read(account: String) throws -> Data? {
+        try lock.withLock {
+            calls += 1
+            if failure == .read { throw CredentialError.unavailable(-128) }
+            return items[account]
+        }
+    }
+
+    func write(_ data: Data?, account: String) throws {
+        try lock.withLock {
+            calls += 1
+            if failure == .write { throw CredentialError.unavailable(-128) }
+            if failure != .ignoreWrite { items[account] = data }
+        }
+    }
+}
+
+@MainActor
+struct PreferenceFixture {
+    let name = "test.oneclick." + UUID().uuidString
+    let defaults: UserDefaults
+    let store: UserDefaultsStore
+    let backend = MemoryCredentials()
+    let vault: CredentialVault
+
+    init() {
+        defaults = UserDefaults(suiteName: name)!
+        store = UserDefaultsStore(defaults: defaults)
+        vault = CredentialVault(backend: backend)
+    }
+
+    func cleanUp() { defaults.removePersistentDomain(forName: name) }
+
+    func registry() -> AIServiceRegistry {
+        AIServiceRegistry(store: store, vault: vault)
+    }
+
+    func manager() -> CustomWorkflowManager {
+        CustomWorkflowManager(store: store, vault: vault)
+    }
+}
+
+@MainActor
+@Test func firstLaunchChoicesAndServiceIDsSurviveRestart() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let registry = fixture.registry()
+    #expect(registry.enabledServices.isEmpty)
+    let ids = registry.services.map(\.id)
+    let restarted = AIServiceRegistry(store: UserDefaultsStore(defaults: fixture.defaults), vault: fixture.vault)
+    #expect(restarted.services.map(\.id) == ids)
+    #expect(fixture.defaults.string(forKey: PreferenceKeys.defaultResultHandlingMode) == AIResultHandlingMode.showFloatingPanel.rawValue)
+    #expect(fixture.defaults.double(forKey: PreferenceKeys.resultFloatingDisplayDuration) == 0)
+    #expect(!HistoryStore(store: fixture.store).isRecording)
+    let last = try #require(ids.last)
+    registry.setEnabled(true, for: last)
+    #expect(registry.services.first?.id == last)
+    registry.move(draggedServiceID: last, to: ids[2])
+    #expect(registry.services[3].id == last)
+    #expect(registry.services.map(\.priority) == Array(ids.indices))
+    #expect(fixture.registry().services == registry.services)
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
+@Test func existingPreferencesKeepHistoryAndExplicitWindowChoices() throws {
+    let name = "test.existing." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set(Data("[]".utf8), forKey: PreferenceKeys.agents)
+    defaults.set(false, forKey: PreferenceKeys.autoApplyReplacement)
+    defaults.set(14.0, forKey: PreferenceKeys.resultFloatingDisplayDuration)
+    let store = UserDefaultsStore(defaults: defaults)
+    #expect(defaults.string(forKey: PreferenceKeys.defaultResultHandlingMode) == AIResultHandlingMode.showFloatingPanel.rawValue)
+    #expect(defaults.double(forKey: PreferenceKeys.resultFloatingDisplayDuration) == 14)
+    #expect(HistoryStore(store: store).isRecording)
+}
+
+@MainActor
+@Test func migrationOnlyCommitsAfterVerificationAndNeverSerializesASecret() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let key = PreferenceKeys.serviceConfigs
+    var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    service.isEnabled = true
+    service.apiKey = "example-migration-secret"
+    let safeData = try JSONEncoder().encode(service)
+    #expect(!String(decoding: safeData, as: UTF8.self).contains(service.apiKey))
+    var legacy = try #require(JSONSerialization.jsonObject(with: safeData) as? [String: Any])
+    legacy["apiKey"] = service.apiKey
+    let original = try JSONSerialization.data(withJSONObject: [legacy])
+    fixture.defaults.set(original, forKey: key)
+    let registry = fixture.registry()
+    #expect(registry.needsMigration)
+    #expect(registry.enabledServices.isEmpty)
+    #expect(registry.services.first?.apiKey.isEmpty == true)
+    for failure in [MemoryCredentials.Failure.read, .write, .ignoreWrite] {
+        fixture.backend.simulate(failure)
+        await registry.migrateIfNeeded()
+        registry.setEnabled(false, for: service.id)
+        #expect(registry.needsMigration && !registry.canEdit)
+        #expect(registry.storageIssue != nil)
+        #expect(fixture.defaults.data(forKey: key) == original)
+    }
+    fixture.backend.simulate(.none)
+    await registry.migrateIfNeeded()
+    #expect(registry.canEdit && !registry.needsMigration)
+    #expect(registry.storageIssue == nil)
+    let disk = try #require(fixture.defaults.data(forKey: key))
+    #expect(!String(decoding: disk, as: UTF8.self).contains(service.apiKey))
+    let count = fixture.backend.accessCount
+    let restarted = fixture.registry()
+    let migrated = try #require(restarted.enabledServices.first)
+    #expect(fixture.backend.accessCount == count)
+    let values = try await fixture.vault.values(migrated.references, for: migrated.endpointURLString, in: .providers)
+    #expect(values[service.id] == service.apiKey)
+}
+
+@MainActor
+@Test func credentialsAreScopedToTheSavedOriginAndDeletionIsRecoverable() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let registry = fixture.registry()
+    var config = registry.addCustomService()
+    #expect(registry.services.first == config)
+    config.baseURL = "https://example.test/v1"
+    registry.update(config)
+    #expect(fixture.registry().services.first == config)
+    let success = try await registry.setAPIKey("example-value", for: config.id)
+    #expect(success)
+    let ref = try #require(fixture.registry().services.first { $0.id == config.id }?.credential)
+    #expect(ref.matches("https://EXAMPLE.test:443/v2"))
+    for unsafe in ["https://elsewhere.test/v1", "http://example.test/v1", "https://example.test:8443/v1"] {
+        await #expect(throws: CredentialError.self) {
+            _ = try await fixture.vault.values([ref], for: unsafe, in: .providers)
+        }
+    }
+    fixture.backend.simulate(.write)
+    let deleted = await registry.delete(config)
+    #expect(!deleted)
+    #expect(registry.services.contains { $0.id == config.id })
+    fixture.backend.simulate(.none)
+    registry.setEnabled(true, for: config.id)
+    registry.setEnabled(false, for: config.id)
+    #expect(fixture.registry().services.contains { $0.credential == ref })
+    let removed = await registry.delete(config)
+    #expect(removed)
+    #expect(try fixture.backend.read(account: "providers") == nil)
+    #expect(!fixture.registry().services.contains { $0.id == config.id })
+}
+
+@MainActor
+@Test func workflowHeaderMigrationAndEditing() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let key = PreferenceKeys.customWorkflows
+    let original = #"[{"name":"Résumé","endpointURL":"https://flows.example.test","apiKeyHeaderName":"Authorization","apiKeyHeaderPrefix":"Bearer ","apiKey":"old-value"}]"#
+    fixture.defaults.set(Data(original.utf8), forKey: key)
+    let manager = fixture.manager()
+    #expect(manager.needsMigration)
+    await manager.migrateIfNeeded()
+    var workflow = try #require(manager.workflows.first)
+    let header = try #require(workflow.customHeaders.first)
+    #expect(header.value.isEmpty)
+    let values = try await fixture.vault.values(workflow.references, for: workflow.endpointURL, in: .workflows)
+    #expect(values[header.id] == "Bearer old-value")
+    workflow.name = "New "
+    let another = CustomWorkflowHeader()
+    workflow.customHeaders.append(another)
+    manager.update(workflow)
+    #expect(manager.workflows.first?.name == "New ")
+    #expect(manager.workflows.first?.customHeaders.last == another)
+    workflow.customHeaders[1].name = "X-Example"
+    manager.update(workflow)
+    let saved = try await manager.setHeaderValue("new-value", headerID: another.id, workflowID: workflow.id)
+    #expect(saved)
+    let disk = try #require(fixture.defaults.data(forKey: key))
+    #expect(!String(decoding: disk, as: UTF8.self).contains("-value"))
+    let restored = try #require(fixture.manager().workflows.first)
+    #expect(restored.references.count == 2)
+    let removed = await manager.removeHeader(header.id, from: workflow.id)
+    #expect(removed)
+    #expect(fixture.manager().workflows.first?.customHeaders.count == 1)
+    await manager.delete(workflow)
+    #expect(try fixture.backend.read(account: "workflows") == nil)
+}
+
+@MainActor
+@Test func unreadablePreferencesArePreserved() async {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let damaged = Data("not JSON".utf8)
+    fixture.defaults.set(damaged, forKey: PreferenceKeys.serviceConfigs)
+    let registry = fixture.registry()
+    #expect(registry.isDamaged && !registry.canEdit)
+    await registry.resetToDefaults()
+    #expect(fixture.defaults.data(forKey: PreferenceKeys.serviceConfigs) == damaged)
+    #expect(fixture.backend.accessCount == 0)
+}

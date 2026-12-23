@@ -1,0 +1,6 @@
+"menu.title" = "OneclickAI";
+"settings.title" = "设置";
+"progress.processing" = "处理中";
+"progress.hint" = "提示";
+"agent.name.required" = "请输入 Agent 名称";
+"agent.prompt.required" = "请输入系统 Prompt";

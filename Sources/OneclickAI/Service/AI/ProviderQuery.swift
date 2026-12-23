@@ -1,0 +1,114 @@
+import Foundation
+
+/// A snapshot of who can receive this input. New submissions and follow-ups
+/// build a fresh plan so changes to the provider list take effect immediately.
+struct ProviderQuery: Sendable {
+    enum Progress: Sendable {
+        case started
+        case preview(String)
+        case finished(AIServiceParallelResult, count: Int)
+    }
+
+    typealias Observer = @MainActor @Sendable (Int, Progress) -> Void
+    typealias Request = @Sendable (
+        AIServiceConfig, String, AIAgent, @escaping OpenAICompatibleService.Preview
+    ) async throws -> AIServiceExecutionResult
+
+    private struct Reply: Sendable {
+        let index: Int
+        let result: Result<AIServiceExecutionResult, Error>
+    }
+
+    let agent: AIAgent
+    let services: [AIServiceConfig]
+    let duplicateCount: Int
+    let limit: Int
+    var compares: Bool { limit > 1 }
+
+    init(agent: AIAgent, services: [AIServiceConfig], mode: AIResultHandlingMode,
+         compare: Bool, maximumConcurrent: Int) {
+        self.agent = agent
+        let eligible = services.filter { $0.isEnabled && agent.isServiceIncluded($0.id) }
+        var seen = Set<OpenAICompatibleService.RequestIdentity>()
+        let distinct = eligible.count <= 1 ? eligible : eligible.filter { service in
+            // Invalid configurations still deserve a visible error at execution.
+            guard let identity = try? OpenAICompatibleService(config: service).requestIdentity(for: agent)
+            else { return true }
+            return seen.insert(identity).inserted
+        }
+        self.services = distinct
+        duplicateCount = eligible.count - distinct.count
+        // Auto-write modes must never turn into a race between providers.
+        let concurrent = mode == .showFloatingPanel && compare ? min(max(2, maximumConcurrent), 4) : 1
+        limit = min(concurrent, distinct.count)
+    }
+
+    @MainActor
+    func run(
+        _ text: String,
+        request: @escaping Request = { service, input, agent, preview in
+            try await OpenAICompatibleService(config: service)
+                .streamTransform(text: input, agent: agent, onUpdate: preview)
+        },
+        onUpdate: @escaping Observer = { _, _ in }
+    ) async throws -> AIServiceExecutionBundle {
+        try Task.checkCancellation()
+        guard !services.isEmpty else { throw AIServiceError.noEnabledService }
+
+        return try await withThrowingTaskGroup(of: Reply.self) { group in
+            var primary: AIServiceExecutionResult?
+            var failure: Error?
+            var ordered = [AIServiceParallelResult?](repeating: nil, count: services.count)
+            var finished = 0
+            var next = 0
+
+            @MainActor func startNext() throws {
+                try Task.checkCancellation()
+                let index = next
+                next += 1
+                let service = services[index]
+                onUpdate(index, .started)
+                group.addTask { [agent] in
+                    try Task.checkCancellation()
+                    do {
+                        let result = try await request(service, text, agent) { partial in
+                            if !Task.isCancelled { onUpdate(index, .preview(partial)) }
+                        }
+                        return Reply(index: index, result: .success(result))
+                    } catch {
+                        if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                            throw CancellationError()
+                        }
+                        return Reply(index: index, result: .failure(error))
+                    }
+                }
+            }
+
+            while next < limit { try startNext() }
+            while let reply = try await group.next() {
+                try Task.checkCancellation()
+                let row: AIServiceParallelResult
+                switch reply.result {
+                case .success(let result):
+                    row = .init(service: services[reply.index], text: result.text,
+                                errorMessage: nil, isPrimary: primary == nil)
+                    if primary == nil { primary = result }
+                case .failure(let error):
+                    if !compares || failure == nil { failure = error }
+                    row = .init(service: services[reply.index], text: nil,
+                                errorMessage: error.localizedDescription, isPrimary: false)
+                }
+                ordered[reply.index] = row
+                finished += 1
+                onUpdate(reply.index, .finished(row, count: finished))
+                try Task.checkCancellation()
+                if !compares, let primary { return AIServiceExecutionBundle(primary: primary) }
+                if next < services.count { try startNext() }
+            }
+
+            try Task.checkCancellation()
+            guard let primary else { throw failure ?? AIServiceError.noEnabledService }
+            return AIServiceExecutionBundle(primary: primary, parallelResults: ordered.compactMap { $0 })
+        }
+    }
+}

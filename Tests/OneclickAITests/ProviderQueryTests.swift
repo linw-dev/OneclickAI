@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+@testable import OneclickAI
+
+private func providers(_ count: Int) -> [AIServiceConfig] {
+    (0..<count).map { index in
+        var config = AIServiceConfig.preset(kind: .openAI, priority: index)
+        config.baseURL = "https://provider-\(index).invalid/v1"
+        config.isEnabled = true
+        config.model = "model-\(index)"
+        return config
+    }
+}
+
+@Test func queryRespectsExclusionsAndDistinctCredentials() {
+    var services = providers(3)
+    services[0].isEnabled = false
+    var agent = AIAgent.defaults[0]
+    agent.excludedServiceIDs = [services[1].id]
+    var duplicate = services[2]
+    duplicate.id = UUID()
+    duplicate.displayName = "Second name for the same request"
+    services.append(duplicate)
+    var separate = duplicate
+    separate.id = UUID()
+    separate.credential = CredentialReference(endpoint: separate.baseURL)
+    services.append(separate)
+    let query = ProviderQuery(agent: agent, services: services, mode: .showFloatingPanel, compare: true, maximumConcurrent: 6)
+    #expect(query.services.map(\.id) == [services[2].id, separate.id])
+    #expect(query.duplicateCount == 1 && query.limit == 2)
+    let onlyOne = ProviderQuery(agent: agent, services: Array(services.dropLast()), mode: .showFloatingPanel,
+                                compare: true, maximumConcurrent: 3)
+    #expect(onlyOne.services.count == 1 && !onlyOne.compares)
+}
+
+@MainActor
+@Test(arguments: [AIResultHandlingMode.appendAfterSelection, .replaceSelection, .showFloatingPanel])
+func autoWriteAndSequentialRequestsStopAfterFirstSuccess(mode: AIResultHandlingMode) async throws {
+    let response = #"{"choices":[{"message":{"content":"ready"},"finish_reason":"stop"}]}"#
+    let mock = MockTransport([.init(401, "denied"), .init(200, response), .init(200, response)])
+    let services = (0..<3).map { index in
+        var config = mock.provider(stream: false)
+        config.model = "model-\(index)"
+        return config
+    }
+    let query = ProviderQuery(agent: AIAgent.defaults[0], services: services, mode: mode,
+                              compare: mode != .showFloatingPanel, maximumConcurrent: 4)
+    #expect(query.limit == 1)
+    let bundle = try await query.run("plain input", request: { service, text, agent, preview in
+        try await OpenAICompatibleService(config: service, session: mock.session)
+            .streamTransform(text: text, agent: agent, onUpdate: preview)
+    })
+    #expect(bundle.primary.service.id == services[1].id)
+    #expect(bundle.primary.text == "ready")
+    #expect(bundle.parallelResults.isEmpty)
+    #expect(mock.calls.compactMap { $0.json?["model"] as? String } == ["model-0", "model-1"])
+}
+
+/// Hold the first request until the rest have drained, independent of scheduling order.
+private actor ReplyGate {
+    var open = false
+    func release() { open = true }
+    func wait() async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !open {
+            guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: [1, 3, 10])
+func comparisonLimitsConcurrencyAndKeepsPriorityOrder(configured: Int) async throws {
+    let services = providers(7)
+    let gate = ReplyGate()
+    let query = ProviderQuery(agent: AIAgent.defaults[0], services: services, mode: .showFloatingPanel,
+                              compare: true, maximumConcurrent: configured)
+    var active = Set<Int>()
+    var peak = 0
+    var completed = [Int]()
+    var previews = [Int: String]()
+    let result = try await query.run("demo", request: { config, text, _, preview in
+        if config.priority == 0 { try await gate.wait() }
+        if config.priority == 2 { throw AIServiceError.httpError(401, "denied") }
+        await preview("preview \(config.priority)")
+        return .init(text: "\(text) \(config.priority)", service: config, rawText: "raw")
+    }, onUpdate: { index, event in
+        switch event {
+        case .started:
+            active.insert(index)
+            peak = max(peak, active.count)
+        case .preview(let text):
+            #expect(active.contains(index))
+            previews[index] = text
+        case .finished(let row, let count):
+            #expect(active.remove(index) != nil)
+            completed.append(index)
+            #expect(count == completed.count)
+            #expect(row.service.id == services[index].id)
+            if count == services.count - 1 { Task { await gate.release() } }
+        }
+    })
+    #expect(active.isEmpty && peak == min(4, max(2, configured)))
+    #expect(completed.last == 0 && completed.count == services.count)
+    #expect(result.parallelResults.map(\.id) == services.map(\.id))
+    #expect(result.parallelResults[2].errorMessage?.contains("401") == true)
+    #expect(previews.count == 6 && previews[0] == "preview 0")
+    let firstSuccess = try #require(completed.first { $0 != 2 })
+    #expect(result.primary.service.id == services[firstSuccess].id)
+    #expect(result.parallelResults.filter(\.isPrimary).map(\.id) == [result.primary.service.id])
+}
+
+@MainActor
+@Test func cancellingAComparisonNeverStartsTheQueue() async throws {
+    let gate = ReplyGate()
+    let query = ProviderQuery(agent: AIAgent.defaults[0], services: providers(8), mode: .showFloatingPanel,
+                              compare: true, maximumConcurrent: 2)
+    var started = [Int]()
+    var completed = 0
+    let task = Task {
+        try await query.run("demo", request: { config, text, _, _ in
+            try await gate.wait()
+            return .init(text: text, service: config, rawText: text)
+        }, onUpdate: { index, event in
+            switch event {
+            case .started: started.append(index)
+            case .finished: completed += 1
+            case .preview: break
+            }
+        })
+    }
+    let deadline = ContinuousClock.now + .seconds(2)
+    while started.count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    task.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+    #expect(started == [0, 1] && completed == 0)
+}
+
+@MainActor
+@Test func cancelledProviderDoesNotFallThroughToAnotherRecipient() async {
+    let query = ProviderQuery(agent: AIAgent.defaults[0], services: providers(3), mode: .replaceSelection,
+                              compare: false, maximumConcurrent: 2)
+    var started = [Int]()
+    do {
+        _ = try await query.run("demo", request: { _, _, _, _ in throw URLError(.cancelled) },
+                                onUpdate: { index, event in if case .started = event { started.append(index) } })
+        Issue.record("Expected cancellation")
+    } catch {
+        #expect(error is CancellationError)
+    }
+    #expect(started == [0])
+}

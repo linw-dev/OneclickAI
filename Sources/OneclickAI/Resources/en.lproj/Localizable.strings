@@ -1,0 +1,6 @@
+"menu.title" = "OneclickAI";
+"settings.title" = "Settings";
+"progress.processing" = "Processing";
+"progress.hint" = "Hint";
+"agent.name.required" = "Agent name is required";
+"agent.prompt.required" = "System prompt is required";

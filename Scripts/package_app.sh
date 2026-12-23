@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_NAME="OneclickAI"
+BUNDLE_ID="com.oneclickai.menubar"
+VERSION="$(cat VERSION)"
+BUILD_DIR="Build"
+BUILD_FLAGS=(-c release)
+case "${1:-}" in
+  --preview)
+    BUNDLE_ID="com.oneclickai.preview"
+    BUILD_DIR="$BUILD_DIR/Preview" ;;
+  --universal)
+    BUILD_DIR="$BUILD_DIR/Universal"
+    BUILD_FLAGS+=(--arch arm64 --arch x86_64 --scratch-path .build/universal)
+    swift build "${BUILD_FLAGS[@]}" ;;
+  "") ;;
+  *) echo "usage: $0 [--preview|--universal]" >&2; exit 2 ;;
+esac
+mkdir -p "$BUILD_DIR"
+STAGE="$(mktemp -d "$BUILD_DIR/.package.XXXXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+APP_BUNDLE="$STAGE/${APP_NAME}.app"
+CONTENTS_DIR="$APP_BUNDLE/Contents"
+MACOS_DIR="$CONTENTS_DIR/MacOS"
+RESOURCES_DIR="$CONTENTS_DIR/Resources"
+BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
+EXECUTABLE="$BIN_DIR/${APP_NAME}"
+PROJECT_LICENSE="LICENSE"
+THIRD_PARTY_NOTICES="Sources/OneclickAI/Resources/ThirdPartyNotices.txt"
+
+test -x "$EXECUTABLE"
+test -s Build/OneclickAI.icns
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+
+cp "$EXECUTABLE" "$MACOS_DIR/$APP_NAME"
+chmod +x "$MACOS_DIR/$APP_NAME"
+# Strip debug paths and local symbols from the staged copy only. Leave the
+# SwiftPM product and dSYM intact for debugging, then sign the finished bundle.
+if codesign -d "$MACOS_DIR/$APP_NAME" >/dev/null 2>&1; then
+  codesign --remove-signature "$MACOS_DIR/$APP_NAME"
+fi
+xcrun strip -S -x "$MACOS_DIR/$APP_NAME"
+
+for name in OneclickAI_OneclickAI KeyboardShortcuts_KeyboardShortcuts; do
+  cp -R "$BIN_DIR/$name.bundle" "$RESOURCES_DIR/"
+done
+cp Build/OneclickAI.icns "$RESOURCES_DIR/"
+cp "$PROJECT_LICENSE" "$RESOURCES_DIR/OneclickAI-LICENSE.txt"
+cp "$THIRD_PARTY_NOTICES" "$RESOURCES_DIR/"
+
+cat > "$CONTENTS_DIR/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>zh-Hans</string>
+  <key>CFBundleExecutable</key>
+  <string>${APP_NAME}</string>
+  <key>CFBundleIconFile</key>
+  <string>OneclickAI.icns</string>
+  <key>CFBundleIdentifier</key>
+  <string>${BUNDLE_ID}</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>${APP_NAME}</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>${VERSION}</string>
+  <key>CFBundleVersion</key>
+  <string>110</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>OneclickAI 需要访问你配置的本地或局域网 AI 服务。</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+</dict>
+</plist>
+PLIST
+
+plutil -lint "$CONTENTS_DIR/Info.plist"
+codesign --force --sign - "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
+if [[ "${1:-}" == "--universal" ]]; then
+  for arch in arm64 x86_64; do
+    xcrun lipo "$MACOS_DIR/$APP_NAME" -verify_arch "$arch"
+  done
+  xcrun lipo "$MACOS_DIR/$APP_NAME" -info
+fi
+
+DESTINATION="$BUILD_DIR/$APP_NAME.app"
+if [[ -d "$DESTINATION" ]]; then
+  mv "$DESTINATION" "$STAGE/previous.app"
+fi
+if ! mv "$APP_BUNDLE" "$DESTINATION"; then
+  [[ ! -d "$STAGE/previous.app" ]] || mv "$STAGE/previous.app" "$DESTINATION"
+  exit 1
+fi
+echo "Packaged $DESTINATION"
