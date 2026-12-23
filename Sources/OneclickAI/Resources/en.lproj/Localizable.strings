@@ -799,3 +799,4 @@
 "无法按 HTML 解析响应，请检查%@和响应格式。" = "Could not read the HTML. Check the %@ and response format.";
 "%@无效，请检查语法。" = "Invalid %@. Check the syntax.";
 "字段路径无效，请使用 data[0].text 这样的格式。" = "Invalid field path. Use a path like data[0].text.";
+"文本响应不是有效的 UTF-8，已停止写回。" = "The text response is invalid UTF-8. Write-back stopped.";

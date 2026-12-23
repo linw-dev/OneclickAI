@@ -159,3 +159,24 @@ func benchmarkWorkbenchText() {
     print(String(format: "Draft %d bytes | prefix check %.2f → %.2f µs | count lines %.2f → %.2f µs",
                  original.utf8.count, reference, current, previousLines, currentLines))
 }
+
+/// Both sides evaluate identical XPath selectors on identical bytes. The old
+/// workflow parsed a document for each field. The new parser lasts one reply.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
+func benchmarkWorkflowHTML() throws {
+    let rows = String(repeating: "<p>OneclickAI offline preview</p>", count: 2_000)
+    let html = "<html><body><h1>Review</h1>\(rows)<strong>Friday</strong></body></html>"
+    let fields = ["//h1/text()", "//strong/text()", "//aside/text()"]
+    let expected = ["Review", "Friday", ""]
+    func extract(_ shared: Bool) -> [String] {
+        let sample = WorkflowTextResponse(html)
+        return fields.map { path in
+            let response = shared ? sample : WorkflowTextResponse(html)
+            return (try? response.extract(expression: path, mode: .xpath, label: "Test")) ?? ""
+        }
+    }
+    let before = medianTime(iterations: 2, expected: expected) { extract(false) }
+    let after = medianTime(iterations: 2, expected: expected) { extract(true) }
+    print(String(format: "Workflow HTML %d bytes | three parses %.2f µs | one parse %.2f µs",
+                 html.utf8.count, before, after))
+}

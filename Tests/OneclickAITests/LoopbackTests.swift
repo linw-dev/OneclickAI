@@ -49,6 +49,16 @@ func loopbackTransport() async throws {
     #expect(projected.displayText == "Check")
     #expect(projected.applyText == "  Line \"1\"\n🍵\n")
 
+    let invalid = CustomWorkflow(name: "UTF-8", endpointURL: address + "/invalid-text",
+                                 httpMethod: .get, responseBodyMode: .plainText, requestBodyTemplate: "")
+    let invalidClient = CustomWorkflowService(workflow: invalid, session: session, vault: vault)
+    do {
+        _ = try await invalidClient.execute(selection: selection)
+        Issue.record("A malformed string must not be written back with replacement characters")
+    } catch let error as AIServiceError {
+        #expect(error.localizedDescription.contains("UTF-8"))
+    }
+
     // The wire size fits the limit. The decoded body is much larger.
     let request = URLRequest(url: try #require(URL(string: address + "/gzip")))
     do {

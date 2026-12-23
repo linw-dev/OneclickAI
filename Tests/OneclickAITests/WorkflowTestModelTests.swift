@@ -148,3 +148,27 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     #expect(checked.applyText == "hello" && checked.errorText == nil)
     #expect(mock.calls.isEmpty)
 }
+
+@MainActor
+@Test func htmlMappingsShareOneResponseAndNeverReuseAnotherDocument() async throws {
+    var workflow = CustomWorkflow(name: "Markup", responseBodyMode: .plainText,
+                                  responseTextExtractionMode: .cssSelector,
+                                  responseDisplayPath: "div > h1", responseApplyPath: "#text", responseErrorPath: ".issue")
+    let mock = MockTransport([])
+    let selection = sampleSelection(raw: "example")
+    for index in 0..<4 {
+        if index == 2 {
+            workflow.responseTextExtractionMode = .xpath
+            workflow.responseDisplayPath = "//div/h1/text()"
+            workflow.responseApplyPath = "//p/text()"
+            workflow.responseErrorPath = "//span/text()"
+        }
+        let service = CustomWorkflowService(workflow: workflow, session: mock.session)
+        let source = #"<html><body><div><h1>Title \#(index)</h1><p id="text">Value \#(index)</p><span class="issue">false</span></div></body></html>"#
+        let value = try await service.simulate(selection: selection, response: source)
+        #expect(value.displayText == "Title \(index)" && value.applyText == "Value \(index)")
+        #expect(value.errorText == "false")
+        try value.validateForExecution()
+    }
+    #expect(mock.calls.isEmpty)
+}

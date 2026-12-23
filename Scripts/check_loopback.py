@@ -67,6 +67,9 @@ class Fixture(BaseHTTPRequestHandler):
                 self.server.calls["models"] += 1
                 return self.reply(200, encoded({"data": [{"id": "example-2"}, {"id": "example"}]}),
                                   {"Set-Cookie": "fixture=ignored; Path=/"})
+            if self.path == "/invalid-text" and not authorization:
+                self.server.calls["invalid"] += 1
+                return self.reply(200, b"denied\xff", {"Content-Type": "text/plain"})
             if self.path == "/gzip" and not authorization:
                 self.server.calls["gzip"] += 1
                 return self.reply(200, gzip.compress(b"x" * 65536), {"Content-Encoding": "gzip"})
@@ -115,12 +118,12 @@ def main():
             env = {**os.environ, "ONECLICK_LOOPBACK_PORT": str(server.server_port)}
             subprocess.run(["swift", "test", "--disable-xctest", "--no-parallel", "--filter", "loopbackTransport"],
                            env=env, check=True, timeout=300)
-            expected = Counter(models=1, stream=1, retry=2, redirect=1, denied=1, workflow=1, gzip=1, cancel=1)
+            expected = Counter(models=1, stream=1, retry=2, redirect=1, denied=1, workflow=1, invalid=1, gzip=1, cancel=1)
             if server.calls != expected:
                 raise SystemExit("Unexpected request, cookie, redirect or retry count")
             if not server.disconnected.wait(3):
                 raise SystemExit("The cancelled stream connection stayed open")
-            print("Verified 9 loopback requests, including split UTF-8, gzip limits and socket cancellation.")
+            print("Verified 10 loopback requests, including split and invalid UTF-8, gzip limits and socket cancellation.")
         finally:
             server.shutdown()
             worker.join()
