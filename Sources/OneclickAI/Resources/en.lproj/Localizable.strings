@@ -762,3 +762,4 @@
 "此供应商已获选。新增的供应商默认不参与，除非你手动启用它们或选择“全部启用”。" = "This provider is allowed. New providers stay excluded until you add them here or choose Include all.";
 "此供应商不会收到内容。选择“重新启用”可把它加入允许列表。" = "This provider receives no text. Use Re-enable to add it to the allowed list.";
 "仅向这个配置发送内容。新增的供应商默认不参与。" = "Send only to this configuration. New providers stay excluded.";
+"定位到原文" = "Go to error";

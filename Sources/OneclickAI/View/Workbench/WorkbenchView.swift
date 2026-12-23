@@ -14,6 +14,7 @@ struct WorkbenchView: View {
     @ViewState private var noClipboardText = false
     @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
+    @ViewState private var editor = NativeTextPane.Editor()
 
     private var agent: AIAgent? {
         let id = isDevice ? deviceAgentID : agentID
@@ -43,7 +44,7 @@ struct WorkbenchView: View {
             header
             if isLocal { tools } else { agentControls }
             HStack(alignment: .top, spacing: 14) {
-                editor
+                inputPane
                 output
             }
             setupRow
@@ -177,7 +178,7 @@ struct WorkbenchView: View {
         .buttonStyle(.link)
     }
 
-    private var editor: some View {
+    private var inputPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Label(tr("原文"), systemImage: "text.alignleft").font(.headline)
@@ -188,7 +189,7 @@ struct WorkbenchView: View {
                 if model.canRestore {
                     Button {
                         model.restoreInput()
-                        inputFocused = true
+                        editor.focus()
                     } label: {
                         Label(tr("撤销"), systemImage: "arrow.uturn.backward")
                     }
@@ -198,7 +199,7 @@ struct WorkbenchView: View {
                 Button {
                     if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
                         model.replaceInput(with: text)
-                        inputFocused = true
+                        editor.focus()
                     } else {
                         noClipboardText = true
                     }
@@ -208,7 +209,7 @@ struct WorkbenchView: View {
                 .buttonStyle(.borderless)
                 Button {
                     model.replaceInput(with: "")
-                    inputFocused = true
+                    editor.focus()
                 } label: {
                     Image(systemName: "xmark.circle").frame(width: 22, height: 22)
                 }
@@ -226,11 +227,9 @@ struct WorkbenchView: View {
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 5)
                 }
-                TextEditor(text: Binding(get: { model.input }, set: { model.edit($0) }))
-                    .scrollContentBackground(.hidden)
-                    .autocorrectionDisabled()
+                NativeTextPane(text: model.input, monospaced: isJSON, label: tr("原文"),
+                               inset: .zero, editor: editor, onEdit: { model.edit($0) })
                     .focused($inputFocused)
-                    .accessibilityLabel(tr("原文"))
             }
             .font(textFont)
             .lineSpacing(5)
@@ -285,7 +284,7 @@ struct WorkbenchView: View {
                 Spacer()
                 Button {
                     model.replaceInput(with: model.result)
-                    inputFocused = true
+                    editor.focus()
                 } label: {
                     Label(tr("用作原文"), systemImage: "arrow.turn.up.left")
                 }
@@ -297,33 +296,25 @@ struct WorkbenchView: View {
             Divider()
             if model.result.isEmpty {
                 emptyOutput
-            } else if model.issue != nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let issue = model.issue {
-                        Label(issue, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
-                            .padding(.horizontal, 14).padding(.top, 10)
-                    }
-                    LongResultView(text: model.result, monospaced: isJSON)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.result.utf8.count > 32_768 {
-                LongResultView(text: model.result, monospaced: isJSON)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    Text(verbatim: model.result)
-                        .font(textFont)
-                        .lineSpacing(5)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(18)
+                if let issue = model.issue {
+                    Label(issue, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
+                        .padding(.horizontal, 14).padding(.top, 10)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                NativeTextPane(text: model.result, monospaced: isJSON)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
             HStack {
-                Text(tr("\(model.resultCount) 字符")).foregroundStyle(.secondary).monospacedDigit()
+                Group {
+                    if let count = model.resultCount {
+                        Text(tr("\(count) 字符"))
+                    } else {
+                        Text(model.result.utf8.count.formatted(.byteCount(style: .file)))
+                    }
+                }
+                .foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button {
                     copied = PasteboardManager.shared.copy(model.result)
@@ -364,6 +355,16 @@ struct WorkbenchView: View {
         VStack(spacing: 8) {
             if let issue = model.issue {
                 Text(issue).textSelection(.enabled)
+                if let location = model.jsonIssue {
+                    Button(tr("定位到原文")) {
+                        let input = model.input
+                        Task {
+                            let range = await location.selection(in: input)
+                            guard model.jsonIssue == location, model.input.utf8.elementsEqual(input.utf8) else { return }
+                            editor.focus(selecting: range)
+                        }
+                    }
+                }
             } else {
                 Text(outputHint).foregroundStyle(.secondary)
                 if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {

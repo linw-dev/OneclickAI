@@ -11,8 +11,9 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var input = TextTool.joinLines.example
     @Published private(set) var inputCount: Int? = TextTool.joinLines.example.count
     @Published private(set) var result = ""
-    @Published private(set) var resultCount = 0
+    @Published private(set) var resultCount: Int? = 0
     @Published private(set) var issue: String?
+    @Published private(set) var jsonIssue: JSONIssue?
     @Published private(set) var isRunning = false
     @Published private(set) var isPreparing = false
     @Published private(set) var stopped = false
@@ -35,8 +36,9 @@ final class WorkbenchModel: ObservableObject {
     init(deviceModel: any DeviceTextModel = AppleTextModel()) {
         self.deviceModel = deviceModel
         result = (try? tool.transform(input)) ?? ""
-        resultCount = result.count
-        changeSummary = Self.summary(for: steps, from: input, to: result, inputCount: inputCount ?? 0, resultCount: resultCount)
+        let count = result.count
+        resultCount = count
+        changeSummary = Self.summary(for: steps, from: input, to: result, inputCount: inputCount ?? 0, resultCount: count)
     }
 
     func select(_ next: Mode) {
@@ -100,6 +102,7 @@ final class WorkbenchModel: ObservableObject {
         changeSummary = ""
         stopped = false
         issue = nil
+        jsonIssue = nil
         if mode != .local && SelectionPreprocessor.exceedsAgentLimit(input) {
             inputCount = nil
             issue = SelectionPreprocessor.lengthWarning
@@ -134,7 +137,8 @@ final class WorkbenchModel: ObservableObject {
                 self.changeSummary = value.summary
             } catch {
                 guard let self, generation == self.generation else { return }
-                self.issue = (error as? JSONIssue)?.userMessage ?? error.localizedDescription
+                self.jsonIssue = error as? JSONIssue
+                self.issue = self.jsonIssue?.userMessage ?? error.localizedDescription
             }
         }
     }
@@ -221,11 +225,15 @@ final class WorkbenchModel: ObservableObject {
                 let response = try await operation(prepared.text) { [weak self] preview in
                     guard let self, self.generation == generation else { return }
                     self.result = preview
-                    self.resultCount = preview.count
+                    // Counting all graphemes on every update grows quadratically.
+                    // Use byte progress during long streams and count the final text once.
+                    self.resultCount = preview.utf8.count <= 8_192 ? preview.count : nil
                 }
+                try Task.checkCancellation()
+                let count = await Self.characterCount(response)
                 guard let self, self.generation == generation else { return }
                 self.result = response
-                self.resultCount = response.count
+                self.resultCount = count
             } catch {
                 guard let self, self.generation == generation, !Task.isCancelled else { return }
                 self.issue = error.localizedDescription

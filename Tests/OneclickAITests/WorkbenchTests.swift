@@ -70,9 +70,9 @@ import Testing
     #expect(model.resultCount == expected.count)
     #expect(!model.isPreparing && model.issue == nil)
 
-    let scroll = LongResultView.makeScrollView()
+    let scroll = NativeTextPane.makeScrollView()
     scroll.frame = NSRect(x: 0, y: 0, width: 400, height: 260)
-    let preview = LongResultView(text: model.result, monospaced: false)
+    let preview = NativeTextPane(text: model.result, monospaced: false)
     preview.apply(to: scroll)
     let text = try #require(scroll.documentView as? NSTextView)
     #expect(text.isSelectable && !text.isEditable)

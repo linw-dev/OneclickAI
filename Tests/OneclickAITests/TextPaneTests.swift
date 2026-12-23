@@ -1,0 +1,128 @@
+import AppKit
+import OneclickCore
+import Testing
+@testable import OneclickAI
+
+@Test func jsonPositionsUseGraphemesAndSelectTheActualComma() async throws {
+    for (source, expected) in [
+        ("{\r\n  \"🌱\": [\"e\u{301}\", \"中文\",\r\n  ]\r\n}", ","),
+        ("{\"👩🏽‍💻\":42,   }", ","),
+        ("{\"é\":3 ?}", "?"),
+        ("[1,2,", ""),
+        ("[1,\n  truX]", "truX"),
+        ("{\"组合\u{301}\" 9}", "9"),
+    ] {
+        do {
+            _ = try TextTool.formatJSON.apply(to: source)
+            Issue.record("Expected a JSON issue")
+        } catch let issue as JSONIssue {
+            let selected = await issue.selection(in: source)
+            let range = try #require(selected)
+            #expect((source as NSString).substring(with: range) == expected)
+            if expected.isEmpty { #expect(range.location == source.utf16.count) }
+        }
+    }
+}
+
+@MainActor
+@Test func jsonLocationsClearWhenTheUserEditsOrChangesTools() async throws {
+    let model = WorkbenchModel()
+    model.select(TextTool.formatJSON)
+    model.replaceInput(with: "[1,]")
+    let deadline = ContinuousClock.now + .seconds(2)
+    while model.jsonIssue == nil && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    let issue = try #require(model.jsonIssue)
+    let selection = await issue.selection(in: model.input)
+    #expect(selection == NSRange(location: 2, length: 1))
+    model.edit("[1]")
+    #expect(model.jsonIssue == nil && model.issue == nil)
+    model.select(TextTool.uniqueLines)
+    #expect(model.jsonIssue == nil)
+}
+
+@MainActor
+@Test func nativeEditorKeepsDraftSelectionAndDoesNotChangeCodePunctuation() throws {
+    let editor = NativeTextPane.Editor()
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    editor.view = view
+    let sample = #"{"draft":"A -- B"}"#
+    var update = ""
+    let input = NativeTextPane(text: sample, monospaced: true, editor: editor) { update = $0 }
+    input.apply(to: scroll, coordinator: coordinator)
+    #expect(view.isEditable && view.allowsUndo && !view.isRichText)
+    #expect(!view.isAutomaticQuoteSubstitutionEnabled && !view.isAutomaticDashSubstitutionEnabled)
+    #expect(!view.isAutomaticTextReplacementEnabled && !view.isAutomaticSpellingCorrectionEnabled)
+    let range = (sample as NSString).range(of: "--")
+    editor.focus(selecting: range)
+    #expect(view.selectedRange() == range)
+    input.apply(to: scroll, coordinator: coordinator)
+    #expect(view.selectedRange() == range)
+    view.insertText("🌱", replacementRange: range)
+    #expect(update == #"{"draft":"A 🌱 B"}"#)
+    #expect(coordinator.rendered == view.string)
+    NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+    #expect(coordinator.rendered == nil && coordinator.onEdit == nil)
+}
+
+@MainActor
+@Test func appendingStreamTextPreservesReadingSelectionAcrossGraphemeBoundaries() throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let coordinator = NativeTextPane.Coordinator()
+    let view = try #require(scroll.documentView as? NSTextView)
+    var text = String(repeating: "Sample 🌱\n", count: 3_000) + "e"
+    NativeTextPane(text: text, monospaced: false).apply(to: scroll, coordinator: coordinator)
+    let selection = NSRange(location: 10, length: 6)
+    view.setSelectedRange(selection)
+    for suffix in ["\u{301}", " 你好", "👩", "🏽", "\u{200d}💻", "\r", "\n"] {
+        text += suffix
+        NativeTextPane(text: text, monospaced: false).apply(to: scroll, coordinator: coordinator)
+        #expect(view.string.utf8.elementsEqual(text.utf8))
+        #expect(view.selectedRange() == selection)
+    }
+    NativeTextPane(text: "unrelated", monospaced: false).apply(to: scroll, coordinator: coordinator)
+    #expect(view.string == "unrelated" && view.selectedRange() == NSRange(location: 0, length: 0))
+}
+
+@MainActor
+@Test func appKitCompositionSurvivesAnUnrelatedRefreshAndUndoIsLocal() throws {
+    let editor = NativeTextPane.Editor()
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    editor.view = view
+    var draft = ""
+    let pane = NativeTextPane(text: draft, monospaced: false, editor: editor) { draft = $0 }
+    pane.apply(to: scroll, coordinator: coordinator)
+    let marked = "pin"
+    view.setMarkedText(marked, selectedRange: NSRange(location: 3, length: 0),
+                       replacementRange: NSRange(location: 0, length: 0))
+    #expect(view.hasMarkedText())
+    pane.apply(to: scroll, coordinator: coordinator)
+    #expect(view.hasMarkedText() && view.string == marked)
+    view.insertText("拼", replacementRange: view.markedRange())
+    #expect(!view.hasMarkedText() && draft == "拼")
+    view.insertText("音", replacementRange: NSRange(location: 1, length: 0))
+    view.breakUndoCoalescing()
+    #expect(draft == "拼音" && coordinator.undo.canUndo)
+    NativeTextPane(text: "changed", monospaced: false, editor: editor)
+        .apply(to: scroll, coordinator: coordinator)
+    #expect(view.string == "changed" && !coordinator.undo.canUndo)
+}
+
+@MainActor
+@Test func longProviderOutputCountsCompleteCharactersOnceAtTheEnd() async throws {
+    let body = String(repeating: "e\u{301} 👩🏽‍💻\n", count: 1_500)
+    let transport = MockTransport([.init(200, try sse(body) + "\n\ndata: [DONE]\n", chunkSize: 4096)])
+    let model = WorkbenchModel()
+    model.select(WorkbenchModel.Mode.agent)
+    model.run(agent: AIAgent.defaults[0], service: transport.provider(), session: transport.session)
+    let deadline = ContinuousClock.now + .seconds(3)
+    while model.isRunning && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(model.issue == nil && !model.isRunning)
+    #expect(model.result.utf8.elementsEqual(body.utf8))
+    #expect(model.resultCount == body.count)
+}

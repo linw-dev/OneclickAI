@@ -89,7 +89,7 @@ func renderDocumentationImages() async throws {
     try await capture(environment(WorkbenchView(model: external)), name: "no-providers", width: 790, height: 435, dark: false)
     try await capture(environment(HistorySettingsTab().padding(12)), name: "history-empty", width: 800, height: 470, dark: false)
     let longResult = String(repeating: "提案 👋 draft\n", count: 4_000)
-    try await capture(LongResultView(text: longResult, monospaced: false),
+    try await capture(NativeTextPane(text: longResult, monospaced: false),
                       name: "long-result", width: 420, height: 270, dark: true)
 
     let demo = FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit", processIdentifier: -1)

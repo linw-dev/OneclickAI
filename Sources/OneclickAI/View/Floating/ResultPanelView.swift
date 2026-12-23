@@ -376,13 +376,19 @@ struct ResultPanelView: View {
     }
 
     private func textBlock(_ text: String, emptyFallback: String) -> some View {
-        ScrollView {
-            Text(text.isEmpty ? emptyFallback : text)
-                .font(.system(size: 13))
-                .foregroundStyle(text.isEmpty ? .secondary : .primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-                .padding(10)
+        Group {
+            if text.utf8.count > NativeTextPane.largeResultThreshold {
+                NativeTextPane(text: text, monospaced: false, pointSize: 13, inset: NSSize(width: 5, height: 10))
+            } else {
+                ScrollView {
+                    Text(text.isEmpty ? emptyFallback : text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(text.isEmpty ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .padding(10)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
@@ -445,16 +451,24 @@ struct ResultPanelView: View {
             }
 
             if isExpanded {
-                Text(group.displayText)
-                    .font(.system(size: 13))
-                    .foregroundStyle(group.isError ? Color.secondary : Color.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-                    .padding(8)
-                    .background(
-                        RoundedRectangle(cornerRadius: ResultPanelState.groupContentCornerRadius, style: .continuous)
-                            .fill(Color.white.opacity(group.isError ? 0.05 : 0.07))
-                    )
+                Group {
+                    if group.contentText.utf8.count > NativeTextPane.largeResultThreshold {
+                        NativeTextPane(text: group.contentText, monospaced: false, label: group.serviceName,
+                                       pointSize: 13, inset: NSSize(width: 3, height: 8))
+                            .frame(height: model.largeGroupHeight)
+                    } else {
+                        Text(group.displayText)
+                            .font(.system(size: 13))
+                            .foregroundStyle(group.isError ? Color.secondary : Color.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(8)
+                    }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: ResultPanelState.groupContentCornerRadius, style: .continuous)
+                        .fill(Color.white.opacity(group.isError ? 0.05 : 0.07))
+                )
             }
         }
         .frame(

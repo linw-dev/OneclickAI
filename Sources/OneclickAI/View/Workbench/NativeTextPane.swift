@@ -1,0 +1,128 @@
+import AppKit
+import SwiftUI
+
+/// TextKit only needs to lay out visible paragraphs. Keep a real NSTextView for
+/// editing, native Find, undo and selections in large results.
+struct NativeTextPane: NSViewRepresentable {
+    static let largeResultThreshold = 32_768
+    let text: String
+    let monospaced: Bool
+    var label: String = tr("结果")
+    var pointSize: CGFloat = 15
+    var inset = NSSize(width: 13, height: 16)
+    var editor: Editor?
+    var onEdit: ((String) -> Void)?
+
+    @MainActor
+    final class Editor {
+        weak var view: NSTextView?
+
+        func focus(selecting range: NSRange? = nil) {
+            guard let view else { return }
+            view.window?.makeFirstResponder(view)
+            guard let range, range.location != NSNotFound,
+                  NSMaxRange(range) <= (view.textStorage?.length ?? 0) else { return }
+            view.setSelectedRange(range)
+            view.scrollRangeToVisible(range)
+            if view.window?.isVisible == true, range.length > 0 { view.showFindIndicator(for: range) }
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var rendered: String?
+        var onEdit: ((String) -> Void)?
+        let undo = UndoManager()
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView, !view.hasMarkedText() else { return }
+            let draft = view.string
+            rendered = draft
+            onEdit?(draft)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = Self.makeScrollView()
+        if let view = scroll.documentView as? NSTextView {
+            view.delegate = context.coordinator
+            editor?.view = view
+        }
+        return scroll
+    }
+
+    static func makeScrollView() -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        scroll.borderType = .noBorder
+        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        view.isRichText = false
+        view.importsGraphics = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.usesFindBar = true
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.isGrammarCheckingEnabled = false
+        view.isAutomaticLinkDetectionEnabled = false
+        view.textContainer?.widthTracksTextView = true
+        view.layoutManager?.allowsNonContiguousLayout = true
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 5
+        view.defaultParagraphStyle = paragraph
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) { apply(to: scroll, coordinator: context.coordinator) }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        (scroll.documentView as? NSTextView)?.delegate = nil
+        coordinator.undo.removeAllActions()
+        coordinator.onEdit = nil
+        coordinator.rendered = nil
+    }
+
+    func apply(to scroll: NSScrollView, coordinator: Coordinator? = nil) {
+        guard let view = scroll.documentView as? NSTextView else { return }
+        let editable = editor != nil
+        coordinator?.onEdit = onEdit
+        if view.hasMarkedText(), coordinator?.rendered?.utf8.elementsEqual(text.utf8) == true { return }
+        if view.isEditable != editable { view.isEditable = editable }
+        if view.allowsUndo != editable { view.allowsUndo = editable }
+        if view.textContainerInset != inset { view.textContainerInset = inset }
+        view.setAccessibilityLabel(label)
+        let font = monospaced ? NSFont.monospacedSystemFont(ofSize: pointSize, weight: .regular)
+                              : NSFont.systemFont(ofSize: pointSize)
+        if view.font != font { view.font = font }
+        let previous = coordinator?.rendered ?? view.string
+        // A redraw while composing with an input method must not replace marked text.
+        coordinator?.rendered = text
+        guard !previous.utf8.elementsEqual(text.utf8) else { return }
+        if !editable, !previous.isEmpty, text.utf8.count > previous.utf8.count,
+           text.utf8.starts(with: previous.utf8), let storage = view.textStorage {
+            // The new scalar may extend the last grapheme (an accent, emoji
+            // modifier, etc.). Slice on an exact UTF-8 boundary, not by Character.
+            let suffix = String(decoding: text.utf8.dropFirst(previous.utf8.count), as: UTF8.self)
+            let selection = view.selectedRange()
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: suffix)
+            if view.selectedRange() != selection { view.setSelectedRange(selection) }
+            return
+        }
+        // A paste, a tool example or a new result starts an independent draft.
+        if editable {
+            view.breakUndoCoalescing()
+            coordinator?.undo.removeAllActions()
+        }
+        view.string = text
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        view.scrollToBeginningOfDocument(nil)
+    }
+}

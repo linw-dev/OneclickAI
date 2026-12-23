@@ -768,12 +768,17 @@ final class ResultPanelState: ObservableObject {
         text = activeServiceGroup.contentText
     }
 
+    var largeGroupHeight: CGFloat { max(120, min(400, maxPanelHeight - 150)) }
+
     private func estimatedGroupHeight(_ group: ResultPanelServiceGroup, preferredTextWidth: CGFloat, isExpanded: Bool) -> CGFloat {
         let baseHeader: CGFloat = 22
         guard isExpanded else {
             return baseHeader + 10
         }
         let padding: CGFloat = 10
+        if group.contentText.utf8.count > NativeTextPane.largeResultThreshold {
+            return baseHeader + padding + largeGroupHeight
+        }
         let minimumTextHeight: CGFloat
         if usesCompletedChromeMetrics {
             minimumTextHeight = group.isStreaming
@@ -791,6 +796,7 @@ final class ResultPanelState: ObservableObject {
 
     private func estimatedTextBlockHeight(_ text: String, minimum: CGFloat, preferredTextWidth: CGFloat) -> CGFloat {
         guard !text.isEmpty else { return minimum }
+        if text.utf8.count > NativeTextPane.largeResultThreshold { return maxPanelHeight }
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byWordWrapping
         let attributes: [NSAttributedString.Key: Any] = [
