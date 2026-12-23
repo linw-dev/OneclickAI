@@ -79,7 +79,7 @@ struct WorkbenchView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            Picker("处理方式", selection: Binding(get: { model.mode }, set: model.select)) {
+            Picker("处理方式", selection: Binding(get: { model.mode }, set: { model.select($0) })) {
                 Text("本地工具").tag(WorkbenchModel.Mode.local)
                 Text("AI Agent").tag(WorkbenchModel.Mode.agent)
             }
@@ -209,7 +209,7 @@ struct WorkbenchView: View {
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 5)
                 }
-                TextEditor(text: Binding(get: { model.input }, set: model.edit))
+                TextEditor(text: Binding(get: { model.input }, set: { model.edit($0) }))
                     .scrollContentBackground(.hidden)
                     .autocorrectionDisabled()
                     .focused($inputFocused)
