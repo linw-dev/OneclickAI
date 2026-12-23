@@ -942,6 +942,7 @@ final class HotkeyManager: ObservableObject {
     private func sanitizedPreferredAppAgentAssignments(
         from assignments: [AppPreferredAgentAssignment]
     ) -> [AppPreferredAgentAssignment] {
+        guard !AIAgentManager.shared.isDamaged else { return assignments }
         let configuredAgentIDs = Set(AIAgentManager.shared.agents.map(\.id))
         var seenBundleIdentifiers = Set<String>()
 

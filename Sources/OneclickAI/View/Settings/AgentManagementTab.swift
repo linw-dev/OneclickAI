@@ -8,6 +8,23 @@ struct AgentManagementTab: View {
     @ViewState private var confirmDelete = false
 
     var body: some View {
+        if agentManager.isDamaged {
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.orange)
+                Text(tr("无法读取 Agent 配置，已暂停调用。")).font(.headline)
+                Text(tr("原数据仍在本机。请检查应用版本或恢复备份后重新载入。本地工具和独立工作流仍可使用。"))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 440)
+                Button(tr("重新载入")) { agentManager.retryLoading() }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
                 HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
@@ -132,7 +149,10 @@ struct AgentManagementTab: View {
 
     private var selectedAgentBinding: Binding<AIAgent>? {
         guard let selectedAgent else { return nil }
-        return $agentManager.agents.element(selectedAgent)
+        return Binding(
+            get: { agentManager.agents.first(where: { $0.id == selectedAgent.id }) ?? selectedAgent },
+            set: { agentManager.update($0) }
+        )
     }
 
     private func removeSelectedAgent() {

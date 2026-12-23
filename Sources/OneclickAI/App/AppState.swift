@@ -161,6 +161,14 @@ final class AppState: ObservableObject {
             floatingPanel.showHint(text: tr("正在处理，请等待或先取消本次请求"))
             return
         }
+        // Avoid touching the selection if the Agent's routing cannot be read.
+        let usesAgent = if case .workflow = triggerTarget { false } else { localAction == nil }
+        if usesAgent && agentManager.isDamaged {
+            lastStatusMessage = tr("无法读取 Agent 配置，已暂停调用。")
+            floatingPanel.showHint(text: lastStatusMessage)
+            openSettings(.agents)
+            return
+        }
         isSelectionProcessingInFlight = true
         defer { isSelectionProcessingInFlight = false }
         refreshAccessibilityPermission(prompt: false)

@@ -786,3 +786,6 @@
 "采用后的文本" = "Reviewed text";
 "逐处选择要保留的改动 (⇧⌘D)" = "Choose which edits to keep (⇧⌘D)";
 "审阅适用于不超过 128 KiB 的原文和结果。" = "Review supports drafts and results up to 128 KiB each.";
+"无法读取 Agent 配置，已暂停调用。" = "Agents are paused because their settings could not be read.";
+"原数据仍在本机。请检查应用版本或恢复备份后重新载入。本地工具和独立工作流仍可使用。" = "Your settings are still on this Mac. Check the app version or restore a backup, then reload. Offline tools and independent workflows remain available.";
+"重新载入" = "Reload";

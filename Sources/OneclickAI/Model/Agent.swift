@@ -70,7 +70,10 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         maxTokensEnabled = try container.decodeIfPresent(Bool.self, forKey: .maxTokensEnabled) ?? true
         maxTokens = try container.decode(Int.self, forKey: .maxTokens)
         serviceBindings = try container.decodeIfPresent([AgentServiceBinding].self, forKey: .serviceBindings) ?? []
-        excludedServiceIDs = try container.decodeIfPresent([UUID].self, forKey: .excludedServiceIDs) ?? []
+        // A missing field belongs to the legacy format. A present but
+        // unreadable restriction must never silently enable every provider.
+        excludedServiceIDs = container.contains(.excludedServiceIDs)
+            ? try container.decode([UUID].self, forKey: .excludedServiceIDs) : []
         iconText = Self.sanitizedIconText(try container.decodeIfPresent(String.self, forKey: .iconText) ?? "")
         iconImagePNGData = try container.decodeIfPresent(Data.self, forKey: .iconImagePNGData)
         // A damaged or explicitly empty restriction must never enable every provider.

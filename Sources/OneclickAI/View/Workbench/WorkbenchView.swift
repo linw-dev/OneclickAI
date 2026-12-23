@@ -43,7 +43,19 @@ struct WorkbenchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            if isLocal { tools } else { agentControls }
+            if isLocal {
+                tools
+            } else if agents.isDamaged {
+                HStack {
+                    Label(tr("无法读取 Agent 配置，已暂停调用。"), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                    Button(tr("打开设置")) { appState.openSettings(.agents) }
+                    Spacer()
+                }
+                .frame(height: 32)
+            } else {
+                agentControls
+            }
             HStack(alignment: .top, spacing: 14) {
                 inputPane
                 output
@@ -393,7 +405,9 @@ struct WorkbenchView: View {
                 }
             } else {
                 Text(outputHint).foregroundStyle(.secondary)
-                if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
+                if !isLocal && agents.isDamaged {
+                    Button(tr("打开设置")) { appState.openSettings(.agents) }
+                } else if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
                     Button(tr("重新检查")) { Task { await model.checkDeviceModel() } }
                 } else if model.mode == .agent && services.isEmpty {
                     Button(tr("打开设置")) {
@@ -408,6 +422,7 @@ struct WorkbenchView: View {
     private var outputHint: String {
         if model.isPreparing { return tr("正在本机处理…") }
         if isLocal { return tr("处理后的文本会显示在这里") }
+        if agents.isDamaged { return tr("无法读取 Agent 配置，已暂停调用。") }
         if isDevice {
             if model.isRunning { return tr("正在本机生成…") }
             if !model.canRunOnDevice { return model.deviceStatus.hint }

@@ -7,42 +7,66 @@ final class AIAgentManager: ObservableObject {
 
     static let commonApplications = ApplicationCatalog.commonApplications
 
-    @Published var agents: [AIAgent] {
-        didSet { persistAgents() }
-    }
-
+    @Published private(set) var agents: [AIAgent] = []
+    @Published private(set) var isDamaged = false
     private let store: UserDefaultsStore
 
     init(store: UserDefaultsStore = .shared) {
         self.store = store
-        let loadedAgents = store.loadCodable([AIAgent].self, forKey: PreferenceKeys.agents, default: AIAgent.defaults)
-        let migratedAgents = Self.migrateAgents(loadedAgents)
-        self.agents = migratedAgents
-        store.removeValue(for: "oneclickai.appAssignments")
+        loadAgents()
+    }
 
-        if agents.isEmpty {
-            agents = AIAgent.defaults
+    /// Only a new installation may start with the built-in defaults. Loading
+    /// them for unreadable data could route an existing shortcut to providers
+    /// that were explicitly excluded by the user.
+    private func loadAgents() {
+        do {
+            let saved = try store.readConfiguration([AIAgent].self, forKey: PreferenceKeys.agents)
+            let loaded = saved ?? AIAgent.defaults
+            guard !loaded.isEmpty, Set(loaded.map(\.id)).count == loaded.count else {
+                throw CredentialError.damagedPreferences
+            }
+            let migrated = Self.migrateAgents(loaded)
+            agents = migrated
+            isDamaged = false
+            if saved != nil && migrated != loaded { persistAgents() }
+        } catch {
+            agents = []
+            isDamaged = true
         }
-        if migratedAgents != loadedAgents {
+    }
+
+    func retryLoading() {
+        guard isDamaged else { return }
+        loadAgents()
+    }
+
+    private func persistAgents() {
+        guard !isDamaged, !agents.isEmpty else { return }
+        store.saveCodable(agents, forKey: PreferenceKeys.agents)
+    }
+
+    func update(_ agent: AIAgent) {
+        guard !isDamaged, let index = agents.firstIndex(where: { $0.id == agent.id }),
+              agents[index] != agent else { return }
+        agents[index] = agent
+        persistAgents()
+    }
+
+    func upsert(_ agent: AIAgent) {
+        guard !isDamaged else { return }
+        if agents.contains(where: { $0.id == agent.id }) {
+            update(agent)
+        } else {
+            agents.append(agent)
             persistAgents()
         }
     }
 
-    func persistAgents() {
-        store.saveCodable(agents, forKey: PreferenceKeys.agents)
-    }
-
-    func upsert(_ agent: AIAgent) {
-        if let index = agents.firstIndex(where: { $0.id == agent.id }) {
-            agents[index] = agent
-        } else {
-            agents.append(agent)
-        }
-    }
-
     func delete(_ agent: AIAgent) {
-        guard agents.count > 1 else { return }
-        agents.removeAll { $0.id == agent.id }
+        guard !isDamaged, agents.count > 1, let index = agents.firstIndex(where: { $0.id == agent.id }) else { return }
+        agents.remove(at: index)
+        persistAgents()
         HotkeyManager.shared.removeAgentShortcuts(forAgentID: agent.id)
     }
 
