@@ -94,7 +94,7 @@ struct NativeTextPane: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         let editable = editor != nil
         coordinator?.onEdit = onEdit
-        if view.hasMarkedText(), coordinator?.rendered?.utf8.elementsEqual(text.utf8) == true { return }
+        if view.hasMarkedText(), let rendered = coordinator?.rendered, WorkbenchText.equal(rendered, text) { return }
         if view.isEditable != editable { view.isEditable = editable }
         if view.allowsUndo != editable { view.allowsUndo = editable }
         if view.textContainerInset != inset { view.textContainerInset = inset }
@@ -105,9 +105,9 @@ struct NativeTextPane: NSViewRepresentable {
         let previous = coordinator?.rendered ?? view.string
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
-        guard !previous.utf8.elementsEqual(text.utf8) else { return }
+        guard !WorkbenchText.equal(previous, text) else { return }
         if !editable, !previous.isEmpty, text.utf8.count > previous.utf8.count,
-           text.utf8.starts(with: previous.utf8), let storage = view.textStorage {
+           WorkbenchText.hasPrefix(text, prefix: previous), let storage = view.textStorage {
             // The new scalar may extend the last grapheme (an accent, emoji
             // modifier, etc.). Slice on an exact UTF-8 boundary, not by Character.
             let suffix = String(decoding: text.utf8.dropFirst(previous.utf8.count), as: UTF8.self)

@@ -53,14 +53,15 @@ final class WorkbenchModel: ObservableObject {
     func select(_ action: TextTool) { setSteps([action]) }
 
     func setSteps(_ next: [TextTool]) {
-        guard !next.isEmpty, next != steps, Set(next).count == next.count else { return }
+        guard !next.isEmpty, next != steps, Set(next).count == next.count,
+              next.count == 1 || !next.contains(.formatJSON) else { return }
         steps = next
         if showingExample { input = example }
         refresh()
     }
 
     func edit(_ text: String) {
-        guard !input.utf8.elementsEqual(text.utf8) else { return }
+        guard !WorkbenchText.equal(input, text) else { return }
         let typing = abs(text.utf8.count - input.utf8.count) < 1_024
         previousInput = nil
         input = text
@@ -158,10 +159,9 @@ final class WorkbenchModel: ObservableObject {
     private nonisolated static func summary(
         for steps: [TextTool], from input: String, to output: String, inputCount: Int, resultCount: Int
     ) -> String {
-        if input.utf8.elementsEqual(output.utf8) { return tr("无需调整") }
+        if WorkbenchText.equal(input, output) { return tr("无需调整") }
         if steps == [.cleanSpacing] { return tr("精简 \(max(0, inputCount - resultCount)) 字符") }
-        func lines(_ text: String) -> Int { text.reduce(into: 1) { if $1.isNewline { $0 += 1 } } }
-        return tr("\(lines(input)) 行 → \(lines(output)) 行")
+        return tr("\(WorkbenchText.lineCount(input)) 行 → \(WorkbenchText.lineCount(output)) 行")
     }
 
     private var example: String {

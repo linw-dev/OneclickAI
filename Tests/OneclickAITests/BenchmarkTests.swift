@@ -142,3 +142,20 @@ func benchmarkHistorySearch() async throws {
     print(String(format: "History search 100 records | v1.1 %.2f µs | fresh query %.2f µs | same query redraw %.2f µs",
                  original, samples.sorted()[5], retained))
 }
+
+/// The v1.2 workbench used to re-check the entire UTF-8 prefix on each
+/// snapshot. Distinct buffers avoid giving the fast path a pointer shortcut.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
+func benchmarkWorkbenchText() {
+    let original = String(repeating: "文档 设计提案 英文版👋  draft\n", count: 30_000)
+    let copy = String(decoding: Array(original.utf8), as: UTF8.self)
+    let longer = copy + "more"
+    let reference = medianTime(iterations: 5, expected: true) { longer.utf8.starts(with: original.utf8) }
+    let current = medianTime(iterations: 100, expected: true) { WorkbenchText.hasPrefix(longer, prefix: original) }
+    let previousLines = medianTime(iterations: 2, expected: 30_001) {
+        original.reduce(into: 1) { if $1.isNewline { $0 += 1 } }
+    }
+    let currentLines = medianTime(iterations: 5, expected: 30_001) { WorkbenchText.lineCount(original) }
+    print(String(format: "Draft %d bytes | prefix check %.2f → %.2f µs | count lines %.2f → %.2f µs",
+                 original.utf8.count, reference, current, previousLines, currentLines))
+}

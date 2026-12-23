@@ -45,6 +45,7 @@ private func waitForWorkbench(_ condition: () -> Bool) async throws {
     try await waitForWorkbench { model.result == "red tea\nred tea\n冰 茶\n" }
     model.setSteps([])
     model.setSteps([.cleanSpacing, .cleanSpacing])
+    model.setSteps([.cleanSpacing, .formatJSON])
     #expect(model.steps == [.uniqueLines, .cleanSpacing])
     model.replaceInput(with: model.result)
     model.restoreInput()

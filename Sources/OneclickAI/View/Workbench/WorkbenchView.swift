@@ -289,7 +289,7 @@ struct WorkbenchView: View {
                     Label(tr("用作原文"), systemImage: "arrow.turn.up.left")
                 }
                 .buttonStyle(.borderless)
-                .disabled(model.result.isEmpty || model.isRunning || model.input.utf8.elementsEqual(model.result.utf8))
+                .disabled(model.result.isEmpty || model.isRunning || WorkbenchText.equal(model.input, model.result))
             }
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -360,7 +360,7 @@ struct WorkbenchView: View {
                         let input = model.input
                         Task {
                             let range = await location.selection(in: input)
-                            guard model.jsonIssue == location, model.input.utf8.elementsEqual(input.utf8) else { return }
+                            guard model.jsonIssue == location, WorkbenchText.equal(model.input, input) else { return }
                             editor.focus(selecting: range)
                         }
                     }
