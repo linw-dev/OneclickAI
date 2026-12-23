@@ -772,3 +772,17 @@
 "在列表中查找 (⌘F)" = "Find in list (⌘F)";
 "提高优先级" = "Move up";
 "降低优先级" = "Move down";
+"审阅改动" = "Review edits";
+"审阅" = "Review";
+"正在本机对比文本…" = "Comparing drafts on this Mac…";
+"已采用 %lld / %lld" = "%lld of %lld selected";
+"采用全部" = "Accept all";
+"保留原文" = "Keep original";
+"改动已分组，取消勾选可保留原文" = "Edits grouped. Uncheck to keep the original.";
+"取消勾选可保留该处原文" = "Uncheck an edit to keep the original.";
+"第 %lld 行" = "Line %lld";
+"修改后" = "After";
+"修改前" = "Before";
+"采用后的文本" = "Reviewed text";
+"逐处选择要保留的改动 (⇧⌘D)" = "Choose which edits to keep (⇧⌘D)";
+"审阅适用于不超过 128 KiB 的原文和结果。" = "Review supports drafts and results up to 128 KiB each.";

@@ -11,6 +11,7 @@ struct WorkbenchView: View {
     @ViewState private var serviceID: UUID?
     @ViewState private var copied = false
     @ViewState private var confirmExample = false
+    @ViewState private var reviewing = false
     @ViewState private var noClipboardText = false
     @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
@@ -65,7 +66,15 @@ struct WorkbenchView: View {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { copied = false }
         }
-        .onChange(of: model.result) { _ in copied = false }
+        .onChange(of: model.result) { _ in
+            copied = false
+            reviewing = false
+        }
+        .sheet(isPresented: $reviewing) {
+            DraftReviewSheet(input: model.input, result: model.result, monospaced: isJSON) { value in
+                model.replaceInput(with: value)
+            }
+        }
         .onDisappear { model.stop() }
         .onAppear {
             appState.refreshPermissionStatus(reloadHotkeyRegistration: false)
@@ -315,7 +324,24 @@ struct WorkbenchView: View {
                     }
                 }
                 .foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
+                Spacer(minLength: 5)
+                if !model.isRunning && !model.isPreparing && !model.stopped && !model.result.isEmpty &&
+                    !WorkbenchText.equal(model.input, model.result) {
+                    let supported = DraftReview.supported(model.input, model.result)
+                    Button {
+                        reviewing = true
+                    } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Label(tr("审阅"), systemImage: "checklist").fixedSize()
+                            Image(systemName: "checklist")
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .accessibilityLabel(tr("审阅改动"))
+                    .help(supported ? tr("逐处选择要保留的改动 (⇧⌘D)") : tr("审阅适用于不超过 128 KiB 的原文和结果。"))
+                    .disabled(!supported)
+                }
                 Button {
                     copied = PasteboardManager.shared.copy(model.result)
                     copyFailed = !copied
