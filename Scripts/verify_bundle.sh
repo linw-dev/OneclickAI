@@ -22,7 +22,7 @@ if [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$CONTENTS/Info.p
   done
 fi
 
-for NAME in OneclickAI_OneclickAI KeyboardShortcuts_KeyboardShortcuts; do
+for NAME in OneclickAI_OneclickAI OneclickAI_KeyboardShortcuts; do
   BUNDLE="$CONTENTS/Resources/$NAME.bundle"
   test -d "$BUNDLE"
   for LANGUAGE in en zh-Hans; do

@@ -48,5 +48,5 @@ jobs:
         run: make verify
       - name: Verify HTTP requests over loopback
         run: make integration
-      - name: Check source packaging and documentation links
-        run: make source-archive
+      - name: Verify the source archive, links and an external SwiftPM client
+        run: make check-package

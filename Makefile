@@ -1,7 +1,7 @@
 APP_NAME := OneclickAI
 APP_BUNDLE := Build/$(APP_NAME).app
 
-.PHONY: build cli check-cli integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive install clean
+.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive install clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -12,6 +12,9 @@ cli:
 
 check-cli: cli
 	python3 Scripts/check_cli.py "$$(swift build -c release --show-bin-path)/oneclick"
+
+check-package: source-archive
+	python3 Scripts/check_package.py
 
 integration:
 	python3 Scripts/check_loopback.py

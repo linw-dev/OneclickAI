@@ -16,6 +16,7 @@ FIXED = """
     .github/workflows/verify.yml
     Scripts/BenchmarkStream.swift Scripts/benchmark_stream.sh
     Scripts/ExerciseText.swift Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py
+    Examples/OfflineDemo.swift Scripts/check_package.py
     Scripts/check_loopback.py Scripts/package_app.sh Scripts/render_icon.swift Scripts/source_archive.py
     Scripts/verify_bundle.sh script/build_and_run.sh
     Sources/OneclickAI/Resources/ThirdPartyNotices.txt

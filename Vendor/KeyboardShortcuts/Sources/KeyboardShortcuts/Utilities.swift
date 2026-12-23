@@ -10,11 +10,12 @@ extension String {
 	*/
 	var localized: String {
 		// Older SwiftPM accessors only search beside the executable or in the build tree.
-		let packaged = Bundle.main.url(forResource: "KeyboardShortcuts_KeyboardShortcuts", withExtension: "bundle")
+		let names = ["OneclickAI_KeyboardShortcuts", "KeyboardShortcuts_KeyboardShortcuts"]
+		let packaged = names.lazy.compactMap { Bundle.main.url(forResource: $0, withExtension: "bundle") }.first
 		#if DEBUG
 		let fallback = Bundle.module
 		#else
-		let fallback = Bundle(url: Bundle.main.bundleURL.appendingPathComponent("KeyboardShortcuts_KeyboardShortcuts.bundle")) ?? .main
+		let fallback = names.lazy.compactMap { Bundle(url: Bundle.main.bundleURL.appendingPathComponent($0 + ".bundle")) }.first ?? .main
 		#endif
 		return NSLocalizedString(self, bundle: packaged.flatMap(Bundle.init(url:)) ?? fallback, comment: self)
 	}

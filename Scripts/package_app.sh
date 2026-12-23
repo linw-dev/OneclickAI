@@ -42,7 +42,7 @@ if codesign -d "$MACOS_DIR/$APP_NAME" >/dev/null 2>&1; then
 fi
 xcrun strip -S -x "$MACOS_DIR/$APP_NAME"
 
-for name in OneclickAI_OneclickAI KeyboardShortcuts_KeyboardShortcuts; do
+for name in OneclickAI_OneclickAI OneclickAI_KeyboardShortcuts; do
   cp -R "$BIN_DIR/$name.bundle" "$RESOURCES_DIR/"
 done
 cp Build/OneclickAI.icns "$RESOURCES_DIR/"
