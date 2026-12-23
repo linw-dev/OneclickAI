@@ -1,60 +1,94 @@
-# Local benchmarks · 本地性能实测
+# What got faster · 本机性能实测
 
-For 100 records, building a fresh history chart snapshot took **5.41 µs for 7 days** and **16.46 µs for 30 days** on the test Mac. The median speedups were **189.7×** and **160.3×**. That saves about **1.02 ms** and **2.62 ms** respectively at the median timings.
+For a **50 KiB structured reply split over 2,048 events**, OneclickAI spent **985.63 ms → 6.88 ms** decoding all 2,048 previews, **143.2×** faster than v1.1.0 in this replay. The same reply in plain text took **5.06 ms → 5.02 ms**. The long structured case saved about 979 ms of local work across a simulated 82-second stream. A provider will still take its own time to generate each token.
 
-在测试机上，100 条记录的七天和 30 天趋势首次汇总分别提速 **189.7 倍**和 **160.3 倍**。按耗时中位数计算，单次节省约 **1.02 毫秒**和 **2.62 毫秒**。本页测量本机数据处理，未计入窗口绘制、跨应用读写、网络往返或模型生成时间。
+在同一台 Mac 上回放 50 KiB 的结构化回复，2,048 帧逐字核对通过，本机解码耗时约为上一版的 1/143。普通文本流几乎持平。测量只包括本机解析和结果处理，未计入模型推理、网络等待、界面绘制及跨应用读写。
+
+[Three runs · 三轮原始数据](benchmarks.txt) · [Stream harness](../Scripts/BenchmarkStream.swift) · [Text harness](../Scripts/BenchmarkText.swift) · [App benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift)
 
 ## Reproduce · 复现
 
+Use a full Git clone to compare both releases. A shallow clone or a ZIP without v1.1.0 history runs the current implementation only. No model or real input is needed.
+
 ```sh
+git clone https://github.com/linw-dev/OneclickAI.git
+cd OneclickAI
+git switch --detach v1.2.0
 make test
-make benchmark
+for run in 1 2 3
+do
+  make benchmark-text benchmark-stream
+  make benchmark
+done
 ```
 
-- [Raw timings from three consecutive runs · 三轮原始输出](benchmarks.txt)
-- [Benchmark code](../Tests/OneclickAITests/BenchmarkTests.swift) · [Reference chart code](../Tests/OneclickAITests/HistoryTests.swift) · [New chart implementation](../Sources/OneclickAI/Model/HistoryStatistics.swift) · [Selection processing](../Sources/OneclickAI/Service/Accessibility/SelectionPreprocessor.swift)
+Measured on 2026-12-23 with Apple Silicon (arm64), macOS 27.3.1 and Apple Swift 6.4.4. The two shell scripts read [v1.1.0](https://github.com/linw-dev/OneclickAI/tree/9eae36c42994cb1b8c095e22780cf9f88f04535f) directly from Git, check the old source SHA-256 and compile both implementations with `swiftc -O -whole-module-optimization`. Build time and fixture creation are excluded. The Mac was also running a lightweight synthetic editor replay. Raw results retain all three runs, with ephemeral paths and build messages removed.
 
-Recorded on 2026-12-23 with macOS 27.3.1, Apple Silicon arm64 and Apple Swift 6.4.4. The command builds in Release mode and disables Swift Testing parallelism. Test data is synthetic. It needs no real account, history or network connection.
+Each table gives the median of the three medians. The speedup column takes the median of the ratios for each run, before rounding. Hardware, system load, text and language can shift these results. CI checks behavior, with no timing threshold.
 
-Each path warms up once. A monotonic clock measures 11 groups of calls, including output checks. Each run reports the median of the 11 per-call times. The tables show the median of each column across three runs. Ratios use unrounded per-run times, so they can differ from dividing rounded table entries. There is no timing threshold in CI.
+请用完整的 Git 历史做新旧版本对比。两份脚本会校验旧版源码哈希，以相同优化参数编译。每轮先计算耗时中位数，表里再取三轮中位数。倍数按每轮原始耗时相除后取中位数。短样本对背景负载更敏感，可在自己的机器上重跑。
 
-测试环境为 macOS 27.3.1、Apple Silicon arm64、Swift 6.4.4，使用 Release 构建、串行运行和合成数据。每条路径先预热，计时 11 组，取单次平均耗时的中位数。表中每列再取三轮中位数。倍数按各轮未舍入耗时计算。设备、文本、系统语言模型和后台负载都会影响结果。
+## Stream decoder · 流式解码
 
-## History chart · 历史趋势
+| Synthetic reply | UTF-8 bytes | Events / previews | v1.1.0 (ms) | v1.2.0 (ms) | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short structured | 1,024 | 128 / 128 | 1.235 | 0.263 | 4.5× |
+| Multilingual structured | 6,144 | 512 / 512 | 30.895 | 1.244 | 24.8× |
+| Long structured | 51,200 | 2,048 / 2,048 | 985.629 | 6.883 | **143.2×** |
+| Structured burst | 16,384 | 2,048 / 293 | 33.803 | 3.381 | 10.0× |
+| Long plain text | 51,200 | 2,048 / 2,048 | 5.056 | 5.022 | 1.01× |
 
-| Range | Original (µs) | Fresh snapshot (µs) | Cache hit (µs) | Fresh snapshot speedup |
+The old decoder repeatedly scanned the growing JSON string. [StructuredPreview](../Sources/OneclickAI/Service/AI/StructuredPreview.swift) tracks the top-level `transformed_text` field as fragments arrive. It carries partial escapes and Unicode surrogate pairs across fragments. [CompletionStream](../Sources/OneclickAI/Service/AI/CompletionStream.swift) still checks completion and parses the full document before accepting a final result.
+
+- Each event is a prebuilt Chat Completions `data:` line. The event clock advances 40 ms per step, or 5 ms for the burst. No sleeps are timed. Both implementations coalesce presentation updates at 33 ms.
+- A validation pass checks the exact UTF-8 of **every** preview and the expected timing of every skip. Each of seven timed replays keeps the previous snapshot alive, decodes events, verifies the final text and checks the preview counts and accumulated byte counts.
+- A separate [burst test](../Tests/OneclickAITests/CompletionTests.swift) submits 10,000 fragments 100 µs apart and checks 31 intermediate updates plus the complete final text.
+
+旧版每次预览都会重新扫描已有 JSON。新版按片段解析顶层字段，保留跨片段转义状态，最终仍会完整校验。基准使用预先生成的事件行，模拟间隔为 40 毫秒，突发样本为 5 毫秒。每轮先验证预览和跳帧，再计时 7 次。
+
+## Offline tools · 离线工具
+
+| Tool | Input → output bytes | v1.1.0 (ms) | v1.2.0 (ms) | Ratio |
 | --- | ---: | ---: | ---: | ---: |
-| 7 days | 1,027.08 | 5.41 | 0.83 | 189.7× |
-| 30 days | 2,637.78 | 16.46 | 0.99 | 160.3× |
+| Clean spaces | 448,892 → 268,893 | 13.667 | 2.246 | 6.08× |
+| Join lines | 150,000 → 141,998 | 4.635 | 2.280 | 2.03× |
+| Deduplicate | 263,349 → 26,334 | 2.915 | 1.210 | 2.39× |
+| Format JSON | 305,001 → 555,002 | 5.992 | 0.864 | 6.95× |
 
-- Both paths use the same 100 records six hours apart, four Agent names, Europe/Amsterdam calendar, fixed time of 2026-12-23 12:00 UTC and daily invocation counts.
-- In `5e6ad92`, `StatusBarMenu.trendPoints` repeatedly filtered all records and recalculated the start date for each day. The new calculation builds calendar-day boundaries once and uses binary search to place each record into a bucket. It accumulates totals and Agent rankings in the same pass.
-- Each group averages 3 reference calls, 100 fresh calculations or 1,000 cache hits. Every iteration checks the count array. The headline speedups compare fresh calculations with the reference. A fresh calculation starts with warm code and no saved snapshot.
-- Recording, deleting or clearing history invalidates the snapshot. Changes of day, calendar or range also force a refresh. Tests check all three metrics, unsorted data, the new year and both daylight-saving transitions.
+The fixtures contain 10,000 mixed-script rows with repeated spaces, CRLF and emoji, 2,000 bilingual paragraphs, 10,000 lines with 1,000 distinct entries, or 5,000 JSON objects with long decimals. Each path warms up once. Every one of the next 21 outputs is checked after timing. `cmp` verifies the two releases' fixture outputs byte for byte. The raw data includes the 20th sorted sample as p95.
 
-固定时间、时区和输入，旧算法为每天重新过滤全部记录。新算法先计算日期边界，逐条归入对应日期，同时汇总调用次数、自动写回和各 Agent 的使用次数。每次计时核对计数数组。表中倍数只比较首次汇总，缓存命中单独列出。
+四组样本都用新版与旧版逐字节对照。每轮预热后测量 21 次，检查输出一致性。JSON 格式化按词法单元保留重复键、键序、转义写法和数字原文。这里测量内存中的函数，实际命令行还包括进程启动、读取与输出。
 
-## Selection processing · 选区预处理
+## Workbench and history · 工作台与历史
 
-| Input | Characters | Original (µs) | Agent input (µs) | With language (µs) |
-| --- | ---: | ---: | ---: | ---: |
-| English | 212 | 873.10 | 0.32 | 851.64 |
-| English | 11,359 | 1,173.22 | 0.43 | 851.72 |
-| English, over limit | 255,599 | 8,050.25 | 24.03 | 872.24 |
-| 中文 | 224 | 230.30 | 0.41 | 218.68 |
-| 中文 | 11,200 | 1,083.16 | 42.05 | 289.62 |
-| 中文，超长 | 252,000 | 19,690.50 | 451.75 | 694.24 |
+`make benchmark` uses the macOS Release build and serial Swift Testing. Most paths run a warmup, then 11 groups of calls with output checks. Results below are time per call. These compare specific operations implemented in the test suite. They do not time an entire app launch or UI action.
 
-The original prose path collapsed whitespace and ran Apple's language recognizer on every selection. The Agent sends the processed text and does not use the language label. The workbench and history-off path now skip recognition. A history entry or a workflow requesting language metadata uses the first 768 characters. Mixed-language documents can produce a different label from whole-document detection.
+| Operation | Reference | Current |
+| --- | ---: | ---: |
+| Check a 1,230,000-byte draft prefix in separate buffers | 1,599.22 µs | 19.39 µs |
+| Count 30,001 lines including the trailing empty line | 5,650.42 µs | 599.71 µs |
+| Read three XPath fields from 66,064 bytes of HTML | 7,218.92 µs | 3,367.25 µs |
+| Search 100 long entries for “pending” | 5,755.71 µs | 5,820.21 µs |
+| Reuse those IDs on the next redraw | 5,755.71 µs | 2.07 µs |
 
-These repeated English and Chinese sentences contain single spaces so the original and new text match. Each iteration decodes fresh UTF-8 input and checks text, segmentation, normalization and the decision to send or reject. The metadata path also checks the detected language. Each group averages 8 reference calls (1 for oversized input), 500 Agent calls (30 for inputs over 12,000 bytes) or 8 metadata calls. The two oversized rows measure **rejection** at the 12,000-character Agent limit. No network requests are issued.
+A **fresh search** takes about the same time, slightly more here. It runs away from the main actor and can be cancelled. Unchanged queries reuse matching IDs for the current history revision. HTML extraction shares a single parse per response. Workbench prefix and line-count rows compare the original Swift operations with [WorkbenchText](../Sources/OneclickAI/View/Workbench/WorkbenchText.swift).
 
-旧版每次都合并空白并识别语言。工作台与关闭历史的普通 Agent 现在保留段落、代码缩进，省去用不到的识别步骤。保存历史或模板引用语言字段时才取前 768 个字符识别。混合语言文本的识别结果可能变化。以 11,200 字的中文样本为例，普通预处理提速约 **25.6 倍**，包含语言识别时约 **3.7 倍**。短文本需要语言信息时，耗时变化很小。
+全新搜索的耗时略有增加。体验改善来自后台执行、支持取消，以及界面重绘时复用命中的记录 ID。重复查询的 2.07 微秒不能代表首次搜索。HTML 只在同一份响应内复用解析结果。
 
-测试每次从 UTF-8 重新生成输入。中英文例句的空白保持一致，用于核对两版原文、分段、归一化状态和是否发送。超长两行测量超过 12,000 字符时的拦截耗时。工作台本地工具不受该 Agent 上限限制。
+### Earlier optimizations · 早期优化
 
-## Streaming · 流式更新
+The same suite preserves earlier references for the pre-v1.1 history chart and selection preprocessing. With 100 records in the Europe/Amsterdam time zone, a new seven-day snapshot took 5.50 µs against 1,042.32 µs for the original repeated filters. Thirty days took 16.34 µs against 2,630.78 µs. Cache hits were 0.83 and 1.00 µs. [Chart tests](../Tests/OneclickAITests/HistoryTests.swift) include unsorted timestamps and daylight-saving changes.
 
-In a [deterministic burst test](../Tests/OneclickAITests/CompletionTests.swift), 10,000 nonempty text fragments arrive at simulated intervals of 100 microseconds. Previously every fragment scheduled a main-actor preview. Coalescing previews at 33 ms produces **31 intermediate updates** plus the complete final result. The test checks exact output equality.
+For 11,200 Chinese characters the earlier path took 1,073.03 µs. Preparing the Agent input without a language label took 42.02 µs. Including language recognition on a 768-character prefix took 285.83 µs. Mixed-language labels can change. The oversized selection rows in the raw data time rejection at the 12,000-character limit. These earlier improvements were already present in v1.1.0.
 
-模拟一秒内收到 10,000 个非空片段，旧逻辑逐片段更新界面，新逻辑合并为 31 次中间预览，结束时交付完整文本。测试逐字核对结果。这里衡量的是界面更新次数，实际请求速度由供应商和网络决定。
+历史趋势和选区预处理的旧算法对照用于回归检查，这部分优化在 v1.1.0 中已经存在。超长选区测的是发送前拦截。保留历史或模板需要语言字段时使用前 768 个字符识别，混合语言的判断可能不同。
+
+## Extended replay · 持续回放
+
+```sh
+make exercise-text EXERCISE_SECONDS=21660
+```
+
+[ExerciseText.swift](../Scripts/ExerciseText.swift) checks the shared engine over six hours and one minute. It cycles through mixed scripts, five line separators, 4,000-line pastes, a two-step pipeline, valid and malformed JSON, and pre-cancelled tasks. It reports elapsed seconds, edit and cancellation counts, input bytes, peak process RSS and longest observed edit. The app UI, Keychain, network and models are outside this exercise.
+
+持续回放仅运行离线核心。每次编辑后约等 250 毫秒，每五分钟输出累计数据。终端最后的 `PASS` 表示本轮执行完成且所有断言通过。

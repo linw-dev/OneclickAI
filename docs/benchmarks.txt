@@ -1,29 +1,124 @@
+OneclickAI v1.2.0 • Apple Silicon arm64 / macOS 27.3.1 / Swift 6.4.4
+
 Run 1
-Selection 212 chars | old 873.10 µs | agent 0.31 µs (2822.5x) | with language 848.23 µs (1.0x)
-Selection 11359 chars | old 1173.22 µs | agent 0.43 µs (2741.2x) | with language 858.85 µs (1.4x)
-Selection 255599 chars | old 8117.08 µs | agent 24.07 µs (337.2x) | with language 878.53 µs (9.2x)
-Selection 224 chars | old 229.37 µs | agent 0.40 µs (568.5x) | with language 218.67 µs (1.0x)
-Selection 11200 chars | old 1084.85 µs | agent 41.86 µs (25.9x) | with language 290.20 µs (3.7x)
-Selection 252000 chars | old 19729.12 µs | agent 447.86 µs (44.1x) | with language 690.35 µs (28.6x)
-History  7d, 100 records | original 1027.08 µs | cold 5.41 µs (189.7x) | cached 0.83 µs (1236.6x)
-History 30d, 100 records | original 2633.67 µs | cold 16.49 µs (159.7x) | cached 0.99 µs (2657.9x)
+bash Scripts/benchmark_text.sh
+Original.swift: OK
+v1.1.0
+cleanSpacing 448892 → 268893 | median 13.762083 ms | p95 18.490583 ms
+joinLines 150000 → 141998 | median 4.560125 ms | p95 4.609833 ms
+uniqueLines 263349 → 26334 | median 2.896292 ms | p95 2.943125 ms
+formatJSON 305001 → 555002 | median 5.9915 ms | p95 6.061333 ms
+Current
+cleanSpacing 448892 → 268893 | median 2.601833 ms | p95 3.911416 ms
+joinLines 150000 → 141998 | median 2.279541 ms | p95 2.357584 ms
+uniqueLines 263349 → 26334 | median 1.21 ms | p95 1.226875 ms
+formatJSON 305001 → 555002 | median 0.872375 ms | p95 0.895791 ms
+All four outputs match v1.1.0 byte for byte.
+bash Scripts/benchmark_stream.sh
+Original.swift: OK
+v1.1.0
+short 1024 B | 128 events, 128 frames | median 2.129834 ms
+mixed 6144 B | 512 events, 512 frames | median 30.792708 ms
+long 51200 B | 2048 events, 2048 frames | median 995.138666 ms
+burst 16384 B | 2048 events, 293 frames | median 33.523042 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.056417 ms
+Current
+short 1024 B | 128 events, 128 frames | median 0.478875 ms
+mixed 6144 B | 512 events, 512 frames | median 2.011041 ms
+long 51200 B | 2048 events, 2048 frames | median 6.923334 ms
+burst 16384 B | 2048 events, 293 frames | median 3.389375 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.021583 ms
+make benchmark
+Selection 212 chars | old 862.62 µs | agent 0.33 µs (2597.6x) | with language 857.70 µs (1.0x)
+Selection 11359 chars | old 1171.08 µs | agent 0.43 µs (2728.7x) | with language 849.47 µs (1.4x)
+Selection 255599 chars | old 8062.25 µs | agent 24.02 µs (335.7x) | with language 872.16 µs (9.2x)
+Selection 224 chars | old 227.15 µs | agent 0.46 µs (492.9x) | with language 216.79 µs (1.0x)
+Selection 11200 chars | old 1073.03 µs | agent 42.24 µs (25.4x) | with language 287.38 µs (3.7x)
+Selection 252000 chars | old 19573.04 µs | agent 457.49 µs (42.8x) | with language 704.58 µs (27.8x)
+History  7d, 100 records | original 1072.82 µs | cold 5.54 µs (193.8x) | cached 0.83 µs (1299.3x)
+History 30d, 100 records | original 2645.99 µs | cold 16.34 µs (161.9x) | cached 1.00 µs (2639.8x)
+History search 100 records | v1.1 5786.54 µs | fresh query 5876.79 µs | same query redraw 2.44 µs
+Draft 1230000 bytes | prefix check 1596.06 → 19.38 µs | count lines 5783.65 → 599.71 µs
+Workflow HTML 66064 bytes | three parses 7233.33 µs | one parse 3367.25 µs
 
 Run 2
-Selection 212 chars | old 866.46 µs | agent 0.32 µs (2712.6x) | with language 851.64 µs (1.0x)
-Selection 11359 chars | old 1171.76 µs | agent 0.43 µs (2726.6x) | with language 851.72 µs (1.4x)
-Selection 255599 chars | old 8050.25 µs | agent 24.03 µs (334.9x) | with language 872.24 µs (9.2x)
-Selection 224 chars | old 231.14 µs | agent 0.45 µs (519.0x) | with language 218.68 µs (1.1x)
-Selection 11200 chars | old 1083.16 µs | agent 43.76 µs (24.8x) | with language 289.62 µs (3.7x)
-Selection 252000 chars | old 19690.50 µs | agent 466.55 µs (42.2x) | with language 719.17 µs (27.4x)
-History  7d, 100 records | original 637.28 µs | cold 5.35 µs (119.0x) | cached 0.83 µs (766.9x)
-History 30d, 100 records | original 2649.54 µs | cold 16.15 µs (164.1x) | cached 0.98 µs (2707.5x)
+bash Scripts/benchmark_text.sh
+Original.swift: OK
+v1.1.0
+cleanSpacing 448892 → 268893 | median 13.65175 ms | p95 13.779 ms
+joinLines 150000 → 141998 | median 4.663667 ms | p95 4.7795 ms
+uniqueLines 263349 → 26334 | median 2.9225 ms | p95 2.939833 ms
+formatJSON 305001 → 555002 | median 6.001917 ms | p95 6.157709 ms
+Current
+cleanSpacing 448892 → 268893 | median 2.24625 ms | p95 2.277583 ms
+joinLines 150000 → 141998 | median 2.294167 ms | p95 2.35725 ms
+uniqueLines 263349 → 26334 | median 1.221833 ms | p95 1.257375 ms
+formatJSON 305001 → 555002 | median 0.864 ms | p95 0.92025 ms
+All four outputs match v1.1.0 byte for byte.
+bash Scripts/benchmark_stream.sh
+Original.swift: OK
+v1.1.0
+short 1024 B | 128 events, 128 frames | median 1.23475 ms
+mixed 6144 B | 512 events, 512 frames | median 30.895 ms
+long 51200 B | 2048 events, 2048 frames | median 981.874959 ms
+burst 16384 B | 2048 events, 293 frames | median 33.80325 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.043458 ms
+Current
+short 1024 B | 128 events, 128 frames | median 0.258959 ms
+mixed 6144 B | 512 events, 512 frames | median 1.243833 ms
+long 51200 B | 2048 events, 2048 frames | median 6.877792 ms
+burst 16384 B | 2048 events, 293 frames | median 3.368459 ms
+plain 51200 B | 2048 events, 2048 frames | median 4.988333 ms
+make benchmark
+Selection 212 chars | old 859.68 µs | agent 0.33 µs (2595.9x) | with language 845.67 µs (1.0x)
+Selection 11359 chars | old 1171.61 µs | agent 0.43 µs (2746.5x) | with language 847.35 µs (1.4x)
+Selection 255599 chars | old 8069.17 µs | agent 23.99 µs (336.4x) | with language 863.48 µs (9.3x)
+Selection 224 chars | old 236.90 µs | agent 0.43 µs (552.0x) | with language 226.37 µs (1.0x)
+Selection 11200 chars | old 1108.52 µs | agent 39.62 µs (28.0x) | with language 283.68 µs (3.9x)
+Selection 252000 chars | old 19333.12 µs | agent 424.36 µs (45.6x) | with language 668.08 µs (28.9x)
+History  7d, 100 records | original 1012.43 µs | cold 5.50 µs (183.9x) | cached 0.83 µs (1218.1x)
+History 30d, 100 records | original 2630.78 µs | cold 16.31 µs (161.3x) | cached 1.00 µs (2634.3x)
+History search 100 records | v1.1 5628.25 µs | fresh query 5696.42 µs | same query redraw 2.07 µs
+Draft 1230000 bytes | prefix check 1606.92 → 19.59 µs | count lines 5345.46 → 608.75 µs
+Workflow HTML 66064 bytes | three parses 7206.19 µs | one parse 3367.62 µs
 
 Run 3
-Selection 212 chars | old 912.12 µs | agent 0.32 µs (2871.3x) | with language 862.50 µs (1.1x)
-Selection 11359 chars | old 1177.86 µs | agent 0.42 µs (2782.9x) | with language 845.29 µs (1.4x)
-Selection 255599 chars | old 8043.88 µs | agent 23.88 µs (336.9x) | with language 867.90 µs (9.3x)
-Selection 224 chars | old 230.30 µs | agent 0.41 µs (566.2x) | with language 219.36 µs (1.0x)
-Selection 11200 chars | old 1077.84 µs | agent 42.05 µs (25.6x) | with language 286.51 µs (3.8x)
-Selection 252000 chars | old 19595.00 µs | agent 451.75 µs (43.4x) | with language 694.24 µs (28.2x)
-History  7d, 100 records | original 1109.62 µs | cold 5.51 µs (201.3x) | cached 0.83 µs (1341.8x)
-History 30d, 100 records | original 2637.78 µs | cold 16.46 µs (160.3x) | cached 1.00 µs (2630.9x)
+bash Scripts/benchmark_text.sh
+Original.swift: OK
+v1.1.0
+cleanSpacing 448892 → 268893 | median 13.666833 ms | p95 13.807 ms
+joinLines 150000 → 141998 | median 4.634875 ms | p95 4.686584 ms
+uniqueLines 263349 → 26334 | median 2.91525 ms | p95 2.943375 ms
+formatJSON 305001 → 555002 | median 5.980208 ms | p95 6.073541 ms
+Current
+cleanSpacing 448892 → 268893 | median 2.233792 ms | p95 2.297084 ms
+joinLines 150000 → 141998 | median 2.279666 ms | p95 2.308542 ms
+uniqueLines 263349 → 26334 | median 1.209333 ms | p95 1.249416 ms
+formatJSON 305001 → 555002 | median 0.857916 ms | p95 0.881208 ms
+All four outputs match v1.1.0 byte for byte.
+bash Scripts/benchmark_stream.sh
+Original.swift: OK
+v1.1.0
+short 1024 B | 128 events, 128 frames | median 1.1915 ms
+mixed 6144 B | 512 events, 512 frames | median 31.471042 ms
+long 51200 B | 2048 events, 2048 frames | median 985.629417 ms
+burst 16384 B | 2048 events, 293 frames | median 33.802958 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.107959 ms
+Current
+short 1024 B | 128 events, 128 frames | median 0.263 ms
+mixed 6144 B | 512 events, 512 frames | median 1.243708 ms
+long 51200 B | 2048 events, 2048 frames | median 6.88275 ms
+burst 16384 B | 2048 events, 293 frames | median 3.381041 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.048208 ms
+make benchmark
+Selection 212 chars | old 861.57 µs | agent 0.31 µs (2761.5x) | with language 843.27 µs (1.0x)
+Selection 11359 chars | old 1172.73 µs | agent 0.43 µs (2756.1x) | with language 846.11 µs (1.4x)
+Selection 255599 chars | old 8005.92 µs | agent 23.99 µs (333.8x) | with language 869.27 µs (9.2x)
+Selection 224 chars | old 227.48 µs | agent 0.45 µs (506.6x) | with language 217.48 µs (1.0x)
+Selection 11200 chars | old 1070.59 µs | agent 42.02 µs (25.5x) | with language 285.83 µs (3.7x)
+Selection 252000 chars | old 19490.96 µs | agent 452.35 µs (43.1x) | with language 701.66 µs (27.8x)
+History  7d, 100 records | original 1042.32 µs | cold 5.34 µs (195.2x) | cached 0.84 µs (1243.8x)
+History 30d, 100 records | original 2627.82 µs | cold 16.60 µs (158.3x) | cached 1.02 µs (2575.5x)
+History search 100 records | v1.1 5755.71 µs | fresh query 5820.21 µs | same query redraw 2.05 µs
+Draft 1230000 bytes | prefix check 1599.22 → 19.39 µs | count lines 5650.42 → 596.71 µs
+Workflow HTML 66064 bytes | three parses 7218.92 µs | one parse 3346.71 µs
