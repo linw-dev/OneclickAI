@@ -1,0 +1,151 @@
+import AppKit
+import Testing
+@testable import OneclickAI
+
+private actor TestDeviceModel: DeviceTextModel {
+    let availability: DeviceModelStatus
+    let delay: Duration
+    private(set) var inputs: [String] = []
+
+    init(status: DeviceModelStatus = .available, delay: Duration = .zero) {
+        availability = status
+        self.delay = delay
+    }
+    func status() async -> DeviceModelStatus { availability }
+
+    func generate(text: String, agent: AIAgent,
+                  onPreview: @escaping @MainActor @Sendable (String) -> Void) async throws -> String {
+        inputs.append(text)
+        await onPreview("Some")
+        try await Task.sleep(for: delay)
+        await onPreview("Something")
+        return "Something new"
+    }
+}
+
+@MainActor
+private func waitForWorkbench(_ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(2)
+    while !condition() && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(condition())
+}
+
+@MainActor
+@Test func localChainsReorderWithoutLosingTheDraft() async throws {
+    let model = WorkbenchModel()
+    let text = "red    tea\nred tea\n 冰    茶 \n"
+    model.edit(text)
+    model.setSteps([.cleanSpacing, .uniqueLines])
+    try await waitForWorkbench { model.result == "red tea\n冰 茶\n" }
+    #expect(model.command == "oneclick clean-spacing unique-lines")
+    #expect(!model.canRestore && model.input == text)
+    model.setSteps([.uniqueLines, .cleanSpacing])
+    try await waitForWorkbench { model.result == "red tea\nred tea\n冰 茶\n" }
+    model.setSteps([])
+    model.setSteps([.cleanSpacing, .cleanSpacing])
+    #expect(model.steps == [.uniqueLines, .cleanSpacing])
+    model.replaceInput(with: model.result)
+    model.restoreInput()
+    #expect(model.input == text)
+    model.select(.formatJSON)
+    try await waitForWorkbench { model.issue != nil }
+    #expect(model.result.isEmpty && model.issue?.contains("JSON") == true)
+}
+
+@MainActor
+@Test func deviceRunsRequireExplicitInputAndCannotUseHTTP() async throws {
+    let device = TestDeviceModel()
+    let workbench = WorkbenchModel(deviceModel: device)
+    let mock = MockTransport([])
+    let agent = AIAgent.defaults[2]
+    workbench.runOnDevice(agent: agent)
+    workbench.select(.onDevice)
+    workbench.edit("private draft")
+    workbench.runOnDevice(agent: agent)
+    await workbench.checkDeviceModel()
+    #expect(await device.inputs.isEmpty)
+    workbench.run(agent: agent, service: mock.provider(), session: mock.session)
+    workbench.runOnDevice(agent: agent)
+    try await waitForWorkbench { !workbench.isRunning }
+    #expect(workbench.result == "Something new")
+    #expect(await device.inputs == ["private draft"])
+    #expect(mock.calls.isEmpty)
+    workbench.edit(String(repeating: "文", count: 12_001))
+    workbench.runOnDevice(agent: agent)
+    #expect(workbench.exceedsAgentLimit && !workbench.isRunning)
+    #expect(await device.inputs.count == 1)
+}
+
+@MainActor
+@Test func unavailableModelHasNoRemoteFallback() async {
+    for status in [DeviceModelStatus.disabled, .unsupported, .needsOS, .needsSDK, .preparing, .unavailable] {
+        let device = TestDeviceModel(status: status)
+        let workbench = WorkbenchModel(deviceModel: device)
+        workbench.select(.onDevice)
+        await workbench.checkDeviceModel()
+        #expect(!workbench.canRunOnDevice && workbench.deviceStatus == status && !status.hint.isEmpty)
+        workbench.runOnDevice(agent: AIAgent.defaults[0])
+        #expect(!workbench.isRunning && workbench.result.isEmpty)
+        #expect(await device.inputs.isEmpty)
+    }
+}
+
+@MainActor
+@Test func stoppingPreservesDevicePreviewAndChangingModeDiscardsLateResults() async throws {
+    let device = TestDeviceModel(delay: .seconds(5))
+    let workbench = WorkbenchModel(deviceModel: device)
+    workbench.select(.onDevice)
+    await workbench.checkDeviceModel()
+    workbench.edit("Keep this.")
+    workbench.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForWorkbench { workbench.result == "Some" }
+    workbench.stop()
+    #expect(workbench.result == "Some" && !workbench.isRunning && workbench.stopped)
+    workbench.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForWorkbench { workbench.result == "Some" }
+    workbench.select(.local)
+    try await waitForWorkbench { workbench.result == "Keep this." }
+    #expect(workbench.issue == nil && !workbench.isRunning)
+}
+
+@MainActor
+@Test func servicesImportUsesOnlyTheSuppliedPasteboardAndAlwaysPreviewsLocally() async throws {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let model = WorkbenchModel()
+    let service = SelectionService { model.receiveSelection($0) }
+    #expect(service.responds(to: NSSelectorFromString("openSelection:userData:error:")))
+    model.select(.agent)
+    model.edit("unsaved draft")
+    var error: NSString?
+    service.openSelection(board, userData: nil, error: &error)
+    #expect(error != nil && model.input == "unsaved draft")
+    error = nil
+    let text = "Selected\nparagraph. 🪶"
+    #expect(board.setString(text, forType: .string))
+    let count = board.changeCount
+    service.openSelection(board, userData: nil, error: &error)
+    try await waitForWorkbench { model.result == "Selected paragraph. 🪶" }
+    #expect(error == nil && model.input == text && model.mode == .local)
+    #expect(!model.isRunning && !model.showingExample)
+    #expect(board.changeCount == count && board.string(forType: .string) == text)
+    model.restoreInput()
+    #expect(model.input == "unsaved draft" && model.mode == .local)
+}
+
+/// Explicit hardware smoke test. Never sends a real selection or uses HTTP.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_DEVICE_CHECK"] == "1"))
+func deviceModelHardwareCheck() async throws {
+    let model = AppleTextModel()
+    let status = await model.status()
+    print("Apple on-device model availability: \(status)")
+    guard status == .available else { return }
+    let agent = AIAgent(id: UUID(), name: "Demo", systemPrompt: "Summarize the text in one short sentence.",
+                        temperature: 0, maxTokens: 128)
+    let value = try await model.generate(text: "Our team will review the new design at noon on Friday.",
+                                         agent: agent, onPreview: { _ in })
+    #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    print("On-device generation completed with \(value.count) characters.")
+}

@@ -1,0 +1,25 @@
+import AppKit
+
+/// macOS supplies a private pasteboard for a Services menu invocation. Import
+/// exactly the provided text, with no global clipboard or Accessibility fallback.
+@MainActor
+final class SelectionService: NSObject {
+    private let deliver: (String) -> Void
+
+    init(deliver: @escaping (String) -> Void) {
+        self.deliver = deliver
+    }
+
+    @objc(openSelection:userData:error:)
+    func openSelection(
+        _ board: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        guard let text = board.string(forType: .string), !text.isEmpty else {
+            error.pointee = "请选择文本后再打开 OneclickAI。" as NSString
+            return
+        }
+        deliver(text)
+    }
+}

@@ -1,7 +1,7 @@
 APP_NAME := OneclickAI
 APP_BUNDLE := Build/$(APP_NAME).app
 
-.PHONY: build cli check-cli benchmark-text exercise-text universal run test benchmark icon screenshots verify source-archive install clean
+.PHONY: build cli check-cli benchmark-text exercise-text device-check universal run test benchmark icon screenshots verify source-archive install clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -21,6 +21,9 @@ exercise-text:
 	mkdir -p .build
 	swiftc -swift-version 6 -O -whole-module-optimization Sources/OneclickCore/*.swift Scripts/ExerciseText.swift -o .build/exercise-text
 	.build/exercise-text $(EXERCISE_SECONDS)
+
+device-check:
+	ONECLICK_DEVICE_CHECK=1 swift test --disable-xctest --no-parallel --filter deviceModelHardwareCheck
 
 universal: Build/OneclickAI.icns
 	bash Scripts/package_app.sh --universal

@@ -30,6 +30,7 @@ PATTERNS = (
     "Sources/OneclickCLI/*.swift",
     "Sources/OneclickAI/**/*.swift",
     "Sources/OneclickAI/Resources/*.lproj/Localizable.strings",
+    "Sources/OneclickAI/Resources/*.lproj/ServicesMenu.strings",
     "Tests/OneclickCoreTests/*.swift",
     "Tests/OneclickAITests/*.swift",
     "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/**/*.swift",

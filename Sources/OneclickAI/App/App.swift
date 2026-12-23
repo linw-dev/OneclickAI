@@ -19,9 +19,16 @@ struct OneclickAIApp: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let selectionService = SelectionService { text in
+        AppState.shared.openSettings(.workbench)
+        SettingsWindowController.shared.receiveSelection(text)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        NSApp.servicesProvider = selectionService
         StatusBarController.shared.setup()
         AppState.shared.bootstrap()
     }

@@ -6,6 +6,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     static let shared = SettingsWindowController()
 
     private var windowController: NSWindowController?
+    private var workbench: WorkbenchModel?
+
+    func receiveSelection(_ text: String) {
+        workbench?.receiveSelection(text)
+    }
 
     private override init() {
         super.init()
@@ -39,8 +44,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.setFrameAutosaveName("OneclickAI.SettingsWindow")
             window.titlebarAppearsTransparent = true
             window.delegate = self
+            let model = WorkbenchModel()
+            workbench = model
             window.contentView = NSHostingView(rootView:
-                SettingsView()
+                SettingsView(workbench: model)
                     .environmentObject(AppState.shared)
                     .environmentObject(AIAgentManager.shared)
                     .environmentObject(ManagedApplicationsStore.shared)
@@ -67,6 +74,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         // Drop the in-memory workbench input and any credential editor when the window closes.
+        workbench?.stop()
+        workbench = nil
         windowController = nil
         DispatchQueue.main.async { [weak self] in
             if self?.isVisible != true { self?.syncActivationPolicy(showDockIcon: false) }

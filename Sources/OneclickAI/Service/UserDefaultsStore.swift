@@ -1,6 +1,7 @@
 import Foundation
 
 enum PreferenceKeys {
+    static let favoritePipeline = "oneclickai.favoritePipeline"
     static let didOpenWorkbench = "oneclickai.didOpenWorkbench"
     static let agents = "oneclickai.agents"
     static let customWorkflows = "oneclickai.customWorkflows"

@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    let workbench: WorkbenchModel
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var agentManager: AIAgentManager
     @EnvironmentObject private var managedApplicationsStore: ManagedApplicationsStore
@@ -15,7 +16,7 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $appState.selectedSettingsTab) {
-            WorkbenchView()
+            WorkbenchView(model: workbench)
                 .tabItem { Label("工作台", systemImage: "rectangle.split.2x1") }
                 .tag(SettingsTab.workbench)
 

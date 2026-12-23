@@ -64,8 +64,8 @@ func renderDocumentationImages() async throws {
         window.close()
     }
 
-    try await capture(environment(WorkbenchView()), name: "workbench", width: 935, height: 490, dark: false)
-    try await capture(environment(WorkbenchView()), name: "workbench-dark", width: 935, height: 490, dark: true)
+    try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench", width: 935, height: 490, dark: false)
+    try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench-dark", width: 935, height: 490, dark: true)
     try await capture(environment(ServiceSettingsTab().padding(14)), name: "provider", width: 1020, height: 690, dark: false)
     let longResult = String(repeating: "提案 👋 draft\n", count: 4_000)
     try await capture(LongResultView(text: longResult, monospaced: false),

@@ -1,14 +1,15 @@
 import Foundation
+import OneclickCore
 import SwiftUI
 
 @MainActor
 final class WorkbenchModel: ObservableObject {
-    enum Mode: String, CaseIterable { case local, agent }
+    enum Mode: String, CaseIterable { case local, onDevice, agent }
 
     @Published private(set) var mode = Mode.local
-    @Published private(set) var tool = LocalTextAction.joinLines
-    @Published private(set) var input = LocalTextAction.joinLines.example
-    @Published private(set) var inputCount: Int? = LocalTextAction.joinLines.example.count
+    @Published private(set) var steps: [TextTool] = [.joinLines]
+    @Published private(set) var input = TextTool.joinLines.example
+    @Published private(set) var inputCount: Int? = TextTool.joinLines.example.count
     @Published private(set) var result = ""
     @Published private(set) var resultCount = 0
     @Published private(set) var issue: String?
@@ -17,40 +18,52 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var stopped = false
     @Published private(set) var showingExample = true
     @Published private(set) var changeSummary = ""
+    @Published private(set) var deviceStatus = DeviceModelStatus.checking
     @Published private var previousInput: (text: String, example: Bool)?
 
+    var tool: TextTool { steps[0] }
     var canRestore: Bool { previousInput != nil }
-    var exceedsAgentLimit: Bool { mode == .agent && inputCount == nil }
+    var exceedsAgentLimit: Bool { mode != .local && inputCount == nil }
+    var command: String { "oneclick " + steps.map(\.rawValue).joined(separator: " ") }
+    var canRunOnDevice: Bool { mode == .onDevice && deviceStatus == .available }
 
+    private let deviceModel: any DeviceTextModel
     private var task: Task<Void, Never>?
     private var generation = 0
+    private var statusCheck = 0
 
-    init() {
+    init(deviceModel: any DeviceTextModel = AppleTextModel()) {
+        self.deviceModel = deviceModel
         result = (try? tool.transform(input)) ?? ""
         resultCount = result.count
-        changeSummary = Self.summary(for: tool, from: input, to: result)
+        changeSummary = Self.summary(for: steps, from: input, to: result, inputCount: inputCount ?? 0, resultCount: resultCount)
     }
 
     func select(_ next: Mode) {
         guard mode != next else { return }
         mode = next
+        statusCheck += 1
+        if next == .onDevice { deviceStatus = .checking }
         if showingExample { input = example }
         refresh()
     }
 
-    func select(_ action: LocalTextAction) {
-        guard tool != action else { return }
-        tool = action
+    func select(_ action: TextTool) { setSteps([action]) }
+
+    func setSteps(_ next: [TextTool]) {
+        guard !next.isEmpty, next != steps, Set(next).count == next.count else { return }
+        steps = next
         if showingExample { input = example }
         refresh()
     }
 
     func edit(_ text: String) {
         guard !input.utf8.elementsEqual(text.utf8) else { return }
+        let typing = abs(text.utf8.count - input.utf8.count) < 1_024
         previousInput = nil
         input = text
         showingExample = false
-        refresh()
+        refresh(debounce: typing)
     }
 
     func replaceInput(with text: String, isExample: Bool = false) {
@@ -58,6 +71,14 @@ final class WorkbenchModel: ObservableObject {
         input = text
         showingExample = isExample
         refresh()
+    }
+
+    /// A macOS Service is an explicit import, never an instruction to submit or write back.
+    func receiveSelection(_ text: String) {
+        guard !text.isEmpty else { return }
+        mode = .local
+        statusCheck += 1
+        replaceInput(with: text)
     }
 
     func restoreInput() {
@@ -72,14 +93,14 @@ final class WorkbenchModel: ObservableObject {
         replaceInput(with: example, isExample: true)
     }
 
-    func refresh() {
+    func refresh(debounce: Bool = false) {
         stop()
         result = ""
         resultCount = 0
         changeSummary = ""
         stopped = false
         issue = nil
-        if mode == .agent && SelectionPreprocessor.exceedsAgentLimit(input) {
+        if mode != .local && SelectionPreprocessor.exceedsAgentLimit(input) {
             inputCount = nil
             issue = SelectionPreprocessor.lengthWarning
             return
@@ -89,10 +110,12 @@ final class WorkbenchModel: ObservableObject {
         guard mode == .local, !input.isEmpty else { return }
         let generation = generation
         let text = input
-        let tool = tool
+        let steps = steps
         let deferred = isPreparing
         task = Task { [weak self] in
-            if deferred { try? await Task.sleep(for: .milliseconds(100)) }
+            // Coalesce keystrokes on long documents. A paste or an explicit
+            // tool change can start immediately without an artificial delay.
+            if deferred && debounce { try? await Task.sleep(for: .milliseconds(80)) }
             guard !Task.isCancelled else { return }
             defer {
                 if let self, self.generation == generation { self.isPreparing = false }
@@ -103,14 +126,15 @@ final class WorkbenchModel: ObservableObject {
                 self.inputCount = count
             }
             do {
-                let value = try await Self.localResult(tool, input: text)
+                guard let count = self?.inputCount else { return }
+                let value = try await Self.localResult(steps, input: text, count: count)
                 guard let self, generation == self.generation else { return }
                 self.result = value.text
                 self.resultCount = value.count
                 self.changeSummary = value.summary
             } catch {
                 guard let self, generation == self.generation else { return }
-                self.issue = error.localizedDescription
+                self.issue = (error as? JSONIssue)?.userMessage ?? error.localizedDescription
             }
         }
     }
@@ -118,34 +142,63 @@ final class WorkbenchModel: ObservableObject {
     private nonisolated static func characterCount(_ text: String) async -> Int { text.count }
 
     private nonisolated static func localResult(
-        _ tool: LocalTextAction, input: String
+        _ steps: [TextTool], input: String, count: Int
     ) async throws -> (text: String, count: Int, summary: String) {
+        let output = try TextPipeline(steps).apply(to: input)
         try Task.checkCancellation()
-        let output = try tool.transform(input)
-        try Task.checkCancellation()
-        return (output, output.count, summary(for: tool, from: input, to: output))
+        let resultCount = output.count
+        let summary = summary(for: steps, from: input, to: output, inputCount: count, resultCount: resultCount)
+        return (output, resultCount, summary)
     }
 
-    private nonisolated static func summary(for tool: LocalTextAction, from input: String, to output: String) -> String {
+    private nonisolated static func summary(
+        for steps: [TextTool], from input: String, to output: String, inputCount: Int, resultCount: Int
+    ) -> String {
         if input.utf8.elementsEqual(output.utf8) { return "无需调整" }
-        func lines(_ text: String) -> Int {
-            text.reduce(into: 1) { if $1.isNewline { $0 += 1 } }
-        }
-        switch tool {
-        case .joinLines, .uniqueLines, .formatJSON:
-            return "\(lines(input)) 行 → \(lines(output)) 行"
-        case .cleanSpacing:
-            return "精简 \(max(0, input.count - output.count)) 字符"
-        }
+        if steps == [.cleanSpacing] { return "精简 \(max(0, inputCount - resultCount)) 字符" }
+        func lines(_ text: String) -> Int { text.reduce(into: 1) { if $1.isNewline { $0 += 1 } } }
+        return "\(lines(input)) 行 → \(lines(output)) 行"
     }
 
     private var example: String {
-        mode == .local ? tool.example : "请在周五的设计评审之前，把最新原型发给大家。"
+        guard mode == .local else { return "请在周五的设计评审之前，把最新原型发给大家。" }
+        if steps.contains(.formatJSON) { return TextTool.formatJSON.example }
+        if steps.contains(.uniqueLines) && steps.contains(.cleanSpacing) {
+            return "  Product    review\nProduct review\n  Draft    notes  \nDesign   feedback\nDraft notes"
+        }
+        return tool.example
+    }
+
+    func checkDeviceModel() async {
+        guard mode == .onDevice, !isRunning else { return }
+        statusCheck += 1
+        let check = statusCheck
+        deviceStatus = .checking
+        let status = await deviceModel.status()
+        guard !Task.isCancelled, check == statusCheck, mode == .onDevice else { return }
+        deviceStatus = status
+    }
+
+    func runOnDevice(agent: AIAgent) {
+        guard canRunOnDevice else { return }
+        let deviceModel = deviceModel
+        generate { input, preview in
+            try await deviceModel.generate(text: input, agent: agent, onPreview: preview)
+        }
     }
 
     func run(agent: AIAgent, service: AIServiceConfig, session: URLSession? = nil) {
-        guard mode == .agent, !isRunning, !exceedsAgentLimit,
-              service.isEnabled, agent.isServiceIncluded(service.id) else { return }
+        guard mode == .agent, service.isEnabled, agent.isServiceIncluded(service.id) else { return }
+        let client = OpenAICompatibleService(config: service, session: session)
+        generate { input, preview in
+            try await client.streamTransform(text: input, agent: agent, onUpdate: preview).displayText
+        }
+    }
+
+    private func generate(
+        _ operation: @escaping @Sendable (String, @escaping OpenAICompatibleService.Preview) async throws -> String
+    ) {
+        guard !isRunning, !exceedsAgentLimit else { return }
         refresh()
         let prepared = SelectionPreprocessor().prepare(input)
         guard !prepared.shouldIgnore else {
@@ -154,23 +207,23 @@ final class WorkbenchModel: ObservableObject {
         }
         let generation = generation
         isRunning = true
-        let client = OpenAICompatibleService(config: service, session: session)
         task = Task { [weak self] in
             defer {
                 if let self, self.generation == generation { self.isRunning = false }
             }
             do {
-                let response = try await client.streamTransform(text: prepared.text, agent: agent) { [weak self] preview in
+                let response = try await operation(prepared.text) { [weak self] preview in
                     guard let self, self.generation == generation else { return }
                     self.result = preview
                     self.resultCount = preview.count
                 }
                 guard let self, self.generation == generation else { return }
-                self.result = response.displayText
-                self.resultCount = response.displayText.count
+                self.result = response
+                self.resultCount = response.count
             } catch {
                 guard let self, self.generation == generation, !Task.isCancelled else { return }
                 self.issue = error.localizedDescription
+                self.stopped = !self.result.isEmpty
             }
         }
     }

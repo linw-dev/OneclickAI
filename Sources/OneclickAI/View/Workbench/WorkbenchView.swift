@@ -5,16 +5,19 @@ struct WorkbenchView: View {
     @EnvironmentObject private var agents: AIAgentManager
     @EnvironmentObject private var registry: AIServiceRegistry
     @EnvironmentObject private var hotkeys: HotkeyManager
-    @StateObject private var model = WorkbenchModel()
+    @ObservedObject var model: WorkbenchModel
     @ViewState private var agentID: UUID?
+    @ViewState private var deviceAgentID: UUID? = AIAgent.summaryID
     @ViewState private var serviceID: UUID?
     @ViewState private var copied = false
     @ViewState private var confirmExample = false
     @ViewState private var noClipboardText = false
+    @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
 
     private var agent: AIAgent? {
-        agents.agents.first { $0.id == agentID } ?? agents.agents.first
+        let id = isDevice ? deviceAgentID : agentID
+        return agents.agents.first { $0.id == id } ?? agents.agents.first
     }
 
     private var services: [AIServiceConfig] {
@@ -27,6 +30,11 @@ struct WorkbenchView: View {
     }
 
     private var isLocal: Bool { model.mode == .local }
+    private var isDevice: Bool { model.mode == .onDevice }
+    private var canRun: Bool {
+        agent != nil && !model.input.isEmpty && !model.exceedsAgentLimit &&
+            (isDevice ? model.canRunOnDevice : service != nil)
+    }
     private var isJSON: Bool { isLocal && model.tool == .formatJSON }
     private var textFont: Font { .system(size: 15, design: isJSON ? .monospaced : .default) }
 
@@ -43,10 +51,19 @@ struct WorkbenchView: View {
         .padding(22)
         .onChange(of: agent) { _ in
             guard !isLocal else { return }
-            if !services.contains(where: { $0.id == serviceID }) { serviceID = nil }
+            if !isDevice && !services.contains(where: { $0.id == serviceID }) { serviceID = nil }
             model.refresh()
         }
-        .onChange(of: service) { _ in if !isLocal { model.refresh() } }
+        .onChange(of: service) { _ in if model.mode == .agent { model.refresh() } }
+        .task(id: model.mode) { await model.checkDeviceModel() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if isDevice && !model.isRunning { Task { await model.checkDeviceModel() } }
+        }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = false }
+        }
         .onChange(of: model.result) { _ in copied = false }
         .onDisappear { model.stop() }
         .onAppear {
@@ -57,6 +74,7 @@ struct WorkbenchView: View {
             Button("使用示例", role: .destructive) { model.useExample() }
             Button("取消", role: .cancel) {}
         }
+        .alert("无法复制到剪贴板，请重试。", isPresented: $copyFailed) { Button("好", role: .cancel) {} }
         .alert("剪贴板中没有可粘贴的文本", isPresented: $noClipboardText) {
             Button("好", role: .cancel) {}
         }
@@ -73,7 +91,7 @@ struct WorkbenchView: View {
                 Label {
                     Text(privacyHint).lineLimit(1).truncationMode(.middle)
                 } icon: {
-                    Image(systemName: isLocal ? "lock.fill" : "network")
+                    Image(systemName: isDevice ? "cpu" : (isLocal ? "lock.fill" : "network"))
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -81,17 +99,19 @@ struct WorkbenchView: View {
             Spacer()
             Picker("处理方式", selection: Binding(get: { model.mode }, set: { model.select($0) })) {
                 Text("本地工具").tag(WorkbenchModel.Mode.local)
-                Text("AI Agent").tag(WorkbenchModel.Mode.agent)
+                Text("本机 AI").tag(WorkbenchModel.Mode.onDevice)
+                Text("供应商 AI").tag(WorkbenchModel.Mode.agent)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 216)
+            .frame(width: 329)
             .controlSize(.large)
         }
     }
 
     private var privacyHint: String {
         if isLocal { return "在本机实时处理，不联网，也不记录历史" }
+        if isDevice { return "仅使用 Apple 本机模型，不转发给供应商" }
         guard let service else { return "选择供应商后即可使用，工作台不记录历史" }
         let url = URL(string: service.endpointURLString)
         let host = url?.host ?? service.displayName
@@ -101,36 +121,26 @@ struct WorkbenchView: View {
 
     private var tools: some View {
         HStack(spacing: 8) {
-            ForEach(LocalTextAction.allCases) { action in
-                let active = model.tool == action
-                Button {
-                    model.select(action)
-                } label: {
-                    Label(action.title, systemImage: action.icon)
-                        .font(.system(size: 13, weight: active ? .semibold : .medium))
-                        .foregroundStyle(active ? Color.accentColor : Color.primary)
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .background(active ? Color.accentColor.opacity(0.12) : Color.clear, in: Capsule())
-                        .overlay(Capsule().strokeBorder(active ? Color.accentColor.opacity(0.28) : .secondary.opacity(0.25)))
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(active ? .isSelected : [])
-            }
-            Spacer()
+            TextPipelineBar(model: model)
+            Spacer(minLength: 0)
             sampleButton
         }
     }
 
     private var agentControls: some View {
         HStack(spacing: 12) {
-            Picker("Agent", selection: Binding(get: { agent?.id }, set: { agentID = $0 })) {
+            Picker("Agent", selection: Binding(get: { agent?.id }, set: { value in
+                if isDevice { deviceAgentID = value } else { agentID = value }
+            })) {
                 ForEach(agents.agents) { agent in Text(agent.name).tag(Optional(agent.id)) }
             }
             .frame(maxWidth: 220)
-            if services.isEmpty {
+            if isDevice {
+                if model.deviceStatus == .checking { ProgressView().controlSize(.small) }
+                Label("Apple Foundation Models", systemImage: "cpu")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else if services.isEmpty {
                 Text(registry.enabledServices.isEmpty ? "尚未启用供应商" : "此 Agent 未选用任何供应商")
                     .foregroundStyle(.secondary)
                 Button(registry.enabledServices.isEmpty ? "配置供应商" : "编辑 Agent") {
@@ -234,13 +244,15 @@ struct WorkbenchView: View {
                         .keyboardShortcut(.cancelAction)
                 } else {
                     Button {
-                        if let agent, let service { model.run(agent: agent, service: service) }
+                        guard let agent else { return }
+                        if isDevice { model.runOnDevice(agent: agent) }
+                        else if let service { model.run(agent: agent, service: service) }
                     } label: {
                         Label("运行  ⌘↩", systemImage: "sparkles")
                     }
                     .keyboardShortcut(.return, modifiers: [.command])
                     .buttonStyle(.borderedProminent)
-                    .disabled(service == nil || model.input.isEmpty || model.exceedsAgentLimit)
+                    .disabled(!canRun)
                 }
             }
             .font(.callout)
@@ -271,7 +283,7 @@ struct WorkbenchView: View {
                     Label("用作原文", systemImage: "arrow.turn.up.left")
                 }
                 .buttonStyle(.borderless)
-                .disabled(model.result.isEmpty || model.isRunning || model.input == model.result)
+                .disabled(model.result.isEmpty || model.isRunning || model.input.utf8.elementsEqual(model.result.utf8))
             }
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -291,7 +303,9 @@ struct WorkbenchView: View {
                     Text(outputHint)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    if !isLocal && services.isEmpty {
+                    if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
+                        Button("重新检查") { Task { await model.checkDeviceModel() } }
+                    } else if model.mode == .agent && services.isEmpty {
                         Button("打开设置") {
                             appState.openSettings(registry.enabledServices.isEmpty ? .services : .agents)
                         }
@@ -319,6 +333,7 @@ struct WorkbenchView: View {
                 Spacer()
                 Button {
                     copied = PasteboardManager.shared.copy(model.result)
+                    copyFailed = !copied
                 } label: {
                     Label(copied ? "已复制" : "复制结果", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
@@ -339,6 +354,11 @@ struct WorkbenchView: View {
         if model.isPreparing { return "正在本机处理…" }
         if model.issue != nil { return "请检查输入后重试" }
         if isLocal { return "处理后的文本会显示在这里" }
+        if isDevice {
+            if model.isRunning { return "正在本机生成…" }
+            if !model.canRunOnDevice { return model.deviceStatus.hint }
+            return "按 ⌘↩ 在本机运行当前 Agent"
+        }
         if model.isRunning { return "正在等待供应商响应…" }
         if services.isEmpty { return "配置供应商后即可在这里试用 Agent" }
         return "按 ⌘↩ 运行当前 Agent"
