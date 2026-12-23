@@ -1,4 +1,4 @@
-name: Verify macOS app
+name: Verify OneclickAI
 
 on:
   push:
@@ -19,7 +19,21 @@ permissions:
   contents: read
 
 jobs:
+  linux:
+    name: Linux • library and CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test the public library and release filter
+        run: |
+          swift --version
+          make test check-cli
+
   macos:
+    name: macOS • app, library and CLI
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 20
     steps:
