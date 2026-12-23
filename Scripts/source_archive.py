@@ -3,11 +3,10 @@ from hashlib import sha256
 from pathlib import Path
 import os
 import re
-import stat
 import struct
-import zlib
 import tempfile
 import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = """
@@ -20,7 +19,7 @@ FIXED = """
     Scripts/ExerciseText.swift Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py
     Examples/OfflineDemo.swift Scripts/check_package.py
     Scripts/check_loopback.py Scripts/package_app.sh Scripts/render_icon.swift Scripts/source_archive.py
-    Scripts/verify_bundle.sh script/build_and_run.sh
+    Scripts/verify_bundle.sh Scripts/verify_source.py script/build_and_run.sh
     Sources/OneclickAI/Resources/ThirdPartyNotices.txt
     Vendor/KeyboardShortcuts/Package.swift Vendor/KeyboardShortcuts/README.md
     Vendor/KeyboardShortcuts/license
@@ -129,6 +128,17 @@ def collect():
     return files
 
 
+def write_archive(output, files):
+    # Fixed metadata and stored entries make the bytes independent of zlib
+    # versions. Both the release builder and verifier use this public layout.
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, (mode, data) in sorted(files.items()):
+            info = zipfile.ZipInfo("OneclickAI/" + name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = mode << 16
+            archive.writestr(info, data)
+
+
 def main():
     version = (ROOT / "VERSION").read_text().strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -138,19 +148,16 @@ def main():
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staging = Path(temp) / output.name
-        with zipfile.ZipFile(staging, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for name, data in sorted(files.items()):
-                info = zipfile.ZipInfo("OneclickAI/" + name, date_time=(1980, 1, 1, 0, 0, 0))
-                info.create_system = 3
-                mode = 0o755 if name.endswith(".sh") else 0o644
-                info.external_attr = (stat.S_IFREG | mode) << 16
-                archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+        write_archive(staging, {path: (0o100755 if path.endswith(".sh") else 0o100644, data)
+                                for path, data in files.items()})
         with zipfile.ZipFile(staging) as archive:
             if len(archive.namelist()) != len(files) or archive.testzip() is not None:
                 raise SystemExit("Archive verification failed")
+        digest = sha256(staging.read_bytes()).hexdigest()
+        checksum = staging.with_suffix(".zip.sha256")
+        checksum.write_bytes(f"{digest}  {output.name}\n".encode())
         staging.replace(output)
-    digest = sha256(output.read_bytes()).hexdigest()
-    output.with_suffix(".zip.sha256").write_text(f"{digest}  {output.name}\n")
+        checksum.replace(output.with_suffix(".zip.sha256"))
     print(f"Verified {len(files)} files in Build/{output.name} ({output.stat().st_size:,} bytes)")
     print(f"SHA-256  {digest}")
 

@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive install install-cli clean
+.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -76,6 +76,9 @@ verify: test build
 
 source-archive:
 	python3 Scripts/source_archive.py
+
+verify-source: source-archive
+	python3 Scripts/verify_source.py
 
 install: build
 	@test ! -e /Applications/$(APP_NAME).app || { echo "Move the existing app out of /Applications before installing."; exit 1; }

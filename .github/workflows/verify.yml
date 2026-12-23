@@ -30,7 +30,7 @@ jobs:
       - name: Test the public library and release filter
         run: |
           swift --version
-          make test check-cli check-package
+          make test check-cli check-package verify-source
 
   macos:
     name: macOS • app, library and CLI
@@ -49,4 +49,4 @@ jobs:
       - name: Verify HTTP requests over loopback
         run: make integration
       - name: Verify the source archive, links and an external SwiftPM client
-        run: make check-package
+        run: make check-package verify-source
