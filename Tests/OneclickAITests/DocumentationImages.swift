@@ -61,7 +61,10 @@ func renderDocumentationImages() async throws {
         host.layoutSubtreeIfNeeded()
         let image = try #require(host.bitmapImageRepForCachingDisplay(in: frame))
         host.cacheDisplay(in: frame, to: image)
-        let data = try #require(image.representation(using: .png, properties: [:]))
+        // Use the standard sRGB profile instead of embedding the Mac's
+        // active display profile in public documentation.
+        let standard = try #require(image.converting(to: .sRGB, renderingIntent: .default))
+        let data = try #require(standard.representation(using: .png, properties: [:]))
         let file = folder.appendingPathComponent(name + ".png")
         try data.write(to: file, options: .atomic)
         #expect(data.count > 10_000)
@@ -152,7 +155,7 @@ func renderDocumentationImages() async throws {
     while tester.isRunning { try await Task.sleep(for: .milliseconds(5)) }
     try #require(tester.response != nil && fixture.backend.accessCount == 0)
     let section = Form { WorkflowTestSection(workflow: example, model: tester) }.formStyle(.grouped)
-    try await capture(section, name: "mapping", width: 658, height: 704, dark: false)
+    try await capture(section, name: "mapping", width: 658, height: 586, dark: false)
 
     let panel = ResultPanelState()
     let first = ResultPanelServiceGroup(serviceName: "Local", providerName: "Ollama",

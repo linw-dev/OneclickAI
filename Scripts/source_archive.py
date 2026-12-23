@@ -4,6 +4,8 @@ from pathlib import Path
 import os
 import re
 import stat
+import struct
+import zlib
 import tempfile
 import zipfile
 
@@ -23,10 +25,14 @@ FIXED = """
     Vendor/KeyboardShortcuts/Package.swift Vendor/KeyboardShortcuts/README.md
     Vendor/KeyboardShortcuts/license
     docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
-    docs/images/app-icon.png docs/images/comparison.png docs/images/menu.png
-    docs/images/provider.png docs/images/workbench.png docs/images/workbench-dark.png
-    docs/images/social-preview.png
+    docs/images/app-icon.png
 """.split()
+SCREENSHOTS = """
+    workbench workbench-dark review review-dark pipeline json-error mapping
+    comparison provider menu social-preview
+""".split()
+FIXED.extend(f"docs/images/{language}{name}.png"
+             for language in ("", "zh/") for name in SCREENSHOTS)
 PATTERNS = (
     "Sources/OneclickCore/*.swift",
     "Sources/OneclickCLI/*.swift",
@@ -46,6 +52,47 @@ SENSITIVE = re.compile(
 REFERENCE = re.compile(r'(?:\]\(|(?:href|src|srcset)=")([^")\s]+)')
 
 
+def check_image(name, data):
+    """Only public sRGB exports. Reject comments, display profiles and unknown metadata."""
+    def require(condition):
+        if not condition:
+            raise SystemExit(f"Invalid PNG or unexpected metadata in {name}")
+
+    require(data.startswith(b"\x89PNG\r\n\x1a\n"))
+    offset, seen = 8, set()
+    while offset + 12 <= len(data):
+        length, kind = struct.unpack_from(">I4s", data, offset)
+        end = offset + 8 + length
+        require(end + 4 <= len(data))
+        checksum = struct.unpack_from(">I", data, end)[0]
+        require(zlib.crc32(data[offset + 4:end]) == checksum)
+        chunk = data[offset + 8:end]
+        require(kind == b"IDAT" or kind not in seen)
+        if kind == b"IHDR":
+            require(not seen and length == 13)
+            width, height = struct.unpack_from(">II", chunk)
+            require(0 < width <= 4096 and 0 < height <= 4096)
+            if name.endswith("social-preview.png"):
+                require((width, height) == (1280, 640) and len(data) < 1_000_000)
+        elif kind == b"sRGB":
+            require(length == 1 and chunk[0] <= 3)
+        elif kind == b"eXIf" and b"IHDR" in seen:
+            # AppKit adds a big-endian TIFF header and three tags only.
+            metadata = struct.pack(">2sHIH", b"MM", 42, 8, 1)
+            metadata += struct.pack(">HHIIIH", 0x8769, 4, 1, 26, 0, 3)
+            metadata += struct.pack(">HHIHH", 0xA001, 3, 1, 1, 0)  # sRGB
+            metadata += struct.pack(">HHII", 0xA002, 4, 1, width)
+            metadata += struct.pack(">HHIII", 0xA003, 4, 1, height, 0)
+            require(chunk == metadata)
+        elif kind == b"IEND":
+            require(length == 0 and end + 4 == len(data))
+        else:
+            require(kind == b"IDAT")
+        seen.add(kind)
+        offset = end + 4
+    require({b"IHDR", b"sRGB", b"IDAT", b"IEND"} <= seen)
+
+
 def collect():
     paths = {ROOT / name for name in FIXED}
     for pattern in PATTERNS:
@@ -63,8 +110,7 @@ def collect():
             raise SystemExit(f"Missing or unsafe file {name}")
         payload = path.read_bytes()
         if path.suffix == ".png":
-            if not payload.startswith(b"\x89PNG\r\n\x1a\n"):
-                raise SystemExit(f"Invalid PNG {name}")
+            check_image(name, payload)
         else:
             payload.decode("utf-8")
             if SENSITIVE.search(payload):
