@@ -1,17 +1,30 @@
 APP_NAME := OneclickAI
 APP_BUNDLE := Build/$(APP_NAME).app
+CLI := Build/bin/oneclick
+PREFIX ?= $(HOME)/.local
 
-.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive install clean
+ifneq ($(shell uname -s),Darwin)
+.DEFAULT_GOAL := cli
+endif
+
+define stage_cli
+	mkdir -p Build/bin
+	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
+endef
+
+.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
+	$(stage_cli)
 	bash Scripts/package_app.sh
 
 cli:
 	swift build -c release --product oneclick
+	$(stage_cli)
 
 check-cli: cli
-	python3 Scripts/check_cli.py "$$(swift build -c release --show-bin-path)/oneclick"
+	python3 Scripts/check_cli.py "$(CLI)"
 
 check-package: source-archive
 	python3 Scripts/check_package.py
@@ -58,7 +71,7 @@ benchmark:
 	ONECLICK_BENCHMARK=1 swift test --disable-xctest -c release --no-parallel --filter benchmark
 
 verify: test build
-	python3 Scripts/check_cli.py "$$(swift build -c release --show-bin-path)/oneclick"
+	python3 Scripts/check_cli.py "$(CLI)"
 	bash Scripts/verify_bundle.sh $(APP_BUNDLE)
 
 source-archive:
@@ -68,5 +81,12 @@ install: build
 	@test ! -e /Applications/$(APP_NAME).app || { echo "Move the existing app out of /Applications before installing."; exit 1; }
 	ditto $(APP_BUNDLE) /Applications/$(APP_NAME).app
 
+install-cli: cli
+	@test ! -e "$(PREFIX)/bin/oneclick" && test ! -L "$(PREFIX)/bin/oneclick" || { echo "An existing oneclick is already in $(PREFIX)/bin."; exit 1; }
+	mkdir -p "$(PREFIX)/bin"
+	install -m 755 "$(CLI)" "$(PREFIX)/bin/oneclick"
+
+# Keep release archives and other user files under Build intact.
 clean:
-	rm -rf .build Build
+	rm -rf .build Build/OneclickAI.iconset Build/OneclickAI.icns $(APP_BUNDLE) Build/Universal/$(APP_NAME).app Build/Preview/$(APP_NAME).app
+	rm -f "$(CLI)"

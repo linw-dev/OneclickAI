@@ -30,7 +30,7 @@ jobs:
       - name: Test the public library and release filter
         run: |
           swift --version
-          make test check-cli
+          make test check-cli check-package
 
   macos:
     name: macOS • app, library and CLI
