@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Private security report · 私密安全报告
+    url: https://github.com/linw-dev/OneclickAI/security/advisories/new
+    about: Keep vulnerability details and sensitive data out of public issues. 漏洞请通过此入口私密报告。
+  - name: Build and first run · 构建与快速开始
+    url: https://github.com/linw-dev/OneclickAI#start-here
+    about: Try the app, command-line filter or Swift library. 试用应用、命令行或 Swift 库。

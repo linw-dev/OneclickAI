@@ -11,10 +11,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = """
-    .gitattributes .gitignore ACKNOWLEDGEMENTS.md CHANGELOG.md CONTRIBUTING.md
+    .gitattributes .gitignore ACKNOWLEDGEMENTS.md CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md
     LICENSE Makefile Package.swift PRIVACY.md README.md README_ZH.md SECURITY.md VERSION
-    .github/ISSUE_TEMPLATE/bug_report.md .github/ISSUE_TEMPLATE/config.yml
-    .github/ISSUE_TEMPLATE/feature_request.md .github/PULL_REQUEST_TEMPLATE.md
+    .github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/config.yml
+    .github/ISSUE_TEMPLATE/feature_request.yml .github/PULL_REQUEST_TEMPLATE.md
     .github/workflows/verify.yml
     Scripts/BenchmarkStream.swift Scripts/benchmark_stream.sh
     Scripts/ExerciseText.swift Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py

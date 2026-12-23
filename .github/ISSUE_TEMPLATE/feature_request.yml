@@ -1,0 +1,43 @@
+name: Feature request · 功能建议
+description: Describe a text task OneclickAI could make easier · 说说想简化的操作
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A short example in English or Chinese is enough. Use invented data only.
+        中英文均可，举一个简短的虚构示例即可。请勿公开真实文本、密钥、请求头、地址或私有日志。
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do? · 使用场景
+      description: Which step is difficult today? 现在最费力的是哪一步？
+      placeholder: "I often paste tables from a PDF… / 我经常从 PDF 复制表格……"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired result · 期望效果
+      description: Show a short before and after, or describe the interaction. 可提供输入、预期输出或交互过程。
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Where would you use it? · 使用位置
+      multiple: true
+      options:
+        - macOS workbench · 工作台
+        - Menu or shortcuts · 菜单或快捷键
+        - Provider or on-device model · 供应商或本机模型
+        - HTTP workflow · HTTP 工作流
+        - oneclick CLI · 命令行
+        - OneclickCore · Swift 库
+        - Documentation · 文档
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints or alternatives · 限制和替代方案
+      description: Mention offline, accessibility, language or compatibility needs. 例如离线、辅助功能、语言或兼容性需求。

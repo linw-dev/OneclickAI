@@ -1,0 +1,63 @@
+name: Bug report · 问题反馈
+description: Report a crash, wrong output or slowdown · 崩溃、结果错误或性能下降
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This report is public.** Use invented text. Remove credentials, headers, private URLs, documents, personal paths and real AI replies from all attachments.
+        **这里的反馈公开可见。** 请使用虚构数据，移除密钥、请求头、私有地址、真实文档、个人路径和模型回复。
+        [Report security issues privately · 私密报告安全漏洞](https://github.com/linw-dev/OneclickAI/security/advisories/new)
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen? · 出现位置
+      options:
+        - Workbench or review · 工作台或审阅
+        - Local tools or JSON · 本地工具或 JSON
+        - Menu, Services or shortcuts · 菜单、系统服务或快捷键
+        - Selection, panel or write-back · 选区、浮窗或写回
+        - On-device AI · 本机 AI
+        - Providers or Agents · 供应商或 Agent
+        - HTTP workflow · HTTP 工作流
+        - History or settings · 历史或设置
+        - oneclick CLI · 命令行
+        - OneclickCore · Swift 库
+        - Build, packaging or documentation · 构建、打包或文档
+        - Other · 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit · 版本或提交号
+      placeholder: "v1.2.0"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and architecture · 系统及芯片
+      description: Include the Swift version for build issues. 构建问题请附 Swift 版本。
+      placeholder: "macOS 15 arm64 / Ubuntu 24.04 x86_64"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps with a small sample · 最小复现步骤
+      description: Name the trigger and app, or include a command with fictional input. Describe any slowdown with input size and timing.
+      placeholder: |
+        1. Open the workbench / 打开工作台
+        2. Select a tool and enter sample text / 选择工具并输入示例
+        3. Run the action / 执行操作
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results · 预期与实际结果
+      description: Include only sanitized output or screenshots. 仅附已脱敏的输出或截图。
+    validations:
+      required: true
