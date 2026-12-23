@@ -1,7 +1,7 @@
 APP_NAME := OneclickAI
 APP_BUNDLE := Build/$(APP_NAME).app
 
-.PHONY: build cli check-cli benchmark-text exercise-text device-check universal run test benchmark icon screenshots verify source-archive install clean
+.PHONY: build cli check-cli benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive install clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -15,6 +15,9 @@ check-cli: cli
 
 benchmark-text:
 	bash Scripts/benchmark_text.sh
+
+benchmark-stream:
+	bash Scripts/benchmark_stream.sh
 
 EXERCISE_SECONDS ?= 10
 exercise-text:

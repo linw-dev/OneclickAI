@@ -13,6 +13,7 @@ struct CompletionStream {
     private let start = ContinuousClock.now
     private var lastPreview: Duration?
     private var plainResponse = ""
+    private var structuredText = StructuredPreview()
     private var receivedCompletion = false
     private(set) var accumulated = ""
 
@@ -43,13 +44,12 @@ struct CompletionStream {
         guard let delta = event.content, !delta.isEmpty else { return .skip }
 
         accumulated += delta
+        if structured { structuredText.append(delta) }
         let time = elapsed ?? start.duration(to: .now)
         if let lastPreview, time - lastPreview < .milliseconds(33) { return .skip }
         lastPreview = time
         if structured {
-            guard let preview = CompletionDecoder.structuredPreview(accumulated), !preview.isEmpty else {
-                return .skip
-            }
+            guard let preview = structuredText.snapshot() else { return .skip }
             return .preview(preview)
         }
         return .preview(accumulated)
@@ -127,21 +127,5 @@ enum CompletionDecoder {
         }
         // Fences and indentation in ordinary Markdown/code are user content.
         return (raw, raw)
-    }
-
-    /// Decode complete JSON string prefixes only. A split escape or surrogate
-    /// waits for more data instead of briefly showing an invalid escape to users.
-    static func structuredPreview(_ text: String) -> String? {
-        guard let key = text.range(of: #""transformed_text"\s*:\s*""#, options: .regularExpression) else { return nil }
-        var value = text[key.upperBound...]
-        var escaped = false
-        if let end = value.firstIndex(where: { character in
-            if escaped { escaped = false; return false }
-            if character == "\\" { escaped = true }
-            return character == "\""
-        }) {
-            value = value[..<end]
-        }
-        return try? JSONDecoder().decode(String.self, from: Data("\"\(value)\"".utf8))
     }
 }

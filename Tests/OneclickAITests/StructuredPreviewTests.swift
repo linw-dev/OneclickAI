@@ -1,0 +1,84 @@
+import Foundation
+import Testing
+@testable import OneclickAI
+
+@Test func previewDecodesEveryEscapeAtEveryBoundary() throws {
+    let source = #"{"transformed_text":"A\"\\\/\b\f\n\r\t\u0000\u03a9\uD83c\udf31e\u0301中文🌊"}"#
+    let expected = try CompletionDecoder.finalize(source, structured: true).text
+    let scalars = Array(source.unicodeScalars)
+    for split in 0...scalars.count {
+        var preview = StructuredPreview()
+        preview.append(String(String.UnicodeScalarView(scalars[..<split])))
+        let first = preview.snapshot()
+        if let first { #expect(expected.utf8.starts(with: first.utf8)) }
+        preview.append(String(String.UnicodeScalarView(scalars[split...])))
+        let result = try #require(preview.snapshot() ?? first)
+        #expect(expected.utf8.elementsEqual(result.utf8))
+        #expect(preview.snapshot() == nil)
+    }
+}
+
+@Test func previewIgnoresMetadataStringsAndNestedFields() throws {
+    let fence = String(repeating: "\u{60}", count: 3)
+    let nested = #"{"meta":[{"transformed_text":"nested, \"wrong\" [ ]"}],"text":"quote \"transformed_text\":","ok":true,"#
+    let source = "\(fence)json\n" + nested + #""\u0074ransformed_text":"正确\n🌱","tail":"ignored"}"# + "\n" + fence
+    let answer = "正确\n🌱"
+    var stream = CompletionStream(structured: true)
+    var snapshots = [String]()
+    for (index, scalar) in source.unicodeScalars.enumerated() {
+        let event = try stream.receive(sse(String(scalar)), elapsed: .milliseconds(index * 40))
+        if case .preview(let current) = event { snapshots.append(current) }
+    }
+    #expect(snapshots == ["正", "正确", "正确\n", answer])
+    _ = try stream.receive("data: [DONE]")
+    #expect(try stream.finish().text == answer)
+}
+
+@Test func previewDoesNotExposeUntrustedEnvelopesOrIncompleteEscapes() throws {
+    for raw in [#"{"other":{"transformed_text":"nested"}}"#,
+                #"not JSON {"transformed_text":"text"}"#,
+                #"{"transformed_text":"never\uDE80"}"#,
+                #"{"transformed_text":"never\uD83D\u0002"}"#,
+                #"{"transformed_text":"never\uD83D"#,
+                #"{"transformed_text":"never\q"}"#,
+                #"{"transformed_text":false}"#] {
+        var stream = CompletionStream(structured: true)
+        #expect(try stream.receive(sse(raw), elapsed: .zero) == .skip)
+        _ = try stream.receive("data: [DONE]")
+        #expect(throws: AIServiceError.self) { try stream.finish() }
+    }
+}
+
+@Test func skippedFramesStillAdvanceTheStructuredDecoder() throws {
+    var stream = CompletionStream(structured: true)
+    let chunks = [#"{"transformed_text":"one"#, " two", " three\\", "uD83D", "\\uD", "E80", #""}"#]
+    var frames = [String]()
+    for (index, chunk) in chunks.enumerated() {
+        if case .preview(let value) = try stream.receive(sse(chunk), elapsed: .milliseconds(index * 10)) {
+            frames.append(value)
+        }
+    }
+    _ = try stream.receive("data: [DONE]")
+    #expect(frames == ["one"])
+    #expect(try stream.finish().text == "one two three🚀")
+}
+
+@Test func structuredStreamKeepsExactLongOutput() throws {
+    var stream = CompletionStream(structured: true)
+    let fragment = "  设计稿 · \"v2\"\n🌊 e\u{301}"
+    let literal = String(decoding: try JSONEncoder().encode(fragment), as: UTF8.self)
+    let payload = try sse(String(literal.dropFirst().dropLast()))
+    _ = try stream.receive(sse(#"{"transformed_text":""#), elapsed: .zero)
+    var last = ""
+    for index in 1...2_048 {
+        if case .preview(let current) = try stream.receive(payload, elapsed: .milliseconds(index * 40)) {
+            last = current
+        }
+    }
+    let expected = String(repeating: fragment, count: 2_048)
+    #expect(last.utf8.elementsEqual(expected.utf8))
+    _ = try stream.receive(sse(#""}"#), elapsed: .seconds(100))
+    _ = try stream.receive("data: [DONE]")
+    let output = try stream.finish().text
+    #expect(output.utf8.elementsEqual(expected.utf8))
+}
