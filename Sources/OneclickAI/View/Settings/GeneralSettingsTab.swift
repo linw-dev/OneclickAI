@@ -2,30 +2,19 @@ import SwiftUI
 
 struct GeneralSettingsTab: View {
     @ViewState private var selectedSection: GeneralSettingsSection? = .permissions
-    @ViewState private var hoveredSection: GeneralSettingsSection?
 
     var body: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                List {
+                List(selection: $selectedSection) {
                     ForEach(GeneralSettingsSection.allCases) { section in
                         SettingsSidebarNavigationRow(
                             title: section.title,
                             subtitle: section.subtitle,
                             systemImage: section.systemImage,
-                            isSelected: selectedSection == section,
-                            isHovered: hoveredSection == section
+                            isSelected: selectedSection == section
                         )
-                        .onTapGesture {
-                            selectedSection = section
-                        }
-                        .onHover { hovering in
-                            if hovering {
-                                hoveredSection = section
-                            } else if hoveredSection == section {
-                                hoveredSection = nil
-                            }
-                        }
+                        .tag(section)
                     }
                 }
 
@@ -105,12 +94,10 @@ private struct SettingsSidebarNavigationRow: View {
     let subtitle: String
     let systemImage: String
     let isSelected: Bool
-    let isHovered: Bool
 
     var body: some View {
         SettingsSidebarSelectableContainer(
-            isSelected: isSelected,
-            isHovered: isHovered
+            isSelected: isSelected
         ) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: systemImage)

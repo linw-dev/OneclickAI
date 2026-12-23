@@ -1,13 +1,9 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ServiceSettingsTab: View {
     @EnvironmentObject private var serviceRegistry: AIServiceRegistry
     @ViewState private var selectedServiceID: UUID?
     @ViewState private var searchText = ""
-    @ViewState private var hoveredServiceID: UUID?
-    @ViewState private var draggedServiceID: UUID?
-    @ViewState private var currentDropTargetServiceID: UUID?
     @ViewState private var confirmReset = false
     @ViewState private var confirmDelete = false
 
@@ -62,22 +58,7 @@ struct ServiceSettingsTab: View {
                     text: $searchText
                 )
 
-                List {
-                    ForEach(filteredServices) { service in
-                        serviceRow(for: service)
-                    }
-                }
-                .overlay {
-                    if filteredServices.isEmpty {
-                        SettingsEmptyStateView(
-                            title: serviceRegistry.services.isEmpty ? tr("暂无供应商配置") : tr("没有匹配的供应商"),
-                            systemImage: serviceRegistry.services.isEmpty ? "network" : "magnifyingglass",
-                            message: serviceRegistry.services.isEmpty
-                                ? tr("点击“新增供应商”创建一个 OpenAI 兼容供应商，并在右侧编辑详细参数。")
-                                : tr("请尝试调整搜索关键词。")
-                        )
-                    }
-                }
+                serviceList
 
                 Text(isFilteringServices
                      ? tr("搜索结果中暂不支持拖拽重排；清空搜索后，可直接拖拽左侧供应商列表调整优先级。")
@@ -127,6 +108,28 @@ struct ServiceSettingsTab: View {
         }
     }
 
+    private var serviceList: some View {
+        List(selection: $selectedServiceID) {
+            ForEach(filteredServices) { service in
+                serviceRow(for: service).tag(service.id).moveDisabled(isFilteringServices)
+            }
+            .onMove { offsets, destination in
+                moveProviders(offsets, destination)
+            }
+        }
+        .overlay {
+            if filteredServices.isEmpty {
+                SettingsEmptyStateView(
+                    title: serviceRegistry.services.isEmpty ? tr("暂无供应商配置") : tr("没有匹配的供应商"),
+                    systemImage: serviceRegistry.services.isEmpty ? "network" : "magnifyingglass",
+                    message: serviceRegistry.services.isEmpty
+                        ? tr("点击“新增供应商”创建一个 OpenAI 兼容供应商，并在右侧编辑详细参数。")
+                        : tr("请尝试调整搜索关键词。")
+                )
+            }
+        }
+    }
+
     private var filteredServices: [AIServiceConfig] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return serviceRegistry.services }
@@ -167,56 +170,39 @@ struct ServiceSettingsTab: View {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    @ViewBuilder
+    private func moveProviders(_ offsets: IndexSet, _ destination: Int) {
+        guard !isFilteringServices else { return }
+        serviceRegistry.move(fromOffsets: offsets, toOffset: destination)
+    }
+
+    private func shift(_ service: AIServiceConfig, by offset: Int) {
+        let services = serviceRegistry.services
+        guard !isFilteringServices, let index = services.firstIndex(where: { $0.id == service.id }),
+              services.indices.contains(index + offset) else { return }
+        serviceRegistry.move(draggedServiceID: service.id, to: services[index + offset].id)
+    }
+
     private func serviceRow(for service: AIServiceConfig) -> some View {
-        let row = ServiceSidebarRow(
+        ServiceSidebarRow(
             service: service,
             isSelected: selectedServiceID == service.id,
-            isHovered: hoveredServiceID == service.id,
-            isDragging: draggedServiceID == service.id,
             showDragIndicator: !isFilteringServices
         )
         .contentShape(Rectangle())
-        .onTapGesture {
-            selectedServiceID = service.id
+        .contextMenu {
+            Button(tr("提高优先级")) { shift(service, by: -1) }
+                .disabled(isFilteringServices || service.priority == 0)
+            Button(tr("降低优先级")) { shift(service, by: 1) }
+                .disabled(isFilteringServices || service.priority + 1 >= serviceRegistry.services.count)
         }
-        .onHover { hovering in
-            if hovering {
-                hoveredServiceID = service.id
-            } else if hoveredServiceID == service.id {
-                hoveredServiceID = nil
-            }
-        }
-
-        if isFilteringServices {
-            row
-        } else {
-            row
-                .onDrag {
-                    draggedServiceID = service.id
-                    currentDropTargetServiceID = nil
-                    return NSItemProvider(object: service.id.uuidString as NSString)
-                }
-                .onDrop(
-                    of: [UTType.text],
-                    delegate: ServiceSidebarDropDelegate(
-                        targetService: service,
-                        draggedServiceID: $draggedServiceID,
-                        currentDropTargetServiceID: $currentDropTargetServiceID,
-                        moveService: { draggedID, targetID in
-                            serviceRegistry.move(draggedServiceID: draggedID, to: targetID)
-                        }
-                    )
-                )
-        }
+        .accessibilityAction(named: Text(tr("提高优先级"))) { shift(service, by: -1) }
+        .accessibilityAction(named: Text(tr("降低优先级"))) { shift(service, by: 1) }
     }
 }
 
 private struct ServiceSidebarRow: View {
     let service: AIServiceConfig
     let isSelected: Bool
-    let isHovered: Bool
-    let isDragging: Bool
     let showDragIndicator: Bool
 
     private var displayName: String {
@@ -226,9 +212,7 @@ private struct ServiceSidebarRow: View {
 
     var body: some View {
         SettingsSidebarSelectableContainer(
-            isSelected: isSelected,
-            isHovered: isHovered,
-            isDragging: isDragging
+            isSelected: isSelected
         ) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -258,49 +242,11 @@ private struct ServiceSidebarRow: View {
                 if showDragIndicator {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(
-                            isDragging
-                                ? Color.accentColor
-                                : (isHovered || isSelected ? Color.primary.opacity(0.88) : Color.secondary.opacity(0.55))
-                        )
+                        .foregroundStyle(isSelected ? Color.primary.opacity(0.88) : Color.secondary.opacity(0.55))
+                        .accessibilityHidden(true)
                         .padding(.trailing, 2)
                 }
             }
-        }
-    }
-}
-
-private struct ServiceSidebarDropDelegate: DropDelegate {
-    let targetService: AIServiceConfig
-    @Binding var draggedServiceID: UUID?
-    @Binding var currentDropTargetServiceID: UUID?
-    let moveService: (UUID, UUID) -> Void
-
-    func dropEntered(info: DropInfo) {
-        guard let draggedServiceID,
-              draggedServiceID != targetService.id,
-              currentDropTargetServiceID != targetService.id
-        else {
-            return
-        }
-
-        currentDropTargetServiceID = targetService.id
-        moveService(draggedServiceID, targetService.id)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        currentDropTargetServiceID = nil
-        draggedServiceID = nil
-        return true
-    }
-
-    func dropExited(info: DropInfo) {
-        if currentDropTargetServiceID == targetService.id {
-            currentDropTargetServiceID = nil
         }
     }
 }

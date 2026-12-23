@@ -103,3 +103,42 @@ func benchmarkHistory() throws {
                      range.dayCount, original, cold, original / cold, warm, original / warm))
     }
 }
+
+/// Contrast a new query and a redraw with unchanged search text. No typing
+/// delay, preference I/O, network calls or SwiftUI rendering are timed here.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
+func benchmarkHistorySearch() async throws {
+    let fixture = HistoryFixture()
+    let records = (0..<100).map { index in
+        var item = fixture.item(index)
+        item.sourceText = String(repeating: "请发送原型。Friday design review.\n", count: 150)
+        item.outputText = String(repeating: "Share the latest prototype. 🌱\n", count: 150)
+        if index.isMultiple(of: 5) { item.outputText += "Pending" }
+        return item
+    }
+    let query = HistorySearch.Query("pending", revision: 1)
+    let expected = records.enumerated().compactMap { index, item in index.isMultiple(of: 5) ? item.id : nil }
+    let original = medianTime(iterations: 1, expected: expected) {
+        records.filter { item in
+            item.applicationName.localizedCaseInsensitiveContains(query.text) ||
+            item.agentName.localizedCaseInsensitiveContains(query.text) ||
+            item.serviceName.localizedCaseInsensitiveContains(query.text) ||
+            item.sourceText.localizedCaseInsensitiveContains(query.text) ||
+            item.outputText.localizedCaseInsensitiveContains(query.text) ||
+            item.notes.localizedCaseInsensitiveContains(query.text)
+        }.map(\.id)
+    }
+    let result = try await HistorySearch.find(query, in: records)
+    var samples = [Double]()
+    for _ in 0..<11 {
+        let start = DispatchTime.now().uptimeNanoseconds
+        let match = try await HistorySearch.find(query, in: records)
+        precondition(match.rows(in: records).map(\.id) == expected)
+        samples.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000)
+    }
+    let retained = medianTime(iterations: 500, expected: expected) {
+        result.rows(in: records).map(\.id)
+    }
+    print(String(format: "History search 100 records | v1.1 %.2f µs | fresh query %.2f µs | same query redraw %.2f µs",
+                 original, samples.sorted()[5], retained))
+}

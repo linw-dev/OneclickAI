@@ -5,10 +5,13 @@ import SwiftUI
 final class HistoryStore: ObservableObject {
     static let shared = HistoryStore()
     static let capacity = 100
+    private(set) var revision: UInt64 = 0
+    @Published private(set) var isDamaged = false
 
     @Published private(set) var items: [HistoryRecord] {
         didSet {
             cachedStatistics = nil
+            revision &+= 1
             if items.isEmpty {
                 store.removeValue(for: PreferenceKeys.historyRecords)
             } else {
@@ -17,8 +20,13 @@ final class HistoryStore: ObservableObject {
         }
     }
 
-    @Published var isRecording: Bool {
-        didSet { store.set(isRecording, for: PreferenceKeys.recordHistory) }
+    @Published private var recordingPreference: Bool {
+        didSet { store.set(recordingPreference, for: PreferenceKeys.recordHistory) }
+    }
+
+    var isRecording: Bool {
+        get { recordingPreference && !isDamaged }
+        set { if !isDamaged { recordingPreference = newValue } }
     }
 
     private let store: UserDefaultsStore
@@ -26,9 +34,17 @@ final class HistoryStore: ObservableObject {
 
     init(store: UserDefaultsStore = .shared) {
         self.store = store
-        isRecording = store.bool(for: PreferenceKeys.recordHistory, default: false)
-        let saved = store.loadCodable([HistoryRecord].self, forKey: PreferenceKeys.historyRecords, default: [])
-        items = Array(saved.prefix(Self.capacity))
+        recordingPreference = store.bool(for: PreferenceKeys.recordHistory, default: false)
+        do {
+            let saved = try store.readConfiguration([HistoryRecord].self, forKey: PreferenceKeys.historyRecords) ?? []
+            var seen = Set<UUID>()
+            items = saved.prefix(Self.capacity).filter { seen.insert($0.id).inserted }
+        } catch {
+            // An unreadable archive must not become an empty list that is
+            // silently overwritten on the next successful cross-app action.
+            items = []
+            isDamaged = true
+        }
     }
 
     func statistics(for range: StatusMenuTrendRange, now: Date = Date(), calendar: Calendar = .current) -> HistoryStatistics {
@@ -45,14 +61,20 @@ final class HistoryStore: ObservableObject {
     /// Do not construct a record or analyze its language when recording is off.
     func add(_ record: @autoclosure () -> HistoryRecord) {
         guard isRecording else { return }
-        items = [record()] + items.prefix(Self.capacity - 1)
+        let latest = record()
+        items = [latest] + items.lazy.filter { $0.id != latest.id }.prefix(Self.capacity - 1)
     }
 
     func clear() {
+        if isDamaged {
+            recordingPreference = false
+            isDamaged = false
+        }
         items = []
     }
 
     func delete(_ record: HistoryRecord) {
-        items.removeAll { $0.id == record.id }
+        guard !isDamaged, let index = items.firstIndex(where: { $0.id == record.id }) else { return }
+        items.remove(at: index)
     }
 }

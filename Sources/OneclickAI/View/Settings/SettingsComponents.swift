@@ -13,72 +13,18 @@ enum SettingsSidebarMetrics {
 
 struct SettingsSidebarSelectableContainer<Content: View>: View {
     let isSelected: Bool
-    let isHovered: Bool
-    var isDragging = false
     @ViewBuilder let content: () -> Content
-
-    private var backgroundFill: Color {
-        if isDragging {
-            return Color.accentColor.opacity(0.22)
-        }
-        if isSelected {
-            return Color.accentColor.opacity(0.16)
-        }
-        if isHovered {
-            return Color.accentColor.opacity(0.09)
-        }
-        return Color.clear
-    }
-
-    private var strokeColor: Color {
-        if isDragging {
-            return Color.accentColor.opacity(0.92)
-        }
-        if isSelected {
-            return Color.accentColor.opacity(0.50)
-        }
-        if isHovered {
-            return Color.accentColor.opacity(0.28)
-        }
-        return Color.secondary.opacity(0.14)
-    }
-
-    private var strokeLineWidth: CGFloat {
-        if isDragging {
-            return 1.25
-        }
-        if isSelected {
-            return 1.1
-        }
-        return 1
-    }
+    @ViewState private var hovering = false
 
     var body: some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, SettingsSidebarMetrics.rowHorizontalPadding)
             .padding(.vertical, SettingsSidebarMetrics.rowVerticalPadding)
-            .background(
-                RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous)
-                    .fill(backgroundFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous)
-                    .stroke(
-                        strokeColor,
-                        style: StrokeStyle(lineWidth: strokeLineWidth, dash: isDragging ? [5, 4] : [])
-                    )
-            )
-            .shadow(
-                color: isDragging ? Color.accentColor.opacity(0.16) : .clear,
-                radius: isDragging ? 8 : 0,
-                y: isDragging ? 3 : 0
-            )
-            .scaleEffect(isDragging ? 0.985 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous))
-            .animation(.easeInOut(duration: 0.14), value: isHovered)
-            .animation(.easeInOut(duration: 0.14), value: isSelected)
-            .animation(.easeInOut(duration: 0.14), value: isDragging)
+            .background(Color.primary.opacity(hovering && !isSelected ? 0.05 : 0),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
             .listRowInsets(
                 EdgeInsets(
                     top: SettingsSidebarMetrics.listRowVerticalInset,
@@ -95,13 +41,25 @@ struct SettingsSidebarSelectableContainer<Content: View>: View {
 struct SettingsSidebarSearchField: View {
     let placeholder: String
     @Binding var text: String
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+            Button {
+                focused = true
+            } label: {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f", modifiers: .command)
+            .accessibilityLabel(tr("在列表中查找"))
+            .help(tr("在列表中查找 (⌘F)"))
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
+                .focused($focused)
+                .onExitCommand {
+                    if text.isEmpty { focused = false } else { text = "" }
+                }
 
             if !text.isEmpty {
                 Button {
@@ -111,6 +69,8 @@ struct SettingsSidebarSearchField: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(tr("清除搜索"))
+                .help(tr("清除搜索"))
             }
         }
         .padding(.horizontal, SettingsSidebarMetrics.rowHorizontalPadding)

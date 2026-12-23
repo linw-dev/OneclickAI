@@ -763,3 +763,12 @@
 "此供应商不会收到内容。选择“重新启用”可把它加入允许列表。" = "This provider receives no text. Use Re-enable to add it to the allowed list.";
 "仅向这个配置发送内容。新增的供应商默认不参与。" = "Send only to this configuration. New providers stay excluded.";
 "定位到原文" = "Go to error";
+"无法读取本机历史，已暂停记录。" = "History could not be read. Recording is paused.";
+"原数据仍在本机。请先检查备份和版本。清空全部会永久删除原记录。" = "The original data is still on this Mac. Check your backups and app version. Clear all permanently removes the archive.";
+"在工作台打开" = "Open in Workbench";
+"在本地工具中打开，可撤销，不会自动发送。" = "Open in offline tools. You can undo the import. Nothing is sent.";
+"清除搜索" = "Clear search";
+"在列表中查找" = "Find in list";
+"在列表中查找 (⌘F)" = "Find in list (⌘F)";
+"提高优先级" = "Move up";
+"降低优先级" = "Move down";

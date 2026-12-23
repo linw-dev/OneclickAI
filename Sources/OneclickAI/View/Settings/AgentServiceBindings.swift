@@ -5,7 +5,6 @@ struct AgentServiceBindingsSplitView: View {
     @Binding var agent: AIAgent
 
     @ViewState private var selectedServiceID: UUID?
-    @ViewState private var hoveredServiceID: UUID?
 
     var body: some View {
         GeometryReader { geometry in
@@ -106,8 +105,7 @@ struct AgentServiceBindingsSplitView: View {
     @ViewBuilder
     private func sidebarRow(for item: AgentServiceSidebarItem) -> some View {
         let isSelected = selectedServiceID == item.serviceID
-        let isHovered = hoveredServiceID == item.serviceID
-        SettingsSidebarSelectableContainer(isSelected: isSelected, isHovered: isHovered) {
+        SettingsSidebarSelectableContainer(isSelected: isSelected) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(item.title)
@@ -132,13 +130,6 @@ struct AgentServiceBindingsSplitView: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering in
-            if hovering {
-                hoveredServiceID = item.serviceID
-            } else if hoveredServiceID == item.serviceID {
-                hoveredServiceID = nil
-            }
-        }
     }
 
     private var enabledServices: [AIServiceConfig] {

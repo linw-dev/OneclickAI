@@ -5,7 +5,6 @@ struct AgentManagementTab: View {
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @ViewState private var selectedAgentID: UUID?
     @ViewState private var searchText = ""
-    @ViewState private var hoveredAgentID: UUID?
     @ViewState private var confirmDelete = false
 
     var body: some View {
@@ -47,11 +46,10 @@ struct AgentManagementTab: View {
                     text: $searchText
                 )
 
-                List {
+                List(selection: $selectedAgentID) {
                     ForEach(filteredAgents) { agent in
                         SettingsSidebarSelectableContainer(
-                            isSelected: selectedAgentID == agent.id,
-                            isHovered: hoveredAgentID == agent.id
+                            isSelected: selectedAgentID == agent.id
                         ) {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
@@ -72,16 +70,7 @@ struct AgentManagementTab: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .onTapGesture {
-                            selectedAgentID = agent.id
-                        }
-                        .onHover { hovering in
-                            if hovering {
-                                hoveredAgentID = agent.id
-                            } else if hoveredAgentID == agent.id {
-                                hoveredAgentID = nil
-                            }
-                        }
+                        .tag(agent.id)
                     }
                 }
                 .overlay {

@@ -109,7 +109,12 @@ struct StatusBarMenu: View {
                         Text("OneclickAI").font(.system(size: 16, weight: .bold))
                         Spacer()
                         Button {
-                            historyStore.isRecording.toggle()
+                            if historyStore.isDamaged {
+                                StatusBarController.shared.closePopover()
+                                appState.openSettings(.history)
+                            } else {
+                                historyStore.isRecording.toggle()
+                            }
                         } label: {
                             Label(historyStore.isRecording ? tr("记录已开") : tr("不记历史"),
                                   systemImage: historyStore.isRecording ? "clock" : "eye.slash")
@@ -117,7 +122,7 @@ struct StatusBarMenu: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help(tr("切换本机历史记录，不影响已有内容"))
+                        .help(historyStore.isDamaged ? tr("无法读取本机历史，已暂停记录。") : tr("切换本机历史记录，不影响已有内容"))
                     }
                     header
                     quickActionButton

@@ -60,6 +60,16 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
         }
     }
 
+    /// Native List moves arrive only after a successful drop.
+    func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard !offsets.isEmpty, offsets.allSatisfy(services.indices.contains),
+              (0...services.count).contains(destination) else { return }
+        edit { services in
+            services.move(fromOffsets: offsets, toOffset: destination)
+            services = Self.ordered(services)
+        }
+    }
+
     func move(draggedServiceID: UUID, to targetServiceID: UUID) {
         edit { services in
             guard let source = services.firstIndex(where: { $0.id == draggedServiceID }),

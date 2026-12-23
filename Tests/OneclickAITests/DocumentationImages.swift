@@ -115,6 +115,15 @@ func renderDocumentationImages() async throws {
     try await capture(menu(), name: "menu", width: 318, height: 712, dark: true)
 
     try await capture(environment(AgentManagementTab().padding(12)), name: "agents", width: 800, height: 470, dark: false)
+    var latest = samples.item(n, at: start.addingTimeInterval(9 * 3600))
+    latest.applicationName = demo.displayName
+    latest.bundleIdentifier = demo.bundleIdentifier
+    latest.agentName = AIAgent.defaults[0].name
+    latest.serviceName = "Ollama"
+    latest.autoApplied = false
+    latest.sourceText = english ? "请在周五评审前，把更新后的原型分享给团队。" : "Share the updated prototype before Friday’s design review."
+    latest.outputText = english ? "Share the updated prototype before Friday’s design review." : "请在周五评审前，把更新后的原型分享给团队。"
+    history.add(latest)
     try await capture(environment(HistorySettingsTab().padding(12)), name: "history", width: 800, height: 470, dark: true)
     try await capture(environment(WorkbenchView(model: external)), name: "provider-mode", width: 790, height: 435, dark: false)
     workflows.upsert(CustomWorkflow(name: english ? "Review a draft" : "评审草稿",

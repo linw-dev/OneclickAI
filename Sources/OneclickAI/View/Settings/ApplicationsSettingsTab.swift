@@ -12,7 +12,6 @@ struct ApplicationsSettingsTab: View {
     @ViewState private var selectedBundleIdentifier: String?
     @ViewState private var isPresentingAddSheet = false
     @ViewState private var searchText = ""
-    @ViewState private var hoveredBundleIdentifier: String?
 
     var body: some View {
         HSplitView {
@@ -51,11 +50,10 @@ struct ApplicationsSettingsTab: View {
                     text: $searchText
                 )
 
-                List {
+                List(selection: $selectedBundleIdentifier) {
                     ForEach(filteredApplications) { application in
                         SettingsSidebarSelectableContainer(
-                            isSelected: selectedBundleIdentifier == application.bundleIdentifier,
-                            isHovered: hoveredBundleIdentifier == application.bundleIdentifier
+                            isSelected: selectedBundleIdentifier == application.bundleIdentifier
                         ) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(application.displayName)
@@ -65,16 +63,7 @@ struct ApplicationsSettingsTab: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .onTapGesture {
-                            selectedBundleIdentifier = application.bundleIdentifier
-                        }
-                        .onHover { hovering in
-                            if hovering {
-                                hoveredBundleIdentifier = application.bundleIdentifier
-                            } else if hoveredBundleIdentifier == application.bundleIdentifier {
-                                hoveredBundleIdentifier = nil
-                            }
-                        }
+                        .tag(application.bundleIdentifier)
                     }
                 }
                 .overlay {

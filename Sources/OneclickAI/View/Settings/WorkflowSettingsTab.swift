@@ -7,7 +7,6 @@ struct CustomWorkflowSettingsTab: View {
 
     @ViewState private var selectedWorkflowID: UUID?
     @ViewState private var searchText = ""
-    @ViewState private var hoveredWorkflowID: UUID?
     @ViewState private var confirmDelete = false
 
     var body: some View {
@@ -48,11 +47,10 @@ struct CustomWorkflowSettingsTab: View {
                     text: $searchText
                 )
 
-                List {
+                List(selection: $selectedWorkflowID) {
                     ForEach(filteredWorkflows) { workflow in
                         SettingsSidebarSelectableContainer(
-                            isSelected: selectedWorkflowID == workflow.id,
-                            isHovered: hoveredWorkflowID == workflow.id
+                            isSelected: selectedWorkflowID == workflow.id
                         ) {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
@@ -83,17 +81,7 @@ struct CustomWorkflowSettingsTab: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .onTapGesture {
-                            selectedWorkflowID = workflow.id
-                            appState.selectedWorkflowSettingsID = workflow.id
-                        }
-                        .onHover { hovering in
-                            if hovering {
-                                hoveredWorkflowID = workflow.id
-                            } else if hoveredWorkflowID == workflow.id {
-                                hoveredWorkflowID = nil
-                            }
-                        }
+                        .tag(workflow.id)
                     }
                 }
                 .overlay {
@@ -141,6 +129,9 @@ struct CustomWorkflowSettingsTab: View {
         .onChange(of: appState.selectedSettingsTab) { tab in
             guard tab == .workflows else { return }
             syncPreferredWorkflowSelection()
+        }
+        .onChange(of: selectedWorkflowID) { value in
+            if searchText.isEmpty && value != nil { appState.selectedWorkflowSettingsID = value }
         }
         .onChange(of: appState.selectedWorkflowSettingsID) { _ in
             guard appState.selectedSettingsTab == .workflows else { return }
