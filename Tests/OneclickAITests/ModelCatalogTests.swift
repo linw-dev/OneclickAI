@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+@testable import OneclickAI
+
+@Test func catalogUsesOnlyTheConfiguredOriginAndNoPrompt() async throws {
+    let mock = MockTransport([.init(200, #"{"data":[{"id":"z:7b"},{"id":"a/b"},{"id":"a/b"}]}"#)])
+    let memory = MemoryCredentials()
+    let vault = CredentialVault(backend: memory)
+    var service = mock.provider()
+    let host = try #require(URL(string: mock.endpoint)?.host)
+    service.baseURL = "https://\(host):8181/Custom%2FPath/v1/chat/completions/?api-version=1"
+    service.apiKeyHeaderName = "api-key"
+    service.apiKeyPrefix = "Custom "
+    service.model = ""
+    let reference = CredentialReference(endpoint: service.baseURL)
+    service.credential = reference
+    try await vault.update(.providers, saving: [reference: "sample-model-access"])
+    let client = OpenAICompatibleService(config: service, session: mock.session, vault: vault)
+    #expect(try await client.availableModels() == ["a/b", "z:7b"])
+    #expect(mock.calls.count == 1)
+    let call = try #require(mock.calls.first)
+    #expect(call.request.url?.absoluteString == "https://\(host):8181/Custom%2FPath/v1/models?api-version=1")
+    #expect(call.request.httpMethod == "GET" && call.body.isEmpty)
+    #expect(call.request.value(forHTTPHeaderField: "api-key") == "Custom sample-model-access")
+    #expect(call.request.value(forHTTPHeaderField: "Cookie") == nil)
+    #expect(call.request.value(forHTTPHeaderField: "Authorization") == nil)
+
+    let accesses = memory.accessCount
+    for destination in ["http://\(host):8181", "https://\(host):8182", "https://other.invalid:8181"] {
+        service.baseURL = destination
+        let changed = OpenAICompatibleService(config: service, session: mock.session, vault: vault)
+        await #expect(throws: CredentialError.self) { _ = try await changed.availableModels() }
+    }
+    #expect(memory.accessCount == accesses)
+    #expect(mock.calls.count == 1)
+}
+
+@Test func catalogPreservesDeploymentPathAndRejectsInvalidOrigins() throws {
+    var config = AIServiceConfig.preset(kind: .ollama, priority: 0)
+    for suffix in ["", "/", "/messages", "/chat/completions/", "/chatcompletion_v2"] {
+        config.baseURL = "http://[::1]:11434/v1" + suffix
+        #expect(try ModelCatalog.endpoint(for: config).absoluteString == "http://[::1]:11434/v1/models")
+    }
+    for address in ["", "https://user@example.test", "file:///tmp", "https://a.test:0", "https://a.test#x"] {
+        config.baseURL = address
+        #expect(throws: AIServiceError.self) { try ModelCatalog.endpoint(for: config) }
+    }
+}
+
+@Test func catalogFiltersUnusableIdentifiersAndRejectsUnexpectedShapes() throws {
+    let input = #"{"models":[{"name":"alpha:latest"},{"model":"b"},{"id":42},{"id":""},{"id":"\nbad"},{"id":"bad\u202e"},{"id":"\u0000"},{"id":" x "}]}"#
+    #expect(try ModelCatalog.identifiers(in: Data(input.utf8)) == ["alpha:latest", "b"])
+    for body in ["{}", "<html>", #"{"data":[]}"#, #"{"data":[{"id":"wrong"}],"error":"denied"}"#] {
+        #expect(throws: AIServiceError.self) { try ModelCatalog.identifiers(in: Data(body.utf8)) }
+    }
+    #expect(throws: AIServiceError.self) { try ModelCatalog.identifiers(in: Data(count: ModelCatalog.byteLimit + 1)) }
+}
+
+@Test(arguments: [301, 401, 404, 429, 503])
+func catalogRejectsErrorsWithoutRetryOrEcho(status: Int) async throws {
+    let mock = MockTransport([.init(status, "hidden-provider-echo", holdOpen: true)])
+    var service = mock.provider()
+    service.baseURL += "?parameter=hidden-query"
+    let client = OpenAICompatibleService(config: service, session: mock.session)
+    do {
+        _ = try await client.availableModels()
+        Issue.record("Expected a catalog error")
+    } catch let error as AIServiceError {
+        #expect(!error.localizedDescription.contains("hidden-"))
+        #expect(error.localizedDescription.contains(String(status)))
+    }
+    #expect(mock.calls.count == 1)
+}
+
+@Test func cancelCatalogWithoutContactingAnotherEndpoint() async throws {
+    let mock = MockTransport([.init(200, "{", holdOpen: true)])
+    let client = OpenAICompatibleService(config: mock.provider(), session: mock.session)
+    let pending = Task { try await client.availableModels() }
+    let deadline = ContinuousClock.now + .seconds(2)
+    while mock.calls.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    pending.cancel()
+    do {
+        _ = try await pending.value
+        Issue.record("Unexpected catalog after cancellation")
+    } catch {
+        #expect(error is CancellationError || (error as? URLError)?.code == .cancelled)
+    }
+    #expect(mock.calls.count == 1)
+}
+
+@Test func responseReaderEnforcesAnnouncedAndActualByteLimits() async throws {
+    let mock = MockTransport([
+        .init(200, "1234"),
+        .init(200, "12345", holdOpen: true),
+        .init(200, "", holdOpen: true, headers: ["Content-Length": "50000"]),
+    ])
+    let request = URLRequest(url: try #require(URL(string: mock.endpoint)))
+    let allowed = try await HTTPTransport.readBody(for: request, in: mock.session, limit: 4) { _ in }
+    #expect(allowed == Data("1234".utf8))
+    for _ in 0..<2 {
+        await #expect(throws: AIServiceError.self) {
+            _ = try await HTTPTransport.readBody(for: request, in: mock.session, limit: 4) { _ in }
+        }
+    }
+    #expect(mock.calls.count == 3)
+}

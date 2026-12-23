@@ -340,7 +340,7 @@ private struct ServiceConfigurationDetailView: View {
                 CredentialEditor(title: "API Key", reference: service.credential, endpoint: service.endpointURLString) { value in
                     try await serviceRegistry.setAPIKey(value, for: service.id)
                 }
-                TextField("Model", text: $service.model)
+                ModelPicker(service: $service)
                 ProviderConnectionTest(service: service)
             }
 

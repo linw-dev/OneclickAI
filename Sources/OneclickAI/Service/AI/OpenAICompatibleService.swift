@@ -94,6 +94,36 @@ final class OpenAICompatibleService: Sendable {
         }
     }
 
+    /// User initiated, single shot, no model, parameters, selection or agent.
+    func availableModels() async throws -> [String] {
+        let url = try ModelCatalog.endpoint(for: config)
+        var request = try await authorizedRequest(url: url, key: authorizationKey())
+        request.httpMethod = "GET"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data = try await HTTPTransport.readBody(for: request, in: session, limit: ModelCatalog.byteLimit) { http in
+            guard !(200..<300).contains(http.statusCode) else { return }
+            let hint = switch http.statusCode {
+            case 300..<400: tr("出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。")
+            case 401, 403: tr("请确认 API Key 已保存，并检查 Header 和模型权限。")
+            case 429: tr("请求过于频繁或额度不足。")
+            default: tr("此地址无法查询模型，请手动输入模型 ID。")
+            }
+            throw AIServiceError.httpError(http.statusCode, hint)
+        }
+        return try ModelCatalog.identifiers(in: data)
+    }
+
+    private func authorizedRequest(url: URL, key: String) throws -> URLRequest {
+        var request = URLRequest(url: url)
+        if !key.isEmpty {
+            let value = config.apiKeyPrefix + key
+            try HTTPTransport.validateHeader(name: config.apiKeyHeaderName, value: value)
+            request.setValue(value, forHTTPHeaderField: config.apiKeyHeaderName)
+        }
+        return request
+    }
+
     private func authorizationKey() async throws -> String {
         try Task.checkCancellation()
         guard let reference = config.credential else { return config.apiKey }
@@ -282,16 +312,11 @@ final class OpenAICompatibleService: Sendable {
             throw AIServiceError.message(tr("请先在供应商设置中填写模型名称。"))
         }
 
-        var request = URLRequest(url: url)
+        var request = try authorizedRequest(url: url, key: options.apiKey)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(options.stream ? "text/event-stream, application/json" : "application/json", forHTTPHeaderField: "Accept")
-
-        if !options.apiKey.isEmpty {
-            try HTTPTransport.validateHeader(name: config.apiKeyHeaderName, value: config.apiKeyPrefix + options.apiKey)
-            request.setValue(config.apiKeyPrefix + options.apiKey, forHTTPHeaderField: config.apiKeyHeaderName)
-        }
 
         let messages: [[String: String]] = [
             ["role": "system", "content": agent.systemPrompt],

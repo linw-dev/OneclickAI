@@ -18,6 +18,33 @@ enum HTTPTransport {
         return URLSession(configuration: configuration, delegate: delegate ?? EndpointDelegate(), delegateQueue: nil)
     }
 
+    /// Reject unsuccessful responses before consuming an error page. Count
+    /// decoded bytes as well, since length can be absent or refer to compressed data.
+    static func readBody(
+        for request: URLRequest, in session: URLSession, limit: Int,
+        validate: (HTTPURLResponse) throws -> Void
+    ) async throws -> Data {
+        try Task.checkCancellation()
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
+        try validate(http)
+        guard http.expectedContentLength <= Int64(limit) else { throw responseTooLarge }
+        var buffer = [UInt8]()
+        buffer.reserveCapacity(min(limit, max(0, Int(http.expectedContentLength))))
+        for try await byte in bytes {
+            guard buffer.count < limit else { throw responseTooLarge }
+            if buffer.count & 0x3fff == 0 { try Task.checkCancellation() }
+            buffer.append(byte)
+        }
+        try Task.checkCancellation()
+        return Data(buffer)
+    }
+
+    static var responseTooLarge: AIServiceError {
+        .message(tr("响应超过大小限制，已停止读取。请缩短输入或减小服务端返回的数据量。"))
+    }
+
     static func endpoint(_ address: String) throws -> URL {
         guard let url = endpointComponents(address)?.url else {
             // URLs may contain secrets in their query string.

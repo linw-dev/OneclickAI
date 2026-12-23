@@ -236,12 +236,14 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
         priority + 1
     }
 
+    static let completionPaths = ["/chat/completions", "/messages", "/chatcompletion_v2"]
+
     var endpointURLString: String {
         let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
         guard var parts = HTTPTransport.endpointComponents(trimmed) else { return trimmed }
         let path = parts.percentEncodedPath
-        if !["/chat/completions", "/messages", "/chatcompletion_v2"].contains(where: { path.hasSuffix($0) || path.hasSuffix($0 + "/") }) {
+        if !Self.completionPaths.contains(where: { path.hasSuffix($0) || path.hasSuffix($0 + "/") }) {
             parts.percentEncodedPath = path + (path.hasSuffix("/") ? "" : "/") + "chat/completions"
         }
         return parts.string ?? trimmed

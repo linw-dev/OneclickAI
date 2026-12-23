@@ -751,3 +751,15 @@
 "所选供应商" = "Provider";
 /* The English interface uses Chinese sample text for the Translate Agent. */
 "请于周五评审前，把最新原型发给团队。" = "请于周五评审前，把最新原型发给团队。";
+"响应超过大小限制，已停止读取。请缩短输入或减小服务端返回的数据量。" = "The response exceeded the size limit. Shorten the input or ask the service to return less data.";
+"此地址无法查询模型，请手动输入模型 ID。" = "No model list is available at this address. Enter the model ID manually.";
+"无法识别模型列表，请手动输入模型 ID。" = "Unrecognized model list. Enter the model ID manually.";
+"没有可用的模型 ID。请检查权限，或手动输入。" = "No model IDs were available. Check access or enter one manually.";
+"查询模型" = "Find models";
+"向 %@ 发送一次 GET 请求。使用已保存的凭据，不发送文本。" = "Send one GET request to %@ using saved credentials. No input text is sent.";
+"可用模型" = "Available models";
+"正在查询模型…" = "Fetching models…";
+"搜索模型 ID" = "Search model IDs";
+"没有匹配的模型，仍可手动输入。" = "No matches. You can still enter an ID manually.";
+"匹配 %lld / %lld · 回车选择第一项" = "%lld of %lld · Return selects the first match";
+"无法连接到模型列表。请检查网络和地址，或手动输入模型 ID。" = "Couldn’t load models. Check the connection and URL, or enter the ID manually.";
