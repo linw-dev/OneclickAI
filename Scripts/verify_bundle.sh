@@ -15,11 +15,20 @@ if LC_ALL=C grep -aFq "$PWD/" "$CONTENTS/MacOS/OneclickAI"; then
   exit 1
 fi
 
+for LANGUAGE in en zh-Hans; do
+  LOCALIZED="$CONTENTS/Resources/$LANGUAGE.lproj/InfoPlist.strings"
+  plutil -lint "$LOCALIZED"
+  test -n "$(plutil -extract NSLocalNetworkUsageDescription raw "$LOCALIZED")"
+done
+
 if [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$CONTENTS/Info.plist")" == "com.oneclickai.menubar" ]]; then
   test "$(/usr/libexec/PlistBuddy -c 'Print NSServices:0:NSMessage' "$CONTENTS/Info.plist")" = openSelection
   for LANGUAGE in en zh-Hans; do
     plutil -lint "$CONTENTS/Resources/$LANGUAGE.lproj/ServicesMenu.strings"
   done
+elif /usr/libexec/PlistBuddy -c 'Print NSServices' "$CONTENTS/Info.plist" >/dev/null 2>&1; then
+  echo "Preview bundles must not register Services" >&2
+  exit 1
 fi
 
 for NAME in OneclickAI_OneclickAI OneclickAI_KeyboardShortcuts; do

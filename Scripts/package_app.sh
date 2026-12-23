@@ -55,7 +55,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key>
-  <string>zh-Hans</string>
+  <string>en</string>
   <key>CFBundleExecutable</key>
   <string>${APP_NAME}</string>
   <key>CFBundleIconFile</key>
@@ -82,12 +82,18 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <true/>
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>OneclickAI 需要访问你配置的本地或局域网 AI 服务。</string>
+  <string>OneclickAI connects to AI services and workflows you configure on your local network.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
 </dict>
 </plist>
 PLIST
+
+# System permission prompts follow macOS's language choice, including in preview.
+for lang in en zh-Hans; do
+  mkdir -p "$RESOURCES_DIR/$lang.lproj"
+  cp "Sources/OneclickAI/Resources/$lang.lproj/InfoPlist.strings" "$RESOURCES_DIR/$lang.lproj/"
+done
 
 # Register a read-only macOS Service only for the main app identity.
 # A preview build should not create a duplicate Services menu entry.
@@ -100,7 +106,6 @@ if [[ "$BUNDLE_ID" == "com.oneclickai.menubar" ]]; then
     "NSSendTypes":["public.utf8-plain-text","NSStringPboardType"]
   }]' "$CONTENTS_DIR/Info.plist"
   for lang in en zh-Hans; do
-    mkdir -p "$RESOURCES_DIR/$lang.lproj"
     cp "Sources/OneclickAI/Resources/$lang.lproj/ServicesMenu.strings" "$RESOURCES_DIR/$lang.lproj/"
   done
 fi

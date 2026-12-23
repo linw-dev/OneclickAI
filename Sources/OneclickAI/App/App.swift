@@ -28,7 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        NSApp.servicesProvider = selectionService
+        if Bundle.main.bundleIdentifier == "com.oneclickai.menubar" {
+            NSApp.servicesProvider = selectionService
+        }
         StatusBarController.shared.setup()
         AppState.shared.bootstrap()
     }
