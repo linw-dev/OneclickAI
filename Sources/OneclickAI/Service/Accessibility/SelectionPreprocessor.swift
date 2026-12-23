@@ -14,11 +14,11 @@ extension PreparedSelection {
 
 struct SelectionPreprocessor: Sendable {
     static let maximumAgentCharacters = 12_000
-    static let lengthWarning = "选区超过 12,000 字符，请分段处理"
+    static let lengthWarning = tr("选区超过 12,000 字符，请分段处理")
 
     func prepare(_ text: String) -> PreparedSelection {
         guard text.unicodeScalars.contains(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }) else {
-            return .init(text: "", segments: [], wasNormalized: false, shouldIgnore: true, ignoreReason: "选中文本为空")
+            return .init(text: "", segments: [], wasNormalized: false, shouldIgnore: true, ignoreReason: tr("选中文本为空"))
         }
 
         // Preserve code indentation, paragraph breaks, and literal URLs. Only a
@@ -35,7 +35,7 @@ struct SelectionPreprocessor: Sendable {
             segments: normalization.segments,
             wasNormalized: normalization.wasNormalized,
             shouldIgnore: tooLong || punctuationOnly,
-            ignoreReason: tooLong ? Self.lengthWarning : (punctuationOnly ? "选区仅包含标点" : nil)
+            ignoreReason: tooLong ? Self.lengthWarning : (punctuationOnly ? tr("选区仅包含标点") : nil)
         )
     }
 

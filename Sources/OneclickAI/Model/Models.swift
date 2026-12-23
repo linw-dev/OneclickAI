@@ -23,9 +23,9 @@ enum ShortcutMode: String, CaseIterable, Codable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .fnKey:
-            return "Fn 单键"
+            return tr("Fn 单键")
         case .keyboardShortcut:
-            return "自定义快捷键"
+            return tr("自定义快捷键")
         }
     }
 }
@@ -51,7 +51,7 @@ enum AppShortcutOption: String, CaseIterable, Codable, Identifiable, Sendable {
     func title(globalDescription: String) -> String {
         switch self {
         case .followGlobal:
-            return "跟随全局主触发（当前：\(globalDescription)）"
+            return tr("跟随全局主触发（当前：\(globalDescription)）")
         case .fnKey:
             return ShortcutMode.fnKey.displayName
         case .keyboardShortcut:
@@ -70,11 +70,11 @@ enum AutoSelectionMode: String, CaseIterable, Codable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .disabled:
-            return "关闭"
+            return tr("不自动选择")
         case .currentLine:
-            return "当前行"
+            return tr("当前行")
         case .currentParagraph:
-            return "当前段落"
+            return tr("当前段落")
         }
     }
 }
@@ -95,11 +95,11 @@ enum AIResultHandlingMode: String, CaseIterable, Codable, Identifiable, Sendable
     var displayName: String {
         switch self {
         case .replaceSelection:
-            return "回填替换"
+            return tr("回填替换")
         case .appendAfterSelection:
-            return "增添到原文后"
+            return tr("增添到原文后")
         case .showFloatingPanel:
-            return "仅浮窗显示"
+            return tr("仅浮窗显示")
         }
     }
 }
@@ -117,17 +117,17 @@ enum ResultWindowPositionMode: String, CaseIterable, Codable, Identifiable, Send
     var displayName: String {
         switch self {
         case .mouseRight:
-            return "鼠标右侧"
+            return tr("鼠标右侧")
         case .inputCursorRight:
-            return "输入光标右侧"
+            return tr("输入光标右侧")
         case .nearMouse:
-            return "鼠标附近"
+            return tr("鼠标附近")
         case .screenRight:
-            return "屏幕右侧"
+            return tr("屏幕右侧")
         case .screenCenter:
-            return "屏幕中央"
+            return tr("屏幕中央")
         case .rememberLast:
-            return "记住上次位置"
+            return tr("记住上次位置")
         }
     }
 }
@@ -143,7 +143,7 @@ enum ResultWindowMaxHeightOption: Int, CaseIterable, Codable, Identifiable, Send
     var id: Int { rawValue }
 
     var displayName: String {
-        "\(rawValue)% 屏幕高度"
+        tr("\(rawValue)% 屏幕高度")
     }
 
     var ratio: CGFloat {
@@ -170,22 +170,22 @@ enum ResultWindowActionLayout: String, CaseIterable, Codable, Identifiable, Send
     var displayName: String {
         switch self {
         case .bottomBar:
-            return "底部横排"
+            return tr("底部横排")
         case .leadingRail:
-            return "左侧竖排"
+            return tr("左侧竖排")
         case .followMouse:
-            return "跟随鼠标"
+            return tr("跟随鼠标")
         }
     }
 
     var descriptionText: String {
         switch self {
         case .bottomBar:
-            return "复制 / 回填 / 增添按钮保留在窗口底部，适合常规阅读后操作。"
+            return tr("复制 / 回填 / 增添按钮保留在窗口底部，适合常规阅读后操作。")
         case .leadingRail:
-            return "将操作按钮固定在窗口左侧并竖向排列，鼠标更容易快速命中。"
+            return tr("将操作按钮固定在窗口左侧并竖向排列，鼠标更容易快速命中。")
         case .followMouse:
-            return "根据鼠标落在结果窗口的左侧或右侧，自动把操作按钮贴到对应边缘。"
+            return tr("根据鼠标落在结果窗口的左侧或右侧，自动把操作按钮贴到对应边缘。")
         }
     }
 }
@@ -208,18 +208,18 @@ enum StatusMenuTrendRange: String, CaseIterable, Codable, Identifiable, Sendable
     var title: String {
         switch self {
         case .days7:
-            return "过去 7 天"
+            return tr("过去 7 天")
         case .days30:
-            return "过去 30 天"
+            return tr("过去 30 天")
         }
     }
 
     var shortTitle: String {
         switch self {
         case .days7:
-            return "7 天"
+            return tr("7 天")
         case .days30:
-            return "30 天"
+            return tr("30 天")
         }
     }
 
@@ -242,9 +242,9 @@ enum StatusMenuChartStyle: String, CaseIterable, Codable, Identifiable, Sendable
     var title: String {
         switch self {
         case .line:
-            return "折线"
+            return tr("折线")
         case .bar:
-            return "柱状"
+            return tr("柱状")
         }
     }
 }
@@ -259,9 +259,9 @@ enum StatusMenuTrendMetric: String, CaseIterable, Codable, Identifiable, Sendabl
     var title: String {
         switch self {
         case .invocations:
-            return "调用"
+            return tr("调用")
         case .autoApplied:
-            return "写回"
+            return tr("写回")
         case .activeAgents:
             return "Agent"
         }
@@ -292,7 +292,7 @@ enum AutoSelectionAppOption: String, CaseIterable, Identifiable, Sendable {
     func title(globalMode: AutoSelectionMode) -> String {
         switch self {
         case .followGlobal:
-            return "跟随全局（当前：\(globalMode.displayName)）"
+            return tr("跟随全局（当前：\(globalMode.displayName)）")
         case .disabled:
             return AutoSelectionMode.disabled.displayName
         case .currentLine:
@@ -327,7 +327,7 @@ enum AIResultHandlingAppOption: String, CaseIterable, Identifiable, Sendable {
     func title(globalMode: AIResultHandlingMode) -> String {
         switch self {
         case .followGlobal:
-            return "跟随全局（当前：\(globalMode.displayName)）"
+            return tr("跟随全局（当前：\(globalMode.displayName)）")
         case .replaceSelection:
             return AIResultHandlingMode.replaceSelection.displayName
         case .appendAfterSelection:
@@ -573,11 +573,11 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         if maxTokensEnabled {
             items.append("maxTokens: \(maxTokens)")
         }
-        return items.isEmpty ? "模型参数：已关闭" : items.joined(separator: " · ")
+        return items.isEmpty ? tr("模型参数：已关闭") : items.joined(separator: " · ")
     }
 
     var serviceBindingSummary: String {
-        excludedServiceIDs.isEmpty ? "供应商：默认全部已启用" : "供应商：已解绑 \(excludedServiceIDs.count) 个"
+        excludedServiceIDs.isEmpty ? tr("供应商：默认全部已启用") : tr("供应商：已解绑 \(excludedServiceIDs.count) 个")
     }
 
     func binding(for serviceID: UUID) -> AgentServiceBinding? {
@@ -596,48 +596,48 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     static let defaults: [AIAgent] = [
         .init(
             id: translateID,
-            name: "翻译",
-            systemPrompt: "你是专业翻译助手。请把用户提供的文本精准翻译成简体中文，只输出最终译文，不要解释。",
+            name: tr("翻译"),
+            systemPrompt: tr("你是专业翻译助手。请把用户提供的文本精准翻译成简体中文，只输出最终译文，不要解释。"),
             temperature: 0.2,
             maxTokens: 1200,
-            iconText: "译"
+            iconText: tr("译")
         ),
         .init(
             id: polishID,
-            name: "润色",
-            systemPrompt: "你是专业写作助手。请在不改变原意的前提下润色用户提供的文本，使其更自然、清晰、流畅，只输出最终结果。",
+            name: tr("润色"),
+            systemPrompt: tr("你是专业写作助手。请在不改变原意的前提下润色用户提供的文本，使其更自然、清晰、流畅，只输出最终结果。"),
             temperature: 0.5,
             maxTokens: 1400,
-            iconText: "润"
+            iconText: tr("润")
         ),
         .init(
             id: summaryID,
-            name: "总结",
-            systemPrompt: "你是极简总结助手。请用一句话总结用户提供的内容，只输出总结。",
+            name: tr("总结"),
+            systemPrompt: tr("你是极简总结助手。请用一句话总结用户提供的内容，只输出总结。"),
             temperature: 0.3,
             maxTokens: 600,
-            iconText: "总"
+            iconText: tr("总")
         ),
         .init(
             id: codeExplainID,
-            name: "代码解释",
-            systemPrompt: "你是资深软件工程师。请用简体中文解释用户提供的代码片段的用途、关键逻辑和注意点，只输出解释内容。",
+            name: tr("代码解释"),
+            systemPrompt: tr("你是资深软件工程师。请用简体中文解释用户提供的代码片段的用途、关键逻辑和注意点，只输出解释内容。"),
             temperature: 0.2,
             maxTokens: 1600,
-            iconText: "码"
+            iconText: tr("码")
         ),
     ]
 
     static func suggestedIconText(for id: UUID) -> String? {
         switch id {
         case translateID:
-            return "译"
+            return tr("译")
         case polishID:
-            return "润"
+            return tr("润")
         case summaryID:
-            return "总"
+            return tr("总")
         case codeExplainID:
-            return "码"
+            return tr("码")
         default:
             return nil
         }
@@ -793,7 +793,7 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
     }
 
     var resolvedName: String {
-        trimmedName.isEmpty ? "未命名工作流" : trimmedName
+        trimmedName.isEmpty ? tr("未命名工作流") : trimmedName
     }
 
     var trimmedEndpointURL: String {
@@ -823,7 +823,7 @@ enum CustomWorkflowRequestBodyMode: String, CaseIterable, Codable, Hashable, Sen
         case .json:
             return "JSON"
         case .rawText:
-            return "纯文本"
+            return tr("纯文本")
         case .formURLEncoded:
             return "Form URL Encoded"
         }
@@ -850,7 +850,7 @@ enum CustomWorkflowResponseBodyMode: String, CaseIterable, Codable, Hashable, Se
         case .json:
             return "JSON"
         case .plainText:
-            return "纯文本 / HTML"
+            return tr("纯文本 / HTML")
         }
     }
 
@@ -873,11 +873,11 @@ enum CustomWorkflowTextExtractionMode: String, CaseIterable, Codable, Hashable, 
     var displayName: String {
         switch self {
         case .fullText:
-            return "整段文本"
+            return tr("整段文本")
         case .regex:
-            return "正则表达式"
+            return tr("正则表达式")
         case .cssSelector:
-            return "CSS 选择器"
+            return tr("CSS 选择器")
         case .xpath:
             return "XPath"
         }
@@ -1096,13 +1096,13 @@ enum AIModelParameterValueType: String, Codable, CaseIterable, Identifiable, Sen
     var displayName: String {
         switch self {
         case .double:
-            return "小数"
+            return tr("小数")
         case .integer:
-            return "整数"
+            return tr("整数")
         case .string:
-            return "文本"
+            return tr("文本")
         case .boolean:
-            return "布尔"
+            return tr("布尔")
         }
     }
 }
@@ -1170,7 +1170,7 @@ struct AIModelParameterDefinition: Identifiable, Codable, Hashable, Sendable {
             return "\(integerValue)"
         case .string:
             let trimmed = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "空" : trimmed
+            return trimmed.isEmpty ? tr("空") : trimmed
         case .boolean:
             return boolValue ? "true" : "false"
         }
@@ -1195,14 +1195,14 @@ struct AIModelParameterDefinition: Identifiable, Codable, Hashable, Sendable {
         [
             .init(
                 key: "temperature",
-                displayName: "温度",
+                displayName: tr("温度"),
                 valueType: .double,
                 defaultEnabled: true,
                 doubleValue: 0.2
             ),
             .init(
                 key: "max_tokens",
-                displayName: "最大 Token",
+                displayName: tr("最大 Token"),
                 valueType: .integer,
                 defaultEnabled: true,
                 integerValue: 1200

@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor
 final class FloatingProgressModel: ObservableObject {
-    @Published var title = String(localized: "progress.processing", bundle: .oneclick)
+    @Published var title = tr("progress.processing")
     @Published var text = ""
     @Published var symbolName = "sparkles"
     @Published var showsSpinner = true
@@ -24,14 +24,14 @@ final class FloatingProgressModel: ObservableObject {
     }
 
     func showProgress(text: String) {
-        title = String(localized: "progress.processing", bundle: .oneclick)
+        title = tr("progress.processing")
         self.text = text
         symbolName = "sparkles"
         showsSpinner = true
     }
 
     func showHint(text: String) {
-        title = String(localized: "progress.hint", bundle: .oneclick)
+        title = tr("progress.hint")
         self.text = text
         symbolName = "info.circle"
         showsSpinner = false

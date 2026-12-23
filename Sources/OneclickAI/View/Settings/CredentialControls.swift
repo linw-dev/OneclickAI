@@ -8,19 +8,19 @@ struct CredentialStatus<Item: SecuredConfiguration>: ViewModifier {
             if store.isSaving {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text("正在更新登录钥匙串…")
+                    Text(tr("正在更新登录钥匙串…"))
                     Spacer()
                 }
             } else if let issue = store.storageIssue {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text(issue + (store.needsMigration ? " 已保留旧配置，迁移成功前暂停使用。" : ""))
+                    Text(issue + (store.needsMigration ? tr(" 已保留旧配置，迁移成功前暂停使用。") : ""))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if store.needsMigration {
-                        Button("重新迁移") { Task { await store.migrateIfNeeded() } }
+                        Button(tr("重新迁移")) { Task { await store.migrateIfNeeded() } }
                     } else if !store.isDamaged {
-                        Button("关闭") { store.dismissIssue() }
+                        Button(tr("关闭")) { store.dismissIssue() }
                     }
                 }
             }
@@ -43,20 +43,20 @@ struct CredentialEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                SecureField(title, text: $draft, prompt: Text(reference == nil ? "未设置" : "已保存，输入新值可更新"))
+                SecureField(title, text: $draft, prompt: Text(reference == nil ? tr("未设置") : tr("已保存，输入新值可更新")))
                     .textContentType(.password)
                     .onChange(of: draft) { value in
                         issue = nil
                         if !value.isEmpty { didSave = false }
                     }
-                Button("保存到钥匙串") { commit(draft.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                Button(tr("保存到钥匙串")) { commit(draft.trimmingCharacters(in: .whitespacesAndNewlines)) }
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if reference != nil {
-                    Button("移除", role: .destructive) { confirmDelete = true }
-                        .alert("从钥匙串移除\(title)？", isPresented: $confirmDelete) {
-                            Button("移除", role: .destructive) { commit(nil) }
-                            Button("取消", role: .cancel) {}
-                        } message: { Text("不会撤销供应商端的凭据。") }
+                    Button(tr("移除"), role: .destructive) { confirmDelete = true }
+                        .alert(tr("从钥匙串移除\(title)？"), isPresented: $confirmDelete) {
+                            Button(tr("移除"), role: .destructive) { commit(nil) }
+                            Button(tr("取消"), role: .cancel) {}
+                        } message: { Text(tr("不会撤销供应商端的凭据。")) }
                 }
             }
             .disabled(isSaving)
@@ -65,9 +65,9 @@ struct CredentialEditor: View {
             } else if let reference, !reference.matches(endpoint) {
                 Text(CredentialError.changedDestination.localizedDescription).font(.caption).foregroundStyle(.orange)
             } else if !draft.isEmpty {
-                Text("尚未保存，离开此配置会丢弃输入。").font(.caption).foregroundStyle(.orange)
+                Text(tr("尚未保存，离开此配置会丢弃输入。")).font(.caption).foregroundStyle(.orange)
             } else if reference != nil {
-                Label(didSave ? "保存成功" : "已存入本机钥匙串", systemImage: "key.fill")
+                Label(didSave ? tr("保存成功") : tr("已存入本机钥匙串"), systemImage: "key.fill")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

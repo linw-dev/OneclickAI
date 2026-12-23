@@ -17,7 +17,7 @@ final class SelectionService: NSObject {
         error: AutoreleasingUnsafeMutablePointer<NSString?>
     ) {
         guard let text = board.string(forType: .string), !text.isEmpty else {
-            error.pointee = "请选择文本后再打开 OneclickAI。" as NSString
+            error.pointee = tr("请选择文本后再打开 OneclickAI。") as NSString
             return
         }
         deliver(text)

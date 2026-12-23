@@ -8,12 +8,16 @@ import Testing
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_RENDER_DOCS"] == "1"))
 func renderDocumentationImages() async throws {
+    if let language = ProcessInfo.processInfo.environment["ONECLICK_DOC_LANGUAGE"] {
+        UserDefaults.standard.register(defaults: [InterfaceLanguage.preferenceKey: language])
+    }
     let app = NSApplication.shared
     guard !["com.oneclickai.menubar", "com.oneclickai.preview"].contains(Bundle.main.bundleIdentifier ?? "") else {
         throw CocoaError(.validationMissingMandatoryProperty)
     }
     let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-    let folder = root.appendingPathComponent(".build/screenshots")
+    let english = InterfaceLanguage.current == .english
+    let folder = root.appendingPathComponent(".build/screenshots").appendingPathComponent(InterfaceLanguage.current.rawValue)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     app.applicationIconImage = NSImage(contentsOf: root.appendingPathComponent("Build/OneclickAI.icns"))
 
@@ -66,6 +70,14 @@ func renderDocumentationImages() async throws {
 
     try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench", width: 935, height: 490, dark: false)
     try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench-dark", width: 935, height: 490, dark: true)
+    let pipeline = WorkbenchModel()
+    pipeline.setSteps([.cleanSpacing, .uniqueLines])
+    try await capture(environment(WorkbenchView(model: pipeline)), name: "pipeline", width: 935, height: 490, dark: false)
+    try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "compact", width: 790, height: 435, dark: false)
+    let invalid = WorkbenchModel()
+    invalid.select(.formatJSON)
+    invalid.edit("{\n  \"items\": [1,2,]\n}")
+    try await capture(environment(WorkbenchView(model: invalid)), name: "json-error", width: 790, height: 435, dark: false)
     try await capture(environment(ServiceSettingsTab().padding(14)), name: "provider", width: 1020, height: 690, dark: false)
     let longResult = String(repeating: "提案 👋 draft\n", count: 4_000)
     try await capture(LongResultView(text: longResult, monospaced: false),
@@ -85,7 +97,7 @@ func renderDocumentationImages() async throws {
         let date = try #require(calendar.date(byAdding: .day, value: day - 6, to: start))
         for _ in 0..<uses {
             var item = samples.item(n, at: date)
-            item.agentName = ["翻译", "润色", "翻译", "总结", "代码解释", "翻译", "润色"][n % 7]
+            item.agentName = AIAgent.defaults[[0, 1, 0, 2, 3, 0, 1][n % 7]].name
             item.bundleIdentifier = demo.bundleIdentifier
             history.add(item)
             n += 1
@@ -95,22 +107,24 @@ func renderDocumentationImages() async throws {
 
     let panel = ResultPanelState()
     let first = ResultPanelServiceGroup(serviceName: "Local", providerName: "Ollama",
-        contentText: "请在周五的设计评审前，将更新后的原型发给团队。", isPrimary: true)
+        contentText: english ? "Share the new prototype before Friday’s design review." :
+            "请在周五的设计评审前，将更新后的原型发给团队。", isPrimary: true)
     let second = ResultPanelServiceGroup(serviceName: "Cloud", providerName: "OpenAI",
-        contentText: "请在周五评审之前，把最新版原型分享给各位同事。")
+        contentText: english ? "Please send the latest prototype before Friday’s review." :
+            "请在周五评审之前，把最新版原型分享给各位同事。")
     panel.apply(snapshot: .init(
-        title: "翻译", subtitle: "Local", providerName: "Ollama",
+        title: tr("翻译"), subtitle: "Local", providerName: "Ollama",
         agentOptions: ResultPanelAgentOption.options(for: AIAgent.defaults),
         selectedAgentID: AIAgent.translateID, text: first.contentText,
-        statusText: "已完成 · 2 个结果", statusSymbol: "checkmark.circle.fill",
-        onAgentSelected: { _ in }, inlinePromptPlaceholder: "继续调整翻译…", onInlinePromptSubmit: { _, _ in },
-        primaryActionTitle: "回填替换", onPrimaryAction: { _ in }, secondaryActionTitle: "增添",
+        statusText: english ? "Done · 2 results" : "已完成 · 2 个结果", statusSymbol: "checkmark.circle.fill",
+        onAgentSelected: { _ in }, inlinePromptPlaceholder: english ? "Refine the translation…" : "继续调整翻译…", onInlinePromptSubmit: { _, _ in },
+        primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in }, secondaryActionTitle: tr("增添"),
         onSecondaryAction: { _ in }, onClose: {}, serviceGroups: [first, second]))
     panel.preferredWidth = 566
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison", width: 566, height: 262, dark: true)
 
     let comparison = try #require(NSImage(contentsOf: folder.appendingPathComponent("comparison.png")))
-    let cover = RepositoryPreview(icon: app.applicationIconImage, comparison: comparison)
+    let cover = RepositoryPreview(icon: app.applicationIconImage, comparison: comparison, english: english)
     let renderer = ImageRenderer(content: cover)
     renderer.isOpaque = true
     let image = try #require(renderer.cgImage)
@@ -124,6 +138,7 @@ func renderDocumentationImages() async throws {
 private struct RepositoryPreview: View {
     let icon: NSImage
     let comparison: NSImage
+    let english: Bool
     private let mint = Color(red: 0.43, green: 0.95, blue: 0.85)
 
     var body: some View {
@@ -157,7 +172,8 @@ private struct RepositoryPreview: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 1) {
-                        ForEach(["Please share the updated prototype", "before Friday’s design review."], id: \.self) { line in
+                        ForEach(english ? ["请在周五的设计评审前，", "发出最新的原型。"] :
+                                    ["Please share the updated prototype", "before Friday’s design review."], id: \.self) { line in
                             Text(line).font(.system(size: 29, weight: .medium))
                                 .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 3)
                                 .background(Color(red: 0.10, green: 0.39, blue: 0.70))

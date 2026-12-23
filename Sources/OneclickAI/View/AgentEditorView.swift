@@ -16,43 +16,43 @@ struct AgentFormSections: View {
 
     var body: some View {
         Group {
-            Section("基础信息") {
-                TextField("Agent 名称", text: $draft.name)
+            Section(tr("基础信息")) {
+                TextField(tr("Agent 名称"), text: $draft.name)
 
                 HStack(spacing: 10) {
-                    TextField("Agent 图标（1-2 个字符或 Emoji）", text: iconBinding)
+                    TextField(tr("Agent 图标（1-2 个字符或 Emoji）"), text: iconBinding)
                     AgentIconBadgeView(imageData: draft.iconImagePNGData, text: draft.resolvedIconText, size: 34)
                 }
 
                 HStack(spacing: 10) {
-                    Button("上传 PNG 图标") {
+                    Button(tr("上传 PNG 图标")) {
                         isImportingPNGIcon = true
                     }
 
                     if draft.hasCustomImageIcon {
-                        Button("移除图片", role: .destructive) {
+                        Button(tr("移除图片"), role: .destructive) {
                             draft.iconImagePNGData = nil
                         }
                     }
                 }
 
-                Text("示例：译、润、总、码、✨、🌐。上传 PNG 后将优先显示图片；留空时会自动使用默认或名称首字符。")
+                Text(tr("示例：译、润、总、码、✨、🌐。上传 PNG 后将优先显示图片；留空时会自动使用默认或名称首字符。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("系统 Prompt") {
+            Section(tr("系统 Prompt")) {
                 TextEditor(text: $draft.systemPrompt)
                     .font(.system(.body, design: .monospaced))
                     .frame(minHeight: 260)
             }
 
             if showsDefaultModelParameters {
-                Section("默认模型参数") {
-                    Toggle("启用温度参数", isOn: $draft.temperatureEnabled)
+                Section(tr("默认模型参数")) {
+                    Toggle(tr("启用温度参数"), isOn: $draft.temperatureEnabled)
 
                     HStack(alignment: .center, spacing: 12) {
-                        Text("温度")
+                        Text(tr("温度"))
                             .frame(width: 48, alignment: .leading)
 
                         Slider(value: $draft.temperature, in: 0 ... 2, step: 0.1)
@@ -65,11 +65,11 @@ struct AgentFormSections: View {
                     }
                     .opacity(draft.temperatureEnabled ? 1 : 0.5)
 
-                    Toggle("启用最大 Token 参数", isOn: $draft.maxTokensEnabled)
+                    Toggle(tr("启用最大 Token 参数"), isOn: $draft.maxTokensEnabled)
 
                     Stepper(value: $draft.maxTokens, in: 128 ... 8192, step: 128) {
                         HStack {
-                            Text("最大 Token")
+                            Text(tr("最大 Token"))
                             Spacer()
                             Text("\(draft.maxTokens)")
                                 .foregroundStyle(draft.maxTokensEnabled ? .secondary : .tertiary)
@@ -79,7 +79,7 @@ struct AgentFormSections: View {
                     .disabled(!draft.maxTokensEnabled)
                     .opacity(draft.maxTokensEnabled ? 1 : 0.5)
 
-                    Text("这里的值会作为 Agent 的默认参数；若在下方按供应商单独覆盖，则会以供应商覆盖值为准。关闭后，请求体中不会携带对应参数。")
+                    Text(tr("这里的值会作为 Agent 的默认参数；若在下方按供应商单独覆盖，则会以供应商覆盖值为准。关闭后，请求体中不会携带对应参数。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -150,11 +150,11 @@ struct AgentEditorView: View {
 
     private var validationMessage: String? {
         if isNameEmpty && isPromptEmpty {
-            return String(localized: "agent.name.required", bundle: .oneclick) + "，" + String(localized: "agent.prompt.required", bundle: .oneclick)
+            return tr("请输入 Agent 名称和系统提示词")
         } else if isNameEmpty {
-            return String(localized: "agent.name.required", bundle: .oneclick)
+            return tr("agent.name.required")
         } else if isPromptEmpty {
-            return String(localized: "agent.prompt.required", bundle: .oneclick)
+            return tr("agent.prompt.required")
         }
         return nil
     }
@@ -180,8 +180,8 @@ struct AgentEditorView: View {
 
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }
-                Button("保存") {
+                Button(tr("取消")) { dismiss() }
+                Button(tr("保存")) {
                     onSave(draft)
                     dismiss()
                 }

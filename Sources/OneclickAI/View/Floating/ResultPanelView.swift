@@ -21,8 +21,8 @@ struct ResultPanelServiceGroup: Identifiable, Hashable {
     }
 
     var displayText: String {
-        if isQueued { return "排队中…" }
-        return contentText.isEmpty ? (isError ? "请求失败" : "等待响应…") : contentText
+        if isQueued { return tr("排队中…") }
+        return contentText.isEmpty ? (isError ? tr("请求失败") : tr("等待响应…")) : contentText
     }
 
     init(
@@ -54,7 +54,7 @@ struct ResultPanelAgentOption: Identifiable, Hashable {
         return agents.compactMap { agent in
             guard seen.insert(agent.id).inserted else { return nil }
             let name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return Self(id: agent.id, name: name.isEmpty ? "未命名 Agent" : name)
+            return Self(id: agent.id, name: name.isEmpty ? tr("未命名 Agent") : name)
         }
     }
 }
@@ -178,7 +178,7 @@ final class ResultPanelState: ObservableObject {
     private var adoptionHighlightTask: Task<Void, Never>?
     private let clipboard: PasteboardManager
     private var copyTask: Task<Void, Never>?
-    @Published private(set) var copyTitle = "复制"
+    @Published private(set) var copyTitle = tr("复制")
 
     init(clipboard: PasteboardManager = .shared) {
         self.clipboard = clipboard
@@ -450,7 +450,7 @@ final class ResultPanelState: ObservableObject {
         }
         text = active.contentText
         actionText = active.contentText
-        statusText = "已停止，保留当前结果"
+        statusText = tr("已停止，保留当前结果")
         statusSymbol = "stop.circle"
         sanitizeExpandedServiceGroups()
     }
@@ -567,7 +567,7 @@ final class ResultPanelState: ObservableObject {
     func copyActiveResult() {
         guard canCopy else { return }
         copyTask?.cancel()
-        copyTitle = clipboard.copy(activeResultText) ? "已复制" : "复制失败"
+        copyTitle = clipboard.copy(activeResultText) ? tr("已复制") : tr("复制失败")
         copyTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(1_500))
             guard !Task.isCancelled else { return }
@@ -578,7 +578,7 @@ final class ResultPanelState: ObservableObject {
     private func resetCopyFeedback() {
         copyTask?.cancel()
         copyTask = nil
-        if copyTitle != "复制" { copyTitle = "复制" }
+        if copyTitle != tr("复制") { copyTitle = tr("复制") }
     }
 
     func adoptServiceGroup(id: UUID) {
@@ -807,7 +807,7 @@ final class ResultPanelState: ObservableObject {
     }
 
     private func estimatedActionRailHeight() -> CGFloat {
-        let titles = [primaryActionTitle, secondaryActionTitle, "复制"].compactMap { $0 }
+        let titles = [primaryActionTitle, secondaryActionTitle, tr("复制")].compactMap { $0 }
         let totalHeight = titles.reduce(CGFloat.zero) { partial, title in
             partial + estimatedActionButtonHeight(for: title)
         }
@@ -1077,7 +1077,7 @@ struct ResultPanelView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
                 .focused($isInlinePromptFocused)
-                .accessibilityLabel("修改或更正生成结果")
+                .accessibilityLabel(tr("修改或更正生成结果"))
                 .onSubmit {
                     model.submitInlinePrompt()
                 }
@@ -1095,7 +1095,7 @@ struct ResultPanelView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(model.inlinePromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("根据你的补充说明重新生成结果")
+                .help(tr("根据你的补充说明重新生成结果"))
             }
             .padding(.leading, 10)
             .padding(.trailing, 8)
@@ -1178,7 +1178,7 @@ struct ResultPanelView: View {
     @ViewBuilder
     private var contentView: some View {
         if model.serviceGroups.isEmpty {
-            textBlock(model.text, emptyFallback: model.phase == .loading ? "正在等待首个服务响应…" : "暂无结果")
+            textBlock(model.text, emptyFallback: model.phase == .loading ? tr("正在等待首个服务响应…") : tr("暂无结果"))
         } else {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
@@ -1290,7 +1290,7 @@ struct ResultPanelView: View {
                         }
 
                         if group.isError {
-                            resultBadge("失败", tint: .orange)
+                            resultBadge(tr("失败"), tint: .orange)
                         }
 
                         Spacer(minLength: 0)
@@ -1359,7 +1359,7 @@ struct ResultPanelView: View {
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 10, weight: .semibold))
-                Text("已采用")
+                Text(tr("已采用"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .lineLimit(1)
             }
@@ -1381,7 +1381,7 @@ struct ResultPanelView: View {
             Button {
                 model.adoptServiceGroup(id: group.id)
             } label: {
-                Text("采用此结果")
+                Text(tr("采用此结果"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(Color.secondary)
                     .lineLimit(1)
@@ -1611,7 +1611,7 @@ struct ResultPanelView: View {
             ProgressView()
                 .controlSize(.mini)
                 .scaleEffect(0.8)
-            Text("响应中")
+            Text(tr("响应中"))
                 .font(.system(size: 10, weight: .medium))
         }
         .foregroundStyle(.secondary)
@@ -1644,9 +1644,9 @@ struct ResultPanelView: View {
                 Button {
                     model.onActionExecuted?()
                 } label: {
-                    Label("停止", systemImage: "stop.fill").font(.caption)
+                    Label(tr("停止"), systemImage: "stop.fill").font(.caption)
                 }
-                .help("停止生成，保留当前结果")
+                .help(tr("停止生成，保留当前结果"))
             }
 
             Button {
@@ -1660,7 +1660,7 @@ struct ResultPanelView: View {
                     .background(Color.white.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
-            .help(model.isPinned ? "取消置顶" : "置顶窗口")
+            .help(model.isPinned ? tr("取消置顶") : tr("置顶窗口"))
 
             Button(action: model.onClose) {
                 Image(systemName: "xmark")
@@ -1671,7 +1671,7 @@ struct ResultPanelView: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
-            .help(model.phase == .loading ? "取消并关闭 (Esc)" : "关闭 (Esc)")
+            .help(model.phase == .loading ? tr("取消并关闭 (Esc)") : tr("关闭 (Esc)"))
         }
         .padding(.horizontal, 8)
         .padding(.top, model.headerTopInset)
@@ -1733,7 +1733,7 @@ struct ResultPanelView: View {
            let option = model.agentOptions.first(where: { $0.id == selectedAgentID }) {
             return option.name
         }
-        return model.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "结果" : model.title
+        return model.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("结果") : model.title
     }
 
     private func headerAgentChip(

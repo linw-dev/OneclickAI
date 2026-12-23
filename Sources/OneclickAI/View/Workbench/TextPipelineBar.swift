@@ -39,7 +39,7 @@ struct TextPipelineBar: View {
             combineMenu
             if copied {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    .accessibilityLabel("已复制命令")
+                    .accessibilityLabel(tr("已复制命令"))
             }
         }
         .lineLimit(1)
@@ -48,7 +48,7 @@ struct TextPipelineBar: View {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { copied = false }
         }
-        .alert("无法复制到剪贴板，请重试。", isPresented: $copyFailed) { Button("好", role: .cancel) {} }
+        .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $copyFailed) { Button(tr("好"), role: .cancel) {} }
     }
 
     private func tool(_ action: LocalTextAction) -> some View {
@@ -63,6 +63,7 @@ struct TextPipelineBar: View {
                 .frame(height: 32)
                 .background(active ? Color.accentColor.opacity(0.12) : Color.clear, in: Capsule())
                 .overlay(Capsule().strokeBorder(active ? Color.accentColor.opacity(0.28) : .secondary.opacity(0.25)))
+                .clipShape(Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -72,11 +73,11 @@ struct TextPipelineBar: View {
     private func stepMenu(_ step: LocalTextAction) -> some View {
         Menu {
             if let position = model.steps.firstIndex(of: step) {
-                Button("前移") { move(position, by: -1) }.disabled(position == 0)
-                Button("后移") { move(position, by: 1) }.disabled(position + 1 == model.steps.count)
+                Button(tr("前移")) { move(position, by: -1) }.disabled(position == 0)
+                Button(tr("后移")) { move(position, by: 1) }.disabled(position + 1 == model.steps.count)
                 Divider()
-                Button("移除此步") { model.setSteps(model.steps.filter { $0 != step }) }
-                Button("仅使用此工具") { model.select(step) }
+                Button(tr("移除此步")) { model.setSteps(model.steps.filter { $0 != step }) }
+                Button(tr("仅使用此工具")) { model.select(step) }
             }
         } label: {
             Label(step.title, systemImage: step.icon)
@@ -87,7 +88,7 @@ struct TextPipelineBar: View {
         .padding(.horizontal, 11)
         .frame(height: 32)
         .background(Color.accentColor.opacity(0.1), in: Capsule())
-        .help("移动或移除这一步")
+        .help(tr("移动或移除这一步"))
     }
 
     private func move(_ index: Int, by offset: Int) {
@@ -107,10 +108,10 @@ struct TextPipelineBar: View {
                 }
                 Divider()
             }
-            Button("整理空格 → 逐行去重") { model.setSteps([.cleanSpacing, .uniqueLines]) }
-            Button("整理空格 → 修复断行") { model.setSteps([.cleanSpacing, .joinLines]) }
+            Button(tr("整理空格 → 逐行去重")) { model.setSteps([.cleanSpacing, .uniqueLines]) }
+            Button(tr("整理空格 → 修复断行")) { model.setSteps([.cleanSpacing, .joinLines]) }
             if model.tool != .formatJSON && model.steps.count < textTools.count {
-                Menu("添加步骤") {
+                Menu(tr("添加步骤")) {
                     ForEach(textTools.filter { !model.steps.contains($0) }) { action in
                         Button(action.title) { model.setSteps(model.steps + [action]) }
                     }
@@ -119,23 +120,23 @@ struct TextPipelineBar: View {
             if model.steps.count > 1 {
                 Divider()
                 if favorite != model.steps {
-                    Button(favorite.isEmpty ? "收藏此组合" : "替换收藏的组合") {
+                    Button(favorite.isEmpty ? tr("收藏此组合") : tr("替换收藏的组合")) {
                         saved = model.steps.map(\.rawValue).joined(separator: " ")
                     }
                 } else {
-                    Button("取消收藏") { saved = "" }
+                    Button(tr("取消收藏")) { saved = "" }
                 }
-                Button("返回单个工具") { model.select(model.tool) }
+                Button(tr("返回单个工具")) { model.select(model.tool) }
             }
             Divider()
             Button {
                 copied = PasteboardManager.shared.copy(model.command)
                 copyFailed = !copied
             } label: {
-                Label("复制命令行指令", systemImage: "terminal")
+                Label(tr("复制命令行指令"), systemImage: "terminal")
             }
         } label: {
-            Label("组合", systemImage: "link")
+            Label(tr("组合"), systemImage: "link")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()

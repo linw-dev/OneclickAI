@@ -10,14 +10,14 @@ enum DeviceModelStatus: Equatable, Sendable {
 
     var hint: String {
         switch self {
-        case .checking: "正在检查本机模型…"
-        case .available: "使用 Apple 本机模型，工作台不记录历史"
-        case .needsOS: "本机模型需要 macOS 26 或更高版本。仍可使用本地工具。"
-        case .needsSDK: "此构建未包含 Foundation Models。请使用 macOS 26 或更新版本的 SDK 重新编译。"
-        case .unsupported: "此 Mac 不支持 Apple 智能。仍可使用本地工具。"
-        case .disabled: "如需本机模型，请在系统设置中开启 Apple 智能，然后重新检查。"
-        case .preparing: "系统正在准备本机模型，请稍后重新检查。"
-        case .unavailable: "本机模型暂不可用，请稍后重新检查。"
+        case .checking: tr("正在检查本机模型…")
+        case .available: tr("使用 Apple 本机模型，工作台不记录历史")
+        case .needsOS: tr("本机模型需要 macOS 26 或更高版本。仍可使用本地工具。")
+        case .needsSDK: tr("此构建未包含 Foundation Models。请使用 macOS 26 或更新版本的 SDK 重新编译。")
+        case .unsupported: tr("此 Mac 不支持 Apple 智能。仍可使用本地工具。")
+        case .disabled: tr("如需本机模型，请在系统设置中开启 Apple 智能，然后重新检查。")
+        case .preparing: tr("系统正在准备本机模型，请稍后重新检查。")
+        case .unavailable: tr("本机模型暂不可用，请稍后重新检查。")
         }
     }
 }
@@ -85,7 +85,7 @@ struct AppleTextModel: DeviceTextModel {
             } catch {
                 try Task.checkCancellation()
                 // A framework error may describe prompt content. Keep the message local and generic.
-                throw AIServiceError.message("本机生成未完成。请缩短输入，或检查系统支持的语言和 Apple 智能状态。")
+                throw AIServiceError.message(tr("本机生成未完成。请缩短输入，或检查系统支持的语言和 Apple 智能状态。"))
             }
             try Task.checkCancellation()
             guard !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

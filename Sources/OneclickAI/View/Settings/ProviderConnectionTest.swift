@@ -6,16 +6,16 @@ struct EndpointNotice: View {
     var body: some View {
         if let url = try? HTTPTransport.endpoint(address) {
             if url.scheme?.lowercased() == "http" {
-                Label("明文 HTTP 连接。仅建议用于可信的本机服务。", systemImage: "lock.open")
+                Label(tr("明文 HTTP 连接。仅建议用于可信的本机服务。"), systemImage: "lock.open")
                     .foregroundStyle(.orange).font(.caption)
             }
             if url.query != nil {
-                Label("URL 会保存在本机偏好设置。请将密钥放在专用密钥栏或请求头中。",
+                Label(tr("URL 会保存在本机偏好设置。请将密钥放在专用密钥栏或请求头中。"),
                       systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange).font(.caption)
             }
         } else if !address.isEmpty {
-            Label("请检查地址、协议和端口。", systemImage: "exclamationmark.circle")
+            Label(tr("请检查地址、协议和端口。"), systemImage: "exclamationmark.circle")
                 .foregroundStyle(.orange).font(.caption)
         }
     }
@@ -35,9 +35,9 @@ struct ProviderConnectionTest: View {
             HStack(spacing: 8) {
                 if task != nil {
                     ProgressView().controlSize(.small)
-                    Button("取消测试", action: reset)
+                    Button(tr("取消测试"), action: reset)
                 } else {
-                    Button("测试连接", action: test)
+                    Button(tr("测试连接"), action: test)
                         .disabled(host == nil || service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if let message {
@@ -46,7 +46,8 @@ struct ProviderConnectionTest: View {
                         .font(.callout).textSelection(.enabled)
                 }
             }
-            Text("仅向 \(host ?? "配置的地址") 发送一次固定的 ping 请求。使用已保存的凭据，可能产生费用。")
+            let address = host ?? tr("配置的地址")
+            Text(tr("仅向 \(address) 发送一次固定的 ping 请求。使用已保存的凭据，可能产生费用。"))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: service) { _ in reset() }
@@ -72,7 +73,7 @@ struct ProviderConnectionTest: View {
                 let elapsed = start.duration(to: .now).components
                 let milliseconds = elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
                 connected = true
-                message = "模型响应成功 · \(milliseconds) ms"
+                message = tr("模型响应成功 · \(milliseconds) ms")
             } catch {
                 guard !Task.isCancelled else { return }
                 message = error.localizedDescription

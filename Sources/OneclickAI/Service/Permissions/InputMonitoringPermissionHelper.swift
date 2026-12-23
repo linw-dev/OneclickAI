@@ -9,11 +9,11 @@ enum InputMonitoringPermissionStatus: String, Sendable {
     var displayName: String {
         switch self {
         case .granted:
-            return "已授权"
+            return tr("已授权")
         case .denied:
-            return "未授权"
+            return tr("未授权")
         case .unknown:
-            return "待确认"
+            return tr("待确认")
         }
     }
 

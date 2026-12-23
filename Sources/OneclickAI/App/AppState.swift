@@ -8,7 +8,7 @@ final class AppState: ObservableObject {
     @Published var selectedSettingsTab: SettingsTab = .workbench
     @Published var selectedApplicationSettingsBundleIdentifier: String?
     @Published var selectedWorkflowSettingsID: UUID?
-    @Published var lastStatusMessage = "准备就绪"
+    @Published var lastStatusMessage = tr("准备就绪")
     @Published var hasAccessibilityPermission = false
     @Published var inputMonitoringPermissionStatus: InputMonitoringPermissionStatus = .unknown
     @Published var isProcessing = false
@@ -82,7 +82,7 @@ final class AppState: ObservableObject {
 
         guard hasAccessibilityPermission else {
             PermissionGuideWindowController.shared.prepareForSystemSettingsReturn(requireInitialSettingsAppearance: true)
-            lastStatusMessage = "系统已发起辅助功能授权请求，请先完成系统弹窗或在系统设置中授权后返回重新检查"
+            lastStatusMessage = tr("系统已发起辅助功能授权请求，请先完成系统弹窗或在系统设置中授权后返回重新检查")
             return
         }
 
@@ -95,11 +95,11 @@ final class AppState: ObservableObject {
         let granted = inputMonitoringHelper.requestPermission()
         refreshPermissionStatus(reloadHotkeyRegistration: true)
         if granted || inputMonitoringPermissionStatus == .granted {
-            lastStatusMessage = "监控键盘输入权限已授权"
+            lastStatusMessage = tr("监控键盘输入权限已授权")
         } else {
             lastStatusMessage = previousStatus == .denied
-                ? "系统不会重复弹出输入监控授权框，请在系统设置中手动开启后返回重新检查"
-                : "若未看到系统授权框，请在系统设置中手动开启“监控键盘输入”后返回重新检查"
+                ? tr("系统不会重复弹出输入监控授权框，请在系统设置中手动开启后返回重新检查")
+                : tr("若未看到系统授权框，请在系统设置中手动开启“监控键盘输入”后返回重新检查")
             inputMonitoringHelper.openInputMonitoringSettings()
         }
         presentPermissionGuideIfNeeded()
@@ -144,10 +144,10 @@ final class AppState: ObservableObject {
 
     private var permissionGuideStatusMessage: String {
         if !hasAccessibilityPermission && requiresKeyboardInputPermissionGuidance {
-            return "请先授予辅助功能权限，并检查键盘输入监控权限"
+            return tr("请先授予辅助功能权限，并检查键盘输入监控权限")
         }
         if !hasAccessibilityPermission {
-            return "请先授予辅助功能权限"
+            return tr("请先授予辅助功能权限")
         }
         return hotkeyManager.lastRegistrationMessage
     }
@@ -158,7 +158,7 @@ final class AppState: ObservableObject {
         localAction: LocalTextAction? = nil
     ) async {
         guard !isSelectionProcessingInFlight else {
-            floatingPanel.showHint(text: "正在处理，请等待或先取消本次请求")
+            floatingPanel.showHint(text: tr("正在处理，请等待或先取消本次请求"))
             return
         }
         isSelectionProcessingInFlight = true
@@ -180,7 +180,7 @@ final class AppState: ObservableObject {
                 in: application, autoSelectionMode: autoSelectionManager.mode(for: application),
                 includeFullText: includeFullText, needsAnchor: position == ResultWindowPositionMode.inputCursorRight.rawValue
               ) else {
-            lastStatusMessage = "未获取到选区，请选中文本后重试"
+            lastStatusMessage = tr("未获取到选区，请选中文本后重试")
             floatingPanel.showHint(text: lastStatusMessage)
             return
         }
@@ -198,15 +198,15 @@ final class AppState: ObservableObject {
                 try action.transform(text)
             }.value
             guard !output.isEmpty else {
-                floatingPanel.showHint(text: "未生成有效文本")
+                floatingPanel.showHint(text: tr("未生成有效文本"))
                 return
             }
             floatingPanel.showResult(
                 model: .init(
                     title: action.title, subtitle: selection.application.displayName, text: output,
-                    statusText: "本地处理 · 未发送到网络", statusSymbol: "lock.fill",
-                    primaryActionTitle: "回填替换", onPrimaryAction: writeAction(.replaceSelection, selection: selection),
-                    secondaryActionTitle: "增添", onSecondaryAction: writeAction(.appendAfterSelection, selection: selection),
+                    statusText: tr("本地处理 · 未发送到网络"), statusSymbol: "lock.fill",
+                    primaryActionTitle: tr("回填替换"), onPrimaryAction: writeAction(.replaceSelection, selection: selection),
+                    secondaryActionTitle: tr("增添"), onSecondaryAction: writeAction(.appendAfterSelection, selection: selection),
                     onClose: { [weak self] in self?.floatingPanel.hideResult() }
                 ),
                 anchorRect: selection.preferredResultWindowAnchorBounds
@@ -230,7 +230,7 @@ final class AppState: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, !text.isEmpty else { return }
                 let applied = await self.replacementService.applyResult(text, mode: mode, snapshot: selection, manual: true)
-                self.lastStatusMessage = applied ? "已写回原应用" : "未能确认写回，请检查原文或复制结果"
+                self.lastStatusMessage = applied ? tr("已写回原应用") : tr("未能确认写回，请检查原文或复制结果")
                 self.floatingPanel.showHint(text: self.lastStatusMessage)
             }
         }
@@ -247,7 +247,7 @@ final class AppState: ObservableObject {
         // Preserve a partial result explicitly kept by the user. A provider
         // cancellation without a user action must also end the loading state.
         if !currentProcessingCancellationRequested { floatingPanel.hideResult() }
-        lastStatusMessage = "已取消当前处理"
+        lastStatusMessage = tr("已取消当前处理")
         floatingPanel.hideProgress()
     }
 
@@ -256,7 +256,7 @@ final class AppState: ObservableObject {
         activeExecutionTask?.cancel()
         activeExecutionTask = nil
         isProcessing = false
-        lastStatusMessage = "已取消当前处理"
+        lastStatusMessage = tr("已取消当前处理")
         floatingPanel.hideResult()
         floatingPanel.hideProgress()
     }
@@ -276,7 +276,7 @@ final class AppState: ObservableObject {
         }()
 
         if selection.processed.shouldIgnore && !isWorkflowTrigger {
-            lastStatusMessage = selection.processed.ignoreReason ?? "该选中文本已被忽略"
+            lastStatusMessage = selection.processed.ignoreReason ?? tr("该选中文本已被忽略")
             floatingPanel.showHint(text: lastStatusMessage)
             return
         }
@@ -289,7 +289,7 @@ final class AppState: ObservableObject {
                 return
             }
             guard let workflow = customWorkflowManager.workflows.first(where: { $0.id == workflowID }) else {
-                lastStatusMessage = "指定的工作流不存在，请前往工作流页检查配置"
+                lastStatusMessage = tr("指定的工作流不存在，请前往工作流页检查配置")
                 floatingPanel.showHint(text: lastStatusMessage)
                 openSettings(.workflows)
                 return
@@ -318,7 +318,7 @@ final class AppState: ObservableObject {
             agentManager.agent(for: selection.application)
         }
         guard let agent = resolvedAgent else {
-            lastStatusMessage = "请先在 Agent 页启用全局快捷键，或在当前应用里新增快捷键规则"
+            lastStatusMessage = tr("请先在 Agent 页启用全局快捷键，或在当前应用里新增快捷键规则")
             floatingPanel.showHint(text: lastStatusMessage)
             openApplicationSettings(for: applicationPreset(for: selection.application))
             return
@@ -347,7 +347,7 @@ final class AppState: ObservableObject {
         } else {
             floatingPanel.hideResult()
             let initialProgressText = query.duplicateCount > 0
-                ? "已合并 \(query.duplicateCount) 个重复服务配置"
+                ? tr("已合并 \(query.duplicateCount) 个重复服务配置")
                 : "\(agent.name) · \(selection.application.displayName)"
             floatingPanel.showProgress(text: initialProgressText)
         }
@@ -380,9 +380,9 @@ final class AppState: ObservableObject {
                     detectedLanguage: selection.processed.detectedLanguage,
                     autoApplied: autoApplied,
                     notes: [
-                        "完成动作：\(resultHandlingMode.displayName)",
-                        selection.autoSelectedMode.map { "已自动选中\($0.displayName)" },
-                        selection.processed.wasNormalized ? "已执行驼峰/下划线拆分" : nil,
+                        tr("完成动作：\(resultHandlingMode.displayName)"),
+                        selection.autoSelectedMode.map { tr("已自动选中\($0.displayName)") },
+                        selection.processed.wasNormalized ? tr("已执行驼峰/下划线拆分") : nil,
                     ]
                     .compactMap { $0 }
                     .joined(separator: " · ")
@@ -412,12 +412,12 @@ final class AppState: ObservableObject {
             lastStatusMessage = error.localizedDescription
             floatingPanel.showResult(
                 model: .init(
-                    title: "处理失败",
+                    title: tr("处理失败"),
                     subtitle: selection.application.displayName,
                     text: error.localizedDescription,
-                    statusText: "请求失败",
+                    statusText: tr("请求失败"),
                     statusSymbol: "exclamationmark.triangle.fill",
-                    primaryActionTitle: "关闭",
+                    primaryActionTitle: tr("关闭"),
                     onPrimaryAction: { [weak self] _ in
                         self?.floatingPanel.hideResult()
                     },
@@ -442,14 +442,14 @@ final class AppState: ObservableObject {
         handlingModeOverride: AIResultHandlingMode? = nil
     ) async {
         guard !workflow.trimmedEndpointURL.isEmpty else {
-            lastStatusMessage = "当前工作流尚未填写请求 URL，请先在工作流页完成配置"
+            lastStatusMessage = tr("当前工作流尚未填写请求 URL，请先在工作流页完成配置")
             floatingPanel.showHint(text: lastStatusMessage)
             openWorkflowSettings(focusing: workflow.id)
             return
         }
 
         guard (try? HTTPTransport.endpoint(workflow.trimmedEndpointURL)) != nil else {
-            lastStatusMessage = "当前工作流的请求 URL 无效，请先在工作流页修正"
+            lastStatusMessage = tr("当前工作流的请求 URL 无效，请先在工作流页修正")
             floatingPanel.showHint(text: lastStatusMessage)
             openWorkflowSettings(focusing: workflow.id)
             return
@@ -467,9 +467,9 @@ final class AppState: ObservableObject {
             floatingPanel.beginLiveResult(
                 title: workflow.resolvedName,
                 subtitle: placeholderService.displayName,
-                providerName: "工作流",
+                providerName: tr("工作流调用"),
                 summaryText: String(selection.processed.text.prefix(180)),
-                statusText: "正在执行工作流…",
+                statusText: tr("正在执行工作流…"),
                 primaryActionTitle: loadingActions.primary,
                 secondaryActionTitle: loadingActions.secondary,
                 onPrimaryAction: writeAction(resultHandlingMode.manualActions.primary, selection: selection),
@@ -480,7 +480,7 @@ final class AppState: ObservableObject {
             floatingPanel.upsertLiveServiceGroup(
                 id: placeholderService.id,
                 serviceName: placeholderService.displayName,
-                providerName: "工作流",
+                providerName: tr("工作流调用"),
                 contentText: "",
                 order: 0,
                 isPrimary: false,
@@ -501,20 +501,20 @@ final class AppState: ObservableObject {
             let executionTask = Task { @MainActor [weak self] in
                 guard let self else { throw CancellationError() }
                 if usesLargeWindowDuringProcessing {
-                    self.floatingPanel.updateLiveResult(statusText: "正在请求 \(placeholderService.displayName)…")
+                    self.floatingPanel.updateLiveResult(statusText: tr("正在请求 \(placeholderService.displayName)…"))
                 } else {
-                    self.floatingPanel.showProgress(text: "正在请求 \(placeholderService.displayName)…")
+                    self.floatingPanel.showProgress(text: tr("正在请求 \(placeholderService.displayName)…"))
                 }
 
                 let result = try await workflowService.execute(selection: selection)
                 guard !self.currentProcessingCancellationRequested else { throw CancellationError() }
 
                 if usesLargeWindowDuringProcessing {
-                    self.floatingPanel.updateLiveResult(statusText: "\(placeholderService.displayName) 已完成")
+                    self.floatingPanel.updateLiveResult(statusText: tr("\(placeholderService.displayName) 已完成"))
                     self.floatingPanel.upsertLiveServiceGroup(
                         id: placeholderService.id,
                         serviceName: placeholderService.displayName,
-                        providerName: "工作流",
+                        providerName: tr("工作流调用"),
                         contentText: result.displayText,
                         order: 0,
                         isPrimary: true,
@@ -522,7 +522,7 @@ final class AppState: ObservableObject {
                         isStreaming: false
                     )
                 } else {
-                    self.floatingPanel.showProgress(text: "\(placeholderService.displayName) 已完成")
+                    self.floatingPanel.showProgress(text: tr("\(placeholderService.displayName) 已完成"))
                 }
 
                 return AIServiceExecutionBundle(primary: result)
@@ -549,10 +549,10 @@ final class AppState: ObservableObject {
                     detectedLanguage: selection.processed.detectedLanguage,
                     autoApplied: autoApplied,
                     notes: [
-                        "执行路径：工作流",
-                        "完成动作：\(resultHandlingMode.displayName)",
-                        selection.autoSelectedMode.map { "已自动选中\($0.displayName)" },
-                        selection.processed.wasNormalized ? "已执行驼峰/下划线拆分" : nil,
+                        tr("执行路径：工作流"),
+                        tr("完成动作：\(resultHandlingMode.displayName)"),
+                        selection.autoSelectedMode.map { tr("已自动选中\($0.displayName)") },
+                        selection.processed.wasNormalized ? tr("已执行驼峰/下划线拆分") : nil,
                     ]
                     .compactMap { $0 }
                     .joined(separator: " · ")
@@ -586,9 +586,9 @@ final class AppState: ObservableObject {
                     title: workflow.resolvedName,
                     subtitle: selection.application.displayName,
                     text: error.localizedDescription,
-                    statusText: "工作流执行失败",
+                    statusText: tr("工作流执行失败"),
                     statusSymbol: "exclamationmark.triangle.fill",
-                    primaryActionTitle: "关闭",
+                    primaryActionTitle: tr("关闭"),
                     onPrimaryAction: { [weak self] _ in
                         self?.floatingPanel.hideResult()
                     },
@@ -645,7 +645,7 @@ final class AppState: ObservableObject {
     ) async {
         StatusBarController.shared.closePopover()
         guard let target else {
-            floatingPanel.showHint(text: "请先在其他应用中选中文本")
+            floatingPanel.showHint(text: tr("请先在其他应用中选中文本"))
             return
         }
         await processSelection(in: target, triggerTarget: trigger, localAction: localAction)
@@ -675,9 +675,9 @@ final class AppState: ObservableObject {
             if serviceRegistry.needsMigration {
                 lastStatusMessage = CredentialError.migrationRequired.localizedDescription
             } else if services.isEmpty {
-                lastStatusMessage = "请先在设置中启用至少一个 AI 服务"
+                lastStatusMessage = tr("请先在设置中启用至少一个 AI 服务")
             } else {
-                lastStatusMessage = "当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置"
+                lastStatusMessage = tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置")
             }
             floatingPanel.showHint(text: lastStatusMessage)
             openSettings(services.isEmpty ? .services : .agents)
@@ -689,11 +689,11 @@ final class AppState: ObservableObject {
     private func processingStatusText(for query: ProviderQuery) -> String {
         let count = query.services.count
         let status = if query.compares {
-            query.limit < count ? "并发查询 \(query.limit)/\(count) 个供应商，其余排队中" : "并发查询 \(count) 个供应商"
+            query.limit < count ? tr("并发查询 \(query.limit)/\(count) 个供应商，其余排队中") : tr("并发查询 \(count) 个供应商")
         } else {
-            "准备处理选中文本"
+            tr("准备处理选中文本")
         }
-        return query.duplicateCount > 0 ? "\(status) · 已合并 \(query.duplicateCount) 个重复配置" : status + "…"
+        return query.duplicateCount > 0 ? tr("\(status) · 已合并 \(query.duplicateCount) 个重复配置") : status + "…"
     }
 
     private func runQuery(_ query: ProviderQuery, text: String, inWindow: Bool) async throws -> AIServiceExecutionBundle {
@@ -727,21 +727,21 @@ final class AppState: ObservableObject {
         case .started:
             // The initial comparison rows were already inserted in priority order.
             if query.compares && index < query.limit { return }
-            if !query.compares { status = "正在请求 \(name)…" }
+            if !query.compares { status = tr("正在请求 \(name)…") }
         case .preview(let partial):
             content = partial
-            if !query.compares { status = inWindow ? "\(name) 正在返回…" : "\(name) · \(partial.suffix(40))" }
+            if !query.compares { status = inWindow ? tr("\(name) 正在返回…") : "\(name) · \(partial.suffix(40))" }
         case .finished(let row, let count):
-            content = row.text ?? row.errorMessage ?? "服务未返回结果"
+            content = row.text ?? row.errorMessage ?? tr("服务未返回结果")
             isPrimary = row.isPrimary
             isError = !row.isSuccess
             isStreaming = false
             if query.compares {
-                status = "已返回 \(count)/\(query.services.count) · \(name)"
+                status = tr("已返回 \(count)/\(query.services.count) · \(name)")
             } else if row.isSuccess {
-                status = "\(name) 已完成"
+                status = tr("\(name) 已完成")
             } else {
-                status = count < query.services.count ? "\(name) 失败，尝试下一个服务…" : "\(name) 请求失败"
+                status = count < query.services.count ? tr("\(name) 失败，尝试下一个服务…") : tr("\(name) 请求失败")
             }
         }
         if inWindow {
@@ -759,32 +759,32 @@ final class AppState: ObservableObject {
         guard autoApplied else {
             switch mode {
             case .replaceSelection:
-                return "未确认写回，请检查原文后再操作"
+                return tr("未确认写回，请检查原文后再操作")
             case .appendAfterSelection:
-                return "未确认增添，请检查原文后再操作"
+                return tr("未确认增添，请检查原文后再操作")
             case .showFloatingPanel:
-                return "处理完成，结果已显示在浮窗中"
+                return tr("处理完成，结果已显示在浮窗中")
             }
         }
 
         switch mode {
         case .replaceSelection:
-            return "处理完成并自动回填原文"
+            return tr("处理完成并自动回填原文")
         case .appendAfterSelection:
-            return "处理完成并自动增添到原文后"
+            return tr("处理完成并自动增添到原文后")
         case .showFloatingPanel:
-            return "处理完成，结果已显示在浮窗中"
+            return tr("处理完成，结果已显示在浮窗中")
         }
     }
 
     private func loadingActionTitles(for mode: AIResultHandlingMode) -> (primary: String, secondary: String?) {
         switch mode {
         case .replaceSelection:
-            return ("回填替换", "增添")
+            return (tr("回填替换"), tr("增添"))
         case .appendAfterSelection:
-            return ("增添到原文后", "回填替换")
+            return (tr("增添到原文后"), tr("回填替换"))
         case .showFloatingPanel:
-            return ("回填替换", "增添")
+            return (tr("回填替换"), tr("增添"))
         }
     }
 
@@ -793,11 +793,11 @@ final class AppState: ObservableObject {
         useParallelQuery: Bool
     ) -> (serviceName: String, providerName: String?) {
         guard let firstService = services.first else {
-            return ("未选择服务", nil)
+            return (tr("未选择服务"), nil)
         }
 
         if useParallelQuery {
-            return ("并发查询", "\(services.count) 个供应商")
+            return (tr("并发查询"), tr("\(services.count) 个供应商"))
         }
 
         return (firstService.displayName, firstService.providerKind.rawValue)
@@ -828,20 +828,20 @@ final class AppState: ObservableObject {
 
         switch handlingMode {
         case .replaceSelection:
-            status = autoApplied ? ("已自动回填原文", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
-            primaryTitle = autoApplied ? "再次回填" : "回填替换"
-            secondaryTitle = "增添"
-            inlinePromptPlaceholder = autoApplied ? nil : "请先确认原文，再输入修改要求…"
+            status = autoApplied ? (tr("已自动回填原文"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
+            primaryTitle = autoApplied ? tr("再次回填") : tr("回填替换")
+            secondaryTitle = tr("增添")
+            inlinePromptPlaceholder = autoApplied ? nil : tr("请先确认原文，再输入修改要求…")
         case .appendAfterSelection:
-            status = autoApplied ? ("已自动增添结果", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
-            primaryTitle = autoApplied ? "再次增添" : "增添到原文后"
-            secondaryTitle = "回填替换"
-            inlinePromptPlaceholder = autoApplied ? nil : "请先确认原文，再输入修改要求…"
+            status = autoApplied ? (tr("已自动增添结果"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
+            primaryTitle = autoApplied ? tr("再次增添") : tr("增添到原文后")
+            secondaryTitle = tr("回填替换")
+            inlinePromptPlaceholder = autoApplied ? nil : tr("请先确认原文，再输入修改要求…")
         case .showFloatingPanel:
-            status = ("仅浮窗显示，尚未写回原文", "sparkles")
-            primaryTitle = "回填替换"
-            secondaryTitle = "增添"
-            inlinePromptPlaceholder = "继续调整\(agent.name)…"
+            status = (tr("仅浮窗显示，尚未写回原文"), "sparkles")
+            primaryTitle = tr("回填替换")
+            secondaryTitle = tr("增添")
+            inlinePromptPlaceholder = tr("继续调整\(agent.name)…")
         }
 
         return .init(
@@ -888,7 +888,7 @@ final class AppState: ObservableObject {
                     id: $0.service.id,
                     serviceName: $0.service.displayName,
                     providerName: $0.service.providerKind.rawValue,
-                    contentText: $0.text ?? ($0.errorMessage ?? "服务未返回结果"),
+                    contentText: $0.text ?? ($0.errorMessage ?? tr("服务未返回结果")),
                     isPrimary: $0.isPrimary,
                     isError: !$0.isSuccess,
                     isStreaming: false
@@ -910,23 +910,23 @@ final class AppState: ObservableObject {
 
         switch handlingMode {
         case .replaceSelection:
-            status = autoApplied ? ("已自动回填原文", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
-            primaryTitle = autoApplied ? "再次回填" : "回填替换"
-            secondaryTitle = "增添"
+            status = autoApplied ? (tr("已自动回填原文"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
+            primaryTitle = autoApplied ? tr("再次回填") : tr("回填替换")
+            secondaryTitle = tr("增添")
         case .appendAfterSelection:
-            status = autoApplied ? ("已自动增添结果", "checkmark.circle.fill") : ("仅浮窗显示，尚未写回原文", "sparkles")
-            primaryTitle = autoApplied ? "再次增添" : "增添到原文后"
-            secondaryTitle = "回填替换"
+            status = autoApplied ? (tr("已自动增添结果"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
+            primaryTitle = autoApplied ? tr("再次增添") : tr("增添到原文后")
+            secondaryTitle = tr("回填替换")
         case .showFloatingPanel:
-            status = ("仅浮窗显示，尚未写回原文", "sparkles")
-            primaryTitle = "回填替换"
-            secondaryTitle = "增添"
+            status = (tr("仅浮窗显示，尚未写回原文"), "sparkles")
+            primaryTitle = tr("回填替换")
+            secondaryTitle = tr("增添")
         }
 
         return .init(
             title: workflow.resolvedName,
             subtitle: executionResult.service.displayName,
-            providerName: "工作流",
+            providerName: tr("工作流调用"),
             text: executionResult.displayText,
             actionText: executionResult.applyText,
             statusText: status.text,
@@ -956,7 +956,7 @@ final class AppState: ObservableObject {
         guard !trimmedInstruction.isEmpty else { return }
 
         guard let agent = agentManager.agents.first(where: { $0.id == previousAgent.id }) else {
-            floatingPanel.showHint(text: "原 Agent 已删除，请重新选择 Agent")
+            floatingPanel.showHint(text: tr("原 Agent 已删除，请重新选择 Agent"))
             return
         }
         guard let query = providerQuery(for: agent, mode: handlingMode) else { return }
@@ -980,7 +980,7 @@ final class AppState: ObservableObject {
             subtitle: loadingHeader.serviceName,
             providerName: loadingHeader.providerName,
             summaryText: trimmedInstruction,
-            statusText: "根据你的补充说明重新生成…",
+            statusText: tr("根据你的补充说明重新生成…"),
             primaryActionTitle: loadingActions.primary,
             secondaryActionTitle: loadingActions.secondary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
@@ -993,7 +993,7 @@ final class AppState: ObservableObject {
             let executionBundle = try await runQuery(query, text: revisionInput, inWindow: true)
             guard !currentProcessingCancellationRequested else { return }
 
-            lastStatusMessage = "已根据补充说明更新浮窗结果"
+            lastStatusMessage = tr("已根据补充说明更新浮窗结果")
             historyStore.add(
                 .init(
                     id: UUID(),
@@ -1006,7 +1006,7 @@ final class AppState: ObservableObject {
                     outputText: executionBundle.primary.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionBundle.primary.displayText : executionBundle.primary.applyText,
                     detectedLanguage: selection.processed.detectedLanguage,
                     autoApplied: false,
-                    notes: "浮窗修订"
+                    notes: tr("浮窗修订")
                 )
             )
             floatingPanel.showResult(
@@ -1027,12 +1027,12 @@ final class AppState: ObservableObject {
             lastStatusMessage = error.localizedDescription
             floatingPanel.showResult(
                 model: .init(
-                    title: "\(agent.name) · 修订失败",
+                    title: tr("\(agent.name) · 修订失败"),
                     subtitle: selection.application.displayName,
                     text: error.localizedDescription,
-                    statusText: "请求失败",
+                    statusText: tr("请求失败"),
                     statusSymbol: "exclamationmark.triangle.fill",
-                    inlinePromptPlaceholder: "输入新的修改说明后可再次尝试",
+                    inlinePromptPlaceholder: tr("输入新的修改说明后可再次尝试"),
                     onInlinePromptSubmit: { [weak self] newInstruction, displayedText in
                         Task { @MainActor in
                             await self?.reviseResultInFloatingPanel(
@@ -1044,7 +1044,7 @@ final class AppState: ObservableObject {
                             )
                         }
                     },
-                    primaryActionTitle: "关闭",
+                    primaryActionTitle: tr("关闭"),
                     onPrimaryAction: { [weak self] _ in
                         self?.floatingPanel.hideResult()
                     },
@@ -1062,7 +1062,7 @@ final class AppState: ObservableObject {
     }
 
     private func revisedPromptInput(originalText: String, currentResultText: String, instruction: String) -> String {
-        """
+        tr("""
         原始文本：
         \(originalText)
 
@@ -1073,6 +1073,6 @@ final class AppState: ObservableObject {
         \(instruction)
 
         请严格根据“用户补充要求”修改“当前生成结果”，必要时回看“原始文本”校正事实与表达。只输出修改后的最终结果，不要附加解释。
-        """
+        """)
     }
 }

@@ -23,7 +23,7 @@ final class HotkeyManager: ObservableObject {
     static let shared = HotkeyManager()
 
     @Published private(set) var isFnEventTapEnabled = false
-    @Published private(set) var lastRegistrationMessage = "快捷键未初始化"
+    @Published private(set) var lastRegistrationMessage = tr("快捷键未初始化")
     @Published private(set) var shortcutConflictMessages: [UUID: String] = [:]
 
     @Published var disabledGlobalAgentAssignments: [AppDisabledGlobalAgentAssignment] {
@@ -182,7 +182,7 @@ final class HotkeyManager: ObservableObject {
     }
 
     var globalShortcutDescription: String {
-        "按规则触发"
+        tr("按规则触发")
     }
 
     var currentShortcutDescription: String {
@@ -198,15 +198,15 @@ final class HotkeyManager: ObservableObject {
             _ = enableFnMonitor(false)
             isFnEventTapEnabled = false
             pendingFnTarget = nil
-            lastRegistrationMessage = "当前只使用组合键快捷键"
+            lastRegistrationMessage = tr("当前只使用组合键快捷键")
             return
         }
 
         let started = enableFnMonitor(true)
         isFnEventTapEnabled = started
         lastRegistrationMessage = started
-            ? "Fn 快捷键监听已启用"
-            : "Fn 快捷键监听启用失败，请授予辅助功能权限；部分系统还需要输入监控权限"
+            ? tr("Fn 快捷键监听已启用")
+            : tr("Fn 快捷键监听启用失败，请授予辅助功能权限；部分系统还需要输入监控权限")
     }
 
     func option(for preset: KnownApplicationPreset) -> AppShortcutOption {
@@ -716,7 +716,7 @@ final class HotkeyManager: ObservableObject {
         case .fnKey:
             return ShortcutMode.fnKey.displayName
         case .keyboardShortcut:
-            return keyboardShortcut(for: rule)?.description ?? "待录制"
+            return keyboardShortcut(for: rule)?.description ?? tr("待录制")
         }
     }
 
@@ -746,7 +746,7 @@ final class HotkeyManager: ObservableObject {
     private func effectiveShortcutDescription(forBundleIdentifier bundleIdentifier: String?) -> String {
         let count = effectiveAgentShortcuts(forBundleIdentifier: bundleIdentifier).count +
             effectiveWorkflowShortcuts(forBundleIdentifier: bundleIdentifier).count
-        return count == 0 ? "未配置规则" : "\(count) 条规则"
+        return count == 0 ? tr("未配置规则") : tr("\(count) 条规则")
     }
 
     private func enableFnMonitor(_ enabled: Bool) -> Bool {
@@ -1074,18 +1074,18 @@ final class HotkeyManager: ObservableObject {
         guard !canUseMode(.fnKey, for: rule) else { return nil }
 
         if rule.isGlobal {
-            return "全局快捷键里只能有 1 条 Fn 规则。"
+            return tr("全局快捷键里只能有 1 条 Fn 规则。")
         }
 
         if let bundleIdentifier = rule.bundleIdentifier,
            enabledGlobalRules(forBundleIdentifier: bundleIdentifier).contains(where: {
                $0.assignmentID != rule.assignmentID && $0.mode == .fnKey
            }) {
-            return "当前应用已启用一条全局 Fn 规则，请先关闭该全局规则或改用组合键。"
+            return tr("当前应用已启用一条全局 Fn 规则，请先关闭该全局规则或改用组合键。")
         }
 
-        let scopeName = rule.applicationName ?? "当前应用"
-        return "\(scopeName) 里只能有 1 条 Fn 规则。"
+        let scopeName = rule.applicationName ?? tr("当前应用")
+        return tr("\(scopeName) 里只能有 1 条 Fn 规则。")
     }
 
     private func keyboardShortcutConflictMessage(
@@ -1099,7 +1099,7 @@ final class HotkeyManager: ObservableObject {
                 $0.mode == .keyboardShortcut &&
                 keyboardShortcut(for: $0) == shortcut
             }) {
-                return "该组合键已被其他全局规则使用，请改用其他快捷键。"
+                return tr("该组合键已被其他全局规则使用，请改用其他快捷键。")
             }
             return nil
         }
@@ -1111,7 +1111,7 @@ final class HotkeyManager: ObservableObject {
             $0.mode == .keyboardShortcut &&
             keyboardShortcut(for: $0) == shortcut
         }) {
-            return "该组合键已被当前应用的其他规则使用，请改用其他快捷键。"
+            return tr("该组合键已被当前应用的其他规则使用，请改用其他快捷键。")
         }
 
         if enabledGlobalRules(forBundleIdentifier: bundleIdentifier).contains(where: {
@@ -1119,7 +1119,7 @@ final class HotkeyManager: ObservableObject {
             $0.mode == .keyboardShortcut &&
             keyboardShortcut(for: $0) == shortcut
         }) {
-            return "该组合键已被当前应用里启用的全局规则占用，请先关闭该全局规则或改用其他快捷键。"
+            return tr("该组合键已被当前应用里启用的全局规则占用，请先关闭该全局规则或改用其他快捷键。")
         }
 
         return nil
@@ -1134,14 +1134,14 @@ final class HotkeyManager: ObservableObject {
         switch rule.mode {
         case .fnKey:
             if scopedRules.contains(where: { $0.mode == .fnKey }) {
-                return "当前应用已有一条 Fn 应用专属规则，请先关闭它或改用组合键。"
+                return tr("当前应用已有一条 Fn 应用专属规则，请先关闭它或改用组合键。")
             }
         case .keyboardShortcut:
             guard let globalShortcut = keyboardShortcut(for: rule) else { return nil }
             if scopedRules.contains(where: {
                 $0.mode == .keyboardShortcut && keyboardShortcut(for: $0) == globalShortcut
             }) {
-                return "当前应用已有相同快捷键的应用专属规则，请先修改或删除该规则。"
+                return tr("当前应用已有相同快捷键的应用专属规则，请先修改或删除该规则。")
             }
         }
 

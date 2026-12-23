@@ -15,7 +15,7 @@ struct KnownApplicationPreset: Identifiable, Codable, Hashable, Sendable {
 
 enum ApplicationCatalog {
     static let commonApplications: [KnownApplicationPreset] = [
-        .init(displayName: "微信", bundleIdentifier: "com.tencent.xinWeChat"),
+        .init(displayName: tr("微信"), bundleIdentifier: "com.tencent.xinWeChat"),
         .init(displayName: "Google Chrome", bundleIdentifier: "com.google.Chrome"),
         .init(displayName: "Safari", bundleIdentifier: "com.apple.Safari"),
         .init(displayName: "VS Code", bundleIdentifier: "com.microsoft.VSCode"),

@@ -11,12 +11,12 @@ enum CredentialError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unavailable(let status): "无法访问登录钥匙串（\(status)）。请解锁钥匙串或允许访问后重试。"
-        case .missing: "钥匙串中找不到已保存的凭据，请重新保存。"
-        case .changedDestination: "请求地址的域名、协议或端口已更改。请确认新地址后重新保存凭据。"
-        case .migrationRequired: "请先在设置中将旧版凭据迁移至钥匙串。"
-        case .damagedPreferences: "无法读取已有配置。原数据已保留，请检查版本和备份。"
-        case .verificationFailed: "钥匙串写入后校验失败，请重试。"
+        case .unavailable(let status): tr("无法访问登录钥匙串（\(status)）。请解锁钥匙串或允许访问后重试。")
+        case .missing: tr("钥匙串中找不到已保存的凭据，请重新保存。")
+        case .changedDestination: tr("请求地址的域名、协议或端口已更改。请确认新地址后重新保存凭据。")
+        case .migrationRequired: tr("请先在设置中将旧版凭据迁移至钥匙串。")
+        case .damagedPreferences: tr("无法读取已有配置。原数据已保留，请检查版本和备份。")
+        case .verificationFailed: tr("钥匙串写入后校验失败，请重试。")
         }
     }
 }

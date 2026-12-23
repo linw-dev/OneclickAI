@@ -11,15 +11,15 @@ enum AIServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .invalidURL(url):
-            return "无效的 API 地址：\(url)"
+            return tr("无效的 API 地址：\(url)")
         case .invalidResponse:
-            return "服务响应格式无法识别"
+            return tr("服务响应格式无法识别")
         case let .httpError(status, body):
-            return "服务返回错误（\(status)）：\(body)"
+            return tr("服务返回错误（\(status)）：\(body)")
         case .emptyResponse:
-            return "服务未返回结果"
+            return tr("服务未返回结果")
         case .noEnabledService:
-            return "没有已启用的 AI 服务"
+            return tr("没有已启用的 AI 服务")
         case let .message(message):
             return message
         }
@@ -84,11 +84,11 @@ final class OpenAICompatibleService: Sendable {
             }
         } catch AIServiceError.httpError(let status, _) {
             let hint = switch status {
-            case 400: "请检查模型名称、流式输出或 Structured Output 兼容性。"
-            case 401, 403: "请确认 API Key 已保存，并检查 Header 和模型权限。"
-            case 404: "请确认 Base URL 和模型名称。"
-            case 429: "请求过于频繁或额度不足。"
-            default: "未收到可用的响应，请检查接口和网络。"
+            case 400: tr("请检查模型名称、流式输出或 Structured Output 兼容性。")
+            case 401, 403: tr("请确认 API Key 已保存，并检查 Header 和模型权限。")
+            case 404: tr("请确认 Base URL 和模型名称。")
+            case 429: tr("请求过于频繁或额度不足。")
+            default: tr("未收到可用的响应，请检查接口和网络。")
             }
             throw AIServiceError.httpError(status, hint)
         }
@@ -279,7 +279,7 @@ final class OpenAICompatibleService: Sendable {
     private func makeRequest(text: String, agent: AIAgent, options: RequestOptions) throws -> URLRequest {
         let url = try HTTPTransport.endpoint(config.endpointURLString)
         guard !config.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AIServiceError.message("请先在供应商设置中填写模型名称。")
+            throw AIServiceError.message(tr("请先在供应商设置中填写模型名称。"))
         }
 
         var request = URLRequest(url: url)
@@ -401,42 +401,42 @@ final class OpenAICompatibleService: Sendable {
         let sanitized = options.apiKey.isEmpty ? message : message.replacingOccurrences(of: options.apiKey, with: "••••")
         let summary = String(sanitized.prefix(500))
         if (300..<400).contains(status) {
-            return .httpError(status, "出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。")
+            return .httpError(status, tr("出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。"))
         }
         if status == 401 || status == 403 {
-            return .httpError(status, "请检查 API Key、Header 与模型访问权限。")
+            return .httpError(status, tr("请检查 API Key、Header 与模型访问权限。"))
         }
 
         guard status == 400 else {
             var reasons: [String] = []
             if Self.transientHTTPStatuses.contains(status) {
-                reasons.append("上游服务当前繁忙或网关暂时不可用，通常稍后重试会恢复")
+                reasons.append(tr("上游服务当前繁忙或网关暂时不可用，通常稍后重试会恢复"))
             }
-            let hint = reasons.isEmpty ? "" : "\n可能原因：\n- " + reasons.joined(separator: "\n- ")
+            let hint = reasons.isEmpty ? "" : tr("\n可能原因：\n- ") + reasons.joined(separator: "\n- ")
             return .httpError(status, summary + hint)
         }
 
         var reasons: [String] = []
         if config.providerKind == .cliProxyAPI {
-            reasons.append("CLIProxyAPI 只接受它当前已暴露的模型名；请先请求 /v1/models 确认 model 是否存在")
-            reasons.append("CLIProxyAPI 官方默认地址通常是 http://127.0.0.1:8317/v1")
+            reasons.append(tr("CLIProxyAPI 只接受它当前已暴露的模型名；请先请求 /v1/models 确认 model 是否存在"))
+            reasons.append(tr("CLIProxyAPI 官方默认地址通常是 http://127.0.0.1:8317/v1"))
         }
         if options.structuredOutput {
-            reasons.append("当前服务或上游模型可能不支持 response_format/json_schema")
+            reasons.append(tr("当前服务或上游模型可能不支持 response_format/json_schema"))
         }
         if options.stream {
-            reasons.append("当前服务可能拒绝流式参数，已自动尝试过降级为非流式")
+            reasons.append(tr("当前服务可能拒绝流式参数，已自动尝试过降级为非流式"))
         }
 
-        let hint = reasons.isEmpty ? "" : "\n可能原因：\n- " + reasons.joined(separator: "\n- ")
+        let hint = reasons.isEmpty ? "" : tr("\n可能原因：\n- ") + reasons.joined(separator: "\n- ")
         return .httpError(status, summary + hint)
     }
 
     private func summarizeErrorBody(_ body: String) -> String {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "上游返回空响应体" }
+        guard !trimmed.isEmpty else { return tr("上游返回空响应体") }
         if trimmed == "<empty body>" {
-            return "上游返回空响应体"
+            return tr("上游返回空响应体")
         }
         guard let data = trimmed.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

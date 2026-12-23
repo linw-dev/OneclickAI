@@ -154,14 +154,20 @@ final class WorkbenchModel: ObservableObject {
     private nonisolated static func summary(
         for steps: [TextTool], from input: String, to output: String, inputCount: Int, resultCount: Int
     ) -> String {
-        if input.utf8.elementsEqual(output.utf8) { return "无需调整" }
-        if steps == [.cleanSpacing] { return "精简 \(max(0, inputCount - resultCount)) 字符" }
+        if input.utf8.elementsEqual(output.utf8) { return tr("无需调整") }
+        if steps == [.cleanSpacing] { return tr("精简 \(max(0, inputCount - resultCount)) 字符") }
         func lines(_ text: String) -> Int { text.reduce(into: 1) { if $1.isNewline { $0 += 1 } } }
-        return "\(lines(input)) 行 → \(lines(output)) 行"
+        return tr("\(lines(input)) 行 → \(lines(output)) 行")
     }
 
     private var example: String {
-        guard mode == .local else { return "请在周五的设计评审之前，把最新原型发给大家。" }
+        if mode == .agent {
+            // Give the default Translate Agent a sentence in the other language.
+            return InterfaceLanguage.current == .english
+                ? tr("请于周五评审前，把最新原型发给团队。")
+                : "Please share the latest prototype with the team before Friday’s design review."
+        }
+        if mode == .onDevice { return tr("请在周五的设计评审之前，把最新原型发给大家。") }
         if steps.contains(.formatJSON) { return TextTool.formatJSON.example }
         if steps.contains(.uniqueLines) && steps.contains(.cleanSpacing) {
             return "  Product    review\nProduct review\n  Draft    notes  \nDesign   feedback\nDraft notes"

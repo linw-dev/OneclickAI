@@ -17,15 +17,15 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $appState.selectedSettingsTab) {
             WorkbenchView(model: workbench)
-                .tabItem { Label("工作台", systemImage: "rectangle.split.2x1") }
+                .tabItem { Label(tr("工作台"), systemImage: "rectangle.split.2x1") }
                 .tag(SettingsTab.workbench)
 
             GeneralSettingsTab()
-                .tabItem { Label("通用", systemImage: "gearshape") }
+                .tabItem { Label(tr("通用"), systemImage: "gearshape") }
                 .tag(SettingsTab.general)
 
             ServiceSettingsTab()
-                .tabItem { Label("供应商", systemImage: "network") }
+                .tabItem { Label(tr("供应商"), systemImage: "network") }
                 .tag(SettingsTab.services)
 
             AgentManagementTab()
@@ -33,15 +33,15 @@ struct SettingsView: View {
                 .tag(SettingsTab.agents)
 
             CustomWorkflowSettingsTab()
-                .tabItem { Label("工作流", systemImage: "point.3.connected.trianglepath.dotted") }
+                .tabItem { Label(tr("工作流"), systemImage: "point.3.connected.trianglepath.dotted") }
                 .tag(SettingsTab.workflows)
 
             ApplicationsSettingsTab()
-                .tabItem { Label("应用", systemImage: "app.connected.to.app.below.fill") }
+                .tabItem { Label(tr("应用"), systemImage: "app.connected.to.app.below.fill") }
                 .tag(SettingsTab.applications)
 
             HistorySettingsTab()
-                .tabItem { Label("历史记录", systemImage: "clock.arrow.circlepath") }
+                .tabItem { Label(tr("历史记录"), systemImage: "clock.arrow.circlepath") }
                 .tag(SettingsTab.history)
         }
         .padding(18)
@@ -59,26 +59,26 @@ private enum GeneralSettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .permissions:
-            return "权限与状态"
+            return tr("权限与状态")
         case .workflow:
-            return "工作流与处理"
+            return tr("工作流与处理")
         case .resultWindow:
-            return "结果窗口"
+            return tr("结果窗口")
         case .appearance:
-            return "外观与菜单栏"
+            return tr("外观与菜单栏")
         }
     }
 
     var subtitle: String {
         switch self {
         case .permissions:
-            return "辅助功能授权与快捷键运行状态"
+            return tr("辅助功能授权与快捷键运行状态")
         case .workflow:
-            return "无选区自动选中、默认动作与服务策略"
+            return tr("无选区自动选中、默认动作与服务策略")
         case .resultWindow:
-            return "结果窗口位置、时长与置顶"
+            return tr("结果窗口位置、时长与置顶")
         case .appearance:
-            return "深浅色外观、操作按钮与统计图表"
+            return tr("深浅色外观、操作按钮与统计图表")
         }
     }
 
@@ -287,7 +287,7 @@ private struct GeneralSettingsTab: View {
                     }
                 }
 
-                Text("通用页集中管理权限、工作流、结果窗口与界面外观。")
+                Text(tr("通用页集中管理权限、工作流、结果窗口与界面外观。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -329,12 +329,20 @@ struct ServiceSettingsTab: View {
                         let newService = serviceRegistry.addCustomService()
                         selectedServiceID = newService.id
                     } label: {
-                        Label("新增供应商", systemImage: "plus")
+                        Label(tr("新增供应商"), systemImage: "plus")
                     }
 
-                    Button("恢复默认预置") { confirmReset = true }
-                        .alert("恢复供应商预置？", isPresented: $confirmReset) {
-                            Button("恢复预置", role: .destructive) {
+                    Spacer()
+
+                    Button {
+                        confirmReset = true
+                    } label: {
+                        Label(tr("恢复默认预置"), systemImage: "arrow.counterclockwise")
+                    }
+                    .labelStyle(.iconOnly)
+                    .help(tr("恢复默认预置"))
+                    .alert(tr("恢复供应商预置？"), isPresented: $confirmReset) {
+                            Button(tr("恢复预置"), role: .destructive) {
                                 searchText = ""
                                 Task {
                                     if await serviceRegistry.resetToDefaults() {
@@ -342,24 +350,24 @@ struct ServiceSettingsTab: View {
                                     }
                                 }
                             }
-                            Button("取消", role: .cancel) {}
+                            Button(tr("取消"), role: .cancel) {}
                         } message: {
-                            Text("将移除自定义供应商、连接参数和 API Key，并关闭全部供应商。")
+                            Text(tr("将移除自定义供应商、连接参数和 API Key，并关闭全部供应商。"))
                         }
-
-                    Spacer()
 
                     Button(role: .destructive) {
                         confirmDelete = true
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(tr("删除"), systemImage: "trash")
                     }
+                    .labelStyle(.iconOnly)
+                    .help(tr("删除当前供应商"))
                     .disabled(selectedService == nil)
                 }
                 .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
 
                 SettingsSidebarSearchField(
-                    placeholder: "搜索供应商名称、类型或模型",
+                    placeholder: tr("搜索供应商名称、类型或模型"),
                     text: $searchText
                 )
 
@@ -371,18 +379,18 @@ struct ServiceSettingsTab: View {
                 .overlay {
                     if filteredServices.isEmpty {
                         SettingsEmptyStateView(
-                            title: serviceRegistry.services.isEmpty ? "暂无供应商配置" : "没有匹配的供应商",
+                            title: serviceRegistry.services.isEmpty ? tr("暂无供应商配置") : tr("没有匹配的供应商"),
                             systemImage: serviceRegistry.services.isEmpty ? "network" : "magnifyingglass",
                             message: serviceRegistry.services.isEmpty
-                                ? "点击“新增供应商”创建一个 OpenAI 兼容供应商，并在右侧编辑详细参数。"
-                                : "请尝试调整搜索关键词。"
+                                ? tr("点击“新增供应商”创建一个 OpenAI 兼容供应商，并在右侧编辑详细参数。")
+                                : tr("请尝试调整搜索关键词。")
                         )
                     }
                 }
 
                 Text(isFilteringServices
-                     ? "搜索结果中暂不支持拖拽重排；清空搜索后，可直接拖拽左侧供应商列表调整优先级。"
-                     : "支持 20+ OpenAI 兼容供应商，CLIProxyAPI 已优先预置。可直接拖拽左侧供应商列表调整优先级。")
+                     ? tr("搜索结果中暂不支持拖拽重排；清空搜索后，可直接拖拽左侧供应商列表调整优先级。")
+                     : tr("支持 20+ OpenAI 兼容供应商，CLIProxyAPI 已优先预置。可直接拖拽左侧供应商列表调整优先级。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -397,20 +405,20 @@ struct ServiceSettingsTab: View {
                     .id(selectedServiceID)
                 } else {
                     SettingsEmptyStateView(
-                        title: "请选择供应商",
+                        title: tr("请选择供应商"),
                         systemImage: "sidebar.left",
-                        message: "左侧选择一个供应商后，可在右侧编辑 API 地址、模型、Key、Header 与流式输出参数。"
+                        message: tr("左侧选择一个供应商后，可在右侧编辑 API 地址、模型、Key、Header 与流式输出参数。")
                     )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .modifier(CredentialStatus(store: serviceRegistry))
-        .alert("删除当前供应商？", isPresented: $confirmDelete) {
-            Button("删除", role: .destructive, action: removeSelectedService)
-            Button("取消", role: .cancel) {}
+        .alert(tr("删除当前供应商？"), isPresented: $confirmDelete) {
+            Button(tr("删除"), role: .destructive, action: removeSelectedService)
+            Button(tr("取消"), role: .cancel) {}
         } message: {
-            Text("同时移除本机钥匙串中为该配置保存的 API Key。")
+            Text(tr("同时移除本机钥匙串中为该配置保存的 API Key。"))
         }
         .task {
             if selectedServiceID == nil {
@@ -545,9 +553,9 @@ private struct ServiceSidebarRow: View {
                     HStack(spacing: 8) {
                         Text(service.providerKind.rawValue)
                         Text("·")
-                        Text(service.isEnabled ? "已启用" : "未启用")
+                        Text(service.isEnabled ? tr("已启用") : tr("未启用"))
                         Text("·")
-                        Text("优先级 \(service.displayPriority)")
+                        Text(tr("优先级 \(service.displayPriority)"))
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -622,7 +630,7 @@ private struct AgentManagementTab: View {
                         searchText = ""
                         let newAgent = AIAgent(
                             id: UUID(),
-                            name: "新 Agent",
+                            name: tr("新 Agent"),
                             systemPrompt: "",
                             temperature: 0.2,
                             maxTokens: 1024
@@ -630,7 +638,7 @@ private struct AgentManagementTab: View {
                         agentManager.upsert(newAgent)
                         selectedAgentID = newAgent.id
                     } label: {
-                        Label("新增 Agent", systemImage: "plus")
+                        Label(tr("新增 Agent"), systemImage: "plus")
                     }
 
                     Spacer()
@@ -638,18 +646,18 @@ private struct AgentManagementTab: View {
                     Button(role: .destructive) {
                         confirmDelete = true
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(tr("删除"), systemImage: "trash")
                     }
                     .disabled(selectedAgent == nil || agentManager.agents.count == 1)
-                    .alert("删除当前 Agent 和关联的快捷键？", isPresented: $confirmDelete) {
-                        Button("删除", role: .destructive, action: removeSelectedAgent)
-                        Button("取消", role: .cancel) {}
+                    .alert(tr("删除当前 Agent 和关联的快捷键？"), isPresented: $confirmDelete) {
+                        Button(tr("删除"), role: .destructive, action: removeSelectedAgent)
+                        Button(tr("取消"), role: .cancel) {}
                     }
                 }
                 .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
 
                 SettingsSidebarSearchField(
-                    placeholder: "搜索 Agent 名称或 Prompt",
+                    placeholder: tr("搜索 Agent 名称或 Prompt"),
                     text: $searchText
                 )
 
@@ -662,13 +670,13 @@ private struct AgentManagementTab: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
                                     AgentIconBadgeView(imageData: agent.iconImagePNGData, text: agent.resolvedIconText, size: 30)
-                                    Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "未命名 Agent" : agent.name)
+                                    Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name)
                                         .font(.headline)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
                                     enabledBadge(for: agent)
                                 }
-                                Text(agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "尚未填写系统 Prompt" : agent.systemPrompt)
+                                Text(agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("尚未填写系统 Prompt") : agent.systemPrompt)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
@@ -693,11 +701,11 @@ private struct AgentManagementTab: View {
                 .overlay {
                     if filteredAgents.isEmpty {
                         SettingsEmptyStateView(
-                            title: agentManager.agents.isEmpty ? "暂无 Agent" : "没有匹配的 Agent",
+                            title: agentManager.agents.isEmpty ? tr("暂无 Agent") : tr("没有匹配的 Agent"),
                             systemImage: agentManager.agents.isEmpty ? "brain" : "magnifyingglass",
                             message: agentManager.agents.isEmpty
-                                ? "点击“新增 Agent”创建一个新的 AI Agent，并在右侧直接编辑。"
-                                : "请尝试调整搜索关键词。"
+                                ? tr("点击“新增 Agent”创建一个新的 AI Agent，并在右侧直接编辑。")
+                                : tr("请尝试调整搜索关键词。")
                         )
                     }
                 }
@@ -709,9 +717,9 @@ private struct AgentManagementTab: View {
                     AgentConfigurationDetailView(agent: selectedAgentBinding)
                 } else {
                     SettingsEmptyStateView(
-                        title: "请选择 Agent",
+                        title: tr("请选择 Agent"),
                         systemImage: "sidebar.left",
-                        message: "左侧选择一个 Agent 后，可在右侧直接编辑名称、Prompt 与模型参数。"
+                        message: tr("左侧选择一个 Agent 后，可在右侧直接编辑名称、Prompt 与模型参数。")
                     )
                 }
             }
@@ -766,7 +774,7 @@ private struct AgentManagementTab: View {
     @ViewBuilder
     private func enabledBadge(for agent: AIAgent) -> some View {
         let isEnabled = hotkeyManager.globalAgentShortcut(for: agent.id) != nil
-        Text(isEnabled ? "全局快捷键" : "菜单调用")
+        Text(isEnabled ? tr("全局快捷键") : tr("菜单调用"))
             .font(.caption2.weight(.medium))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -795,13 +803,13 @@ private struct CustomWorkflowSettingsTab: View {
                     Button {
                         searchText = ""
                         let newWorkflow = CustomWorkflow(
-                            name: "新工作流 \(customWorkflowManager.workflows.count + 1)"
+                            name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")
                         )
                         customWorkflowManager.upsert(newWorkflow)
                         selectedWorkflowID = newWorkflow.id
                         appState.selectedWorkflowSettingsID = newWorkflow.id
                     } label: {
-                        Label("新增工作流", systemImage: "plus")
+                        Label(tr("新增工作流"), systemImage: "plus")
                     }
 
                     Spacer()
@@ -809,20 +817,20 @@ private struct CustomWorkflowSettingsTab: View {
                     Button(role: .destructive) {
                         confirmDelete = true
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(tr("删除"), systemImage: "trash")
                     }
                     .disabled(selectedWorkflow == nil)
-                    .alert("删除当前工作流？", isPresented: $confirmDelete) {
-                        Button("删除", role: .destructive, action: removeSelectedWorkflow)
-                        Button("取消", role: .cancel) {}
+                    .alert(tr("删除当前工作流？"), isPresented: $confirmDelete) {
+                        Button(tr("删除"), role: .destructive, action: removeSelectedWorkflow)
+                        Button(tr("取消"), role: .cancel) {}
                     } message: {
-                        Text("同时移除相关快捷键和钥匙串中保存的请求头。")
+                        Text(tr("同时移除相关快捷键和钥匙串中保存的请求头。"))
                     }
                 }
                 .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
 
                 SettingsSidebarSearchField(
-                    placeholder: "搜索工作流名称、URL 或响应路径",
+                    placeholder: tr("搜索工作流名称、URL 或响应路径"),
                     text: $searchText
                 )
 
@@ -838,7 +846,7 @@ private struct CustomWorkflowSettingsTab: View {
                                         .font(.headline)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    Text(hotkeyManager.globalWorkflowShortcut(for: workflow.id) == nil ? "菜单调用" : "全局快捷键")
+                                    Text(hotkeyManager.globalWorkflowShortcut(for: workflow.id) == nil ? tr("菜单调用") : tr("全局快捷键"))
                                         .font(.caption2.weight(.medium))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -854,7 +862,7 @@ private struct CustomWorkflowSettingsTab: View {
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
 
-                                Text(workflow.responseDisplayPath.isEmpty ? "显示字段：整包响应" : "显示字段：\(workflow.responseDisplayPath)")
+                                Text(workflow.responseDisplayPath.isEmpty ? tr("显示字段：整包响应") : tr("显示字段：\(workflow.responseDisplayPath)"))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -877,16 +885,16 @@ private struct CustomWorkflowSettingsTab: View {
                 .overlay {
                     if filteredWorkflows.isEmpty {
                         SettingsEmptyStateView(
-                            title: customWorkflowManager.workflows.isEmpty ? "暂无工作流" : "没有匹配的工作流",
+                            title: customWorkflowManager.workflows.isEmpty ? tr("暂无工作流") : tr("没有匹配的工作流"),
                             systemImage: customWorkflowManager.workflows.isEmpty ? "point.3.connected.trianglepath.dotted" : "magnifyingglass",
                             message: customWorkflowManager.workflows.isEmpty
-                                ? "点击“新增工作流”，为当前选中文本配置自定义 URL、请求体模板与响应字段映射。"
-                                : "请尝试调整搜索关键词。"
+                                ? tr("点击“新增工作流”，为当前选中文本配置自定义 URL、请求体模板与响应字段映射。")
+                                : tr("请尝试调整搜索关键词。")
                         )
                     }
                 }
 
-                Text("工作流会直接请求自定义 URL。可通过菜单栏调用，也可为它设置快捷键。")
+                Text(tr("工作流会直接请求自定义 URL。可通过菜单栏调用，也可为它设置快捷键。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -898,9 +906,9 @@ private struct CustomWorkflowSettingsTab: View {
                         .id(selectedWorkflowID)
                 } else {
                     SettingsEmptyStateView(
-                        title: "请选择工作流",
+                        title: tr("请选择工作流"),
                         systemImage: "sidebar.left",
-                        message: "左侧选择一个工作流后，可在右侧编辑 URL、请求体模板、全局快捷键和响应字段映射。"
+                        message: tr("左侧选择一个工作流后，可在右侧编辑 URL、请求体模板、全局快捷键和响应字段映射。")
                     )
                 }
             }
@@ -992,7 +1000,7 @@ private struct CustomWorkflowSettingsTab: View {
     private func endpointSummary(for workflow: CustomWorkflow) -> String {
         let endpoint = workflow.trimmedEndpointURL
         if endpoint.isEmpty {
-            return "\(workflow.httpMethod.displayName) · 未填写请求 URL"
+            return tr("\(workflow.httpMethod.displayName) · 未填写请求 URL")
         }
         return "\(workflow.httpMethod.displayName) · \(endpoint)"
     }
@@ -1023,61 +1031,61 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         hotkeyManager.removeWorkflowShortcut(globalShortcutAssignment.id)
                     }
                 } else {
-                    Text("可直接从菜单栏使用此工作流。全局快捷键和针对某个应用的快捷键均为可选。")
+                    Text(tr("可直接从菜单栏使用此工作流。全局快捷键和针对某个应用的快捷键均为可选。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } header: {
                 SettingsSectionActionHeader(
-                    title: "全局调用快捷键",
-                    buttonHelp: "新增全局快捷键",
-                    disabledButtonHelp: "该工作流已配置全局快捷键",
+                    title: tr("全局调用快捷键"),
+                    buttonHelp: tr("新增全局快捷键"),
+                    disabledButtonHelp: tr("该工作流已配置全局快捷键"),
                     isButtonEnabled: globalShortcutAssignment == nil
                 ) {
                     _ = hotkeyManager.addGlobalWorkflowShortcut(workflowID: workflow.id)
                 }
             }
 
-            Section("基础配置") {
-                TextField("工作流名称", text: $workflow.name)
-                TextField("请求 URL", text: $workflow.endpointURL)
-                Picker("请求方法", selection: $workflow.httpMethod) {
+            Section(tr("基础配置")) {
+                TextField(tr("工作流名称"), text: $workflow.name)
+                TextField(tr("请求 URL"), text: $workflow.endpointURL)
+                Picker(tr("请求方法"), selection: $workflow.httpMethod) {
                     ForEach(CustomWorkflowHTTPMethod.allCases, id: \.self) { method in
                         Text(method.displayName).tag(method)
                     }
                 }
-                Picker("请求体类型", selection: $workflow.requestBodyMode) {
+                Picker(tr("请求体类型"), selection: $workflow.requestBodyMode) {
                     ForEach(CustomWorkflowRequestBodyMode.allCases, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Picker("响应解析方式", selection: $workflow.responseBodyMode) {
+                Picker(tr("响应解析方式"), selection: $workflow.responseBodyMode) {
                     ForEach(CustomWorkflowResponseBodyMode.allCases, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Toggle("允许不安全 TLS（跳过证书校验）", isOn: $workflow.allowsInsecureTLS)
+                Toggle(tr("允许不安全 TLS（跳过证书校验）"), isOn: $workflow.allowsInsecureTLS)
                 EndpointNotice(address: workflow.trimmedEndpointURL)
                 if workflow.requiresFullText {
-                    Label("模板引用了全文。调用时会尝试读取并发送当前输入框的全部内容或相应字段。", systemImage: "doc.text.magnifyingglass")
+                    Label(tr("模板引用了全文。调用时会尝试读取并发送当前输入框的全部内容或相应字段。"), systemImage: "doc.text.magnifyingglass")
                         .font(.caption).foregroundStyle(.orange)
                 }
                 if workflow.allowsInsecureTLS {
-                    Label("无法验证服务器身份。选区和凭据可能泄露，请仅在受信任的测试环境使用。", systemImage: "exclamationmark.triangle.fill")
+                    Label(tr("无法验证服务器身份。选区和凭据可能泄露，请仅在受信任的测试环境使用。"), systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
                 }
 
-                Text("工作流不绑定供应商，会直接把请求发往上方 URL。若需要鉴权或其他请求头，请在下方自定义请求头中自行添加；完成动作遵循通用页 / 应用页中的规则。")
+                Text(tr("工作流不绑定供应商，会直接把请求发往上方 URL。若需要鉴权或其他请求头，请在下方自定义请求头中自行添加；完成动作遵循通用页 / 应用页中的规则。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("这些配置项决定了工作流如何发请求、如何解释响应：可覆盖 GET / POST、JSON / 纯文本 / Form URL Encoded、纯文本提取方式，以及是否允许连接自签名证书接口。")
+                Text(tr("这些配置项决定了工作流如何发请求、如何解释响应：可覆盖 GET / POST、JSON / 纯文本 / Form URL Encoded、纯文本提取方式，以及是否允许连接自签名证书接口。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Section {
                 if workflow.customHeaders.isEmpty {
-                    Text("当前未配置自定义请求头。若目标接口需要 Authorization、Cookie、Origin 或其他 Header，请在这里自行添加。")
+                    Text(tr("当前未配置自定义请求头。若目标接口需要 Authorization、Cookie、Origin 或其他 Header，请在这里自行添加。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1091,16 +1099,16 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             } header: {
                 SettingsSectionActionHeader(
-                    title: "自定义请求头",
-                    buttonHelp: "新增请求头",
-                    disabledButtonHelp: "继续新增请求头",
+                    title: tr("自定义请求头"),
+                    buttonHelp: tr("新增请求头"),
+                    disabledButtonHelp: tr("继续新增请求头"),
                     isButtonEnabled: true
                 ) {
                     workflow.customHeaders.append(.init(name: workflow.customHeaders.isEmpty ? "Authorization" : ""))
                 }
             }
 
-            Section("请求体模板") {
+            Section(tr("请求体模板")) {
                 VStack(alignment: .leading, spacing: 8) {
                     TextEditor(text: $workflow.requestBodyTemplate)
                         .font(.system(.body, design: .monospaced))
@@ -1124,7 +1132,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             }
 
-            Section("一键插入变量") {
+            Section(tr("一键插入变量")) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
                     ForEach(workflowVariableItems) { item in
                         Button {
@@ -1154,29 +1162,29 @@ private struct CustomWorkflowConfigurationDetailView: View {
                     }
                 }
 
-                Text("点击即可把变量插入到请求体模板末尾，方便快速组装请求内容。")
+                Text(tr("点击即可把变量插入到请求体模板末尾，方便快速组装请求内容。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("响应映射") {
+            Section(tr("响应映射")) {
                 if workflow.responseBodyMode == .json {
-                    TextField("结果窗口显示字段路径（留空则显示整包 JSON）", text: $workflow.responseDisplayPath)
-                    TextField("写回 / 增添字段路径（留空则沿用显示字段）", text: $workflow.responseApplyPath)
-                    TextField("错误字段路径（可选）", text: $workflow.responseErrorPath)
+                    TextField(tr("结果窗口显示字段路径（留空则显示整包 JSON）"), text: $workflow.responseDisplayPath)
+                    TextField(tr("写回 / 增添字段路径（留空则沿用显示字段）"), text: $workflow.responseApplyPath)
+                    TextField(tr("错误字段路径（可选）"), text: $workflow.responseErrorPath)
 
-                    Text("路径支持 `data.answer`、`result.output.text`、`choices[0].message.content` 这类点路径与数组下标写法。")
+                    Text(tr("路径支持 `data.answer`、`result.output.text`、`choices[0].message.content` 这类点路径与数组下标写法。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("纯文本提取方式", selection: $workflow.responseTextExtractionMode) {
+                    Picker(tr("纯文本提取方式"), selection: $workflow.responseTextExtractionMode) {
                         ForEach(CustomWorkflowTextExtractionMode.allCases, id: \.self) { mode in
                             Text(mode.displayName).tag(mode)
                         }
                     }
 
                     if workflow.responseTextExtractionMode == .fullText {
-                        Text("当前会直接使用整段响应文本；结果窗口显示、写回和错误提示都不再配置单独表达式。")
+                        Text(tr("当前会直接使用整段响应文本；结果窗口显示、写回和错误提示都不再配置单独表达式。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -1191,7 +1199,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             }
 
-            Section("测试请求 / 预览响应字段映射") {
+            Section(tr("测试请求 / 预览响应字段映射")) {
                 VStack(alignment: .leading, spacing: 8) {
                     TextEditor(text: $testInputText)
                         .frame(minHeight: 96)
@@ -1206,7 +1214,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         )
 
                     HStack {
-                        Button(isTestingRequest ? "测试中…" : "测试请求") {
+                        Button(isTestingRequest ? tr("测试中…") : tr("测试请求")) {
                             Task {
                                 await runWorkflowPreview()
                             }
@@ -1216,7 +1224,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         if let previewStatusMessage {
                             Text(previewStatusMessage)
                                 .font(.caption)
-                                .foregroundStyle(previewStatusMessage == "测试成功" ? Color.green : Color.secondary)
+                                .foregroundStyle(previewStatusMessage == tr("测试成功") ? Color.green : Color.secondary)
                         }
                     }
 
@@ -1226,27 +1234,27 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
 
                 if !renderedRequestBodyText.isEmpty {
-                    WorkflowPreviewBlock(title: "渲染后的请求体", text: renderedRequestBodyText)
+                    WorkflowPreviewBlock(title: tr("渲染后的请求体"), text: renderedRequestBodyText)
                 }
 
                 if !previewRawResponseText.isEmpty {
-                    WorkflowPreviewBlock(title: "原始响应", text: previewRawResponseText)
+                    WorkflowPreviewBlock(title: tr("原始响应"), text: previewRawResponseText)
                 }
 
                 if !previewDisplayText.isEmpty || !previewApplyText.isEmpty || !previewErrorText.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         WorkflowMappedValueRow(
-                            title: "显示字段",
+                            title: tr("显示字段"),
                             path: workflow.responseDisplayPath,
                             value: previewDisplayText
                         )
                         WorkflowMappedValueRow(
-                            title: "写回字段",
+                            title: tr("写回字段"),
                             path: workflow.responseApplyPath,
                             value: previewApplyText
                         )
                         WorkflowMappedValueRow(
-                            title: "错误字段",
+                            title: tr("错误字段"),
                             path: workflow.responseErrorPath,
                             value: previewErrorText
                         )
@@ -1265,31 +1273,31 @@ private struct CustomWorkflowConfigurationDetailView: View {
     private var requestBodyTemplatePrimaryHint: String {
         switch workflow.requestBodyMode {
         case .json:
-            return "模板必须是合法 JSON；占位符会按 JSON 片段直接替换，所以不要再手动给它加双引号。"
+            return tr("模板必须是合法 JSON；占位符会按 JSON 片段直接替换，所以不要再手动给它加双引号。")
         case .rawText:
-            return "模板会按纯文本原样发送，不再校验 JSON。适合直接把选中文本、脚本、SQL 或其他文本负载发给目标接口。"
+            return tr("模板会按纯文本原样发送，不再校验 JSON。适合直接把选中文本、脚本、SQL 或其他文本负载发给目标接口。")
         case .formURLEncoded:
-            return "模板会按 application/x-www-form-urlencoded 发送，例如 `text={{selection.rawText}}&page=1`；占位符变量会自动做表单编码。"
+            return tr("模板会按 application/x-www-form-urlencoded 发送，例如 `text={{selection.rawText}}&page=1`；占位符变量会自动做表单编码。")
         }
     }
 
     private var requestBodyTemplateSecondaryHint: String {
         switch workflow.requestBodyMode {
         case .json:
-            return "如果你选中的内容本身就是网页请求负载 JSON，可直接使用 `{{selection.rawJSON}}` 作为整个请求体。"
+            return tr("如果你选中的内容本身就是网页请求负载 JSON，可直接使用 `{{selection.rawJSON}}` 作为整个请求体。")
         case .rawText:
-            return "如果接口根本不需要请求体，可以直接留空；测试请求时也支持空输入。"
+            return tr("如果接口根本不需要请求体，可以直接留空；测试请求时也支持空输入。")
         case .formURLEncoded:
-            return "如果你已经拿到完整表单串，可直接贴整段；若只想把当前选中文本作为某个字段，可把它插入到对应 key 的值位置。固定分隔符 `=` / `&` 请直接写在模板里。"
+            return tr("如果你已经拿到完整表单串，可直接贴整段；若只想把当前选中文本作为某个字段，可把它插入到对应 key 的值位置。固定分隔符 `=` / `&` 请直接写在模板里。")
         }
     }
 
     private var previewHelpText: String {
         switch workflow.responseBodyMode {
         case .json:
-            return "使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并展示原始响应与 display / apply / error 字段映射结果。"
+            return tr("使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并展示原始响应与 display / apply / error 字段映射结果。")
         case .plainText:
-            return "使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并按当前纯文本提取方式预览 display / apply / error 的结果。"
+            return tr("使用上方测试文本模拟“当前选中文本”，实际发起一次请求，并按当前纯文本提取方式预览 display / apply / error 的结果。")
         }
     }
 
@@ -1298,11 +1306,11 @@ private struct CustomWorkflowConfigurationDetailView: View {
         case .fullText:
             return ""
         case .regex:
-            return "结果窗口显示正则（命中后取第一个捕获组，否则取整段匹配）"
+            return tr("结果窗口显示正则（命中后取第一个捕获组，否则取整段匹配）")
         case .cssSelector:
-            return "结果窗口显示 CSS 选择器"
+            return tr("结果窗口显示 CSS 选择器")
         case .xpath:
-            return "结果窗口显示 XPath"
+            return tr("结果窗口显示 XPath")
         }
     }
 
@@ -1311,11 +1319,11 @@ private struct CustomWorkflowConfigurationDetailView: View {
         case .fullText:
             return ""
         case .regex:
-            return "写回 / 增添正则（留空则沿用显示结果）"
+            return tr("写回 / 增添正则（留空则沿用显示结果）")
         case .cssSelector:
-            return "写回 / 增添 CSS 选择器（留空则沿用显示结果）"
+            return tr("写回 / 增添 CSS 选择器（留空则沿用显示结果）")
         case .xpath:
-            return "写回 / 增添 XPath（留空则沿用显示结果）"
+            return tr("写回 / 增添 XPath（留空则沿用显示结果）")
         }
     }
 
@@ -1324,24 +1332,24 @@ private struct CustomWorkflowConfigurationDetailView: View {
         case .fullText:
             return ""
         case .regex:
-            return "错误提示正则（可选）"
+            return tr("错误提示正则（可选）")
         case .cssSelector:
-            return "错误提示 CSS 选择器（可选）"
+            return tr("错误提示 CSS 选择器（可选）")
         case .xpath:
-            return "错误提示 XPath（可选）"
+            return tr("错误提示 XPath（可选）")
         }
     }
 
     private var responseTextExtractionHint: String {
         switch workflow.responseTextExtractionMode {
         case .fullText:
-            return "当前响应解析方式为“纯文本 / HTML”，会直接显示整个响应文本。"
+            return tr("当前响应解析方式为“纯文本 / HTML”，会直接显示整个响应文本。")
         case .regex:
-            return "正则模式支持 NSRegularExpression 语法；若表达式包含捕获组，则默认取第一个捕获组。"
+            return tr("正则模式支持 NSRegularExpression 语法；若表达式包含捕获组，则默认取第一个捕获组。")
         case .cssSelector:
-            return "CSS 模式支持常见选择器：`tag`、`.class`、`#id`、`tag.class`、`父 子`、`父 > 子`、`[attr=value]`。提取结果默认取节点文本内容。"
+            return tr("CSS 模式支持常见选择器：`tag`、`.class`、`#id`、`tag.class`、`父 子`、`父 > 子`、`[attr=value]`。提取结果默认取节点文本内容。")
         case .xpath:
-            return "XPath 模式适合复杂 HTML 提取，例如 `//div[@class='answer']/text()`。提取结果默认按命中顺序换行拼接。"
+            return tr("XPath 模式适合复杂 HTML 提取，例如 `//div[@class='answer']/text()`。提取结果默认按命中顺序换行拼接。")
         }
     }
 
@@ -1397,30 +1405,30 @@ private struct CustomWorkflowConfigurationDetailView: View {
             previewApplyText = preview.applyText
             previewErrorText = preview.errorText ?? ""
             previewRawResponseText = preview.rawResponseText
-            previewStatusMessage = "测试成功"
+            previewStatusMessage = tr("测试成功")
         } catch {
             if renderedRequestBodyText.isEmpty {
                 renderedRequestBodyText = (try? service.renderRequestBody(selection: selection)) ?? ""
             }
             previewRawResponseText = error.localizedDescription
-            previewStatusMessage = "测试失败：\(error.localizedDescription)"
+            previewStatusMessage = tr("测试失败：\(error.localizedDescription)")
         }
     }
 
     private var workflowVariableItems: [WorkflowVariableInsertItem] {
         [
-            .init(title: "处理后文本", token: "{{selection.processed.text}}"),
-            .init(title: "原始文本", token: "{{selection.rawText}}"),
-            .init(title: "原始 JSON 负载", token: "{{selection.rawJSON}}"),
-            .init(title: "完整文本", token: "{{selection.fullText}}"),
-            .init(title: "完整 JSON 负载", token: "{{selection.fullJSON}}"),
-            .init(title: "检测语言", token: "{{selection.processed.detectedLanguage}}"),
-            .init(title: "文本分段", token: "{{selection.processed.segments}}"),
-            .init(title: "是否被归一化", token: "{{selection.processed.wasNormalized}}"),
-            .init(title: "应用名称", token: "{{application.displayName}}"),
+            .init(title: tr("处理后文本"), token: "{{selection.processed.text}}"),
+            .init(title: tr("原始文本"), token: "{{selection.rawText}}"),
+            .init(title: tr("原始 JSON 负载"), token: "{{selection.rawJSON}}"),
+            .init(title: tr("完整文本"), token: "{{selection.fullText}}"),
+            .init(title: tr("完整 JSON 负载"), token: "{{selection.fullJSON}}"),
+            .init(title: tr("检测语言"), token: "{{selection.processed.detectedLanguage}}"),
+            .init(title: tr("文本分段"), token: "{{selection.processed.segments}}"),
+            .init(title: tr("是否被归一化"), token: "{{selection.processed.wasNormalized}}"),
+            .init(title: tr("应用名称"), token: "{{application.displayName}}"),
             .init(title: "Bundle Identifier", token: "{{application.bundleIdentifier}}"),
-            .init(title: "工作流名称", token: "{{workflow.name}}"),
-            .init(title: "工作流 URL", token: "{{workflow.url}}"),
+            .init(title: tr("工作流名称"), token: "{{workflow.name}}"),
+            .init(title: tr("工作流 URL"), token: "{{workflow.url}}"),
         ]
     }
 }
@@ -1441,7 +1449,7 @@ private struct WorkflowGlobalShortcutRuleRow: View {
         SettingsRuleCard(isError: hasRowIssue) {
             HStack(alignment: .center, spacing: 10) {
                 HStack(spacing: 6) {
-                    Text("全局快捷键")
+                    Text(tr("全局快捷键"))
                         .font(.headline)
                         .lineLimit(1)
 
@@ -1454,10 +1462,10 @@ private struct WorkflowGlobalShortcutRuleRow: View {
                 }
                 .frame(minWidth: 150, idealWidth: 190, maxWidth: .infinity, alignment: .leading)
 
-                Picker("触发键", selection: modeBinding) {
+                Picker(tr("触发键"), selection: modeBinding) {
                     Text("Fn").tag(ShortcutMode.fnKey)
                         .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
-                    Text("组合键").tag(ShortcutMode.keyboardShortcut)
+                    Text(tr("组合键")).tag(ShortcutMode.keyboardShortcut)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -1476,7 +1484,7 @@ private struct WorkflowGlobalShortcutRuleRow: View {
                     }
                 } else {
                     shortcutRecorderSurface {
-                        Text("Fn 单键")
+                        Text(tr("Fn 单键"))
                             .font(.caption.weight(.medium))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -1571,24 +1579,24 @@ private struct WorkflowHeaderRow: View {
         SettingsRuleCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    TextField("Header 名称", text: $header.name)
+                    TextField(tr("Header 名称"), text: $header.name)
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Image(systemName: "trash")
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("删除请求头")
-                    .alert("删除请求头和已保存的值？", isPresented: $confirmDelete) {
-                        Button("删除", role: .destructive) {
+                    .accessibilityLabel(tr("删除请求头"))
+                    .alert(tr("删除请求头和已保存的值？"), isPresented: $confirmDelete) {
+                        Button(tr("删除"), role: .destructive) {
                             Task { await manager.removeHeader(header.id, from: workflowID) }
                         }
-                        Button("取消", role: .cancel) {}
+                        Button(tr("取消"), role: .cancel) {}
                     }
                 }
-                CredentialEditor(title: "Header 值", reference: header.credential, endpoint: endpoint) { value in
+                CredentialEditor(title: tr("Header 值"), reference: header.credential, endpoint: endpoint) { value in
                     try await manager.setHeaderValue(value, headerID: header.id, workflowID: workflowID)
                 }
                 if header.trimmedName.lowercased() == "authorization" {
-                    Text("请输入完整值，含所需前缀，如 Bearer 和一个空格。")
+                    Text(tr("请输入完整值，含所需前缀，如 Bearer 和一个空格。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1607,13 +1615,13 @@ private struct WorkflowMappedValueRow: View {
                 HStack(spacing: 8) {
                     Text(title)
                         .font(.headline)
-                    Text(path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "留空 = 默认" : path)
+                    Text(path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("留空 = 默认") : path)
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
 
-                Text(value.isEmpty ? "未命中或未配置" : value)
+                Text(value.isEmpty ? tr("未命中或未配置") : value)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(value.isEmpty ? .secondary : .primary)
                     .textSelection(.enabled)
@@ -1635,31 +1643,31 @@ private struct GeneralPermissionsDetailView: View {
 
     var body: some View {
         Form {
-            Section("辅助功能权限") {
-                LabeledContent("当前状态") {
+            Section(tr("辅助功能权限")) {
+                LabeledContent(tr("当前状态")) {
                     Label(
-                        appState.hasAccessibilityPermission ? "已授权" : "未授权",
+                        appState.hasAccessibilityPermission ? tr("已授权") : tr("未授权"),
                         systemImage: appState.hasAccessibilityPermission ? "checkmark.shield.fill" : "exclamationmark.shield"
                     )
                     .foregroundStyle(appState.hasAccessibilityPermission ? .green : .orange)
                 }
 
                 HStack {
-                    Button("请求辅助功能权限") {
+                    Button(tr("请求辅助功能权限")) {
                         appState.requestAccessibilityPermissionFromGuide()
                     }
-                    Button("打开系统辅助功能设置") {
+                    Button(tr("打开系统辅助功能设置")) {
                         appState.openAccessibilitySettingsFromGuide()
                     }
-                    Button("刷新快捷键注册") {
+                    Button(tr("刷新快捷键注册")) {
                         hotkeyManager.refreshRegistration()
                     }
                 }
             }
 
-            Section("监控键盘输入") {
+            Section(tr("监控键盘输入")) {
                 if hotkeyManager.requiresFnEventTap {
-                    LabeledContent("当前状态") {
+                    LabeledContent(tr("当前状态")) {
                         Label(
                             appState.inputMonitoringPermissionStatus.displayName,
                             systemImage: appState.inputMonitoringPermissionStatus.systemImage
@@ -1667,25 +1675,25 @@ private struct GeneralPermissionsDetailView: View {
                         .foregroundStyle(inputMonitoringTint)
                     }
 
-                    Text("当前至少有一条快捷键规则使用了 Fn 单键。部分设备 / 系统版本还需要“监控键盘输入”权限；若点击“请求输入监控权限”后系统未弹框，OneclickAI 会自动打开系统设置。")
+                    Text(tr("当前至少有一条快捷键规则使用了 Fn 单键。部分设备 / 系统版本还需要“监控键盘输入”权限；若点击“请求输入监控权限”后系统未弹框，OneclickAI 会自动打开系统设置。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
                     HStack {
-                        Button("请求输入监控权限") {
+                        Button(tr("请求输入监控权限")) {
                             appState.requestInputMonitoringPermissionFromGuide()
                         }
 
-                        Button("打开输入监控设置") {
+                        Button(tr("打开输入监控设置")) {
                             appState.openInputMonitoringSettingsFromGuide()
                         }
 
-                        Button("重新检查权限状态") {
+                        Button(tr("重新检查权限状态")) {
                             appState.recheckPermissionsFromGuide()
                         }
                     }
                 } else {
-                    Text("当前没有任何快捷键规则使用 Fn 单键，因此通常不需要输入监控权限。")
+                    Text(tr("当前没有任何快捷键规则使用 Fn 单键，因此通常不需要输入监控权限。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1715,37 +1723,37 @@ private struct GeneralWorkflowDetailView: View {
 
     var body: some View {
         Form {
-            Section("无选区时自动选中") {
-                Picker("默认行为", selection: $autoSelectionManager.defaultMode) {
+            Section(tr("无选区时自动选中")) {
+                Picker(tr("默认行为"), selection: $autoSelectionManager.defaultMode) {
                     ForEach(AutoSelectionMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Text("当当前应用中没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理；应用页可继续覆盖该默认值。")
+                Text(tr("当当前应用中没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理；应用页可继续覆盖该默认值。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("默认动作") {
-                Picker("AI 完成后默认动作", selection: $resultHandlingManager.defaultMode) {
+            Section(tr("默认动作")) {
+                Picker(tr("AI 完成后默认动作"), selection: $resultHandlingManager.defaultMode) {
                     ForEach(AIResultHandlingMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
             }
 
-            Section("服务策略") {
-                Toggle("并发查询多个服务（关闭后优先走流式单服务回退）", isOn: $useParallelServiceRace)
-                Picker("最大并发数", selection: $parallelServiceMaxConcurrency) {
+            Section(tr("服务策略")) {
+                Toggle(tr("并发查询多个服务（关闭后优先走流式单服务回退）"), isOn: $useParallelServiceRace)
+                Picker(tr("最大并发数"), selection: $parallelServiceMaxConcurrency) {
                     Text("2").tag(2)
                     Text("3").tag(3)
                     Text("4").tag(4)
                 }
                 .disabled(!useParallelServiceRace)
-                Text("开启后会并发查询多个已启用服务，并以最先成功结果作为主结果；结果窗口会按服务分组展示各返回内容。关闭后会优先使用单服务流式处理并在失败时自动回退。")
+                Text(tr("开启后会并发查询多个已启用服务，并以最先成功结果作为主结果；结果窗口会按服务分组展示各返回内容。关闭后会优先使用单服务流式处理并在失败时自动回退。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("最大并发数会限制同一时间同时发出的请求数量，其余供应商会排队补位。")
+                Text(tr("最大并发数会限制同一时间同时发出的请求数量，其余供应商会排队补位。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1763,45 +1771,45 @@ private struct GeneralResultWindowDetailView: View {
 
     var body: some View {
         Form {
-            Section("窗口布局") {
-                Picker("窗口位置", selection: $resultWindowPositionMode) {
+            Section(tr("窗口布局")) {
+                Picker(tr("窗口位置"), selection: $resultWindowPositionMode) {
                     ForEach(ResultWindowPositionMode.allCases) { mode in
                         Text(mode.displayName).tag(mode.rawValue)
                     }
                 }
-                Toggle("显示时自动置顶", isOn: $pinResultWindowWhenDisplayed)
-                Picker("最大高度", selection: $resultWindowMaxHeightPercentage) {
+                Toggle(tr("显示时自动置顶"), isOn: $pinResultWindowWhenDisplayed)
+                Picker(tr("最大高度"), selection: $resultWindowMaxHeightPercentage) {
                     ForEach(ResultWindowMaxHeightOption.allCases) { option in
                         Text(option.displayName).tag(option.rawValue)
                     }
                 }
             }
 
-            Section("服务分组") {
-                Toggle("默认展开服务分组", isOn: $resultWindowExpandGroupsByDefault)
+            Section(tr("服务分组")) {
+                Toggle(tr("默认展开服务分组"), isOn: $resultWindowExpandGroupsByDefault)
                 Text(resultWindowExpandGroupsByDefault
-                     ? "结果页默认展开各服务正文，主结果会固定置顶。"
-                     : "结果页默认仅展示各服务标题行，点击后再展开正文，主结果仍固定置顶。")
+                     ? tr("结果页默认展开各服务正文，主结果会固定置顶。")
+                     : tr("结果页默认仅展示各服务标题行，点击后再展开正文，主结果仍固定置顶。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("自动关闭") {
+            Section(tr("自动关闭")) {
                 HStack {
                     Stepper(value: $resultFloatingDisplayDuration, in: 0 ... 30, step: 1) {
-                        Text("结果浮窗显示时长")
+                        Text(tr("结果浮窗显示时长"))
                     }
                     Spacer()
-                    Text(resultFloatingDisplayDuration <= 0 ? "手动关闭" : "\(Int(resultFloatingDisplayDuration)) 秒")
+                    Text(resultFloatingDisplayDuration <= 0 ? tr("手动关闭") : tr("\(Int(resultFloatingDisplayDuration)) 秒"))
                         .foregroundStyle(.secondary)
                 }
-                Button("重置窗口位置与大小") {
+                Button(tr("重置窗口位置与大小")) {
                     FloatingPanel.shared.resetResultWindowFrame()
                 }
             }
 
-            Section("说明") {
-                Text("结果窗口支持显示在鼠标右侧、鼠标附近、屏幕右侧、屏幕中央或记住上次位置。0 秒表示不自动消失；若窗口已置顶则不会自动关闭。")
+            Section(tr("说明")) {
+                Text(tr("结果窗口支持显示在鼠标右侧、鼠标附近、屏幕右侧、屏幕中央或记住上次位置。0 秒表示不自动消失；若窗口已置顶则不会自动关闭。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1812,6 +1820,7 @@ private struct GeneralResultWindowDetailView: View {
 
 private struct GeneralAppearanceDetailView: View {
     @EnvironmentObject private var appState: AppState
+    @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.system.rawValue
     @AppStorage(PreferenceKeys.appearancePreference) private var appearancePreference = AppearancePreference.system.rawValue
     @AppStorage(PreferenceKeys.showAgentIcons) private var showAgentIcons = true
     @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.bottomBar.rawValue
@@ -1821,19 +1830,29 @@ private struct GeneralAppearanceDetailView: View {
 
     var body: some View {
         Form {
-            Section("外观") {
-                Picker("界面外观", selection: $appearancePreference) {
-                    Text("跟随系统").tag(AppearancePreference.system.rawValue)
-                    Text("浅色").tag(AppearancePreference.light.rawValue)
-                    Text("深色").tag(AppearancePreference.dark.rawValue)
+            Section(tr("外观")) {
+                Picker(tr("界面语言"), selection: $language) {
+                    Text(tr("跟随系统")).tag(InterfaceLanguage.system.rawValue)
+                    Text(verbatim: "English").tag(InterfaceLanguage.english.rawValue)
+                    Text(verbatim: "简体中文").tag(InterfaceLanguage.simplifiedChinese.rawValue)
+                }
+                if language != InterfaceLanguage.selection.rawValue {
+                    Text(tr("下次启动时生效。已保存的 Agent 名称、提示词和历史不会改变。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Picker(tr("界面外观"), selection: $appearancePreference) {
+                    Text(tr("跟随系统")).tag(AppearancePreference.system.rawValue)
+                    Text(tr("浅色")).tag(AppearancePreference.light.rawValue)
+                    Text(tr("深色")).tag(AppearancePreference.dark.rawValue)
                 }
                 .onChange(of: appearancePreference) { _ in
                     appState.applyAppearancePreference()
                 }
             }
 
-            Section("结果窗口") {
-                Picker("操作按钮布局", selection: $resultWindowActionLayout) {
+            Section(tr("结果窗口")) {
+                Picker(tr("操作按钮布局"), selection: $resultWindowActionLayout) {
                     ForEach(ResultWindowActionLayout.allCases) { layout in
                         Text(layout.displayName).tag(layout.rawValue)
                     }
@@ -1844,30 +1863,30 @@ private struct GeneralAppearanceDetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("菜单栏") {
-                Toggle("显示 Agent 图标", isOn: $showAgentIcons)
-                Text("关闭后，BarMenu 中的 Agent 图标将隐藏，仅保留文字。")
+            Section(tr("菜单栏")) {
+                Toggle(tr("显示 Agent 图标"), isOn: $showAgentIcons)
+                Text(tr("关闭后，BarMenu 中的 Agent 图标将隐藏，仅保留文字。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("默认时间范围", selection: $statusMenuTrendRange) {
+                Picker(tr("默认时间范围"), selection: $statusMenuTrendRange) {
                     ForEach(StatusMenuTrendRange.allCases) { range in
                         Text(range.title).tag(range.rawValue)
                     }
                 }
 
-                Picker("默认趋势指标", selection: $statusMenuTrendMetric) {
+                Picker(tr("默认趋势指标"), selection: $statusMenuTrendMetric) {
                     ForEach(StatusMenuTrendMetric.allCases) { metric in
                         Text(metric.title).tag(metric.rawValue)
                     }
                 }
 
-                Picker("默认图表样式", selection: $statusMenuChartStyle) {
+                Picker(tr("默认图表样式"), selection: $statusMenuChartStyle) {
                     ForEach(StatusMenuChartStyle.allCases) { style in
                         Text(style.title).tag(style.rawValue)
                     }
                 }
 
-                Text("这些设置会直接影响菜单栏面板中的 Agent 显示方式与历史趋势默认展示。")
+                Text(tr("这些设置会直接影响菜单栏面板中的 Agent 显示方式与历史趋势默认展示。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1899,25 +1918,25 @@ private struct AgentShortcutAssignmentEditorView: View {
             }
 
             if showsAgentPicker {
-                Picker("调用 Agent", selection: selectedAgentBinding) {
+                Picker(tr("调用 Agent"), selection: selectedAgentBinding) {
                     ForEach(agentManager.agents) { agent in
-                        Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "未命名 Agent" : agent.name)
+                        Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name)
                             .tag(agent.id)
                     }
                 }
             }
 
-            Picker("触发键", selection: modeBinding) {
+            Picker(tr("触发键"), selection: modeBinding) {
                 Text("Fn").tag(ShortcutMode.fnKey)
                     .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
-                Text("组合键").tag(ShortcutMode.keyboardShortcut)
+                Text(tr("组合键")).tag(ShortcutMode.keyboardShortcut)
             }
             .pickerStyle(.segmented)
 
             if assignment.mode == .keyboardShortcut {
                 recorderSurface {
                     KeyboardShortcuts.Recorder(
-                        "录制快捷键",
+                        tr("录制快捷键"),
                         name: hotkeyManager.keyboardShortcutName(for: assignment),
                         onChange: { shortcut in
                             hotkeyManager.handleKeyboardShortcutRecorderChange(for: assignment, shortcut: shortcut)
@@ -1925,10 +1944,10 @@ private struct AgentShortcutAssignmentEditorView: View {
                     )
                 }
             } else {
-                shortcutToken(title: "Fn 单键")
+                shortcutToken(title: tr("Fn 单键"))
             }
 
-            LabeledContent("当前组合键") {
+            LabeledContent(tr("当前组合键")) {
                 Text(hotkeyManager.shortcutDescription(for: assignment))
                     .foregroundStyle(hasShortcutConflict ? .red : .secondary)
             }
@@ -2027,7 +2046,7 @@ private struct ApplicationsSettingsTab: View {
                     Button {
                         isPresentingAddSheet = true
                     } label: {
-                        Label("添加应用", systemImage: "plus")
+                        Label(tr("添加应用"), systemImage: "plus")
                     }
 
                     Button {
@@ -2035,8 +2054,10 @@ private struct ApplicationsSettingsTab: View {
                             await managedApplicationsStore.reloadInstalledApplications()
                         }
                     } label: {
-                        Label("刷新", systemImage: "arrow.clockwise")
+                        Label(tr("刷新"), systemImage: "arrow.clockwise")
                     }
+                    .labelStyle(.iconOnly)
+                    .help(tr("刷新"))
                     .disabled(managedApplicationsStore.isLoadingInstalledApplications)
 
                     Spacer()
@@ -2044,14 +2065,14 @@ private struct ApplicationsSettingsTab: View {
                     Button(role: .destructive) {
                         removeSelectedApplication()
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(tr("删除"), systemImage: "trash")
                     }
                     .disabled(selectedApplication == nil)
                 }
                 .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
 
                 SettingsSidebarSearchField(
-                    placeholder: "搜索应用名称或 Bundle Identifier",
+                    placeholder: tr("搜索应用名称或 Bundle Identifier"),
                     text: $searchText
                 )
 
@@ -2084,11 +2105,11 @@ private struct ApplicationsSettingsTab: View {
                 .overlay {
                     if filteredApplications.isEmpty {
                         SettingsEmptyStateView(
-                            title: managedApplicationsStore.managedApplications.isEmpty ? "暂无应用配置" : "没有匹配的应用",
+                            title: managedApplicationsStore.managedApplications.isEmpty ? tr("暂无应用配置") : tr("没有匹配的应用"),
                             systemImage: managedApplicationsStore.managedApplications.isEmpty ? "app.dashed" : "magnifyingglass",
                             message: managedApplicationsStore.managedApplications.isEmpty
-                                ? "点击“添加应用”，从当前电脑已安装的应用中加入并配置独立规则。"
-                                : "请尝试调整搜索关键词。"
+                                ? tr("点击“添加应用”，从当前电脑已安装的应用中加入并配置独立规则。")
+                                : tr("请尝试调整搜索关键词。")
                         )
                     }
                 }
@@ -2100,9 +2121,9 @@ private struct ApplicationsSettingsTab: View {
                     ApplicationConfigurationDetailView(application: selectedApplication)
                 } else {
                     SettingsEmptyStateView(
-                        title: "请选择应用",
+                        title: tr("请选择应用"),
                         systemImage: "sidebar.left",
-                        message: "左侧选择一个应用后，可在右侧查看全局启用的 Agent / 工作流，并继续为当前应用新增专属快捷键规则、自动选中与完成动作。"
+                        message: tr("左侧选择一个应用后，可在右侧查看全局启用的 Agent / 工作流，并继续为当前应用新增专属快捷键规则、自动选中与完成动作。")
                     )
                 }
             }
@@ -2375,12 +2396,12 @@ private struct ApplicationGlobalAgentShortcutRow: View {
                         .padding(.vertical, 6)
                 }
 
-                Text(isEnabledForApplication ? "已启用" : "已关闭")
+                Text(isEnabledForApplication ? tr("已启用") : tr("已关闭"))
                     .font(.caption)
                     .foregroundStyle(isEnabledForApplication ? Color.accentColor : .secondary)
                     .frame(width: 54, alignment: .center)
 
-                Button(isEnabledForApplication ? "关闭" : "启用") {
+                Button(isEnabledForApplication ? tr("停用") : tr("启用")) {
                     _ = hotkeyManager.setGlobalAgentEnabled(!isEnabledForApplication, agentID: assignment.agentID, for: application)
                 }
                 .buttonStyle(.bordered)
@@ -2393,7 +2414,7 @@ private struct ApplicationGlobalAgentShortcutRow: View {
     private var resolvedAgentName: String {
         let rawName = agentManager.agents.first(where: { $0.id == assignment.agentID })?.name ?? ""
         let trimmedName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedName.isEmpty ? "未命名 Agent" : trimmedName
+        return trimmedName.isEmpty ? tr("未命名 Agent") : trimmedName
     }
 
     private var isEnabledForApplication: Bool {
@@ -2432,9 +2453,9 @@ private struct ApplicationAgentShortcutRuleRow: View {
         SettingsRuleCard(isError: hasRowIssue) {
             HStack(alignment: .center, spacing: 10) {
                 HStack(spacing: 6) {
-                    Picker("调用 Agent", selection: selectedAgentBinding) {
+                    Picker(tr("调用 Agent"), selection: selectedAgentBinding) {
                         ForEach(selectableAgents) { agent in
-                            Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "未命名 Agent" : agent.name)
+                            Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name)
                                 .tag(agent.id)
                         }
                     }
@@ -2451,10 +2472,10 @@ private struct ApplicationAgentShortcutRuleRow: View {
                 }
                 .frame(minWidth: 150, idealWidth: 190, maxWidth: .infinity, alignment: .leading)
 
-                Picker("触发键", selection: modeBinding) {
+                Picker(tr("触发键"), selection: modeBinding) {
                     Text("Fn").tag(ShortcutMode.fnKey)
                         .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
-                    Text("组合键").tag(ShortcutMode.keyboardShortcut)
+                    Text(tr("组合键")).tag(ShortcutMode.keyboardShortcut)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -2473,7 +2494,7 @@ private struct ApplicationAgentShortcutRuleRow: View {
                     }
                 } else {
                     shortcutRecorderSurface {
-                        Text("Fn 单键")
+                        Text(tr("Fn 单键"))
                             .font(.caption.weight(.medium))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -2566,12 +2587,12 @@ private struct ApplicationGlobalWorkflowShortcutRow: View {
                         .padding(.vertical, 6)
                 }
 
-                Text(isEnabledForApplication ? "已启用" : "已关闭")
+                Text(isEnabledForApplication ? tr("已启用") : tr("已关闭"))
                     .font(.caption)
                     .foregroundStyle(isEnabledForApplication ? Color.accentColor : .secondary)
                     .frame(width: 54, alignment: .center)
 
-                Button(isEnabledForApplication ? "关闭" : "启用") {
+                Button(isEnabledForApplication ? tr("停用") : tr("启用")) {
                     _ = hotkeyManager.setGlobalWorkflowEnabled(!isEnabledForApplication, workflowID: assignment.workflowID, for: application)
                 }
                 .buttonStyle(.bordered)
@@ -2583,7 +2604,7 @@ private struct ApplicationGlobalWorkflowShortcutRow: View {
 
     private var resolvedWorkflowName: String {
         let rawName = customWorkflowManager.workflows.first(where: { $0.id == assignment.workflowID })?.resolvedName ?? ""
-        return rawName.isEmpty ? "未命名工作流" : rawName
+        return rawName.isEmpty ? tr("未命名工作流") : rawName
     }
 
     private var isEnabledForApplication: Bool {
@@ -2622,7 +2643,7 @@ private struct ApplicationWorkflowShortcutRuleRow: View {
         SettingsRuleCard(isError: hasRowIssue) {
             HStack(alignment: .center, spacing: 10) {
                 HStack(spacing: 6) {
-                    Picker("调用工作流", selection: selectedWorkflowBinding) {
+                    Picker(tr("调用工作流"), selection: selectedWorkflowBinding) {
                         ForEach(selectableWorkflows) { workflow in
                             Text(workflow.resolvedName)
                                 .tag(workflow.id)
@@ -2641,10 +2662,10 @@ private struct ApplicationWorkflowShortcutRuleRow: View {
                 }
                 .frame(minWidth: 150, idealWidth: 190, maxWidth: .infinity, alignment: .leading)
 
-                Picker("触发键", selection: modeBinding) {
+                Picker(tr("触发键"), selection: modeBinding) {
                     Text("Fn").tag(ShortcutMode.fnKey)
                         .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
-                    Text("组合键").tag(ShortcutMode.keyboardShortcut)
+                    Text(tr("组合键")).tag(ShortcutMode.keyboardShortcut)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -2663,7 +2684,7 @@ private struct ApplicationWorkflowShortcutRuleRow: View {
                     }
                 } else {
                     shortcutRecorderSurface {
-                        Text("Fn 单键")
+                        Text(tr("Fn 单键"))
                             .font(.caption.weight(.medium))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -2740,7 +2761,7 @@ private struct AgentGlobalShortcutRuleRow: View {
         SettingsRuleCard(isError: hasRowIssue) {
             HStack(alignment: .center, spacing: 10) {
                 HStack(spacing: 6) {
-                    Text("全局快捷键")
+                    Text(tr("全局快捷键"))
                         .font(.headline)
                         .lineLimit(1)
 
@@ -2753,10 +2774,10 @@ private struct AgentGlobalShortcutRuleRow: View {
                 }
                 .frame(minWidth: 150, idealWidth: 190, maxWidth: .infinity, alignment: .leading)
 
-                Picker("触发键", selection: modeBinding) {
+                Picker(tr("触发键"), selection: modeBinding) {
                     Text("Fn").tag(ShortcutMode.fnKey)
                         .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
-                    Text("组合键").tag(ShortcutMode.keyboardShortcut)
+                    Text(tr("组合键")).tag(ShortcutMode.keyboardShortcut)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -2775,7 +2796,7 @@ private struct AgentGlobalShortcutRuleRow: View {
                     }
                 } else {
                     shortcutRecorderSurface {
-                        Text("Fn 单键")
+                        Text(tr("Fn 单键"))
                             .font(.caption.weight(.medium))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -2840,8 +2861,8 @@ private struct ApplicationConfigurationDetailView: View {
 
     var body: some View {
         Form {
-            Section("应用信息") {
-                LabeledContent("名称") {
+            Section(tr("应用信息")) {
+                LabeledContent(tr("名称")) {
                     Text(application.displayName)
                 }
                 LabeledContent("Bundle Identifier") {
@@ -2850,7 +2871,7 @@ private struct ApplicationConfigurationDetailView: View {
                         .multilineTextAlignment(.trailing)
                 }
                 if let appPath = application.appPath, !appPath.isEmpty {
-                    LabeledContent("路径") {
+                    LabeledContent(tr("路径")) {
                         Text(appPath)
                             .textSelection(.enabled)
                             .multilineTextAlignment(.trailing)
@@ -2860,13 +2881,13 @@ private struct ApplicationConfigurationDetailView: View {
 
             Section {
                 if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
-                    Text("当前应用里所有可新增的 Agent / 工作流都已配置完成。若要继续调整，可关闭某条全局规则，或修改现有应用专属规则。")
+                    Text(tr("当前应用里所有可新增的 Agent / 工作流都已配置完成。若要继续调整，可关闭某条全局规则，或修改现有应用专属规则。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
                 if effectiveApplicationShortcuts.isEmpty {
-                    Text("当前应用暂无可用快捷键。可先去 Agent / 工作流页启用全局快捷键，或在这里新增应用专属规则。")
+                    Text(tr("当前应用暂无可用快捷键。可先去 Agent / 工作流页启用全局快捷键，或在这里新增应用专属规则。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -2905,21 +2926,21 @@ private struct ApplicationConfigurationDetailView: View {
                 }
             } header: {
                 HStack(spacing: 8) {
-                    Text("当前应用快捷键")
+                    Text(tr("当前应用快捷键"))
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Menu {
                         if !addableLocalAgents.isEmpty {
                             Section("Agent") {
                                 ForEach(addableLocalAgents) { agent in
-                                    Button(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "未命名 Agent" : agent.name) {
+                                    Button(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name) {
                                         _ = hotkeyManager.addAgentShortcut(for: application, agentID: agent.id)
                                     }
                                 }
                             }
                         }
                         if !addableLocalWorkflows.isEmpty {
-                            Section("工作流") {
+                            Section(tr("工作流")) {
                                 ForEach(addableLocalWorkflows) { workflow in
                                     Button(workflow.resolvedName) {
                                         _ = hotkeyManager.addWorkflowShortcut(for: application, workflowID: workflow.id)
@@ -2928,7 +2949,7 @@ private struct ApplicationConfigurationDetailView: View {
                             }
                         }
                         if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
-                            Text("没有可新增项")
+                            Text(tr("没有可新增项"))
                         }
                     } label: {
                         Image(systemName: "plus")
@@ -2936,29 +2957,29 @@ private struct ApplicationConfigurationDetailView: View {
                     .menuStyle(.borderlessButton)
                     .controlSize(.small)
                     .disabled(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty)
-                    .help(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty ? "当前应用可新增的 Agent / 工作流已全部配置" : "新增应用专属快捷键")
+                    .help(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty ? tr("当前应用可新增的 Agent / 工作流已全部配置") : tr("新增应用专属快捷键"))
                 }
                 .textCase(nil)
             }
 
-            Section("无选区自动选中") {
-                Picker("自动选中行为", selection: autoSelectionBinding) {
+            Section(tr("无选区自动选中")) {
+                Picker(tr("自动选中行为"), selection: autoSelectionBinding) {
                     ForEach(AutoSelectionAppOption.allCases) { option in
                         Text(option.title(globalMode: autoSelectionManager.defaultMode)).tag(option)
                     }
                 }
-                Text("当该应用内没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理。")
+                Text(tr("当该应用内没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("AI 完成后动作") {
-                Picker("完成动作", selection: resultHandlingBinding) {
+            Section(tr("AI 完成后动作")) {
+                Picker(tr("完成动作"), selection: resultHandlingBinding) {
                     ForEach(AIResultHandlingAppOption.allCases) { option in
                         Text(option.title(globalMode: resultHandlingManager.defaultMode)).tag(option)
                     }
                 }
-                Text("可为当前应用单独指定处理完成后的默认动作：回填、增添，或仅显示结果浮窗。")
+                Text(tr("可为当前应用单独指定处理完成后的默认动作：回填、增添，或仅显示结果浮窗。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -3103,15 +3124,15 @@ private struct AgentConfigurationDetailView: View {
                         hotkeyManager.removeAgentShortcut(globalShortcutAssignment.id)
                     }
                 } else {
-                    Text("当前 Agent 暂未配置全局快捷键。每个 Agent 仅支持一个全局快捷键；应用页仍可为同一应用配置多个 Agent 快捷键。")
+                    Text(tr("当前 Agent 暂未配置全局快捷键。每个 Agent 仅支持一个全局快捷键；应用页仍可为同一应用配置多个 Agent 快捷键。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } header: {
                 SettingsSectionActionHeader(
-                    title: "全局调用快捷键",
-                    buttonHelp: "新增全局快捷键",
-                    disabledButtonHelp: "该 Agent 已配置全局快捷键",
+                    title: tr("全局调用快捷键"),
+                    buttonHelp: tr("新增全局快捷键"),
+                    disabledButtonHelp: tr("该 Agent 已配置全局快捷键"),
                     isButtonEnabled: globalShortcutAssignment == nil
                 ) {
                     _ = hotkeyManager.addGlobalAgentShortcut(agentID: agent.id)
@@ -3120,7 +3141,7 @@ private struct AgentConfigurationDetailView: View {
 
             AgentFormSections(draft: $agent, showsDefaultModelParameters: false)
 
-            Section("供应商与参数覆盖") {
+            Section(tr("供应商与参数覆盖")) {
                 AgentServiceBindingsSplitView(agent: $agent)
             }
         }
@@ -3140,29 +3161,29 @@ private struct ServiceConfigurationDetailView: View {
 
     var body: some View {
         Form {
-            Section("供应商状态") {
-                Toggle("启用此供应商", isOn: enabledBinding)
+            Section(tr("供应商状态")) {
+                Toggle(tr("启用此供应商"), isOn: enabledBinding)
 
                 HStack {
-                    LabeledContent("供应商类型") {
+                    LabeledContent(tr("供应商类型")) {
                         Text(service.providerKind.rawValue)
                     }
                     Spacer()
-                    Text("优先级 \(service.displayPriority)")
+                    Text(tr("优先级 \(service.displayPriority)"))
                         .foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 8) {
-                    Text("在左侧列表中拖拽即可调整优先级。")
+                    Text(tr("在左侧列表中拖拽即可调整优先级。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("删除当前供应商", role: .destructive, action: onDelete)
+                    Button(tr("删除当前供应商"), role: .destructive, action: onDelete)
                 }
             }
 
-            Section("基础配置") {
-                TextField("显示名称", text: $service.displayName)
+            Section(tr("基础配置")) {
+                TextField(tr("显示名称"), text: $service.displayName)
                 TextField("Base URL", text: $service.baseURL)
                 CredentialEditor(title: "API Key", reference: service.credential, endpoint: service.endpointURLString) { value in
                     try await serviceRegistry.setAPIKey(value, for: service.id)
@@ -3171,16 +3192,16 @@ private struct ServiceConfigurationDetailView: View {
                 ProviderConnectionTest(service: service)
             }
 
-            Section("请求头与能力") {
-                TextField("Header 名称", text: $service.apiKeyHeaderName)
-                TextField("Header 前缀", text: $service.apiKeyPrefix)
+            Section(tr("请求头与能力")) {
+                TextField(tr("Header 名称"), text: $service.apiKeyHeaderName)
+                TextField(tr("Header 前缀"), text: $service.apiKeyPrefix)
                 Toggle("Structured Output", isOn: $service.supportsStructuredOutput)
-                Toggle("流式输出", isOn: $service.streamResponses)
+                Toggle(tr("流式输出"), isOn: $service.streamResponses)
             }
 
             Section {
                 if service.modelParameters.isEmpty {
-                    Text("当前供应商尚未配置任何模型参数模板。请求时只会发送基础字段；你可以在这里新增 temperature、max_tokens 或其他自定义参数。")
+                    Text(tr("当前供应商尚未配置任何模型参数模板。请求时只会发送基础字段；你可以在这里新增 temperature、max_tokens 或其他自定义参数。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -3196,9 +3217,9 @@ private struct ServiceConfigurationDetailView: View {
                 }
             } header: {
                 SettingsSectionActionHeader(
-                    title: "模型参数模板",
-                    buttonHelp: "新增模型参数",
-                    disabledButtonHelp: "可继续新增模型参数",
+                    title: tr("模型参数模板"),
+                    buttonHelp: tr("新增模型参数"),
+                    disabledButtonHelp: tr("可继续新增模型参数"),
                     isButtonEnabled: true
                 ) {
                     service.modelParameters.append(
@@ -3213,13 +3234,13 @@ private struct ServiceConfigurationDetailView: View {
                 }
             }
 
-            Section("Endpoint 预览") {
-                Text(service.endpointURLString.isEmpty ? "未填写" : service.endpointURLString)
+            Section(tr("Endpoint 预览")) {
+                Text(service.endpointURLString.isEmpty ? tr("未填写") : service.endpointURLString)
                     .textSelection(.enabled)
                     .foregroundStyle(.secondary)
 
                 if service.providerKind == .cliProxyAPI {
-                    Text("CLIProxyAPI 建议 Base URL 填 http://127.0.0.1:8317/v1，并把 Model 设置为 /v1/models 返回的真实模型名；若遇到 400，可先关闭 Structured Output。")
+                    Text(tr("CLIProxyAPI 建议 Base URL 填 http://127.0.0.1:8317/v1，并把 Model 设置为 /v1/models 返回的真实模型名；若遇到 400，可先关闭 Structured Output。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -3246,20 +3267,20 @@ private struct ServiceModelParameterDefinitionRow: View {
         SettingsRuleCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 10) {
-                    TextField("显示名称", text: $parameter.displayName)
+                    TextField(tr("显示名称"), text: $parameter.displayName)
                         .frame(minWidth: 120, idealWidth: 160, maxWidth: .infinity, alignment: .leading)
 
-                    TextField("参数 key", text: $parameter.key)
+                    TextField(tr("参数 key"), text: $parameter.key)
                         .frame(minWidth: 160, idealWidth: 220, maxWidth: .infinity, alignment: .leading)
 
-                    Picker("类型", selection: $parameter.valueType) {
+                    Picker(tr("类型"), selection: $parameter.valueType) {
                         ForEach(AIModelParameterValueType.allCases) { valueType in
                             Text(valueType.displayName).tag(valueType)
                         }
                     }
                     .frame(width: 88)
 
-                    Toggle("默认启用", isOn: $parameter.defaultEnabled)
+                    Toggle(tr("默认启用"), isOn: $parameter.defaultEnabled)
                         .toggleStyle(.checkbox)
                         .frame(width: 90, alignment: .leading)
 
@@ -3270,7 +3291,7 @@ private struct ServiceModelParameterDefinitionRow: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("默认值")
+                    Text(tr("默认值"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(width: 44, alignment: .leading)
@@ -3279,7 +3300,7 @@ private struct ServiceModelParameterDefinitionRow: View {
                 }
 
                 if AIModelParameterDefinition.reservedRequestKeys.contains(parameter.sanitizedKey.lowercased()) {
-                    Text("该参数 key 会覆盖系统保留字段，当前不会写入请求体。建议改成 temperature、max_tokens、top_p 等实际模型参数名。")
+                    Text(tr("该参数 key 会覆盖系统保留字段，当前不会写入请求体。建议改成 temperature、max_tokens、top_p 等实际模型参数名。"))
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
@@ -3291,13 +3312,13 @@ private struct ServiceModelParameterDefinitionRow: View {
     private var parameterValueEditor: some View {
         switch parameter.valueType {
         case .double:
-            TextField("默认小数值", value: $parameter.doubleValue, format: .number)
+            TextField(tr("默认小数值"), value: $parameter.doubleValue, format: .number)
                 .textFieldStyle(.roundedBorder)
         case .integer:
-            TextField("默认整数值", value: $parameter.integerValue, format: .number)
+            TextField(tr("默认整数值"), value: $parameter.integerValue, format: .number)
                 .textFieldStyle(.roundedBorder)
         case .string:
-            TextField("默认文本值", text: $parameter.stringValue)
+            TextField(tr("默认文本值"), text: $parameter.stringValue)
                 .textFieldStyle(.roundedBorder)
         case .boolean:
             Toggle(parameter.boolValue ? "true" : "false", isOn: $parameter.boolValue)
@@ -3321,13 +3342,13 @@ private struct AgentServiceBindingsSplitView: View {
                     Button {
                         includeAllServices()
                     } label: {
-                        Label("全部启用", systemImage: "arrow.counterclockwise")
+                        Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
                     }
                     .disabled(agent.excludedServiceIDs.isEmpty)
 
                     Spacer()
 
-                    Text("参与中 \(includedEnabledServicesCount)/\(enabledServices.count)")
+                    Text(tr("参与中 \(includedEnabledServicesCount)/\(enabledServices.count)"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -3335,9 +3356,9 @@ private struct AgentServiceBindingsSplitView: View {
 
                 if sidebarItems.isEmpty {
                     SettingsEmptyStateView(
-                        title: "暂无已启用供应商",
+                        title: tr("暂无已启用供应商"),
                         systemImage: "shippingbox",
-                        message: "当前没有可用的已启用供应商。你可以先去供应商页启用供应商，再回到这里为各供应商配置参数覆盖。"
+                        message: tr("当前没有可用的已启用供应商。你可以先去供应商页启用供应商，再回到这里为各供应商配置参数覆盖。")
                     )
                 } else {
                     List {
@@ -3365,9 +3386,9 @@ private struct AgentServiceBindingsSplitView: View {
                     )
                 } else {
                     SettingsEmptyStateView(
-                        title: "请选择已启用供应商",
+                        title: tr("请选择已启用供应商"),
                         systemImage: "sidebar.left",
-                        message: "默认情况下，所有已启用供应商都会参与当前 Agent 的请求。左侧选择一个供应商后，可在右侧配置参数覆盖、解绑该供应商，或仅保留当前供应商。"
+                        message: tr("默认情况下，所有已启用供应商都会参与当前 Agent 的请求。左侧选择一个供应商后，可在右侧配置参数覆盖、解绑该供应商，或仅保留当前供应商。")
                     )
                 }
             }
@@ -3447,8 +3468,8 @@ private struct AgentServiceBindingsSplitView: View {
             return AgentServiceSidebarItem(
                 serviceID: service.id,
                 title: service.displayName,
-                subtitle: parameterCount == 0 ? "暂无参数模板" : "\(parameterCount) 项参数模板",
-                trailingBadgeText: agent.isServiceIncluded(service.id) ? "参与中" : "已解绑",
+                subtitle: parameterCount == 0 ? tr("暂无参数模板") : tr("\(parameterCount) 项参数模板"),
+                trailingBadgeText: agent.isServiceIncluded(service.id) ? tr("参与中") : tr("已解绑"),
                 isIncluded: agent.isServiceIncluded(service.id)
             )
         }
@@ -3626,9 +3647,9 @@ private struct AgentServiceDetailView: View {
 
                     if service.modelParameters.isEmpty {
                         SettingsEmptyStateView(
-                            title: "暂无参数模板",
+                            title: tr("暂无参数模板"),
                             systemImage: "slider.horizontal.3",
-                            message: "当前供应商还没有配置模型参数模板。你可以先去供应商页为该供应商补充参数模板。"
+                            message: tr("当前供应商还没有配置模型参数模板。你可以先去供应商页为该供应商补充参数模板。")
                         )
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
@@ -3653,9 +3674,9 @@ private struct AgentServiceDetailView: View {
 
     private var statusDescription: String {
         if isIncluded {
-            return "该供应商当前会参与此 Agent 的请求。你可以直接在下方配置参数覆盖；如果只想保留当前供应商，也可以使用“仅保留此供应商”。"
+            return tr("该供应商当前会参与此 Agent 的请求。你可以直接在下方配置参数覆盖；如果只想保留当前供应商，也可以使用“仅保留此供应商”。")
         }
-        return "该供应商当前已从此 Agent 的请求范围中解绑，不会参与实际调用；下方参数覆盖会继续保留，重新启用后立即生效。"
+        return tr("该供应商当前已从此 Agent 的请求范围中解绑，不会参与实际调用；下方参数覆盖会继续保留，重新启用后立即生效。")
     }
 
     private var actionButtons: some View {
@@ -3673,14 +3694,14 @@ private struct AgentServiceDetailView: View {
     }
 
     private var inclusionButton: some View {
-        Button(isIncluded ? "解绑此供应商" : "重新启用") {
+        Button(isIncluded ? tr("解绑此供应商") : tr("重新启用")) {
             onToggleInclusion()
         }
         .controlSize(.small)
     }
 
     private var keepOnlyButton: some View {
-        Button("仅保留此供应商") {
+        Button(tr("仅保留此供应商")) {
             onKeepOnly()
         }
         .controlSize(.small)
@@ -3689,7 +3710,7 @@ private struct AgentServiceDetailView: View {
 
     private var participationBadge: some View {
         statusBadge(
-            text: isIncluded ? "参与请求" : "已解绑",
+            text: isIncluded ? tr("参与请求") : tr("已解绑"),
             tint: isIncluded ? .accentColor : .secondary
         )
     }
@@ -3774,13 +3795,13 @@ private struct AgentServiceParameterOverrideRow: View {
     private var parameterValueEditor: some View {
         switch definition.valueType {
         case .double:
-            TextField("数值", value: $override.doubleValue, format: .number)
+            TextField(tr("数值"), value: $override.doubleValue, format: .number)
                 .textFieldStyle(.roundedBorder)
         case .integer:
-            TextField("整数", value: $override.integerValue, format: .number)
+            TextField(tr("整数"), value: $override.integerValue, format: .number)
                 .textFieldStyle(.roundedBorder)
         case .string:
-            TextField("文本", text: $override.stringValue)
+            TextField(tr("文本"), text: $override.stringValue)
                 .textFieldStyle(.roundedBorder)
         case .boolean:
             Toggle("", isOn: $override.boolValue)
@@ -3801,7 +3822,7 @@ private struct AddManagedApplicationSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("添加应用")
+                Text(tr("添加应用"))
                     .font(.title3.weight(.semibold))
                 Spacer()
                 if managedApplicationsStore.isLoadingInstalledApplications {
@@ -3810,7 +3831,7 @@ private struct AddManagedApplicationSheet: View {
                 }
             }
 
-            TextField("搜索应用名称或 Bundle Identifier", text: $searchText)
+            TextField(tr("搜索应用名称或 Bundle Identifier"), text: $searchText)
                 .textFieldStyle(.roundedBorder)
 
             let applications = managedApplicationsStore.availableApplications(searchText: searchText)
@@ -3829,7 +3850,7 @@ private struct AddManagedApplicationSheet: View {
                         }
                     }
                     Spacer()
-                    Button("添加") {
+                    Button(tr("添加")) {
                         onAdd(application)
                         isPresented = false
                     }
@@ -3838,16 +3859,16 @@ private struct AddManagedApplicationSheet: View {
             .overlay {
                 if applications.isEmpty && !managedApplicationsStore.isLoadingInstalledApplications {
                     SettingsEmptyStateView(
-                        title: "没有可添加的应用",
+                        title: tr("没有可添加的应用"),
                         systemImage: "magnifyingglass",
-                        message: "请尝试刷新应用列表，或调整搜索关键词。"
+                        message: tr("请尝试刷新应用列表，或调整搜索关键词。")
                     )
                 }
             }
 
             HStack {
                 Spacer()
-                Button("关闭") {
+                Button(tr("关闭")) {
                     isPresented = false
                 }
                 .keyboardShortcut(.cancelAction)
@@ -3894,14 +3915,14 @@ private struct HistorySettingsTab: View {
         HSplitView {
             VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
                 HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Button("清空全部") { confirmClear = true }
+                    Button(tr("清空全部")) { confirmClear = true }
                         .disabled(historyStore.items.isEmpty)
-                        .alert("永久删除全部历史记录？", isPresented: $confirmClear) {
-                            Button("清空全部", role: .destructive) {
+                        .alert(tr("永久删除全部历史记录？"), isPresented: $confirmClear) {
+                            Button(tr("清空全部"), role: .destructive) {
                                 historyStore.clear()
                                 selectedHistoryID = nil
                             }
-                            Button("取消", role: .cancel) {}
+                            Button(tr("取消"), role: .cancel) {}
                         }
 
                     Spacer()
@@ -3909,25 +3930,25 @@ private struct HistorySettingsTab: View {
                     Button(role: .destructive) {
                         removeSelectedHistory()
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(tr("删除"), systemImage: "trash")
                     }
                     .disabled(selectedHistory == nil)
                 }
                 .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Toggle("保存本机历史", isOn: $historyStore.isRecording)
+                    Toggle(tr("保存本机历史"), isOn: $historyStore.isRecording)
                         .toggleStyle(.switch)
                     Text(historyStore.isRecording
-                         ? "保存最近 100 条原文与结果。工作台不记录。"
-                         : "不保存新记录。已有内容会保留，直至你手动删除。")
+                         ? tr("保存最近 100 条原文与结果。工作台不记录。")
+                         : tr("不保存新记录。已有内容会保留，直至你手动删除。"))
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 }
                 .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
 
                 SettingsSidebarSearchField(
-                    placeholder: "搜索应用、Agent、原文或结果",
+                    placeholder: tr("搜索应用、Agent、原文或结果"),
                     text: $searchText
                 )
 
@@ -3972,13 +3993,13 @@ private struct HistorySettingsTab: View {
                 .overlay {
                     if filteredItems.isEmpty {
                         SettingsEmptyStateView(
-                            title: historyStore.items.isEmpty ? "暂无历史记录" : "没有匹配的历史记录",
+                            title: historyStore.items.isEmpty ? tr("暂无历史记录") : tr("没有匹配的历史记录"),
                             systemImage: historyStore.items.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass",
                             message: historyStore.items.isEmpty
                                 ? (historyStore.isRecording
-                                   ? "通过其他应用选区成功运行的 Agent 和工作流会记录在这里。"
-                                   : "开启本机历史后，可在这里搜索选区和结果，并在菜单栏查看使用趋势。")
-                                : "请尝试调整搜索关键词。"
+                                   ? tr("通过其他应用选区成功运行的 Agent 和工作流会记录在这里。")
+                                   : tr("开启本机历史后，可在这里搜索选区和结果，并在菜单栏查看使用趋势。"))
+                                : tr("请尝试调整搜索关键词。")
                         )
                     }
                 }
@@ -3995,9 +4016,9 @@ private struct HistorySettingsTab: View {
                     )
                 } else {
                     SettingsEmptyStateView(
-                        title: "请选择历史记录",
+                        title: tr("请选择历史记录"),
                         systemImage: "sidebar.left",
-                        message: "左侧选择一条历史记录后，可在右侧查看完整输出、来源文本、服务信息和处理说明。"
+                        message: tr("左侧选择一条历史记录后，可在右侧查看完整输出、来源文本、服务信息和处理说明。")
                     )
                 }
             }
@@ -4064,11 +4085,11 @@ private struct HistoryRecordDetailView: View {
 
     var body: some View {
         Form {
-            Section("记录信息") {
-                LabeledContent("时间") {
+            Section(tr("记录信息")) {
+                LabeledContent(tr("时间")) {
                     Text(item.createdAt.formatted(date: .abbreviated, time: .standard))
                 }
-                LabeledContent("应用") {
+                LabeledContent(tr("应用")) {
                     Text(item.applicationName)
                 }
                 LabeledContent("Bundle Identifier") {
@@ -4079,24 +4100,24 @@ private struct HistoryRecordDetailView: View {
                 LabeledContent("Agent") {
                     Text(item.agentName)
                 }
-                LabeledContent("服务") {
+                LabeledContent(tr("服务")) {
                     Text(item.serviceName)
                 }
-                LabeledContent("语言") {
+                LabeledContent(tr("语言")) {
                     Text(item.detectedLanguage)
                 }
-                LabeledContent("自动写回") {
-                    Text(item.autoApplied ? "是" : "否")
+                LabeledContent(tr("自动写回")) {
+                    Text(item.autoApplied ? tr("是") : tr("否"))
                 }
                 if !item.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    LabeledContent("备注") {
+                    LabeledContent(tr("备注")) {
                         Text(item.notes)
                             .multilineTextAlignment(.trailing)
                     }
                 }
             }
 
-            Section("原文") {
+            Section(tr("原文")) {
                 ScrollView {
                     Text(item.sourceText)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -4106,11 +4127,11 @@ private struct HistoryRecordDetailView: View {
 
                 HStack {
                     Spacer()
-                    Button("复制原文", action: onCopySource)
+                    Button(tr("复制原文"), action: onCopySource)
                 }
             }
 
-            Section("结果") {
+            Section(tr("结果")) {
                 ScrollView {
                     Text(item.outputText)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -4119,9 +4140,9 @@ private struct HistoryRecordDetailView: View {
                 .frame(minHeight: 180)
 
                 HStack {
-                    Button("复制结果", action: onCopyOutput)
+                    Button(tr("复制结果"), action: onCopyOutput)
                     Spacer()
-                    Button("删除这条记录", role: .destructive, action: onDelete)
+                    Button(tr("删除这条记录"), role: .destructive, action: onDelete)
                 }
             }
         }

@@ -23,7 +23,7 @@ struct LongResultView: NSViewRepresentable {
         view.textContainerInset = NSSize(width: 13, height: 16)
         view.textContainer?.widthTracksTextView = true
         view.layoutManager?.allowsNonContiguousLayout = true
-        view.setAccessibilityLabel("结果")
+        view.setAccessibilityLabel(tr("结果"))
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 5
         view.defaultParagraphStyle = paragraph

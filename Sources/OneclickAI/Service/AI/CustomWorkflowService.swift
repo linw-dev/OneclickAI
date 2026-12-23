@@ -51,7 +51,7 @@ final class CustomWorkflowService: Sendable {
         let preview = try await preview(selection: selection)
         if let error = preview.errorText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !error.isEmpty && error != "false" && error != "0" {
-            throw AIServiceError.message("工作流返回了错误字段，已停止写回。请在工作流设置中检查响应。")
+            throw AIServiceError.message(tr("工作流返回了错误字段，已停止写回。请在工作流设置中检查响应。"))
         }
         guard !preview.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !preview.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -90,7 +90,7 @@ final class CustomWorkflowService: Sendable {
         try Task.checkCancellation()
         guard (200..<300).contains(httpResponse.statusCode) else {
             // A gateway can echo authorization headers, URLs and input in its error page.
-            throw AIServiceError.httpError(httpResponse.statusCode, "请检查工作流地址、请求格式和鉴权配置。")
+            throw AIServiceError.httpError(httpResponse.statusCode, tr("请检查工作流地址、请求格式和鉴权配置。"))
         }
         let responsePayload = try parseResponsePayload(from: data)
         let rawText = responsePayload.rawText
@@ -103,13 +103,13 @@ final class CustomWorkflowService: Sendable {
         let displayText = try responsePayload.projectedOutputString(
             path: workflow.responseDisplayPath,
             extractionMode: workflow.responseTextExtractionMode,
-            fallbackLabel: "显示字段"
+            fallbackLabel: tr("显示字段")
         )
         let applyText = try responsePayload.projectedOutputString(
             path: workflow.responseApplyPath,
             extractionMode: workflow.responseTextExtractionMode,
             fallbackValue: displayText,
-            fallbackLabel: "写回字段",
+            fallbackLabel: tr("写回字段"),
             prettyPrintedObjects: false
         )
 
@@ -136,7 +136,7 @@ final class CustomWorkflowService: Sendable {
     private func makeRequest(bodyData: Data, saved: [UUID: String]) throws -> URLRequest {
         let endpoint = workflow.trimmedEndpointURL
         guard !endpoint.isEmpty else {
-            throw AIServiceError.message("当前工作流尚未填写请求 URL")
+            throw AIServiceError.message(tr("当前工作流尚未填写请求 URL"))
         }
         let url = try HTTPTransport.endpoint(endpoint)
 
@@ -147,7 +147,7 @@ final class CustomWorkflowService: Sendable {
 
         if !bodyData.isEmpty {
             guard workflow.httpMethod != .get else {
-                throw AIServiceError.message("GET 请求不能携带请求体，请清空模板或改用 POST。")
+                throw AIServiceError.message(tr("GET 请求不能携带请求体，请清空模板或改用 POST。"))
             }
             request.httpBody = bodyData
             request.setValue(workflow.requestBodyMode.contentType, forHTTPHeaderField: "Content-Type")
@@ -157,7 +157,7 @@ final class CustomWorkflowService: Sendable {
             let headerName = header.trimmedName
             guard !headerName.isEmpty else { continue }
             let value = header.credential.flatMap { saved[$0.id] } ?? header.trimmedValue
-            guard !value.isEmpty else { throw AIServiceError.message("请先保存自定义请求头的值，或移除该请求头。") }
+            guard !value.isEmpty else { throw AIServiceError.message(tr("请先保存自定义请求头的值，或移除该请求头。")) }
             try HTTPTransport.validateHeader(name: headerName, value: value)
             request.setValue(value, forHTTPHeaderField: headerName)
         }
@@ -175,7 +175,7 @@ final class CustomWorkflowService: Sendable {
                     rawText: rawResponseText(from: data, responseObject: responseObject)
                 )
             } catch {
-                throw AIServiceError.message("工作流当前按 JSON 解析响应，但返回内容不是合法 JSON。若目标接口返回 HTML / 文本，请把“响应解析方式”改成“纯文本 / HTML”。")
+                throw AIServiceError.message(tr("工作流当前按 JSON 解析响应，但返回内容不是合法 JSON。若目标接口返回 HTML / 文本，请把“响应解析方式”改成“纯文本 / HTML”。"))
             }
         case .plainText:
             return .plainText(String(decoding: data, as: UTF8.self))
@@ -224,7 +224,7 @@ private enum WorkflowResponsePayload {
             }
 
             guard let value = ResponseProjector.value(at: trimmedPath, in: responseObject) else {
-                throw AIServiceError.message("未在工作流响应中找到\(fallbackLabel)：\(trimmedPath)")
+                throw AIServiceError.message(tr("未在工作流响应中找到\(fallbackLabel)：\(trimmedPath)"))
             }
             return try ResponseProjector.stringify(value, prettyPrinted: prettyPrintedObjects)
 
@@ -263,7 +263,7 @@ private enum WorkflowResponsePayload {
                 from: text,
                 expression: trimmedPath,
                 mode: extractionMode,
-                label: "错误字段"
+                label: tr("错误字段")
             )
         }
     }
@@ -354,7 +354,7 @@ private enum RequestTemplateRenderer {
             let rawExpression = source.substring(with: match.range(at: 1))
             let expression = rawExpression.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let value = ResponseProjector.value(at: expression, in: context) else {
-                throw AIServiceError.message("请求体模板变量不存在：\(expression)")
+                throw AIServiceError.message(tr("请求体模板变量不存在：\(expression)"))
             }
             let replacement = try fragment(for: value, mode: mode)
             rendered.replaceCharacters(in: match.range, with: replacement)
@@ -362,7 +362,7 @@ private enum RequestTemplateRenderer {
 
         let renderedText = rendered as String
         guard let renderedData = (rendered as String).data(using: .utf8) else {
-            throw AIServiceError.message("工作流请求体模板编码失败")
+            throw AIServiceError.message(tr("工作流请求体模板编码失败"))
         }
 
         guard mode == .json else {
@@ -373,15 +373,15 @@ private enum RequestTemplateRenderer {
         do {
             object = try JSONSerialization.jsonObject(with: renderedData, options: [.fragmentsAllowed])
         } catch {
-            throw AIServiceError.message("工作流请求体模板渲染后不是合法 JSON，请检查占位符与引号")
+            throw AIServiceError.message(tr("工作流请求体模板渲染后不是合法 JSON，请检查占位符与引号"))
         }
 
         guard JSONSerialization.isValidJSONObject(object) else {
-            throw AIServiceError.message("工作流请求体必须是 JSON 对象或数组")
+            throw AIServiceError.message(tr("工作流请求体必须是 JSON 对象或数组"))
         }
         let normalizedData = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         guard let normalizedText = String(data: normalizedData, encoding: .utf8) else {
-            throw AIServiceError.message("工作流请求体编码失败")
+            throw AIServiceError.message(tr("工作流请求体编码失败"))
         }
         return (normalizedData, normalizedText)
     }
@@ -403,17 +403,17 @@ private enum RequestTemplateRenderer {
     private static func jsonFragment(for value: Any) throws -> String {
         let wrapper = ["value": value]
         guard JSONSerialization.isValidJSONObject(wrapper) else {
-            throw AIServiceError.message("请求体模板变量无法序列化为 JSON")
+            throw AIServiceError.message(tr("请求体模板变量无法序列化为 JSON"))
         }
 
         let data = try JSONSerialization.data(withJSONObject: wrapper, options: [])
         guard let text = String(data: data, encoding: .utf8) else {
-            throw AIServiceError.message("请求体模板变量编码失败")
+            throw AIServiceError.message(tr("请求体模板变量编码失败"))
         }
 
         let prefix = "{\"value\":"
         guard text.hasPrefix(prefix), text.hasSuffix("}") else {
-            throw AIServiceError.message("请求体模板变量包装失败")
+            throw AIServiceError.message(tr("请求体模板变量包装失败"))
         }
         return String(text.dropFirst(prefix.count).dropLast())
     }
@@ -438,7 +438,7 @@ private enum RequestTemplateRenderer {
         let rawValue = try rawFragment(for: value)
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._* "))
         guard let encoded = rawValue.addingPercentEncoding(withAllowedCharacters: allowed) else {
-            throw AIServiceError.message("工作流表单参数编码失败")
+            throw AIServiceError.message(tr("工作流表单参数编码失败"))
         }
         return encoded.replacingOccurrences(of: " ", with: "+")
     }
@@ -458,7 +458,7 @@ private enum PlainTextResponseExtractor {
             return try extractWithRegex(from: text, pattern: expression, label: label)
         case .cssSelector:
             let xpath = try CSSSelectorTranslator.translateToXPath(expression)
-            return try extractWithXPath(from: text, expression: xpath, label: label, sourceDescription: "CSS 选择器")
+            return try extractWithXPath(from: text, expression: xpath, label: label, sourceDescription: tr("CSS 选择器"))
         case .xpath:
             return try extractWithXPath(from: text, expression: expression, label: label, sourceDescription: "XPath")
         }
@@ -473,19 +473,19 @@ private enum PlainTextResponseExtractor {
         do {
             regex = try NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators])
         } catch {
-            throw AIServiceError.message("\(label)正则表达式无效：\(error.localizedDescription)")
+            throw AIServiceError.message(tr("\(label)正则表达式无效：\(error.localizedDescription)"))
         }
 
         let fullRange = NSRange(text.startIndex ..< text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, options: [], range: fullRange) else {
-            throw AIServiceError.message("未在纯文本响应中匹配到\(label)")
+            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
         }
 
         let captureRange = match.numberOfRanges > 1 ? match.range(at: 1) : match.range
         guard captureRange.location != NSNotFound,
               let range = Range(captureRange, in: text)
         else {
-            throw AIServiceError.message("未在纯文本响应中匹配到\(label)")
+            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
         }
 
         return String(text[range])
@@ -501,18 +501,18 @@ private enum PlainTextResponseExtractor {
         do {
             document = try XMLDocument(xmlString: text, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever])
         } catch {
-            throw AIServiceError.message("纯文本响应无法按 HTML 解析，暂时不能使用\(sourceDescription)提取：\(error.localizedDescription)")
+            throw AIServiceError.message(tr("纯文本响应无法按 HTML 解析，暂时不能使用\(sourceDescription)提取：\(error.localizedDescription)"))
         }
 
         let nodes: [Any]
         do {
             nodes = try document.nodes(forXPath: expression)
         } catch {
-            throw AIServiceError.message("\(sourceDescription)无效：\(error.localizedDescription)")
+            throw AIServiceError.message(tr("\(sourceDescription)无效：\(error.localizedDescription)"))
         }
 
         guard !nodes.isEmpty else {
-            throw AIServiceError.message("未在纯文本响应中匹配到\(label)")
+            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
         }
 
         let values = nodes.compactMap { node -> String? in
@@ -529,7 +529,7 @@ private enum PlainTextResponseExtractor {
         }
 
         guard !values.isEmpty else {
-            throw AIServiceError.message("未在纯文本响应中匹配到\(label)")
+            throw AIServiceError.message(tr("未在纯文本响应中匹配到\(label)"))
         }
 
         return values.joined(separator: "\n")
@@ -550,12 +550,12 @@ private enum CSSSelectorTranslator {
     static func translateToXPath(_ selector: String) throws -> String {
         let trimmedSelector = selector.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedSelector.isEmpty else {
-            throw AIServiceError.message("CSS 选择器不能为空")
+            throw AIServiceError.message(tr("CSS 选择器不能为空"))
         }
 
         let steps = try tokenize(trimmedSelector)
         guard !steps.isEmpty else {
-            throw AIServiceError.message("CSS 选择器不能为空")
+            throw AIServiceError.message(tr("CSS 选择器不能为空"))
         }
 
         var xpath = ""
@@ -645,7 +645,7 @@ private enum CSSSelectorTranslator {
                 scanner.removeFirst()
                 let className = consumeIdentifier(from: &scanner)
                 guard !className.isEmpty else {
-                    throw AIServiceError.message("CSS 选择器中的 class 不能为空")
+                    throw AIServiceError.message(tr("CSS 选择器中的 class 不能为空"))
                 }
                 predicates.append(
                     "contains(concat(' ', normalize-space(@class), ' '), \(escapeForXPathLiteral(" \(className) ")))"
@@ -654,14 +654,14 @@ private enum CSSSelectorTranslator {
                 scanner.removeFirst()
                 let identifier = consumeIdentifier(from: &scanner)
                 guard !identifier.isEmpty else {
-                    throw AIServiceError.message("CSS 选择器中的 id 不能为空")
+                    throw AIServiceError.message(tr("CSS 选择器中的 id 不能为空"))
                 }
                 predicates.append("@id=\(escapeForXPathLiteral(identifier))")
             case "[":
                 let attributeSelector = try consumeAttributeSelector(from: &scanner)
                 predicates.append(attributeSelector)
             default:
-                throw AIServiceError.message("暂不支持的 CSS 选择器语法：\(selector)")
+                throw AIServiceError.message(tr("暂不支持的 CSS 选择器语法：\(selector)"))
             }
         }
 
@@ -682,13 +682,13 @@ private enum CSSSelectorTranslator {
 
     private static func consumeAttributeSelector(from scanner: inout Substring) throws -> String {
         guard scanner.first == "[" else {
-            throw AIServiceError.message("CSS 属性选择器格式错误")
+            throw AIServiceError.message(tr("CSS 属性选择器格式错误"))
         }
         scanner.removeFirst()
 
         let attributeName = consumeIdentifier(from: &scanner)
         guard !attributeName.isEmpty else {
-            throw AIServiceError.message("CSS 属性选择器缺少属性名")
+            throw AIServiceError.message(tr("CSS 属性选择器缺少属性名"))
         }
 
         while scanner.first?.isWhitespace == true {
@@ -696,7 +696,7 @@ private enum CSSSelectorTranslator {
         }
 
         guard let first = scanner.first else {
-            throw AIServiceError.message("CSS 属性选择器未闭合")
+            throw AIServiceError.message(tr("CSS 属性选择器未闭合"))
         }
 
         if first == "]" {
@@ -705,7 +705,7 @@ private enum CSSSelectorTranslator {
         }
 
         guard first == "=" else {
-            throw AIServiceError.message("当前仅支持 `[attr]` 或 `[attr=value]` 形式的 CSS 选择器")
+            throw AIServiceError.message(tr("当前仅支持 `[attr]` 或 `[attr=value]` 形式的 CSS 选择器"))
         }
         scanner.removeFirst()
 
@@ -714,7 +714,7 @@ private enum CSSSelectorTranslator {
         }
 
         guard let value = try consumeAttributeValue(from: &scanner) else {
-            throw AIServiceError.message("CSS 属性选择器缺少属性值")
+            throw AIServiceError.message(tr("CSS 属性选择器缺少属性值"))
         }
 
         while scanner.first?.isWhitespace == true {
@@ -722,7 +722,7 @@ private enum CSSSelectorTranslator {
         }
 
         guard scanner.first == "]" else {
-            throw AIServiceError.message("CSS 属性选择器未闭合")
+            throw AIServiceError.message(tr("CSS 属性选择器未闭合"))
         }
         scanner.removeFirst()
         return "@\(attributeName)=\(escapeForXPathLiteral(value))"
@@ -740,7 +740,7 @@ private enum CSSSelectorTranslator {
                 }
                 result.append(character)
             }
-            throw AIServiceError.message("CSS 属性选择器中的引号未闭合")
+            throw AIServiceError.message(tr("CSS 属性选择器中的引号未闭合"))
         }
 
         return consume(

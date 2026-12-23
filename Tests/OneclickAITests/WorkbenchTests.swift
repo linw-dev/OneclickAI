@@ -38,7 +38,7 @@ import Testing
 @MainActor
 @Test func replacingInputHasAnExplicitUndoAndDoesNotSaveHistory() {
     let model = WorkbenchModel()
-    #expect(model.changeSummary == "6 行 → 3 行")
+    #expect(["6 行 → 3 行", "6 → 3 lines"].contains(model.changeSummary))
     model.edit("unsaved work")
     model.replaceInput(with: "")
     #expect(model.canRestore)

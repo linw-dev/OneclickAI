@@ -6,10 +6,10 @@ typealias LocalTextAction = TextTool
 extension TextTool {
     var title: String {
         switch self {
-        case .joinLines: "修复断行"
-        case .uniqueLines: "逐行去重"
-        case .cleanSpacing: "整理空格"
-        case .formatJSON: "格式化 JSON"
+        case .joinLines: tr("修复断行")
+        case .uniqueLines: tr("逐行去重")
+        case .cleanSpacing: tr("整理空格")
+        case .formatJSON: tr("格式化 JSON")
         }
     }
 
@@ -25,18 +25,18 @@ extension TextTool {
     var example: String {
         switch self {
         case .joinLines:
-            """
+            tr("""
             周五的设计评审改到下午三点，地点
             仍在一楼玻璃会议室。请在会前把
             最新的原型发给参会同事。
 
             Please share the updated prototype
             before Friday’s design review.
-            """
+            """)
         case .uniqueLines:
-            "访谈提纲\n原型评审\n用户测试\n访谈提纲\n发布说明\n原型评审"
+            tr("访谈提纲\n原型评审\n用户测试\n访谈提纲\n发布说明\n原型评审")
         case .cleanSpacing:
-            "   Sprint   08     /   Release notes  \n\n   已完成    搜索排序、键盘导航   和   暗色模式。   "
+            tr("   Sprint   08     /   Release notes  \n\n   已完成    搜索排序、键盘导航   和   暗色模式。   ")
         case .formatJSON:
             #"{"project":"OneclickAI","platform":"macOS","steps":["Select","Transform","Review"],"local":true}"#
         }
@@ -55,18 +55,18 @@ extension TextTool {
 extension JSONIssue {
     var userMessage: String {
         let hint = switch reason {
-        case .value: "请填写有效的 JSON 值"
-        case .key: "属性名要用双引号包围"
-        case .colon: "属性名后需要冒号"
-        case .separator: "缺少逗号或配对的右括号"
-        case .trailingComma: "请删除末尾多余的逗号"
-        case .trailingInput: "JSON 结束后还有其他内容"
-        case .string: "请检查字符串引号和换行转义"
-        case .escape: "请检查转义字符或 Unicode 代理对"
-        case .number: "数字格式有误"
-        case .depth: "嵌套超过 512 层"
-        case .expansion: "缩进新增空白超过 64 MiB，请分段处理"
+        case .value: tr("请填写有效的 JSON 值")
+        case .key: tr("属性名要用双引号包围")
+        case .colon: tr("属性名后需要冒号")
+        case .separator: tr("缺少逗号或配对的右括号")
+        case .trailingComma: tr("请删除末尾多余的逗号")
+        case .trailingInput: tr("JSON 结束后还有其他内容")
+        case .string: tr("请检查字符串引号和换行转义")
+        case .escape: tr("请检查转义字符或 Unicode 代理对")
+        case .number: tr("数字格式有误")
+        case .depth: tr("嵌套超过 512 层")
+        case .expansion: tr("缩进新增空白超过 64 MiB，请分段处理")
         }
-        return "JSON 第 \(line) 行，第 \(column) 列 · \(hint)"
+        return tr("JSON 第 \(line) 行，第 \(column) 列 · \(hint)")
     }
 }

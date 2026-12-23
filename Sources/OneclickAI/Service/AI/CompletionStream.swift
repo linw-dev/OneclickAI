@@ -57,7 +57,7 @@ struct CompletionStream {
 
     func finish() throws -> (text: String, raw: String) {
         if plainResponse.isEmpty && !receivedCompletion {
-            throw AIServiceError.message("流式响应提前结束，未写回不完整的内容。请重试或关闭流式输出。")
+            throw AIServiceError.message(tr("流式响应提前结束，未写回不完整的内容。请重试或关闭流式输出。"))
         }
         let raw = plainResponse.isEmpty ? accumulated : try CompletionDecoder.content(in: Data(plainResponse.utf8)) ?? ""
         return try CompletionDecoder.finalize(raw, structured: structured)
@@ -74,7 +74,7 @@ enum CompletionDecoder {
             throw AIServiceError.invalidResponse
         }
         if let error = object["error"], !(error is NSNull) {
-            throw AIServiceError.message("供应商返回错误，请检查模型与鉴权配置。")
+            throw AIServiceError.message(tr("供应商返回错误，请检查模型与鉴权配置。"))
         }
         var finished = false
         if let choice = (object["choices"] as? [[String: Any]])?.first {
@@ -82,15 +82,15 @@ enum CompletionDecoder {
                 switch reason {
                 case "stop", "end_turn": finished = true
                 case "length", "max_tokens":
-                    throw AIServiceError.message("输出达到 Token 上限，已停止自动写回。请提高上限或缩短输入。")
-                case "content_filter": throw AIServiceError.message("供应商拦截了本次输出。")
-                default: throw AIServiceError.message("模型未正常结束文本输出，已停止自动写回。")
+                    throw AIServiceError.message(tr("输出达到 Token 上限，已停止自动写回。请提高上限或缩短输入。"))
+                case "content_filter": throw AIServiceError.message(tr("供应商拦截了本次输出。"))
+                default: throw AIServiceError.message(tr("模型未正常结束文本输出，已停止自动写回。"))
                 }
             }
             for key in ["message", "delta"] {
                 if let message = choice[key] as? [String: Any] {
                     if let refusal = message["refusal"] as? String, !refusal.isEmpty {
-                        throw AIServiceError.message("供应商拒绝了本次请求。")
+                        throw AIServiceError.message(tr("供应商拒绝了本次请求。"))
                     }
                     if let text = string(from: message["content"]) { return (text, finished) }
                 }
@@ -123,7 +123,7 @@ enum CompletionDecoder {
             return (transformed, raw)
         }
         if structured {
-            throw AIServiceError.message("供应商没有返回完整的 transformed_text 字段。请检查模型，或关闭 Structured Output 后重试。")
+            throw AIServiceError.message(tr("供应商没有返回完整的 transformed_text 字段。请检查模型，或关闭 Structured Output 后重试。"))
         }
         // Fences and indentation in ordinary Markdown/code are user content.
         return (raw, raw)

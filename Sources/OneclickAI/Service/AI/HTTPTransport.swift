@@ -21,7 +21,7 @@ enum HTTPTransport {
     static func endpoint(_ address: String) throws -> URL {
         guard let url = endpointComponents(address)?.url else {
             // URLs may contain secrets in their query string.
-            throw AIServiceError.message("请检查 HTTP 或 HTTPS 地址和端口。地址不能包含账号、密码、空格或 URL 片段。")
+            throw AIServiceError.message(tr("请检查 HTTP 或 HTTPS 地址和端口。地址不能包含账号、密码、空格或 URL 片段。"))
         }
         return url
     }
@@ -51,7 +51,7 @@ enum HTTPTransport {
         guard !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || punctuation.contains($0)) }),
               !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               !["host", "content-length", "transfer-encoding"].contains(name.lowercased()) else {
-            throw AIServiceError.message("请求头无效，请检查 Header 名称、值和换行符。")
+            throw AIServiceError.message(tr("请求头无效，请检查 Header 名称、值和换行符。"))
         }
     }
 }

@@ -32,7 +32,8 @@ universal: Build/OneclickAI.icns
 icon: Build/OneclickAI.icns
 
 screenshots: icon
-	ONECLICK_RENDER_DOCS=1 swift test --disable-xctest --no-parallel --filter renderDocumentationImages
+	ONECLICK_RENDER_DOCS=1 ONECLICK_DOC_LANGUAGE=en swift test --disable-xctest --no-parallel --filter renderDocumentationImages
+	ONECLICK_RENDER_DOCS=1 ONECLICK_DOC_LANGUAGE=zh-Hans swift test --disable-xctest --no-parallel --filter renderDocumentationImages
 
 Build/OneclickAI.icns: Scripts/render_icon.swift
 	swift Scripts/render_icon.swift

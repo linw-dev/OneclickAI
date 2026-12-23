@@ -25,7 +25,7 @@ final class PermissionGuideWindowController {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "OneclickAI 权限引导"
+            window.title = tr("OneclickAI 权限引导")
             window.center()
             window.isReleasedWhenClosed = false
             window.titlebarAppearsTransparent = true

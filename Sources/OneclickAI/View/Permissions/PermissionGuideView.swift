@@ -26,10 +26,10 @@ struct PermissionGuideView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("完成 OneclickAI 权限设置")
+            Text(tr("完成 OneclickAI 权限设置"))
                 .font(.title2.weight(.semibold))
 
-            Text("为了读取选中文本并在处理完成后自动写回，请先完成以下系统授权。授权后点击\"重新检查\"。")
+            Text(tr("为了读取选中文本并在处理完成后自动写回，请先完成以下系统授权。授权后点击\"重新检查\"。"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -38,16 +38,16 @@ struct PermissionGuideView: View {
 
     private var accessibilityCard: some View {
         PermissionRequirementCard(
-            title: "辅助功能",
-            message: "用于读取当前焦点应用的选中文本、定位选区位置，并在处理完成后自动回填或增添结果。",
-            statusText: appState.hasAccessibilityPermission ? "已授权" : "未授权",
+            title: tr("辅助功能"),
+            message: tr("用于读取当前焦点应用的选中文本、定位选区位置，并在处理完成后自动回填或增添结果。"),
+            statusText: appState.hasAccessibilityPermission ? tr("已授权") : tr("未授权"),
             statusSystemImage: appState.hasAccessibilityPermission ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
             statusTint: appState.hasAccessibilityPermission ? .green : .orange,
-            primaryActionTitle: "请求权限",
+            primaryActionTitle: tr("请求权限"),
             primaryAction: {
                 appState.requestAccessibilityPermissionFromGuide()
             },
-            secondaryActionTitle: "打开系统设置",
+            secondaryActionTitle: tr("打开系统设置"),
             secondaryAction: {
                 appState.openAccessibilitySettingsFromGuide()
             }
@@ -56,9 +56,9 @@ struct PermissionGuideView: View {
 
     private var inputMonitoringCard: some View {
         PermissionRequirementCard(
-            title: "监控键盘输入",
-            message: "如果你把某条 Agent 快捷键设置成 Fn 单键，部分 macOS 设备需要此权限。",
-            detailMessage: showInputMonitoringDetails ? "如果点击\"请求权限\"后系统没有弹框，OneclickAI 会自动带你打开系统设置，请手动勾选授权。" : nil,
+            title: tr("监控键盘输入"),
+            message: tr("如果你把某条 Agent 快捷键设置成 Fn 单键，部分 macOS 设备需要此权限。"),
+            detailMessage: showInputMonitoringDetails ? tr("如果点击\"请求权限\"后系统没有弹框，OneclickAI 会自动带你打开系统设置，请手动勾选授权。") : nil,
             showDetailsButton: !showInputMonitoringDetails,
             onToggleDetails: {
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -68,11 +68,11 @@ struct PermissionGuideView: View {
             statusText: inputMonitoringStatusText,
             statusSystemImage: inputMonitoringStatusSystemImage,
             statusTint: inputMonitoringStatusTint,
-            primaryActionTitle: "请求权限",
+            primaryActionTitle: tr("请求权限"),
             primaryAction: {
                 appState.requestInputMonitoringPermissionFromGuide()
             },
-            secondaryActionTitle: "打开系统设置",
+            secondaryActionTitle: tr("打开系统设置"),
             secondaryAction: {
                 appState.openInputMonitoringSettingsFromGuide()
             }
@@ -81,25 +81,25 @@ struct PermissionGuideView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("提示：加入权限列表后，部分系统需要重新聚焦目标应用，极少数情况下需要重新启动 OneclickAI。")
+            Text(tr("提示：加入权限列表后，部分系统需要重新聚焦目标应用，极少数情况下需要重新启动 OneclickAI。"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack {
-                Button("打开设置页") {
+                Button(tr("打开设置页")) {
                     appState.openSettings(.general)
                 }
                 .buttonStyle(.bordered)
 
                 Spacer()
 
-                Button("稍后") {
+                Button(tr("稍后")) {
                     PermissionGuideWindowController.shared.close()
                 }
                 .buttonStyle(.plain)
 
-                Button("重新检查") {
+                Button(tr("重新检查")) {
                     appState.recheckPermissionsFromGuide()
                 }
                 .buttonStyle(.borderedProminent)
@@ -110,11 +110,11 @@ struct PermissionGuideView: View {
     private var inputMonitoringStatusText: String {
         switch appState.inputMonitoringPermissionStatus {
         case .granted:
-            return hotkeyManager.isFnEventTapEnabled ? "已授权" : "已授权，正在重试监听"
+            return hotkeyManager.isFnEventTapEnabled ? tr("已授权") : tr("已授权，正在重试监听")
         case .denied:
-            return "未授权"
+            return tr("未授权")
         case .unknown:
-            return hotkeyManager.isFnEventTapEnabled ? "可用" : "待确认"
+            return hotkeyManager.isFnEventTapEnabled ? tr("可用") : tr("待确认")
         }
     }
 
@@ -178,7 +178,7 @@ private struct PermissionRequirementCard: View {
                         Button {
                             onToggleDetails()
                         } label: {
-                            Text("了解更多")
+                            Text(tr("了解更多"))
                                 .font(.caption)
                                 .foregroundStyle(.tint)
                         }

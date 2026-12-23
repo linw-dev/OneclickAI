@@ -6,3 +6,43 @@ import Testing
     let label = String(localized: "progress.processing", bundle: .oneclick)
     #expect(["Processing", "处理中"].contains(label))
 }
+
+@Test func interfaceLanguageHonorsExplicitChoiceAndSupportedSystemPreferences() {
+    #expect(InterfaceLanguage.system.resolve(preferences: ["en-NL", "zh-CN"]) == .english)
+    #expect(InterfaceLanguage.system.resolve(preferences: ["fr", "zh_Hans", "en"]) == .simplifiedChinese)
+    #expect(InterfaceLanguage.system.resolve(preferences: []) == .english)
+    #expect(InterfaceLanguage.simplifiedChinese.resolve(preferences: ["en"]) == .simplifiedChinese)
+    #expect(InterfaceLanguage.english.resolve(preferences: ["zh"]) == .english)
+}
+
+@Test func EnglishAndChineseResourcesKeepInterpolatedTextOutOfKeys() {
+    let en = InterfaceLanguage.english.bundle
+    let zh = InterfaceLanguage.simplifiedChinese.bundle
+    #expect(String(localized: "文本工作台", bundle: en) == "Text workbench")
+    #expect(String(localized: "文本工作台", bundle: zh) == "文本工作台")
+    #expect(String(localized: "progress.processing", bundle: zh) == "处理中")
+    #expect(String(localized: "progress.processing", bundle: en) == "Processing")
+    let start = 6, end = 3
+    #expect(String(localized: "\(start) 行 → \(end) 行", bundle: zh) == "6 行 → 3 行")
+    #expect(String(localized: "\(start) 行 → \(end) 行", bundle: en) == "6 → 3 lines")
+    let name = "100% 🌏 %lld"
+    #expect(String(localized: "\(name) 已完成", bundle: en) == name + " finished")
+    let height = 60
+    #expect(String(localized: "\(height)% 屏幕高度", bundle: en) == "60% of screen height")
+    let status: Int32 = -10
+    let failure = String(localized: "无法访问登录钥匙串（\(status)）。请解锁钥匙串或允许访问后重试。", bundle: en)
+    #expect(failure.contains("Keychain (-10)"))
+}
+
+@Test func localizationsRetainTokenTypesAndOrder() throws {
+    let url = try #require(InterfaceLanguage.english.bundle.url(forResource: "Localizable", withExtension: "strings"))
+    let object = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+    let values = try #require(object as? [String: String])
+    func tokens(_ string: String) -> [String] {
+        string.matches(of: /%(?:lld|@|d|%)/).map { String($0.output) }
+    }
+    for (key, translation) in values {
+        #expect(!translation.isEmpty)
+        #expect(tokens(key) == tokens(translation), "Format mismatch in \(key)")
+    }
+}

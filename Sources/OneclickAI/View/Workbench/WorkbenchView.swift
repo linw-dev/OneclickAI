@@ -70,13 +70,13 @@ struct WorkbenchView: View {
             appState.refreshPermissionStatus(reloadHotkeyRegistration: false)
             if isLocal && model.result.isEmpty { model.refresh() }
         }
-        .alert("用示例替换当前输入？", isPresented: $confirmExample) {
-            Button("使用示例", role: .destructive) { model.useExample() }
-            Button("取消", role: .cancel) {}
+        .alert(tr("用示例替换当前输入？"), isPresented: $confirmExample) {
+            Button(tr("使用示例"), role: .destructive) { model.useExample() }
+            Button(tr("取消"), role: .cancel) {}
         }
-        .alert("无法复制到剪贴板，请重试。", isPresented: $copyFailed) { Button("好", role: .cancel) {} }
-        .alert("剪贴板中没有可粘贴的文本", isPresented: $noClipboardText) {
-            Button("好", role: .cancel) {}
+        .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $copyFailed) { Button(tr("好"), role: .cancel) {} }
+        .alert(tr("剪贴板中没有可粘贴的文本"), isPresented: $noClipboardText) {
+            Button(tr("好"), role: .cancel) {}
         }
     }
 
@@ -87,7 +87,7 @@ struct WorkbenchView: View {
                 .frame(width: 50, height: 50)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text("文本工作台").font(.system(size: 23, weight: .bold))
+                Text(tr("文本工作台")).font(.system(size: 23, weight: .bold))
                 Label {
                     Text(privacyHint).lineLimit(1).truncationMode(.middle)
                 } icon: {
@@ -97,10 +97,10 @@ struct WorkbenchView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            Picker("处理方式", selection: Binding(get: { model.mode }, set: { model.select($0) })) {
-                Text("本地工具").tag(WorkbenchModel.Mode.local)
-                Text("本机 AI").tag(WorkbenchModel.Mode.onDevice)
-                Text("供应商 AI").tag(WorkbenchModel.Mode.agent)
+            Picker(tr("处理方式"), selection: Binding(get: { model.mode }, set: { model.select($0) })) {
+                Text(tr("本地工具")).tag(WorkbenchModel.Mode.local)
+                Text(tr("本机 AI")).tag(WorkbenchModel.Mode.onDevice)
+                Text(tr("供应商 AI")).tag(WorkbenchModel.Mode.agent)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -110,13 +110,13 @@ struct WorkbenchView: View {
     }
 
     private var privacyHint: String {
-        if isLocal { return "在本机实时处理，不联网，也不记录历史" }
-        if isDevice { return "仅使用 Apple 本机模型，不转发给供应商" }
-        guard let service else { return "选择供应商后即可使用，工作台不记录历史" }
+        if isLocal { return tr("在本机实时处理，不联网，也不记录历史") }
+        if isDevice { return tr("仅使用 Apple 本机模型，不转发给供应商") }
+        guard let service else { return tr("选择供应商后即可使用，工作台不记录历史") }
         let url = URL(string: service.endpointURLString)
         let host = url?.host ?? service.displayName
-        let warning = url?.scheme?.lowercased() == "http" ? "明文 HTTP · " : ""
-        return "\(warning)运行时只发送到 \(host)，不记录历史"
+        let warning = url?.scheme?.lowercased() == "http" ? tr("明文 HTTP · ") : ""
+        return tr("\(warning)运行时只发送到 \(host)，不记录历史")
     }
 
     private var tools: some View {
@@ -141,13 +141,13 @@ struct WorkbenchView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else if services.isEmpty {
-                Text(registry.enabledServices.isEmpty ? "尚未启用供应商" : "此 Agent 未选用任何供应商")
+                Text(registry.enabledServices.isEmpty ? tr("尚未启用供应商") : tr("此 Agent 未选用任何供应商"))
                     .foregroundStyle(.secondary)
-                Button(registry.enabledServices.isEmpty ? "配置供应商" : "编辑 Agent") {
+                Button(registry.enabledServices.isEmpty ? tr("配置供应商") : tr("编辑 Agent")) {
                     appState.openSettings(registry.enabledServices.isEmpty ? .services : .agents)
                 }
             } else {
-                Picker("供应商", selection: Binding(get: { service?.id }, set: { serviceID = $0 })) {
+                Picker(tr("所选供应商"), selection: Binding(get: { service?.id }, set: { serviceID = $0 })) {
                     ForEach(services) { service in
                         Text("\(service.displayName) · \(service.model)").tag(Optional(service.id))
                     }
@@ -165,7 +165,7 @@ struct WorkbenchView: View {
             if model.showingExample || model.input.isEmpty { model.useExample() }
             else { confirmExample = true }
         } label: {
-            Label("载入示例", systemImage: "doc.text")
+            Label(tr("载入示例"), systemImage: "doc.text")
         }
         .buttonStyle(.link)
     }
@@ -173,9 +173,9 @@ struct WorkbenchView: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Label("原文", systemImage: "text.alignleft").font(.headline)
+                Label(tr("原文"), systemImage: "text.alignleft").font(.headline)
                 if model.showingExample {
-                    Text("示例").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("示例")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if model.canRestore {
@@ -183,10 +183,10 @@ struct WorkbenchView: View {
                         model.restoreInput()
                         inputFocused = true
                     } label: {
-                        Label("撤销", systemImage: "arrow.uturn.backward")
+                        Label(tr("撤销"), systemImage: "arrow.uturn.backward")
                     }
                     .buttonStyle(.borderless)
-                    .help("恢复上一次操作前的原文")
+                    .help(tr("恢复上一次操作前的原文"))
                 }
                 Button {
                     if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
@@ -196,7 +196,7 @@ struct WorkbenchView: View {
                         noClipboardText = true
                     }
                 } label: {
-                    Label("粘贴", systemImage: "doc.on.clipboard")
+                    Label(tr("粘贴"), systemImage: "doc.on.clipboard")
                 }
                 .buttonStyle(.borderless)
                 Button {
@@ -207,15 +207,15 @@ struct WorkbenchView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.input.isEmpty)
-                .accessibilityLabel("清空输入")
-                .help("清空输入")
+                .accessibilityLabel(tr("清空输入"))
+                .help(tr("清空输入"))
             }
             .padding(.horizontal, 16)
             .frame(height: 46)
             Divider()
             ZStack(alignment: .topLeading) {
                 if model.input.isEmpty {
-                    Text("在这里输入或粘贴文本…")
+                    Text(tr("在这里输入或粘贴文本…"))
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 5)
                 }
@@ -223,7 +223,7 @@ struct WorkbenchView: View {
                     .scrollContentBackground(.hidden)
                     .autocorrectionDisabled()
                     .focused($inputFocused)
-                    .accessibilityLabel("原文")
+                    .accessibilityLabel(tr("原文"))
             }
             .font(textFont)
             .lineSpacing(5)
@@ -232,15 +232,15 @@ struct WorkbenchView: View {
             Divider()
             HStack {
                 if let count = model.inputCount {
-                    Text("\(count) 字符").foregroundStyle(.secondary).monospacedDigit()
+                    Text(tr("\(count) 字符")).foregroundStyle(.secondary).monospacedDigit()
                 } else if model.exceedsAgentLimit {
-                    Text("超过 12,000 字符").foregroundStyle(.orange)
+                    Text(tr("超过 12,000 字符")).foregroundStyle(.orange)
                 }
                 Spacer()
                 if isLocal {
-                    Label("实时预览", systemImage: "bolt.fill").foregroundStyle(.secondary)
+                    Label(tr("实时预览"), systemImage: "bolt.fill").foregroundStyle(.secondary)
                 } else if model.isRunning {
-                    Button("停止生成", action: model.stop)
+                    Button(tr("停止生成"), action: model.stop)
                         .keyboardShortcut(.cancelAction)
                 } else {
                     Button {
@@ -248,7 +248,7 @@ struct WorkbenchView: View {
                         if isDevice { model.runOnDevice(agent: agent) }
                         else if let service { model.run(agent: agent, service: service) }
                     } label: {
-                        Label("运行  ⌘↩", systemImage: "sparkles")
+                        Label(tr("运行  ⌘↩"), systemImage: "sparkles")
                     }
                     .keyboardShortcut(.return, modifiers: [.command])
                     .buttonStyle(.borderedProminent)
@@ -266,7 +266,7 @@ struct WorkbenchView: View {
     private var output: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Label("结果", systemImage: "checkmark.circle").font(.headline)
+                Label(tr("结果"), systemImage: "checkmark.circle").font(.headline)
                 if !model.changeSummary.isEmpty {
                     Text(model.changeSummary)
                         .font(.callout.monospacedDigit())
@@ -274,13 +274,13 @@ struct WorkbenchView: View {
                         .lineLimit(1)
                 }
                 if model.isRunning || model.isPreparing { ProgressView().controlSize(.small) }
-                if model.stopped { Text("已停止").font(.caption).foregroundStyle(.secondary) }
+                if model.stopped { Text(tr("已停止")).font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button {
                     model.replaceInput(with: model.result)
                     inputFocused = true
                 } label: {
-                    Label("用作原文", systemImage: "arrow.turn.up.left")
+                    Label(tr("用作原文"), systemImage: "arrow.turn.up.left")
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.result.isEmpty || model.isRunning || model.input.utf8.elementsEqual(model.result.utf8))
@@ -304,9 +304,9 @@ struct WorkbenchView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
-                        Button("重新检查") { Task { await model.checkDeviceModel() } }
+                        Button(tr("重新检查")) { Task { await model.checkDeviceModel() } }
                     } else if model.mode == .agent && services.isEmpty {
-                        Button("打开设置") {
+                        Button(tr("打开设置")) {
                             appState.openSettings(registry.enabledServices.isEmpty ? .services : .agents)
                         }
                     }
@@ -329,18 +329,18 @@ struct WorkbenchView: View {
             }
             Divider()
             HStack {
-                Text("\(model.resultCount) 字符").foregroundStyle(.secondary).monospacedDigit()
+                Text(tr("\(model.resultCount) 字符")).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button {
                     copied = PasteboardManager.shared.copy(model.result)
                     copyFailed = !copied
                 } label: {
-                    Label(copied ? "已复制" : "复制结果", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? tr("已复制") : tr("复制结果"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .buttonStyle(.borderedProminent)
                 .disabled(model.result.isEmpty)
-                .help("复制结果 (⇧⌘C)")
+                .help(tr("复制结果 (⇧⌘C)"))
             }
             .font(.callout)
             .padding(.horizontal, 16)
@@ -351,29 +351,29 @@ struct WorkbenchView: View {
     }
 
     private var outputHint: String {
-        if model.isPreparing { return "正在本机处理…" }
-        if model.issue != nil { return "请检查输入后重试" }
-        if isLocal { return "处理后的文本会显示在这里" }
+        if model.isPreparing { return tr("正在本机处理…") }
+        if model.issue != nil { return tr("请检查输入后重试") }
+        if isLocal { return tr("处理后的文本会显示在这里") }
         if isDevice {
-            if model.isRunning { return "正在本机生成…" }
+            if model.isRunning { return tr("正在本机生成…") }
             if !model.canRunOnDevice { return model.deviceStatus.hint }
-            return "按 ⌘↩ 在本机运行当前 Agent"
+            return tr("按 ⌘↩ 在本机运行当前 Agent")
         }
-        if model.isRunning { return "正在等待供应商响应…" }
-        if services.isEmpty { return "配置供应商后即可在这里试用 Agent" }
-        return "按 ⌘↩ 运行当前 Agent"
+        if model.isRunning { return tr("正在等待供应商响应…") }
+        if services.isEmpty { return tr("配置供应商后即可在这里试用 Agent") }
+        return tr("按 ⌘↩ 运行当前 Agent")
     }
 
     private var setupRow: some View {
         HStack(spacing: 16) {
-            Text("在其他应用中使用").font(.callout.weight(.medium))
+            Text(tr("在其他应用中使用")).font(.callout.weight(.medium))
             Spacer()
-            setupLink("辅助功能", ready: appState.hasAccessibilityPermission) {
+            setupLink(tr("辅助功能"), ready: appState.hasAccessibilityPermission) {
                 if appState.hasAccessibilityPermission { appState.openSettings(.general) }
                 else { appState.presentPermissionGuideIfNeeded() }
             }
-            setupLink("AI 供应商", ready: !registry.enabledServices.isEmpty) { appState.openSettings(.services) }
-            setupLink("Agent 快捷键", ready: !hotkeys.agentShortcutAssignments.isEmpty) { appState.openSettings(.agents) }
+            setupLink(tr("AI 供应商"), ready: !registry.enabledServices.isEmpty) { appState.openSettings(.services) }
+            setupLink(tr("Agent 快捷键"), ready: !hotkeys.agentShortcutAssignments.isEmpty) { appState.openSettings(.agents) }
         }
     }
 
@@ -388,7 +388,7 @@ struct WorkbenchView: View {
             .font(.callout)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(ready ? "已配置" : "待配置")
+        .accessibilityValue(ready ? tr("已配置") : tr("待配置"))
     }
 }
 

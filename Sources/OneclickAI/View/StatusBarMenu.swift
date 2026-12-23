@@ -67,7 +67,7 @@ struct StatusBarMenu: View {
     }
 
     private var displayedShortcutValue: String {
-        guard let assignment = displayedAgentAssignment else { return "未配置" }
+        guard let assignment = displayedAgentAssignment else { return tr("未配置") }
         return hotkeyManager.shortcutDescription(for: assignment)
     }
 
@@ -111,13 +111,13 @@ struct StatusBarMenu: View {
                         Button {
                             historyStore.isRecording.toggle()
                         } label: {
-                            Label(historyStore.isRecording ? "记录已开" : "不记历史",
+                            Label(historyStore.isRecording ? tr("记录已开") : tr("不记历史"),
                                   systemImage: historyStore.isRecording ? "clock" : "eye.slash")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("切换本机历史记录，不影响已有内容")
+                        .help(tr("切换本机历史记录，不影响已有内容"))
                     }
                     header
                     quickActionButton
@@ -128,12 +128,12 @@ struct StatusBarMenu: View {
                                 StatusBarController.shared.closePopover()
                                 appState.presentPermissionGuideIfNeeded()
                             } label: {
-                                Label("授权辅助功能以处理其他应用的选区", systemImage: "lock.shield")
+                                Label(tr("授权辅助功能以处理其他应用的选区"), systemImage: "lock.shield")
                                     .font(.callout)
                             }
                             .buttonStyle(.link)
                         } else {
-                            Text("先在其他应用中选中文本，再选择操作。").foregroundStyle(.secondary).font(.callout)
+                            Text(tr("先在其他应用中选中文本，再选择操作。")).foregroundStyle(.secondary).font(.callout)
                         }
                     } else {
                         overviewStrip(statistics.total)
@@ -168,8 +168,8 @@ struct StatusBarMenu: View {
                     openCurrentApplicationConfiguration()
                 } label: {
                     StatusMenuHeaderCard(
-                        title: "应用",
-                        value: currentApplication.map { compactApplicationName($0.displayName) } ?? "未检测到应用",
+                        title: tr("选中应用"),
+                        value: currentApplication.map { compactApplicationName($0.displayName) } ?? tr("未检测到应用"),
                         isSelected: false,
                         isInteractive: currentManagedPreset != nil
                     )
@@ -182,7 +182,7 @@ struct StatusBarMenu: View {
                 } label: {
                     StatusMenuHeaderCard(
                         title: "Agent",
-                        value: menuAgent?.name ?? "未选择",
+                        value: menuAgent?.name ?? tr("未选择"),
                         isSelected: activeHeaderEditor == .agent,
                         isInteractive: currentManagedPreset != nil
                     )
@@ -194,7 +194,7 @@ struct StatusBarMenu: View {
                     toggleHeaderEditor(.shortcut)
                 } label: {
                     StatusMenuHeaderCard(
-                        title: "快捷键",
+                        title: tr("快捷键"),
                         value: displayedShortcutValue,
                         isSelected: activeHeaderEditor == .shortcut,
                         isInteractive: currentManagedPreset != nil
@@ -207,7 +207,7 @@ struct StatusBarMenu: View {
                     toggleHeaderEditor(.resultHandling)
                 } label: {
                     StatusMenuHeaderCard(
-                        title: "AI 完成后动作",
+                        title: tr("AI 完成后动作"),
                         value: resultHandlingManager.mode(for: currentApplication).displayName,
                         isSelected: activeHeaderEditor == .resultHandling,
                         isInteractive: currentManagedPreset != nil
@@ -256,7 +256,7 @@ struct StatusBarMenu: View {
             }
             .buttonStyle(.plain)
             Menu {
-                Section("用 Agent 处理选区") {
+                Section(tr("用 Agent 处理选区")) {
                     ForEach(agentManager.agents) { agent in
                         Button(String(agent.name.prefix(26))) {
                             Task { await appState.processSelectionFromStatusMenu(in: currentApplication, trigger: .agent(agent.id)) }
@@ -264,7 +264,7 @@ struct StatusBarMenu: View {
                     }
                 }
                 if !workflowManager.workflows.isEmpty {
-                    Section("执行 HTTP 工作流") {
+                    Section(tr("执行 HTTP 工作流")) {
                         ForEach(workflowManager.workflows) { workflow in
                             Button(String(workflow.resolvedName.prefix(26))) {
                                 Task { await appState.processSelectionFromStatusMenu(in: currentApplication, trigger: .workflow(workflow.id)) }
@@ -279,20 +279,21 @@ struct StatusBarMenu: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(appState.isProcessing)
-            .help("选择其他 Agent 或工作流")
-            .accessibilityLabel("选择其他 Agent 或工作流")
+            .help(tr("选择其他 Agent 或工作流"))
+            .accessibilityLabel(tr("选择其他 Agent 或工作流"))
         }
     }
 
     private var quickTitle: String {
-        if appState.isProcessing { return "取消当前请求" }
-        if serviceRegistry.enabledServices.isEmpty { return "配置 AI 供应商" }
-        return "处理选区 · \(menuAgent?.name ?? "选择 Agent")"
+        if appState.isProcessing { return tr("取消当前请求") }
+        if serviceRegistry.enabledServices.isEmpty { return tr("配置 AI 供应商") }
+        let name = menuAgent?.name ?? tr("选择 Agent")
+        return tr("处理选区 · \(name)")
     }
 
     private var localActions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("本地工具", systemImage: "lock.fill")
+            Label(tr("本地工具"), systemImage: "lock.fill")
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
@@ -321,7 +322,7 @@ struct StatusBarMenu: View {
     private func overviewStrip(_ totals: HistoryStatistics.Counts) -> some View {
         HStack(spacing: StatusMenuStyle.compactSpacing) {
             StatusMenuSummaryCard(
-                title: "全部记录",
+                title: tr("全部记录"),
                 value: "\(historyStore.items.count)"
             )
             StatusMenuSummaryCard(
@@ -329,11 +330,11 @@ struct StatusBarMenu: View {
                 value: "\(totals.invocations)"
             )
             StatusMenuSummaryCard(
-                title: "自动写回",
+                title: tr("自动写回"),
                 value: "\(totals.autoApplied)"
             )
             StatusMenuSummaryCard(
-                title: "服务",
+                title: tr("服务"),
                 value: "\(serviceRegistry.enabledServices.count)"
             )
         }
@@ -343,10 +344,10 @@ struct StatusBarMenu: View {
         let columns = agentSummaryColumns(totals)
         return VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
             HStack {
-                Text("常用操作")
+                Text(tr("常用操作"))
                     .font(StatusMenuStyle.sectionTitleFont)
                 Spacer()
-                Text("\(trendRange.shortTitle) · \(totals.byAgent.count) 项")
+                Text(tr("\(trendRange.shortTitle) · \(totals.byAgent.count) 项"))
                     .font(StatusMenuStyle.metaFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -354,8 +355,8 @@ struct StatusBarMenu: View {
 
             if columns.isEmpty {
                 StatusMenuEmptyState(
-                    title: "暂无统计数据",
-                    message: "开始使用 OneclickAI 后，这里会显示最近 \(trendRange.shortTitle) 内最活跃的 Agent。"
+                    title: tr("暂无统计数据"),
+                    message: tr("开始使用 OneclickAI 后，这里会显示最近 \(trendRange.shortTitle) 内最活跃的 Agent。")
                 )
             } else {
                 HStack(alignment: .top, spacing: 0) {
@@ -387,17 +388,17 @@ struct StatusBarMenu: View {
         let peak = statistics.days.map { $0.counts[metric] }.max() ?? 0
         return VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
             HStack {
-                Text("历史趋势")
+                Text(tr("历史趋势"))
                     .font(StatusMenuStyle.sectionTitleFont)
                 Spacer()
                 Menu {
-                    Picker("时间范围", selection: $trendRangeRawValue) {
+                    Picker(tr("时间范围"), selection: $trendRangeRawValue) {
                         ForEach(StatusMenuTrendRange.allCases) { Text($0.title).tag($0.rawValue) }
                     }
-                    Picker("统计指标", selection: $trendMetricRawValue) {
+                    Picker(tr("统计指标"), selection: $trendMetricRawValue) {
                         ForEach(StatusMenuTrendMetric.allCases) { Text($0.title).tag($0.rawValue) }
                     }
-                    Picker("图表样式", selection: $chartStyleRawValue) {
+                    Picker(tr("图表样式"), selection: $chartStyleRawValue) {
                         ForEach(StatusMenuChartStyle.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } label: {
@@ -411,8 +412,8 @@ struct StatusBarMenu: View {
             Group {
                 if peak == 0 {
                     StatusMenuEmptyState(
-                        title: "暂无趋势数据",
-                        message: "完成一次 AI 处理后，这里会自动累计近 \(trendRange.shortTitle) 的调用趋势。"
+                        title: tr("暂无趋势数据"),
+                        message: tr("完成一次 AI 处理后，这里会自动累计近 \(trendRange.shortTitle) 的调用趋势。")
                     )
                     .frame(maxWidth: .infinity)
                     .frame(height: StatusMenuStyle.trendContentHeight)
@@ -421,21 +422,21 @@ struct StatusBarMenu: View {
                         switch chartStyle {
                         case .line:
                             LineMark(
-                                x: .value("日期", point.date),
-                                y: .value("次数", point.counts[metric])
+                                x: .value(tr("日期"), point.date),
+                                y: .value(tr("次数"), point.counts[metric])
                             )
                             .interpolationMethod(.linear)
                             .foregroundStyle(Color.accentColor)
 
                             PointMark(
-                                x: .value("日期", point.date),
-                                y: .value("次数", point.counts[metric])
+                                x: .value(tr("日期"), point.date),
+                                y: .value(tr("次数"), point.counts[metric])
                             )
                             .foregroundStyle(Color.accentColor)
                         case .bar:
                             BarMark(
-                                x: .value("日期", point.date),
-                                y: .value("次数", point.counts[metric])
+                                x: .value(tr("日期"), point.date),
+                                y: .value(tr("次数"), point.counts[metric])
                             )
                             .foregroundStyle(Color.accentColor.gradient)
                             .cornerRadius(6)
@@ -459,10 +460,10 @@ struct StatusBarMenu: View {
             .statusMenuSectionSurface()
 
             HStack {
-                Text("总计 \(statistics.total[metric])")
+                Text(tr("总计 \(statistics.total[metric])"))
                     .font(StatusMenuStyle.bodyFont)
                 Spacer()
-                Text("单日峰值 \(peak)")
+                Text(tr("单日峰值 \(peak)"))
                     .font(StatusMenuStyle.metaFont)
                     .foregroundStyle(.secondary)
             }
@@ -475,7 +476,7 @@ struct StatusBarMenu: View {
                 StatusBarController.shared.closePopover()
                 appState.openSettings(.workbench)
             } label: {
-                Label("工作台", systemImage: "rectangle.split.2x1")
+                Label(tr("工作台"), systemImage: "rectangle.split.2x1")
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
                     .statusMenuSmallButtonSurface()
@@ -493,7 +494,7 @@ struct StatusBarMenu: View {
                     .statusMenuSmallButtonSurface()
             }
             .buttonStyle(.plain)
-            .help("打开设置")
+            .help(tr("打开设置"))
 
             Spacer()
 
@@ -507,7 +508,7 @@ struct StatusBarMenu: View {
                     .statusMenuSmallButtonSurface()
             }
             .buttonStyle(.plain)
-            .help("打开历史记录")
+            .help(tr("打开历史记录"))
 
             Spacer().frame(width: 2)
 
@@ -515,7 +516,7 @@ struct StatusBarMenu: View {
                 StatusBarController.shared.closePopover()
                 NSApp.terminate(nil)
             } label: {
-                Text("退出应用")
+                Text(tr("退出应用"))
                     .font(StatusMenuStyle.bodyFont)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
@@ -550,7 +551,7 @@ struct StatusBarMenu: View {
     private func headerQuickEditor(for editor: StatusMenuHeaderEditor, preset: KnownApplicationPreset) -> some View {
         switch editor {
         case .agent:
-            StatusMenuQuickEditorCard(title: "当前应用 Agent", trailingTitle: "打开应用页") {
+            StatusMenuQuickEditorCard(title: tr("当前应用 Agent"), trailingTitle: tr("打开应用页")) {
                 openCurrentApplicationConfiguration()
             } content: {
                 StatusMenuSelectionGroup {
@@ -571,8 +572,8 @@ struct StatusBarMenu: View {
             }
         case .shortcut:
             StatusMenuQuickEditorCard(
-                title: "当前 Agent 快捷键",
-                trailingTitle: displayedAgentAssignment.map { $0.isGlobal ? "打开 Agent 页" : "打开应用页" },
+                title: tr("当前 Agent 快捷键"),
+                trailingTitle: displayedAgentAssignment.map { $0.isGlobal ? tr("打开 Agent 页") : tr("打开应用页") },
                 trailingAction: {
                     if displayedAgentAssignment?.isGlobal == true {
                         StatusBarController.shared.closePopover()
@@ -596,14 +597,14 @@ struct StatusBarMenu: View {
                                 .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
 
                                 StatusMenuSelectionChip(
-                                    title: "组合键",
+                                    title: tr("组合键"),
                                     isSelected: assignment.mode == .keyboardShortcut,
                                     fillsWidth: false
                                 ) {
                                     hotkeyManager.updateAgentShortcutMode(assignment.id, mode: .keyboardShortcut)
                                 }
                                 StatusMenuShortcutSettingChip(
-                                    title: "设置快捷键",
+                                    title: tr("设置快捷键"),
                                     name: hotkeyManager.keyboardShortcutName(for: assignment),
                                     shortcutText: hotkeyManager.shortcutDescription(for: assignment),
                                     isEnabled: assignment.mode == .keyboardShortcut,
@@ -624,19 +625,19 @@ struct StatusBarMenu: View {
                             }
                         }
                     } else {
-                        Text("此 Agent 没有快捷键。可直接使用菜单栏处理选区，或在应用页设置快捷键。")
+                        Text(tr("此 Agent 没有快捷键。可直接使用菜单栏处理选区，或在应用页设置快捷键。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
         case .resultHandling:
-            StatusMenuQuickEditorCard(title: "完成后动作") {
+            StatusMenuQuickEditorCard(title: tr("完成后动作")) {
                 StatusMenuSelectionGroup {
                     StatusMenuHorizontalSelectionStrip {
                         ForEach(AIResultHandlingAppOption.allCases) { option in
                             StatusMenuSelectionChip(
-                                title: option == .followGlobal ? "跟随全局" : option.resolvedMode?.displayName ?? option.rawValue,
+                                title: option == .followGlobal ? tr("跟随全局") : option.resolvedMode?.displayName ?? option.rawValue,
                                 isSelected: resultHandlingManager.option(for: preset) == option,
                                 fillsWidth: false
                             ) {
@@ -660,7 +661,7 @@ struct StatusBarMenu: View {
         if let name, !name.isEmpty {
             return name
         }
-        return "未命名 Agent"
+        return tr("未命名 Agent")
     }
 
     private func openCurrentApplicationConfiguration() {
@@ -1056,7 +1057,7 @@ private struct StatusMenuShortcutSettingChip: View {
                 .scaleEffect(0.84)
                 .fixedSize()
             } else {
-                Text(shortcutText == ShortcutMode.keyboardShortcut.displayName ? "待录制" : shortcutText)
+                Text(shortcutText == ShortcutMode.keyboardShortcut.displayName ? tr("待录制") : shortcutText)
                     .font(StatusMenuStyle.smallLabelFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

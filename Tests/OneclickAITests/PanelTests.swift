@@ -10,7 +10,7 @@ struct PanelTests {
         agents[1].name = "  Proofread  "
         let options = ResultPanelAgentOption.options(for: agents + [agents[0]])
         #expect(options.map(\.id) == agents.map(\.id))
-        #expect(options[0].name == "未命名 Agent")
+        #expect(options[0].name == tr("未命名 Agent"))
         #expect(options[1].name == "Proofread")
     }
 
@@ -67,13 +67,13 @@ struct PanelTests {
         #expect(state.activeActionText == "  Write back\n")
         #expect(state.serviceGroups.isEmpty)
         state.copyActiveResult()
-        #expect(state.copyTitle == "已复制")
+        #expect(state.copyTitle == tr("已复制"))
         #expect(board.string(forType: .string) == "Display")
         state.actionText = ""
         #expect(state.activeActionText.isEmpty)
         #expect(!state.actionsEnabled && state.canCopy)
         state.clearContent()
-        #expect(state.copyTitle == "复制" && !state.canCopy)
+        #expect(state.copyTitle == tr("复制") && !state.canCopy)
     }
 
     @Test func primaryAdoptionAndStaleCallbacks() {
