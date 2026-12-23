@@ -9,8 +9,16 @@ final class WorkflowTestModel: ObservableObject {
 
     @Published var mode = Mode.offline { didSet { reset() } }
     @Published var input = "" { didSet { reset() } }
-    @Published var sample = "" { didSet { reset() } }
+    @Published var sample = "" {
+        didSet {
+            sampleRevision += 1
+            reset()
+        }
+    }
+    private(set) var sampleRevision = 0
+    let offlineOnly: Bool
     @Published private(set) var isRunning = false
+    @Published private(set) var completedRuns = 0
     @Published private(set) var requestBody: String?
     @Published private(set) var response: CustomWorkflowPreviewResult?
     @Published private var unmapped: String?
@@ -19,6 +27,10 @@ final class WorkflowTestModel: ObservableObject {
     @Published private(set) var failed = false
 
     private var task: Task<Void, Never>?
+
+    init(offlineOnly: Bool = false) {
+        self.offlineOnly = offlineOnly
+    }
 
     func reset() {
         task?.cancel()
@@ -41,7 +53,7 @@ final class WorkflowTestModel: ObservableObject {
         guard !isRunning else { return }
         reset()
         let selection = Self.selection(input)
-        let mode = mode
+        let mode: Mode = offlineOnly ? .offline : mode
         let sample = sample
         isRunning = true
         task = Task { [weak self] in
@@ -49,6 +61,7 @@ final class WorkflowTestModel: ObservableObject {
                 if !Task.isCancelled {
                     self?.isRunning = false
                     self?.task = nil
+                    self?.completedRuns += 1
                 }
             }
             do {

@@ -14,13 +14,7 @@ struct CustomWorkflowSettingsTab: View {
             VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
                 HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
                     Button {
-                        searchText = ""
-                        let newWorkflow = CustomWorkflow(
-                            name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")
-                        )
-                        customWorkflowManager.upsert(newWorkflow)
-                        selectedWorkflowID = newWorkflow.id
-                        appState.selectedWorkflowSettingsID = newWorkflow.id
+                        create(CustomWorkflow(name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")))
                     } label: {
                         Label(tr("新增工作流"), systemImage: "plus")
                     }
@@ -106,6 +100,8 @@ struct CustomWorkflowSettingsTab: View {
                 if let selectedWorkflowBinding {
                     CustomWorkflowConfigurationDetailView(workflow: selectedWorkflowBinding)
                         .id(selectedWorkflowID)
+                } else if customWorkflowManager.workflows.isEmpty {
+                    WorkflowExampleView(create: create)
                 } else {
                     SettingsEmptyStateView(
                         title: tr("请选择工作流"),
@@ -140,6 +136,13 @@ struct CustomWorkflowSettingsTab: View {
         .onChange(of: searchText) { _ in
             synchronizeSelectedWorkflow()
         }
+    }
+
+    private func create(_ workflow: CustomWorkflow) {
+        searchText = ""
+        customWorkflowManager.upsert(workflow)
+        selectedWorkflowID = workflow.id
+        appState.selectedWorkflowSettingsID = workflow.id
     }
 
     private var filteredWorkflows: [CustomWorkflow] {
@@ -216,8 +219,33 @@ private struct CustomWorkflowConfigurationDetailView: View {
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @Binding var workflow: CustomWorkflow
     @StateObject private var tester = WorkflowTestModel()
+    @ViewState private var testing = false
+    @ViewState private var templateEditor = NativeTextPane.Editor()
+    @ViewState private var insertFailed = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker(tr("工作流"), selection: $testing) {
+                Text(tr("基础配置")).tag(false)
+                Text(tr("测试工作流")).tag(true)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 340)
+            .padding(.horizontal, 14)
+            if testing {
+                WorkflowTestView(workflow: $workflow, model: tester)
+                    .padding(.horizontal, 14)
+            } else {
+                configuration
+            }
+        }
+        .onChange(of: workflow) { _ in
+            if !testing { tester.mode = .offline }
+        }
+    }
+
+    private var configuration: some View {
         Form {
             Section {
                 if let globalShortcutAssignment {
@@ -306,19 +334,36 @@ private struct CustomWorkflowConfigurationDetailView: View {
 
             Section(tr("请求体模板")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextEditor(text: $workflow.requestBodyTemplate)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(minHeight: 220)
-                        .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color(nsColor: .controlBackgroundColor))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-                        )
-
+                    HStack {
+                        Menu {
+                            ForEach(workflowVariableItems) { item in
+                                Button {
+                                    insertWorkflowVariable(item.token)
+                                } label: {
+                                    Text(verbatim: item.title + "  " + item.token)
+                                }
+                            }
+                        } label: {
+                            Label(tr("一键插入变量"), systemImage: "plus.circle")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        Spacer()
+                        if insertFailed {
+                            Text(tr("请先完成输入，再插入变量。")).font(.caption).foregroundStyle(.orange)
+                        }
+                    }
+                    NativeTextPane(text: workflow.requestBodyTemplate, monospaced: true, label: tr("请求体模板"),
+                                   pointSize: 13, inset: NSSize(width: 8, height: 10), editor: templateEditor) { text in
+                        insertFailed = false
+                        workflow.requestBodyTemplate = text
+                    }
+                    .frame(minHeight: 150)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.15)))
+                    Text(tr("在光标处插入，或替换选中的内容。点击变量内部可以更换变量。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Text(requestBodyTemplatePrimaryHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -326,41 +371,6 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
-
-            Section(tr("一键插入变量")) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
-                    ForEach(workflowVariableItems) { item in
-                        Button {
-                            insertWorkflowVariable(item.token)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title)
-                                    .font(.callout.weight(.medium))
-                                Text(item.token)
-                                    .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color(nsColor: .controlBackgroundColor))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Text(tr("点击即可把变量插入到请求体模板末尾，方便快速组装请求内容。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section(tr("响应映射")) {
@@ -395,7 +405,11 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             }
 
-            WorkflowTestSection(workflow: workflow, model: tester)
+            Button {
+                testing = true
+            } label: {
+                Label(tr("打开本地预览"), systemImage: "play.circle")
+            }
         }
         .formStyle(.grouped)
     }
@@ -479,13 +493,10 @@ private struct CustomWorkflowConfigurationDetailView: View {
     }
 
     private func insertWorkflowVariable(_ token: String) {
-        let trimmedTemplate = workflow.requestBodyTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedTemplate.isEmpty {
-            workflow.requestBodyTemplate = token
-            return
+        let source = workflow.requestBodyTemplate
+        insertFailed = !templateEditor.insert(token, in: source) { selection in
+            RequestTemplateRenderer.insertionRange(in: source, selection: selection)
         }
-
-        workflow.requestBodyTemplate += workflow.requestBodyTemplate.hasSuffix("\n") ? token : "\n\(token)"
     }
 
     private var workflowVariableItems: [WorkflowVariableInsertItem] {
@@ -543,7 +554,7 @@ private struct WorkflowHeaderRow: View {
 }
 
 private struct WorkflowVariableInsertItem: Identifiable {
-    let id = UUID()
+    var id: String { token }
     let title: String
     let token: String
 }

@@ -17,6 +17,20 @@ struct NativeTextPane: NSViewRepresentable {
     final class Editor {
         weak var view: NSTextView?
 
+        /// Route programmatic insertions through the native undo manager.
+        @discardableResult
+        func insert(_ token: String, in source: String, replacing range: (NSRange) -> NSRange?) -> Bool {
+            guard let view, view.isEditable, !view.hasMarkedText(),
+                  WorkbenchText.equal(view.string, source), let target = range(view.selectedRange()),
+                  target.location != NSNotFound, Range(target, in: source) != nil else { return false }
+            focus()
+            view.breakUndoCoalescing()
+            view.insertText(token, replacementRange: target)
+            view.breakUndoCoalescing()
+            view.scrollRangeToVisible(view.selectedRange())
+            return true
+        }
+
         func focus(selecting range: NSRange? = nil) {
             guard let view else { return }
             view.window?.makeFirstResponder(view)

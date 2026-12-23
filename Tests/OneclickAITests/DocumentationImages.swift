@@ -144,18 +144,22 @@ func renderDocumentationImages() async throws {
                                    responseDisplayPath: "summary", responseApplyPath: "text"))
     try await capture(environment(CustomWorkflowSettingsTab().padding(12)), name: "workflow", width: 800, height: 470, dark: false)
 
-    let example = CustomWorkflow(name: "Review", requestBodyTemplate: #"{"note":{{selection.rawText}}}"#,
-                                 responseDisplayPath: "summary", responseApplyPath: "text", responseErrorPath: "error")
+    let example = WorkflowExample.template
     let tester = WorkflowTestModel()
-    tester.input = english ? "The design review is on Friday." : "本周五进行设计评审。"
-    tester.sample = english
-        ? #"{"summary":"Design review","text":"Friday at 3 pm","error":null}"#
-        : #"{"summary":"设计评审","text":"周五下午三点","error":null}"#
+    tester.input = WorkflowExample.input
+    tester.sample = WorkflowExample.json
     tester.start(CustomWorkflowService(workflow: example, vault: fixture.vault))
     while tester.isRunning { try await Task.sleep(for: .milliseconds(5)) }
     try #require(tester.response != nil && fixture.backend.accessCount == 0)
-    let section = Form { WorkflowTestSection(workflow: example, model: tester) }.formStyle(.grouped)
-    try await capture(section, name: "mapping", width: 658, height: 586, dark: false)
+    let section = WorkflowTestView(workflow: .constant(example), model: tester).padding(12)
+    try await capture(section, name: "mapping", width: 670, height: 602, dark: false)
+    try await capture(WorkflowExampleView(create: { _ in }), name: "workflow-empty", width: 448, height: 460, dark: false)
+    var nested = example
+    nested.responseDisplayPath = "records[0].translations[0].message.content"
+    let longFields = WorkflowTestModel()
+    longFields.sample = #"{"records":[{"translations":[{"message":{"content":"sample"}}]}]}"#
+    let compact = WorkflowTestView(workflow: .constant(nested), model: longFields).padding(10)
+    try await capture(compact, name: "workflow-fields", width: 435, height: 460, dark: false)
 
     let panel = ResultPanelState()
     let first = ResultPanelServiceGroup(serviceName: "Local", providerName: "Ollama",

@@ -73,6 +73,34 @@ enum RequestTemplateContext {
 enum RequestTemplateRenderer {
     private static let placeholderRegex = try! NSRegularExpression(pattern: #"\{\{\s*([^}]+?)\s*\}\}"#)
 
+    /// Use the renderer's actual token grammar. A selection wins, a caret
+    /// inside a token swaps it, and an empty new editor targets its sample.
+    static func insertionRange(in template: String, selection: NSRange) -> NSRange? {
+        let text = template as NSString
+        func isBoundary(_ offset: Int) -> Bool {
+            offset == text.length || text.rangeOfComposedCharacterSequence(at: offset).location == offset
+        }
+        guard selection.location != NSNotFound, selection.location >= 0,
+              selection.length >= 0, selection.location <= text.length,
+              selection.length <= text.length - selection.location,
+              isBoundary(selection.location), isBoundary(NSMaxRange(selection)) else { return nil }
+        guard selection.length == 0 else { return selection }
+        let full = NSRange(template.startIndex..., in: template)
+        if selection.location == 0 && template == CustomWorkflow.defaultBodyTemplate {
+            return placeholderRegex.firstMatch(in: template, range: full)?.range ?? selection
+        }
+        var result = selection
+        placeholderRegex.enumerateMatches(in: template, range: full) { match, _, stop in
+            guard let match else { return }
+            if selection.location <= match.range.location { stop.pointee = true }
+            else if selection.location < NSMaxRange(match.range) {
+                result = match.range
+                stop.pointee = true
+            }
+        }
+        return result
+    }
+
     static func render(
         template: String,
         context: [String: Any],

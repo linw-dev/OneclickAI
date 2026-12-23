@@ -523,7 +523,8 @@
 "继续新增请求头" = "Add another header";
 "请求体模板" = "Request body template";
 "一键插入变量" = "Insert a variable";
-"点击即可把变量插入到请求体模板末尾，方便快速组装请求内容。" = "Select a variable to append it to the template.";
+"在光标处插入，或替换选中的内容。点击变量内部可以更换变量。" = "Insert at the cursor or replace a selection. Click inside a variable to swap it.";
+"请先完成输入，再插入变量。" = "Finish editing before inserting a variable.";
 "响应映射" = "Response mapping";
 "结果窗口显示字段路径（留空则显示整包 JSON）" = "Display path (blank for the full JSON)";
 "写回 / 增添字段路径（留空则沿用显示字段）" = "Replace or append path (blank for the displayed result)";
@@ -800,3 +801,13 @@
 "%@无效，请检查语法。" = "Invalid %@. Check the syntax.";
 "字段路径无效，请使用 data[0].text 这样的格式。" = "Invalid field path. Use a path like data[0].text.";
 "文本响应不是有效的 UTF-8，已停止写回。" = "The text response is invalid UTF-8. Write-back stopped.";
+"评审草稿" = "Review a draft";
+"本周五进行设计评审。" = "The design review is on Friday.";
+"试用离线示例" = "Try a workflow offline";
+"从模板创建" = "Use template";
+"仅保存模板和字段路径。测试文本和响应不会保存。" = "Save just the template and field paths. Test input and responses stay out of settings.";
+"示例仅供本地试用。创建时只保留模板和字段路径，地址留空。" = "Edit this sample locally. Creating a workflow saves only the template and field paths, with no URL.";
+"整包 JSON" = "Full JSON";
+"沿用显示字段" = "Use display field";
+"不检查" = "None";
+"打开本地预览" = "Open offline preview";

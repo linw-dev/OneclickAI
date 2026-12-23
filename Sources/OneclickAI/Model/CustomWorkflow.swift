@@ -1,6 +1,12 @@
 import Foundation
 
 struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
+    static let defaultBodyTemplate = """
+    {
+      "text": {{selection.processed.text}}
+    }
+    """
+
     var id: UUID
     var name: String
     var endpointURL: String
@@ -44,11 +50,7 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
         responseTextExtractionMode: CustomWorkflowTextExtractionMode = .fullText,
         allowsInsecureTLS: Bool = false,
         customHeaders: [CustomWorkflowHeader] = [],
-        requestBodyTemplate: String = """
-        {
-          "text": {{selection.processed.text}}
-        }
-        """,
+        requestBodyTemplate: String = CustomWorkflow.defaultBodyTemplate,
         responseDisplayPath: String = "",
         responseApplyPath: String = "",
         responseErrorPath: String = ""
@@ -79,11 +81,7 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
         responseTextExtractionMode = try container.decodeIfPresent(CustomWorkflowTextExtractionMode.self, forKey: .responseTextExtractionMode) ?? .fullText
         allowsInsecureTLS = try container.decodeIfPresent(Bool.self, forKey: .allowsInsecureTLS) ?? false
         customHeaders = try container.decodeIfPresent([CustomWorkflowHeader].self, forKey: .customHeaders) ?? []
-        requestBodyTemplate = try container.decodeIfPresent(String.self, forKey: .requestBodyTemplate) ?? """
-        {
-          "text": {{selection.processed.text}}
-        }
-        """
+        requestBodyTemplate = try container.decodeIfPresent(String.self, forKey: .requestBodyTemplate) ?? CustomWorkflow.defaultBodyTemplate
         responseDisplayPath = try container.decodeIfPresent(String.self, forKey: .responseDisplayPath) ?? ""
         responseApplyPath = try container.decodeIfPresent(String.self, forKey: .responseApplyPath) ?? ""
         responseErrorPath = try container.decodeIfPresent(String.self, forKey: .responseErrorPath) ?? ""
