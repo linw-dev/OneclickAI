@@ -3,6 +3,7 @@ import Foundation
 enum HTTPTransport {
     // Reuse connections, never cookies or credentials, between invocations.
     static let shared = makeSession()
+    static let bodyLimit = 8 * 1_024 * 1_024
 
     static func makeSession(delegate: URLSessionDelegate? = nil) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
@@ -21,7 +22,7 @@ enum HTTPTransport {
     /// Reject unsuccessful responses before consuming an error page. Count
     /// decoded bytes as well, since length can be absent or refer to compressed data.
     static func readBody(
-        for request: URLRequest, in session: URLSession, limit: Int,
+        for request: URLRequest, in session: URLSession, limit: Int = bodyLimit,
         validate: (HTTPURLResponse) throws -> Void
     ) async throws -> Data {
         try Task.checkCancellation()

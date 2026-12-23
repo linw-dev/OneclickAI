@@ -43,9 +43,6 @@ final class OpenAICompatibleService: Sendable {
         var apiKey = ""
     }
 
-    private static let transientHTTPStatuses: Set<Int> = [408, 429, 500, 502, 503, 504]
-    private static let transientRetryLimit = 2
-
     private let config: AIServiceConfig
     private let session: URLSession
     private let vault: CredentialVault
@@ -82,15 +79,8 @@ final class OpenAICompatibleService: Sendable {
             } else {
                 _ = try await client.executeStandardRequest(text: "ping", agent: agent, options: options)
             }
-        } catch AIServiceError.httpError(let status, _) {
-            let hint = switch status {
-            case 400: tr("请检查模型名称、流式输出或 Structured Output 兼容性。")
-            case 401, 403: tr("请确认 API Key 已保存，并检查 Header 和模型权限。")
-            case 404: tr("请确认 Base URL 和模型名称。")
-            case 429: tr("请求过于频繁或额度不足。")
-            default: tr("未收到可用的响应，请检查接口和网络。")
-            }
-            throw AIServiceError.httpError(status, hint)
+        } catch let failure as ProviderHTTPFailure {
+            throw failure.userFacing
         }
     }
 
@@ -153,83 +143,31 @@ final class OpenAICompatibleService: Sendable {
     ) async throws -> AIServiceExecutionResult {
         let attempts = compatibilityAttempts(for: initialOptions)
         let apiKey = try await authorizationKey()
-        var lastError: Error?
-
-        for (index, attempt) in attempts.enumerated() {
-            var options = attempt
-            options.apiKey = apiKey
-            do {
-                return try await executeWithTransientRetries(
-                    text: text,
-                    agent: agent,
-                    options: options,
-                    onUpdate: onUpdate
-                )
-            } catch let AIServiceError.httpError(status, body) {
-                lastError = enrichHTTPError(status: status, body: body, options: options)
-                let isLastAttempt = index == attempts.count - 1
-                let canRetryCompatibility = status == 400 && !isLastAttempt
-                if !canRetryCompatibility {
-                    throw lastError!
-                }
-            } catch {
-                lastError = error
-                throw error
-            }
-        }
-
-        throw lastError ?? AIServiceError.noEnabledService
-    }
-
-    private func executeWithTransientRetries(
-        text: String,
-        agent: AIAgent,
-        options: RequestOptions,
-        onUpdate: Preview?
-    ) async throws -> AIServiceExecutionResult {
-        var lastError: Error?
-
-        for retryIndex in 0 ... Self.transientRetryLimit {
+        var index = 0
+        var retries = 0
+        while true {
             try Task.checkCancellation()
+            var options = attempts[index]
+            options.apiKey = apiKey
             do {
                 if options.stream {
                     return try await executeStreamRequest(
-                        text: text,
-                        agent: agent,
-                        options: options,
-                        onUpdate: onUpdate ?? { _ in }
+                        text: text, agent: agent, options: options, onUpdate: onUpdate ?? { _ in }
                     )
                 }
                 return try await executeStandardRequest(text: text, agent: agent, options: options)
-            } catch let error as AIServiceError {
-                lastError = error
-                guard shouldRetryTransiently(for: error), retryIndex < Self.transientRetryLimit else {
-                    throw error
+            } catch let failure as ProviderHTTPFailure {
+                try Task.checkCancellation()
+                if failure.status == 400 && index + 1 < attempts.count {
+                    index += 1
+                } else if let delay = failure.delay(forRetry: retries) {
+                    retries += 1
+                    try await Task.sleep(for: delay)
+                } else {
+                    throw failure.userFacing
                 }
-                try await Task.sleep(nanoseconds: transientRetryDelayNanoseconds(for: retryIndex))
-            } catch {
-                throw error
             }
         }
-
-        throw lastError ?? AIServiceError.noEnabledService
-    }
-
-    private func shouldRetryTransiently(for error: AIServiceError) -> Bool {
-        switch error {
-        case let .httpError(status, _):
-            return Self.transientHTTPStatuses.contains(status)
-        case .emptyResponse:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func transientRetryDelayNanoseconds(for retryIndex: Int) -> UInt64 {
-        let baseDelayMilliseconds = [350, 900, 1600]
-        let clampedIndex = min(retryIndex, baseDelayMilliseconds.count - 1)
-        return UInt64(baseDelayMilliseconds[clampedIndex]) * 1_000_000
     }
 
     private func compatibilityAttempts(for initialOptions: RequestOptions) -> [RequestOptions] {
@@ -255,8 +193,7 @@ final class OpenAICompatibleService: Sendable {
 
     private func executeStandardRequest(text: String, agent: AIAgent, options: RequestOptions) async throws -> AIServiceExecutionResult {
         let request = try makeRequest(text: text, agent: agent, options: options)
-        let (data, response) = try await session.data(for: request)
-        try validate(response: response, data: data)
+        let data = try await HTTPTransport.readBody(for: request, in: session, validate: ProviderHTTPFailure.validate)
         try Task.checkCancellation()
         let content = try CompletionDecoder.content(in: data) ?? ""
         let result = try CompletionDecoder.finalize(content, structured: options.structuredOutput)
@@ -271,23 +208,24 @@ final class OpenAICompatibleService: Sendable {
     ) async throws -> AIServiceExecutionResult {
         let request = try makeRequest(text: text, agent: agent, options: options)
         let (bytes, response) = try await session.bytes(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
-        if !(200..<300).contains(httpResponse.statusCode) {
-            var errorBody = Data()
-            for try await byte in bytes.prefix(8_192) { errorBody.append(byte) }
-            try validate(response: response, data: errorBody)
-        }
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
+        try ProviderHTTPFailure.validate(http)
 
+        var lines = StreamLines()
+        guard http.expectedContentLength <= Int64(lines.maximumBody) else { throw HTTPTransport.responseTooLarge }
         var stream = CompletionStream(structured: options.structuredOutput)
-        lines: for try await line in bytes.lines {
+        reading: for try await byte in bytes {
+            guard let line = try lines.receive(byte) else { continue }
             try Task.checkCancellation()
             switch try stream.receive(line) {
             case .skip: break
             case .preview(let text): await onUpdate(text)
-            case .done: break lines
+            case .done: break reading
             }
         }
         try Task.checkCancellation()
+        if let last = try lines.flush() { _ = try stream.receive(last) }
         let result = try stream.finish()
         return .init(text: result.text, service: config, rawText: result.raw)
     }
@@ -418,73 +356,6 @@ final class OpenAICompatibleService: Sendable {
             return agent.maxTokensEnabled ? agent.maxTokens : nil
         default:
             return nil
-        }
-    }
-
-    private func enrichHTTPError(status: Int, body: String, options: RequestOptions) -> AIServiceError {
-        let message = summarizeErrorBody(body)
-        let sanitized = options.apiKey.isEmpty ? message : message.replacingOccurrences(of: options.apiKey, with: "••••")
-        let summary = String(sanitized.prefix(500))
-        if (300..<400).contains(status) {
-            return .httpError(status, tr("出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。"))
-        }
-        if status == 401 || status == 403 {
-            return .httpError(status, tr("请检查 API Key、Header 与模型访问权限。"))
-        }
-
-        guard status == 400 else {
-            var reasons: [String] = []
-            if Self.transientHTTPStatuses.contains(status) {
-                reasons.append(tr("上游服务当前繁忙或网关暂时不可用，通常稍后重试会恢复"))
-            }
-            let hint = reasons.isEmpty ? "" : tr("\n可能原因：\n- ") + reasons.joined(separator: "\n- ")
-            return .httpError(status, summary + hint)
-        }
-
-        var reasons: [String] = []
-        if config.providerKind == .cliProxyAPI {
-            reasons.append(tr("CLIProxyAPI 只接受它当前已暴露的模型名；请先请求 /v1/models 确认 model 是否存在"))
-            reasons.append(tr("CLIProxyAPI 官方默认地址通常是 http://127.0.0.1:8317/v1"))
-        }
-        if options.structuredOutput {
-            reasons.append(tr("当前服务或上游模型可能不支持 response_format/json_schema"))
-        }
-        if options.stream {
-            reasons.append(tr("当前服务可能拒绝流式参数，已自动尝试过降级为非流式"))
-        }
-
-        let hint = reasons.isEmpty ? "" : tr("\n可能原因：\n- ") + reasons.joined(separator: "\n- ")
-        return .httpError(status, summary + hint)
-    }
-
-    private func summarizeErrorBody(_ body: String) -> String {
-        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return tr("上游返回空响应体") }
-        if trimmed == "<empty body>" {
-            return tr("上游返回空响应体")
-        }
-        guard let data = trimmed.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return trimmed
-        }
-
-        if let error = object["error"] as? [String: Any],
-           let message = error["message"] as? String {
-            return message
-        }
-        if let message = object["message"] as? String {
-            return message
-        }
-        return trimmed
-    }
-
-    private func validate(response: URLResponse, data: Data) throws {
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AIServiceError.invalidResponse
-        }
-        guard (200 ..< 300).contains(httpResponse.statusCode) else {
-            let body = String(data: data, encoding: .utf8) ?? "<empty body>"
-            throw AIServiceError.httpError(httpResponse.statusCode, body)
         }
     }
 }

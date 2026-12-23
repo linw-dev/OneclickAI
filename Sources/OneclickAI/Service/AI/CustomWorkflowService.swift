@@ -81,16 +81,10 @@ final class CustomWorkflowService: Sendable {
         let saved = try await vault.values(workflow.references, for: workflow.trimmedEndpointURL, in: .workflows)
         try Task.checkCancellation()
         let request = try makeRequest(bodyData: renderedRequestBody.data, saved: saved)
-        let (data, response) = try await session.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AIServiceError.invalidResponse
-        }
-
-        try Task.checkCancellation()
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            // A gateway can echo authorization headers, URLs and input in its error page.
-            throw AIServiceError.httpError(httpResponse.statusCode, tr("请检查工作流地址、请求格式和鉴权配置。"))
+        let data = try await HTTPTransport.readBody(for: request, in: session) { http in
+            guard (200..<300).contains(http.statusCode) else {
+                throw AIServiceError.httpError(http.statusCode, tr("请检查工作流地址、请求格式和鉴权配置。"))
+            }
         }
         let responsePayload = try parseResponsePayload(from: data)
         let rawText = responsePayload.rawText

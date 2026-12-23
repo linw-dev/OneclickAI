@@ -276,14 +276,7 @@
 "未收到可用的响应，请检查接口和网络。" = "No usable response. Check the endpoint and your connection.";
 "请先在供应商设置中填写模型名称。" = "Enter a model name in the provider settings.";
 "出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。" = "Redirect blocked to protect your text. Set the base URL to the final address.";
-"请检查 API Key、Header 与模型访问权限。" = "Check the API key, header and model permissions.";
-"上游服务当前繁忙或网关暂时不可用，通常稍后重试会恢复" = "The service or gateway may be busy. Try again later.";
-"\n可能原因：\n- " = "\nThings to check\n- ";
-"CLIProxyAPI 只接受它当前已暴露的模型名；请先请求 /v1/models 确认 model 是否存在" = "Check /v1/models for the exact model IDs exposed by CLIProxyAPI.";
-"CLIProxyAPI 官方默认地址通常是 http://127.0.0.1:8317/v1" = "The usual CLIProxyAPI base URL is http://127.0.0.1:8317/v1";
-"当前服务或上游模型可能不支持 response_format/json_schema" = "The provider or upstream model may not support response_format/json_schema.";
-"当前服务可能拒绝流式参数，已自动尝试过降级为非流式" = "The provider may not support streaming.";
-"上游返回空响应体" = "The upstream response was empty.";
+
 "选区超过 12,000 字符，请分段处理" = "The selection exceeds 12,000 characters. Split it into shorter sections.";
 "选中文本为空" = "The selection is empty.";
 "选区仅包含标点" = "The selection contains only punctuation.";
@@ -763,3 +756,6 @@
 "没有匹配的模型，仍可手动输入。" = "No matches. You can still enter an ID manually.";
 "匹配 %lld / %lld · 回车选择第一项" = "%lld of %lld · Return selects the first match";
 "无法连接到模型列表。请检查网络和地址，或手动输入模型 ID。" = "Couldn’t load models. Check the connection and URL, or enter the ID manually.";
+"输入过长。请缩短文本，或选择支持更长上下文的模型。" = "The input is too long. Shorten it or choose a model with a larger context window.";
+"服务暂时不可用，请稍后重试。" = "The service is temporarily unavailable. Try again later.";
+"请至少等待 %lld 秒。" = "Wait at least %lld seconds.";
