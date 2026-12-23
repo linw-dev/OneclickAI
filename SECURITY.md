@@ -1,20 +1,20 @@
 # Security · 安全说明
 
-## Report privately
+[**Report a vulnerability privately · 私密报告漏洞**](https://github.com/linw-dev/OneclickAI/security/advisories/new)
 
-Use the repository's **Security → Report a vulnerability** option when private reporting is enabled. If it is unavailable, ask a maintainer for a private channel without posting the technical details. Include the affected version, macOS version, expected behavior and a minimal reproduction using synthetic data. Never include a working key, private document, raw preference file, private URL, clipboard dump or unredacted log in a public issue.
+Include the affected version or commit, OS, how you triggered the issue and a minimal example using invented text. If the link is unavailable, ask for a private contact channel without describing the issue publicly. Do not attach keys, authorization headers, private URLs, raw preference files, real documents, clipboard data or unredacted logs.
 
-如仓库已启用私密漏洞报告，请从 **Security → Report a vulnerability** 提交。若入口不可用，请先联系维护者确认私密渠道。公开 Issue 中请勿附上复现细节、有效密钥、个人文档、偏好配置、私有地址、剪贴板内容或未脱敏日志。建议使用虚构数据说明受影响版本、系统版本、预期行为与最小复现步骤。
+请提供版本或提交号、系统、触发方式和使用虚构文本的最小示例。若私密入口不可用，请先询问安全的联系方式。不要在公开 Issue 或 PR 中披露漏洞细节、真实密钥、授权头、私有地址、偏好文件、剪贴板内容、文档或未脱敏日志。
 
-## Safe operation
+## Safe operation · 使用建议
 
-- Start with the offline workbench. Grant Accessibility only for cross-app features and Input Monitoring only when needed for single-Fn handling.
-- Review every enabled provider and workflow endpoint. Sequential fallback and parallel comparison can contact more than one service. Test requests may have cost or side effects.
-- Prefer HTTPS and keep certificate verification enabled. Store credentials with the dedicated Keychain buttons. Avoid putting tokens in URLs, model parameters or templates.
-- Use a narrowly scoped provider credential. If a value was exposed, revoke or rotate it at the issuer. Removing it from the app does not invalidate it remotely.
-- Review output before applying it. Clipboard managers and endpoint logs may retain text. History is optional and stored in preferences.
-- Local builds are ad-hoc signed. Build from a reviewed checkout. Do not turn off Gatekeeper or bypass system security controls.
+- **Source previews.** Use a reviewed tag and verify the release checksum. The checksum detects corruption, and cannot independently prove who published the ZIP. Builds are signed locally for development. Keep Gatekeeper and system security controls enabled.
+- **Private input.** Start with local tools. The CLI reads UTF-8 from stdin. Use a file or pipe for sensitive input. A command containing literal text may be retained by shell history.
+- **Permissions.** Use the macOS Services import when available. Grant Accessibility for cross-app actions and Input Monitoring only when single-Fn handling needs it.
+- **Routing.** Review each included provider and workflow destination. Fallback, comparison, retries and follow-ups can send input more than once. Prefer HTTPS and keep certificate verification enabled. Workflow live tests can have real side effects.
+- **Credentials.** Use narrowly scoped keys in the dedicated Keychain controls. Keep secrets out of URLs, templates, Agent instructions and field names. If exposed, rotate the key at its issuer. Local removal alone leaves the remote credential valid.
+- **Review before applying.** Treat returned text as untrusted. Workflows may display one field and write another. Check both in offline preview. Clipboard tools, endpoint logs and optional local history can retain text.
 
-优先从本地工作台开始。跨应用使用时再授予辅助功能权限，单键 Fn 按需授权。核对实际接收内容的各服务并启用 HTTPS 验证。密钥请用专用控件保存到钥匙串，发生泄露时到服务端吊销或轮换。写回前检查结果，留意剪贴板工具及服务器日志。请从可信源码构建，保留系统安全保护。
+请从经过审阅的标签构建，核对校验值并保留系统安全保护。处理隐私内容时优先使用离线工具，避免把正文写进命令历史。按需授予辅助功能及输入监控权限。核实每个接收方并保留 HTTPS 证书验证。使用范围受限的密钥，泄露后在服务端吊销或轮换。实际工作流可修改远端数据，写回前请同时检查显示和写回字段。
 
-[Privacy and migration](PRIVACY.md) · [Release checklist](docs/RELEASE_CHECKLIST.md)
+[Privacy and migration · 隐私与迁移](PRIVACY.md) · [Release checks · 发布检查](docs/RELEASE_CHECKLIST.md)

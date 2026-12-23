@@ -1,79 +1,101 @@
-# HTTP workflow example · HTTP 工作流示例
+# HTTP workflows · HTTP 工作流
 
-Use a workflow when the server accepts your own request schema. A workflow sends a real HTTP request to the URL you enter. **Use a test endpoint you control.** The example URL below uses the reserved `.invalid` suffix and cannot return a live result. To exercise the same mapping without a server, run `make test` and inspect [TransportTests.swift](../Tests/OneclickAITests/TransportTests.swift).
+A workflow can show a short explanation in the result panel and put a different field into your document. Try both with a local sample before you connect a service.
 
-自定义工作流直接请求你填写的地址。测试按钮也会发送真实请求，可能修改服务器数据，请使用自己控制的测试服务。下方 `.invalid` 地址仅作占位。运行 `make test` 可用模拟响应离线验证同一种映射。
+工作流可以在浮窗里显示摘要，写回另一段正文。先用本机示例检查这两个字段，整个过程可以留空请求地址。
 
-## A review label and a clean replacement · 显示说明与写回正文
+## Try it offline · 先在本机试用
 
-Open **工作流 → 新增工作流**. Configure a POST request for `https://example.invalid/review`. Set both the request and response types to JSON. If authorization is needed, add the header name in the header editor and save its **entire value**, including any prefix, to Keychain.
+1. Open **Workflows**. With no saved workflows, the right pane shows a working example. Change the sample response or a field and select **Offline preview**. **Use template** saves the template and field paths with an empty URL. It leaves out the test input and response.
+2. If you already have workflows, choose **Add workflow → Test workflow**. Leave the URL empty, put `The design review is on Friday.` in **Test input** and select **Insert sample response**. Choose `summary`, `text` and `error` for the three fields. Press **Offline preview**.
+3. Read the rendered request, display and write-back values. A blank sample response previews just the request body. The sample editor can be cleared or replaced without sending anything.
 
-在**工作流 → 新增工作流**里设置 POST，填写自己控制的目标地址，请求与响应均选择 JSON。需要鉴权时新增请求头，完整输入包含前缀的值并保存到钥匙串。
+首次进入**工作流**，右侧就有一个可编辑的临时示例。点击**本地预览**查看请求体与映射结果。**从模板创建**只保存模板和路径，地址仍然留空。已有工作流时可用**新增工作流 → 测试工作流**，填写测试文本后点击**填入示例响应**。下拉选择 `summary`、`text` 和 `error`，再点**本地预览**。在已保存的工作流中选择路径会更新配置。
 
-Use this body template. Placeholders in JSON mode produce JSON values, including their own quotes and escaping.
+<p align="center">
+  <img src="images/mapping.png" width="620" alt="Offline preview maps summary to Design review and text to Friday at 3 pm. No request was sent.">
+</p>
 
-JSON 模式会处理变量的引号和转义，请勿在占位符外再包一层引号。
+<details>
+<summary>简体中文界面</summary>
+<img src="images/zh/mapping.png" width="620" alt="本地映射通过，显示设计评审，写回周五下午三点">
+</details>
+
+The example uses this JSON body template. A new blank workflow starts with `text` and `selection.processed.text` instead. **Insert a variable** replaces a selection, swaps the placeholder containing the caret, or inserts at the caret. In the original starter template, inserting at the very start replaces its example variable. In JSON mode the renderer adds the quotes and escaping.
 
 ```text
-{
-  "value": {{selection.rawText}}
-}
+{"note":{{selection.rawText}}}
 ```
-
-For input `Review draft`, the rendered request body is equivalent to the following JSON.
 
 ```json
-{"value":"Review draft"}
+{"summary":"Design review","text":"Friday at 3 pm","error":null}
 ```
 
-Suppose your server returns this response.
+| Mapping · 映射 | Path | Result |
+| --- | --- | --- |
+| Display · 显示 | `summary` | The result panel shows “Design review”. |
+| Write-back · 写回 | `text` | Replace or append uses “Friday at 3 pm”. |
+| Error · 错误 | `error` | A missing or null value allows the other fields to be checked. |
+
+示例请求体使用 `note` 和 `selection.rawText`，空白新建的默认模板使用 `text` 和 `selection.processed.text`。**一键插入变量**可以替换选区或光标所在的变量，也可以在光标处插入。在默认模板最开头操作会替换示例变量。JSON 模式会自动处理引号与转义。
+
+## Map a nested response · 嵌套字段
 
 ```json
 {
   "rows": [
-    {
-      "title": "The draft is ready for review.",
-      "text": "Please review the draft."
-    }
+    {"title":"Draft ready","text":"Please review the draft."}
   ],
   "error": null
 }
 ```
 
-| Setting · 设置 | Path · 路径 | Effect · 效果 |
-| --- | --- | --- |
-| Display · 显示字段 | `rows[0].title` | The panel displays “The draft is ready for review.” |
-| Apply · 写回字段 | `rows[0].text` | Replace or append uses “Please review the draft.” |
-| Error · 错误字段 | `error` | A nonempty error other than `false` or `0` prevents applying the response. |
+Try `rows[0].title` for display, `rows[0].text` for write-back and `error` for the error path. Arrays start at zero. An empty display path shows the whole JSON. An empty write-back path uses the displayed result. Change `error` to `"blocked"` and the check should fail.
 
-空显示路径会显示整包响应。空写回路径会沿用显示结果。找不到指定的显示或写回字段、写回内容为空、HTTP 失败，或已映射的错误字段含有效错误时，程序不会自动写回。请求测试页可查看渲染后的请求、原始响应及映射预览。
+Field suggestions are optional and local. They examine JSON samples up to 256 KiB, showing up to 48 paths, 12 levels and the first three elements of each array. Keys with literal dots, brackets, control characters or surrounding spaces cannot be offered reliably. You can enter supported paths directly in **Configuration → Response mapping**, including array positions outside the suggestion set.
+
+试用 `rows[0].title` 和 `rows[0].text`，数组下标从零开始。显示字段留空会显示全部 JSON，写回字段留空则沿用显示结果。将 `error` 改成 `"blocked"` 可验证错误拦截。字段建议在本地分析最多 256 KiB 的样例，最多展示 48 条路径、12 层、每个数组的前三项。包含点号、方括号、控制字符或首尾空格的键不提供建议。可在**基础配置 → 响应映射**里手动填写支持的其他路径。
+
+Invalid paths, missing required fields, empty output, HTTP failure and nonempty mapped errors other than `false` or `0` prevent write-back. An optional error field may be absent. Empty or whitespace-only display and write-back values are rejected. Check the field content itself before applying.
+
+## Live requests · 实际请求
+
+- Enter an endpoint you control in **Configuration**. A URL like `https://example.invalid/review` is a placeholder. Use HTTPS with certificate verification enabled. Save the full value of each custom header, including any prefix, through the Keychain control.
+- **Test workflow → Live request** shows the method and destination. Only the send button issues a request. It can incur charges or modify data. DELETE asks for confirmation. Cancelling cannot undo an action the server already received.
+- **Reuse response offline** moves an HTTP success into the local sample editor, even if the mapping failed. Change paths and retry without another request. Failed HTTP response bodies stay hidden.
+- Test input stands in for the selection and full text. The example source app is fictional. During a menu or shortcut action the selection and application are real. Review the [privacy guide](../PRIVACY.md) before using full-text placeholders.
+
+在**基础配置**中填写自己控制的 HTTPS 地址，按需在钥匙串中保存完整请求头值。**测试工作流 → 实际请求**会显示方法和目标，按发送按钮才会请求。可能计费或修改数据，DELETE 会再次确认。取消不能撤回服务器已收到的操作。HTTP 成功但字段映射失败时，点**用此响应离线调试**，修改字段后可以反复本地试验。测试使用虚构应用身份，选区和全文均由测试文本代替。菜单和快捷键调用会读取真实选区。
 
 ## Template variables · 模板变量
 
 | Expression | Meaning |
 | --- | --- |
-| `{{selection.rawText}}` | Exact selection · 原始选区 |
-| `{{selection.processed.text}}` | Processed input · 可能拆分单独出现的驼峰或下划线标识符 |
-| `{{selection.processed.detectedLanguage}}` | Detected language · 识别语言 |
-| `{{selection.rawJSON.title}}` | Field in a selected JSON value · 选区 JSON 字段 |
-| `{{application.displayName}}` and `{{application.bundleIdentifier}}` | Source app · 来源应用信息 |
-| `{{workflow.name}}` | Current workflow · 工作流名称 |
-| `{{selection.fullText}}` and `{{selection.fullJSON.title}}` | Explicitly request the entire focused value or a field from it · 会尝试读取焦点输入框全文 |
+| `{{selection.rawText}}` | Original selection · 原始选区 |
+| `{{selection.processed.text}}` | Prepared text, including possible identifier splitting · 预处理后的文本 |
+| `{{selection.processed.detectedLanguage}}` | Language estimate · 语言识别 |
+| `{{selection.processed.segments}}` | Prepared segments · 分段 |
+| `{{selection.rawJSON.title}}` | A field from selected JSON · 选区 JSON 字段 |
+| `{{application.displayName}}` and `{{application.bundleIdentifier}}` | Source app · 来源应用 |
+| `{{workflow.name}}` and `{{workflow.url}}` | Workflow metadata · 工作流信息 |
+| `{{selection.fullText}}` and `{{selection.fullJSON.title}}` | Entire focused field or a value from it · 会尝试读取整个输入框 |
 
-Templates can expose more than the selection. Review the rendered body with synthetic input before using a real document. For GET, clear the request body. For form encoding, `q={{selection.rawText}}` sends the value with URL form escaping.
+GET requires an empty request body. JSON mode expects an object or array and serializes it again. Use raw text if the exact spelling of numbers or whitespace matters. In form mode, `q={{selection.rawText}}` applies form escaping to the substituted value.
 
-工作流可能发送选区以外的内容。先用虚构输入在受控服务验证请求体。GET 需要清空模板，表单模式会对 `q={{selection.rawText}}` 中的变量做表单编码。
+GET 需清空请求体。JSON 请求体必须是对象或数组，会重新序列化。如需保留原始数字和空白写法，请使用纯文本模式。表单模式会自动对 `q={{selection.rawText}}` 中的变量值编码。
 
 ## HTML and text · HTML 和文本
 
-Given `<div id="answer"><b class="value">示例 42</b></div>`, the following expressions all return `示例 42`.
+For `<div id="answer"><b class="value">示例 42</b></div>`, all three selectors below return `示例 42`.
 
 | Mode | Expression |
 | --- | --- |
-| Regex · 正则表达式 | `<b [^>]*>(.*?)</b>` |
+| Regular expression · 正则 | `<b [^>]*>(.*?)</b>` |
 | CSS subset · CSS 子集 | `div#answer > b.value` |
 | XPath | `//div/b/text()` |
 
-Regex uses the first capture group if present. CSS supports common tags, IDs, classes, simple attribute selectors and descendant/child relationships. XPath can select multiple nodes. Full-text mode keeps the entire response.
+Regex takes the first capture group when present. CSS supports common tags, IDs, classes, simple attributes and descendant or child relations. Multiple XPath nodes are joined with line breaks. Full-text mode uses the entire response. Plain text must be valid UTF-8. Responses are limited to 8 MiB.
 
-正则表达式有捕获组时取第一组。CSS 支持常用标签、ID、类、简单属性选择器、后代和子元素。XPath 可提取多个节点，全文模式保留完整响应。
+正则有捕获组时取第一组。CSS 支持常用标签、ID、类、简单属性、后代和子元素。XPath 多个命中项用换行连接。全文模式保留整个响应。纯文本必须是有效的 UTF-8，响应上限为 8 MiB。
+
+[Offline tests](../Tests/OneclickAITests/WorkflowTestModelTests.swift) · [Field suggestions](../Tests/OneclickAITests/WorkflowSampleFieldsTests.swift) · [Local HTTP integration](../Scripts/check_loopback.py)
