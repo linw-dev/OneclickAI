@@ -1,0 +1,88 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+/// Compile with the core sources. A bounded replay of interactive editing,
+/// including long pastes, mixed scripts, invalid JSON and cancelled previews.
+/// Uses synthetic data only. Does not start the GUI or read preferences.
+@main
+struct ExerciseText {
+    struct Replay {
+        var samples = 0, cancelled = 0, bytes = 0
+        var longest: UInt64 = 0
+
+        mutating func edit() async throws {
+            let step = samples
+            let count = step.isMultiple(of: 60) ? 4_000 : (step % 127 + 1)
+            let newline = ["\n", "\r\n", "\r", "\u{2028}", "\u{85}"][step % 5]
+            let word = ["👩🏽‍💻", "测试", "déjà", "cafe\u{301}", "العربية", "नमस्ते", "한글"][step % 7]
+            let label = "Draft \(step) \(word)"
+            let input = String(repeating: "\tDraft  \(step)   \(word)  " + newline, count: count)
+            let json = #"{"value":"\#(word)","n":\#(step),"n":-0.12000000000000000000001,"empty":[]}"#
+            let start = DispatchTime.now().uptimeNanoseconds
+            let result = try TextPipeline([.cleanSpacing, .uniqueLines]).apply(to: input)
+            guard result.utf8.elementsEqual((label + "\n").utf8) else { throw ReplayError.mismatch(step) }
+            let joined = try TextTool.joinLines.apply(to: "draft" + newline + "notes" + newline + newline + label)
+            guard joined.utf8.elementsEqual(("draft notes\n\n" + label).utf8) else { throw ReplayError.mismatch(step) }
+            let formatted = try TextTool.formatJSON.apply(to: json)
+            guard try TextTool.formatJSON.apply(to: formatted).utf8.elementsEqual(formatted.utf8),
+                  formatted.contains("-0.12000000000000000000001") else { throw ReplayError.mismatch(step) }
+            do {
+                _ = try TextTool.formatJSON.apply(to: String(json.dropLast()))
+                throw ReplayError.mismatch(step)
+            } catch is JSONIssue {}
+            if step.isMultiple(of: 10) {
+                let pending = Task {
+                    try await Task.sleep(for: .milliseconds(100))
+                    return try TextTool.joinLines.apply(to: input)
+                }
+                pending.cancel()
+                do { _ = try await pending.value; throw ReplayError.mismatch(step) }
+                catch is CancellationError { cancelled += 1 }
+            }
+            longest = max(longest, DispatchTime.now().uptimeNanoseconds - start)
+            bytes += input.utf8.count
+            samples += 1
+        }
+
+        func report(_ elapsed: Int, final: Bool) {
+            var measurement = rusage()
+            #if canImport(Darwin)
+            getrusage(RUSAGE_SELF, &measurement)
+            let peakKiB = measurement.ru_maxrss / 1024
+            #elseif canImport(Glibc)
+            getrusage(Int32(RUSAGE_SELF.rawValue), &measurement)
+            let peakKiB = measurement.ru_maxrss
+            #else
+            let peakKiB = 0
+            #endif
+            let line = "\(final ? "PASS" : "RUN") elapsed_s=\(elapsed) edits=\(samples) cancelled=\(cancelled) input_bytes=\(bytes) peak_KiB=\(peakKiB) longest_us=\(longest / 1000)\n"
+            FileHandle.standardOutput.write(Data(line.utf8))
+        }
+    }
+
+    enum ReplayError: Error { case mismatch(Int), invalidDuration }
+
+    static func main() async throws {
+        guard CommandLine.arguments.count == 2, let seconds = Int(CommandLine.arguments[1]),
+              (1...86_400).contains(seconds) else { throw ReplayError.invalidDuration }
+        let start = ContinuousClock.now
+        let stop = start + .seconds(seconds)
+        var replay = Replay()
+        var nextReport = start
+        while ContinuousClock.now < stop {
+            try await replay.edit()
+            let now = ContinuousClock.now
+            if now >= nextReport {
+                replay.report(Int(start.duration(to: now).components.seconds), final: false)
+                nextReport = now + .seconds(300)
+            }
+            // Four edits per second models typing without saturating a CPU core.
+            try await Task.sleep(until: min(stop, now + .milliseconds(250)), clock: .continuous)
+        }
+        replay.report(Int(start.duration(to: .now).components.seconds), final: true)
+    }
+}

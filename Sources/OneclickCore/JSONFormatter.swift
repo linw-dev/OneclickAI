@@ -1,0 +1,238 @@
+/// A position in user text, without storing any of the text in an error or log.
+public struct JSONIssue: Error, Equatable, Sendable, CustomStringConvertible {
+    public enum Reason: String, Sendable {
+        case value = "Expected a JSON value"
+        case key = "Expected a quoted property name"
+        case colon = "Expected a colon after the property name"
+        case separator = "Expected a comma or matching closing bracket"
+        case trailingComma = "Remove the trailing comma"
+        case trailingInput = "Unexpected text after the JSON value"
+        case string = "Unterminated string or unescaped control character"
+        case escape = "Invalid string escape or Unicode surrogate pair"
+        case number = "Invalid number"
+        case depth = "JSON nesting exceeds 512 levels"
+        case expansion = "Formatting would add more than 64 MiB of whitespace"
+    }
+
+    public let reason: Reason
+    /// One-based line and grapheme column in the input.
+    public let line: Int
+    public let column: Int
+
+    public var description: String { "\(reason.rawValue) (line \(line), column \(column))" }
+}
+
+/// A nonrecursive JSON token formatter. It validates separators, numbers and
+/// escaped strings without creating an object graph or converting any numbers.
+/// Duplicate keys, order and even the original escape spelling survive intact.
+enum JSONFormatter {
+    static func format(_ text: String) throws -> String {
+        var parser = Parser(input: Array(text.utf8))
+        return try parser.format()
+    }
+
+    private struct Parser {
+        enum State { case value, firstElement, firstKey, key, colon, separator }
+
+        let input: [UInt8]
+        var output = [UInt8]()
+        var closers = [UInt8]()
+        var cursor = 0
+        var nextCheck = 0
+        var addedWhitespace = 0
+
+        mutating func format() throws -> String {
+            output.reserveCapacity(input.count)
+            // RFC 8259 permits parsers to ignore a single leading UTF-8 BOM.
+            if input.starts(with: [0xef, 0xbb, 0xbf]) { cursor = 3 }
+            var state = State.value
+            while true {
+                try checkCancellation()
+                whitespace: while cursor < input.count {
+                    switch input[cursor] {
+                    case 9, 10, 13, 32:
+                        cursor += 1
+                        try checkCancellation()
+                    default: break whitespace
+                    }
+                }
+                let byte: UInt8? = cursor < input.count ? input[cursor] : nil
+                switch state {
+                case .firstElement, .firstKey:
+                    if byte == closers.last {
+                        output.append(closers.removeLast())
+                        cursor += 1
+                        state = .separator
+                    } else {
+                        try indent()
+                        state = state == .firstElement ? .value : .key
+                    }
+                case .key:
+                    guard byte == 34 else { throw issue(byte == 125 ? .trailingComma : .key) }
+                    try quotedString()
+                    state = .colon
+                case .colon:
+                    guard byte == 58 else { throw issue(.colon) }
+                    output.append(58)
+                    output.append(32)
+                    addedWhitespace += 1
+                    cursor += 1
+                    state = .value
+                case .value:
+                    guard let byte else { throw issue(.value) }
+                    switch byte {
+                    case 123, 91: // { [
+                        guard closers.count < 512 else { throw issue(.depth) }
+                        output.append(byte)
+                        closers.append(byte == 123 ? 125 : 93)
+                        cursor += 1
+                        state = byte == 123 ? .firstKey : .firstElement
+                        continue
+                    case 34: try quotedString()
+                    case 45, 48...57: try number()
+                    case 116: try literal([116, 114, 117, 101])      // true
+                    case 102: try literal([102, 97, 108, 115, 101]) // false
+                    case 110: try literal([110, 117, 108, 108])     // null
+                    case 93 where closers.last == 93: throw issue(.trailingComma)
+                    default: throw issue(.value)
+                    }
+                    state = .separator
+                case .separator:
+                    guard let end = closers.last else {
+                        guard byte == nil else { throw issue(.trailingInput) }
+                        return String(decoding: output, as: UTF8.self)
+                    }
+                    if byte == end {
+                        closers.removeLast()
+                        try indent()
+                        output.append(end)
+                        cursor += 1
+                    } else if byte == 44 {
+                        output.append(44)
+                        cursor += 1
+                        try indent()
+                        state = end == 125 ? .key : .value
+                    } else {
+                        throw issue(.separator)
+                    }
+                }
+            }
+        }
+
+        mutating func checkCancellation() throws {
+            if cursor >= nextCheck {
+                try Task.checkCancellation()
+                nextCheck = cursor + 16_384
+            }
+        }
+
+        mutating func indent() throws {
+            let count = closers.count * 2
+            addedWhitespace += count + 1
+            guard addedWhitespace <= 64 * 1_024 * 1_024 else { throw issue(.expansion) }
+            output.append(10)
+            output.append(contentsOf: repeatElement(32, count: count))
+        }
+
+        mutating func literal(_ bytes: [UInt8]) throws {
+            guard input[cursor...].starts(with: bytes) else { throw issue(.value) }
+            output.append(contentsOf: bytes)
+            cursor += bytes.count
+        }
+
+        mutating func number() throws {
+            let start = cursor
+            _ = consume(45)
+            if consume(48) {
+                if cursor < input.count && isDigit(input[cursor]) { throw issue(.number) }
+            } else {
+                try digits()
+            }
+            if consume(46) { try digits() }
+            if consume(101) || consume(69) {
+                if !consume(43) { _ = consume(45) }
+                try digits()
+            }
+            output.append(contentsOf: input[start..<cursor])
+        }
+
+        func isDigit(_ byte: UInt8) -> Bool { byte >= 48 && byte <= 57 }
+
+        mutating func digits() throws {
+            let start = cursor
+            while cursor < input.count && isDigit(input[cursor]) {
+                cursor += 1
+                try checkCancellation()
+            }
+            guard cursor > start else { throw issue(.number) }
+        }
+
+        mutating func consume(_ byte: UInt8) -> Bool {
+            guard cursor < input.count && input[cursor] == byte else { return false }
+            cursor += 1
+            return true
+        }
+
+        mutating func quotedString() throws {
+            let start = cursor
+            cursor += 1
+            while cursor < input.count {
+                try checkCancellation()
+                let byte = input[cursor]
+                if byte == 34 {
+                    cursor += 1
+                    output.append(contentsOf: input[start..<cursor])
+                    return
+                }
+                if byte < 32 { throw issue(.string) }
+                cursor += 1
+                if byte == 92 { try escape() }
+            }
+            throw issue(.string)
+        }
+
+        mutating func escape() throws {
+            guard cursor < input.count else { throw issue(.escape) }
+            switch input[cursor] {
+            case 34, 47, 92, 98, 102, 110, 114, 116: cursor += 1
+            case 117:
+                cursor += 1
+                let code = try hexQuad()
+                if (0xd800...0xdbff).contains(code) {
+                    guard consume(92), consume(117), (0xdc00...0xdfff).contains(try hexQuad()) else {
+                        throw issue(.escape)
+                    }
+                } else if (0xdc00...0xdfff).contains(code) {
+                    throw issue(.escape)
+                }
+            default: throw issue(.escape)
+            }
+        }
+
+        mutating func hexQuad() throws -> Int {
+            var value = 0
+            for _ in 0..<4 {
+                guard cursor < input.count else { throw issue(.escape) }
+                let digit = input[cursor]
+                value *= 16
+                switch digit {
+                case 48...57: value += Int(digit) - 48
+                case 65...70: value += Int(digit) - 55
+                case 97...102: value += Int(digit) - 87
+                default: throw issue(.escape)
+                }
+                cursor += 1
+            }
+            return value
+        }
+
+        func issue(_ reason: JSONIssue.Reason) -> JSONIssue {
+            var line = 1, column = 1
+            for character in String(decoding: input[..<cursor], as: UTF8.self) {
+                if character.isNewline { line += 1; column = 1 }
+                else { column += 1 }
+            }
+            return JSONIssue(reason: reason, line: line, column: column)
+        }
+    }
+}

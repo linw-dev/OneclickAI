@@ -1,11 +1,26 @@
 APP_NAME := OneclickAI
 APP_BUNDLE := Build/$(APP_NAME).app
 
-.PHONY: build universal run test benchmark icon screenshots verify source-archive install clean
+.PHONY: build cli check-cli benchmark-text exercise-text universal run test benchmark icon screenshots verify source-archive install clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
 	bash Scripts/package_app.sh
+
+cli:
+	swift build -c release --product oneclick
+
+check-cli: cli
+	python3 Scripts/check_cli.py "$$(swift build -c release --show-bin-path)/oneclick"
+
+benchmark-text:
+	bash Scripts/benchmark_text.sh
+
+EXERCISE_SECONDS ?= 10
+exercise-text:
+	mkdir -p .build
+	swiftc -swift-version 6 -O -whole-module-optimization Sources/OneclickCore/*.swift Scripts/ExerciseText.swift -o .build/exercise-text
+	.build/exercise-text $(EXERCISE_SECONDS)
 
 universal: Build/OneclickAI.icns
 	bash Scripts/package_app.sh --universal
@@ -30,6 +45,7 @@ benchmark:
 	ONECLICK_BENCHMARK=1 swift test --disable-xctest -c release --no-parallel --filter benchmark
 
 verify: test build
+	python3 Scripts/check_cli.py "$$(swift build -c release --show-bin-path)/oneclick"
 	bash Scripts/verify_bundle.sh $(APP_BUNDLE)
 
 source-archive:

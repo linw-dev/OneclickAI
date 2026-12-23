@@ -1,11 +1,9 @@
 import Foundation
+import OneclickCore
 
-/// Deterministic tools that never construct a network request.
-enum LocalTextAction: String, CaseIterable, Identifiable, Sendable {
-    case joinLines, uniqueLines, cleanSpacing, formatJSON
+typealias LocalTextAction = TextTool
 
-    var id: Self { self }
-
+extension TextTool {
     var title: String {
         switch self {
         case .joinLines: "修复断行"
@@ -46,106 +44,29 @@ enum LocalTextAction: String, CaseIterable, Identifiable, Sendable {
 
     func transform(_ input: String) throws -> String {
         guard !input.isEmpty else { return "" }
-        if self == .formatJSON { return try Self.prettyJSON(input) }
-        let lines = input.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        switch self {
-        case .joinLines:
-            var result = ""
-            var paragraphBreak = false
-            for (i, line) in lines.enumerated() {
-                if i.isMultiple(of: 256) { try Task.checkCancellation() }
-                let next = line.trimmingCharacters(in: .whitespaces)
-                guard !next.isEmpty else {
-                    paragraphBreak = true
-                    continue
-                }
-                if let last = result.last, let first = next.first {
-                    if paragraphBreak { result.append("\n\n") }
-                    else if Self.isListItem(next) { result.append("\n") }
-                    else if Self.needsSeparator(last, first) { result.append(" ") }
-                }
-                result.append(next)
-                paragraphBreak = false
-            }
-            return result
-        case .uniqueLines:
-            var seen = Set<Substring>()
-            return lines.filter { seen.insert($0).inserted }.joined(separator: "\n")
-        case .cleanSpacing:
-            return lines.map { line in
-                line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            }.joined(separator: "\n")
-        case .formatJSON:
-            return try Self.prettyJSON(input)
+        do {
+            return try apply(to: input)
+        } catch let issue as JSONIssue {
+            throw AIServiceError.message(issue.userMessage)
         }
     }
+}
 
-    private static func isListItem(_ line: String) -> Bool {
-        if ["- ", "* ", "• ", "☐ ", "‣ "].contains(where: line.hasPrefix) { return true }
-        let number = line.prefix(while: \.isNumber)
-        guard !number.isEmpty else { return false }
-        let rest = line.dropFirst(number.count)
-        return rest.hasPrefix(". ") || rest.hasPrefix(") ") || rest.hasPrefix("、")
-    }
-
-    private static func needsSeparator(_ last: Character, _ first: Character) -> Bool {
-        if "-/—（「《【".contains(last) || ".,!?;:，。！？；：、）」》】".contains(first) { return false }
-        func isCJK(_ character: Character) -> Bool {
-            guard let code = character.unicodeScalars.first?.value else { return false }
-            switch code {
-            case 0x2E80...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF00...0xFFEF, 0x20000...0x323AF: return true
-            default: return false
-            }
+extension JSONIssue {
+    var userMessage: String {
+        let hint = switch reason {
+        case .value: "请填写有效的 JSON 值"
+        case .key: "属性名要用双引号包围"
+        case .colon: "属性名后需要冒号"
+        case .separator: "缺少逗号或配对的右括号"
+        case .trailingComma: "请删除末尾多余的逗号"
+        case .trailingInput: "JSON 结束后还有其他内容"
+        case .string: "请检查字符串引号和换行转义"
+        case .escape: "请检查转义字符或 Unicode 代理对"
+        case .number: "数字格式有误"
+        case .depth: "嵌套超过 512 层"
+        case .expansion: "缩进新增空白超过 64 MiB，请分段处理"
         }
-        return !isCJK(last) && !isCJK(first)
-    }
-
-    /// Validate with Foundation, then change only insignificant whitespace.
-    /// Re-encoding would reorder keys and could round large JSON numbers.
-    private static func prettyJSON(_ input: String) throws -> String {
-        guard (try? JSONSerialization.jsonObject(with: Data(input.utf8), options: [.fragmentsAllowed])) != nil else {
-            throw AIServiceError.message("JSON 格式有误，请检查引号、逗号和括号。")
-        }
-        // JSON's structural characters are ASCII bytes. Character iteration would
-        // combine an opening quote and a leading combining mark into a single token.
-        var output = [UInt8]()
-        output.reserveCapacity(input.utf8.count)
-        var depth = 0
-        var quoted = false
-        var escaped = false
-        var previous: UInt8 = 0
-        let space = UInt8(ascii: " ")
-        let quote = UInt8(ascii: "\"")
-        let comma = UInt8(ascii: ",")
-        for (offset, byte) in input.utf8.enumerated() {
-            if offset.isMultiple(of: 16_384) { try Task.checkCancellation() }
-            if quoted {
-                output.append(byte)
-                if escaped { escaped = false }
-                else if byte == UInt8(ascii: "\\") { escaped = true }
-                else if byte == quote { quoted = false }
-                previous = byte
-                continue
-            }
-            if byte <= space { continue }
-            let opens = previous == UInt8(ascii: "{") || previous == UInt8(ascii: "[")
-            let closes = byte == UInt8(ascii: "}") || byte == UInt8(ascii: "]")
-            if closes {
-                guard depth > 0, previous != comma else {
-                    throw AIServiceError.message("请移除 JSON 末尾多余的逗号。")
-                }
-                depth -= 1
-            }
-            if (opens && !closes) || previous == comma || (closes && !opens) {
-                output.append(10)
-                output.append(contentsOf: repeatElement(space, count: depth * 2))
-            }
-            output.append(byte)
-            if byte == UInt8(ascii: "{") || byte == UInt8(ascii: "[") { depth += 1 }
-            if byte == UInt8(ascii: ":") { output.append(space) }
-            if byte == quote { quoted = true }
-            previous = byte
-        }
-        return String(decoding: output, as: UTF8.self)
+        return "JSON 第 \(line) 行，第 \(column) 列 · \(hint)"
     }
 }

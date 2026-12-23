@@ -14,6 +14,7 @@ FIXED = """
     .github/ISSUE_TEMPLATE/bug_report.md .github/ISSUE_TEMPLATE/config.yml
     .github/ISSUE_TEMPLATE/feature_request.md .github/PULL_REQUEST_TEMPLATE.md
     .github/workflows/verify.yml
+    Scripts/ExerciseText.swift Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py
     Scripts/package_app.sh Scripts/render_icon.swift Scripts/source_archive.py
     Scripts/verify_bundle.sh script/build_and_run.sh
     Sources/OneclickAI/Resources/ThirdPartyNotices.txt
@@ -25,8 +26,11 @@ FIXED = """
     docs/images/social-preview.png
 """.split()
 PATTERNS = (
+    "Sources/OneclickCore/*.swift",
+    "Sources/OneclickCLI/*.swift",
     "Sources/OneclickAI/**/*.swift",
     "Sources/OneclickAI/Resources/*.lproj/Localizable.strings",
+    "Tests/OneclickCoreTests/*.swift",
     "Tests/OneclickAITests/*.swift",
     "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/**/*.swift",
     "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/Localization/*.lproj/Localizable.strings",
