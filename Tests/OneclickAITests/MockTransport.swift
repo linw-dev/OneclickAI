@@ -96,8 +96,10 @@ final class MockTransport: @unchecked Sendable {
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForRequest = 3
-        configuration.timeoutIntervalForResource = 5
+        // A loaded CI host can spend seconds scheduling URLProtocol and its
+        // delegate. These bounds apply only to the intercepted test session.
+        configuration.timeoutIntervalForRequest = 12
+        configuration.timeoutIntervalForResource = 20
         session = URLSession(configuration: configuration, delegate: EndpointDelegate(), delegateQueue: nil)
         Interceptor.traffic.register(replies, host: host)
     }

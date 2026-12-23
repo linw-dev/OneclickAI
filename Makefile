@@ -64,8 +64,10 @@ Build/OneclickAI.icns: Scripts/render_icon.swift
 run: build
 	open $(APP_BUNDLE)
 
+# Keep independent tests from competing for AppKit's main actor on CI.
+# Provider scheduling, cancellation and stream concurrency still run inside tests.
 test:
-	swift test --disable-xctest
+	swift test --disable-xctest --no-parallel
 
 benchmark:
 	ONECLICK_BENCHMARK=1 swift test --disable-xctest -c release --no-parallel --filter benchmark

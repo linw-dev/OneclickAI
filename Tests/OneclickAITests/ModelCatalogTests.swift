@@ -82,8 +82,7 @@ func catalogRejectsErrorsWithoutRetryOrEcho(status: Int) async throws {
     let mock = MockTransport([.init(200, "{", holdOpen: true)])
     let client = OpenAICompatibleService(config: mock.provider(), session: mock.session)
     let pending = Task { try await client.availableModels() }
-    let deadline = ContinuousClock.now + .seconds(2)
-    while mock.calls.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !mock.calls.isEmpty }
     pending.cancel()
     do {
         _ = try await pending.value

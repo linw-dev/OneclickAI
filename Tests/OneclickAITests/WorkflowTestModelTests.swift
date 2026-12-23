@@ -3,13 +3,6 @@ import Testing
 @testable import OneclickAI
 
 @MainActor
-private func waitForTest(_ model: WorkflowTestModel) async throws {
-    let deadline = ContinuousClock.now + .seconds(2)
-    while model.isRunning && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-    try #require(!model.isRunning)
-}
-
-@MainActor
 @Test func offlineWorkflowTestNeedsNoEndpointAndPreservesExactInput() async throws {
     let mock = MockTransport([])
     let credentials = MemoryCredentials()
@@ -23,7 +16,7 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     #expect(model.mode == .offline)
     model.input = "  Leading \"space\" and 🍵\n"
     model.start(service)
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     let body = try #require(model.requestBody)
     let decoded = try #require(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: String])
     #expect(decoded == ["app": "test.example.editor", "text": model.input, "all": model.input])
@@ -31,7 +24,7 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     model.sample = #"{"title":"Review","data":["  Text\n"],"error":false}"#
     #expect(model.requestBody == nil && model.status == nil)
     model.start(service)
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     #expect(!model.failed && model.response?.displayText == "Review")
     #expect(model.response?.applyText == "  Text\n")
     #expect(credentials.accessCount == 0 && mock.calls.isEmpty)
@@ -45,7 +38,7 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     for sample in [#"{"text":"ok","error":"private-message"}"#, #"{"text":" "}"#, "{}", "{"] {
         model.sample = sample
         model.start(CustomWorkflowService(workflow: workflow, session: mock.session))
-        try await waitForTest(model)
+        try await waitForAppState { !model.isRunning }
         #expect(model.failed)
         #expect(model.status?.contains("private-message") == false)
     }
@@ -71,13 +64,13 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     let service = CustomWorkflowService(workflow: workflow, session: mock.session)
     model.start(service)
     model.start(service)
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     #expect(!model.failed && model.response?.displayText == "First")
     model.useResponseLocally()
     #expect(model.mode == .offline && model.sample.contains("Second") && model.response == nil)
     workflow.responseDisplayPath = "b"
     model.start(CustomWorkflowService(workflow: workflow, session: mock.session))
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     #expect(model.response?.applyText == "Second")
     #expect(mock.calls.count == 1)
 }
@@ -89,8 +82,7 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     let model = WorkflowTestModel()
     model.mode = .live
     model.start(CustomWorkflowService(workflow: workflow, session: mock.session))
-    let deadline = ContinuousClock.now + .seconds(2)
-    while mock.calls.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !mock.calls.isEmpty }
     model.input = "New sample"
     try await Task.sleep(for: .milliseconds(30))
     #expect(!model.isRunning && model.response == nil && model.status == nil && model.requestBody == nil)
@@ -104,16 +96,16 @@ private func waitForTest(_ model: WorkflowTestModel) async throws {
     let model = WorkflowTestModel()
     model.mode = .live
     model.start(CustomWorkflowService(workflow: workflow, session: mock.session))
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     #expect(model.failed && model.rawResponse?.contains("review") == true)
     model.useResponseLocally()
     workflow.responseDisplayPath = "ok"
     model.start(CustomWorkflowService(workflow: workflow, session: mock.session))
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     #expect(!model.failed && model.response?.applyText == "review" && mock.calls.count == 1)
     model.mode = .live
     model.start(CustomWorkflowService(workflow: workflow, session: mock.session))
-    try await waitForTest(model)
+    try await waitForAppState { !model.isRunning }
     #expect(model.failed && model.rawResponse == nil && mock.calls.count == 2)
     #expect(model.status?.contains("private-value") == false)
 }

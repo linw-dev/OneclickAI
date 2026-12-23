@@ -64,8 +64,7 @@ func serverErrorsDoNotEchoInputOrWaitForAnErrorPage(stream: Bool) async throws {
     let mock = MockTransport([.init(503, "", headers: ["Retry-After": "4"])])
     let client = OpenAICompatibleService(config: mock.provider(stream: false), session: mock.session)
     let pending = Task { try await client.transform(text: "sample", agent: AIAgent.defaults[0]) }
-    let deadline = ContinuousClock.now + .seconds(2)
-    while mock.calls.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !mock.calls.isEmpty }
     try await Task.sleep(for: .milliseconds(35))
     pending.cancel()
     await #expect(throws: CancellationError.self) { try await pending.value }

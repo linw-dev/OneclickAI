@@ -29,8 +29,7 @@ import Testing
     let model = WorkbenchModel()
     model.select(TextTool.formatJSON)
     model.replaceInput(with: "[1,]")
-    let deadline = ContinuousClock.now + .seconds(2)
-    while model.jsonIssue == nil && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { model.jsonIssue != nil }
     let issue = try #require(model.jsonIssue)
     let selection = await issue.selection(in: model.input)
     #expect(selection == NSRange(location: 2, length: 1))
@@ -120,8 +119,7 @@ import Testing
     let model = WorkbenchModel()
     model.select(WorkbenchModel.Mode.agent)
     model.run(agent: AIAgent.defaults[0], service: transport.provider(), session: transport.session)
-    let deadline = ContinuousClock.now + .seconds(3)
-    while model.isRunning && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    try await waitForAppState { !model.isRunning }
     #expect(model.issue == nil && !model.isRunning)
     #expect(model.result.utf8.elementsEqual(body.utf8))
     #expect(model.resultCount == body.count)

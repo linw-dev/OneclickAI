@@ -63,8 +63,7 @@ import Testing
     model.select(LocalTextAction.cleanSpacing)
     model.edit(source)
     #expect(model.isPreparing && model.result.isEmpty)
-    let deadline = ContinuousClock.now + .seconds(4)
-    while model.isPreparing && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    try await waitForAppState { !model.isPreparing }
     #expect(model.inputCount == source.count)
     #expect(model.result == expected)
     #expect(model.resultCount == expected.count)
@@ -99,8 +98,7 @@ import Testing
     model.edit(String(repeating: "{", count: 25_000))
     #expect(model.isPreparing)
     model.edit("[1,2]")
-    let deadline = ContinuousClock.now + .seconds(2)
-    while model.result.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !model.result.isEmpty }
     try await Task.sleep(for: .milliseconds(130))
     #expect(model.result == "[\n  1,\n  2\n]")
     #expect(model.resultCount == model.result.count && model.inputCount == 5)
@@ -124,8 +122,7 @@ import Testing
     model.select(WorkbenchModel.Mode.local)
     model.edit("a\nb")
     model.edit("c\nd")
-    let deadline = ContinuousClock.now + .seconds(1)
-    while model.result.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !model.result.isEmpty }
     #expect(model.result == "c d")
     model.stop()
 }

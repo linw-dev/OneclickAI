@@ -18,7 +18,7 @@ make universal device-check
 make benchmark-text benchmark-stream benchmark
 ```
 
-On Linux run `make test check-cli check-package verify-source`. In a Mac checkout, `make device-check` reports system availability without requesting a model response. A successful availability check can report an unsupported device. Use `make exercise-text EXERCISE_SECONDS=21660` for a six-hour offline core run and keep its final `PASS` line.
+On Linux run `make test check-cli check-package verify-source`. In a Mac checkout, `make device-check` reports system availability. On an eligible Mac it also runs one synthetic prompt locally. A successful availability check can report an unsupported device. Use `make exercise-text EXERCISE_SECONDS=21660` for a six-hour offline core run and keep its final `PASS` line.
 
 ## Test the source archive · 源码复核
 

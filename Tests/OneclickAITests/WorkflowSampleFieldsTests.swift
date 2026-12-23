@@ -40,8 +40,7 @@ import Testing
     tester.sample = WorkflowExample.json
     tester.mode = .live
     tester.start(CustomWorkflowService(workflow: draft, session: mock.session, vault: CredentialVault(backend: credentials)))
-    let deadline = ContinuousClock.now + .seconds(2)
-    while tester.isRunning && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !tester.isRunning }
     let result = try #require(tester.response)
     #expect(!tester.failed && !tester.isRunning)
     #expect(result.displayText != result.applyText && !result.applyText.isEmpty && result.errorText == nil)

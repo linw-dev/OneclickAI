@@ -61,7 +61,7 @@ private actor ReplyGate {
     var open = false
     func release() { open = true }
     func wait() async throws {
-        let deadline = ContinuousClock.now + .seconds(3)
+        let deadline = ContinuousClock.now + .seconds(15)
         while !open {
             guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
             try await Task.sleep(for: .milliseconds(2))
@@ -130,8 +130,7 @@ func comparisonLimitsConcurrencyAndKeepsPriorityOrder(configured: Int) async thr
             }
         })
     }
-    let deadline = ContinuousClock.now + .seconds(2)
-    while started.count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { started.count >= 2 }
     task.cancel()
     await #expect(throws: CancellationError.self) { _ = try await task.value }
     #expect(started == [0, 1] && completed == 0)

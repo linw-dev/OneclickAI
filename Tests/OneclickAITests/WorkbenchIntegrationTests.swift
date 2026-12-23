@@ -24,25 +24,16 @@ private actor TestDeviceModel: DeviceTextModel {
 }
 
 @MainActor
-private func waitForWorkbench(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(2)
-    while !condition() && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(5))
-    }
-    #expect(condition())
-}
-
-@MainActor
 @Test func localChainsReorderWithoutLosingTheDraft() async throws {
     let model = WorkbenchModel()
     let text = "red    tea\nred tea\n 冰    茶 \n"
     model.edit(text)
     model.setSteps([.cleanSpacing, .uniqueLines])
-    try await waitForWorkbench { model.result == "red tea\n冰 茶\n" }
+    try await waitForAppState { model.result == "red tea\n冰 茶\n" }
     #expect(model.command == "oneclick clean-spacing unique-lines")
     #expect(!model.canRestore && model.input == text)
     model.setSteps([.uniqueLines, .cleanSpacing])
-    try await waitForWorkbench { model.result == "red tea\nred tea\n冰 茶\n" }
+    try await waitForAppState { model.result == "red tea\nred tea\n冰 茶\n" }
     model.setSteps([])
     model.setSteps([.cleanSpacing, .cleanSpacing])
     model.setSteps([.cleanSpacing, .formatJSON])
@@ -51,7 +42,7 @@ private func waitForWorkbench(_ condition: () -> Bool) async throws {
     model.restoreInput()
     #expect(model.input == text)
     model.select(.formatJSON)
-    try await waitForWorkbench { model.issue != nil }
+    try await waitForAppState { model.issue != nil }
     #expect(model.result.isEmpty && model.issue?.contains("JSON") == true)
 }
 
@@ -69,7 +60,7 @@ private func waitForWorkbench(_ condition: () -> Bool) async throws {
     #expect(await device.inputs.isEmpty)
     workbench.run(agent: agent, service: mock.provider(), session: mock.session)
     workbench.runOnDevice(agent: agent)
-    try await waitForWorkbench { !workbench.isRunning }
+    try await waitForAppState { !workbench.isRunning }
     #expect(workbench.result == "Something new")
     #expect(await device.inputs == ["private draft"])
     #expect(mock.calls.isEmpty)
@@ -101,13 +92,13 @@ private func waitForWorkbench(_ condition: () -> Bool) async throws {
     await workbench.checkDeviceModel()
     workbench.edit("Keep this.")
     workbench.runOnDevice(agent: AIAgent.defaults[0])
-    try await waitForWorkbench { workbench.result == "Some" }
+    try await waitForAppState { workbench.result == "Some" }
     workbench.stop()
     #expect(workbench.result == "Some" && !workbench.isRunning && workbench.stopped)
     workbench.runOnDevice(agent: AIAgent.defaults[0])
-    try await waitForWorkbench { workbench.result == "Some" }
+    try await waitForAppState { workbench.result == "Some" }
     workbench.select(.local)
-    try await waitForWorkbench { workbench.result == "Keep this." }
+    try await waitForAppState { workbench.result == "Keep this." }
     #expect(workbench.issue == nil && !workbench.isRunning)
 }
 
@@ -128,7 +119,7 @@ private func waitForWorkbench(_ condition: () -> Bool) async throws {
     #expect(board.setString(text, forType: .string))
     let count = board.changeCount
     service.openSelection(board, userData: nil, error: &error)
-    try await waitForWorkbench { model.result == "Selected paragraph. 🪶" }
+    try await waitForAppState { model.result == "Selected paragraph. 🪶" }
     #expect(error == nil && model.input == text && model.mode == .local)
     #expect(!model.isRunning && !model.showingExample)
     #expect(board.changeCount == count && board.string(forType: .string) == text)

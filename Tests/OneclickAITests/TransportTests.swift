@@ -86,8 +86,7 @@ func permanentErrorsRedactKeysWithoutRetry(status: Int) async throws {
     #expect(result.text == "Response 🌱")
     #expect(mock.calls.count == 2)
     let pending = Task { try await client.transform(text: "cancel", agent: AIAgent.defaults[0]) }
-    let deadline = ContinuousClock.now + .seconds(1)
-    while mock.calls.count < 3 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { mock.calls.count >= 3 }
     pending.cancel()
     do {
         _ = try await pending.value
@@ -104,8 +103,7 @@ func permanentErrorsRedactKeysWithoutRetry(status: Int) async throws {
     let model = WorkbenchModel()
     model.select(WorkbenchModel.Mode.agent)
     model.run(agent: AIAgent.defaults[0], service: mock.provider(), session: mock.session)
-    let deadline = ContinuousClock.now + .seconds(2)
-    while model.result.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    try await waitForAppState { !model.result.isEmpty }
     #expect(model.result == "old")
     model.edit("new")
     try await Task.sleep(for: .milliseconds(25))
