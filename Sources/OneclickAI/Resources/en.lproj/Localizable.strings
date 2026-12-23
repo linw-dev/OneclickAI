@@ -757,3 +757,8 @@
 "服务暂时不可用，请稍后重试。" = "The service is temporarily unavailable. Try again later.";
 "请至少等待 %lld 秒。" = "Wait at least %lld seconds.";
 "%@ · 仅运行时发送，不记录历史" = "%@ · On Run only, no history";
+"仅限手动选中的供应商" = "Selected providers only";
+"允许此 Agent 使用全部已启用及以后启用的供应商" = "Allow this Agent to use all enabled providers, including those enabled later";
+"此供应商已获选。新增的供应商默认不参与，除非你手动启用它们或选择“全部启用”。" = "This provider is allowed. New providers stay excluded until you add them here or choose Include all.";
+"此供应商不会收到内容。选择“重新启用”可把它加入允许列表。" = "This provider receives no text. Use Re-enable to add it to the allowed list.";
+"仅向这个配置发送内容。新增的供应商默认不参与。" = "Send only to this configuration. New providers stay excluded.";

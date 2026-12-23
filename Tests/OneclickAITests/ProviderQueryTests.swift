@@ -151,3 +151,56 @@ func comparisonLimitsConcurrencyAndKeepsPriorityOrder(configured: Int) async thr
     }
     #expect(started == [0])
 }
+
+@Test func onlyThisProviderStaysRestrictedAcrossRestartsAndNewProviders() throws {
+    let all = providers(4)
+    var agent = AIAgent.defaults[0]
+    let chosen = all[0].id
+    let existing = Array(all.prefix(2))
+    agent.useOnly([chosen], among: existing.map(\.id))
+
+    func plan(_ services: [AIServiceConfig]) -> [UUID] {
+        ProviderQuery(agent: agent, services: services, mode: .showFloatingPanel, compare: true,
+                      maximumConcurrent: 4).services.map(\.id)
+    }
+    let saved = try JSONEncoder().encode(agent)
+    agent = try JSONDecoder().decode(AIAgent.self, from: saved)
+    #expect(plan(all) == [chosen])
+    #expect(plan(Array(all.dropFirst())).isEmpty)
+    agent.setIncluded(true, serviceID: all[2].id)
+    #expect(plan(all) == [chosen, all[2].id])
+    agent.setIncluded(false, serviceID: chosen)
+    agent.setIncluded(false, serviceID: all[2].id)
+    let empty = try JSONEncoder().encode(agent)
+    agent = try JSONDecoder().decode(AIAgent.self, from: empty)
+    #expect(plan(all).isEmpty)
+    agent.includeAllProviders()
+    #expect(plan(all) == all.map(\.id))
+}
+
+@Test func legacyExclusionsStillAcceptNewProvidersAndCorruptRestrictionsFailClosed() throws {
+    let all = providers(3)
+    var agent = AIAgent.defaults[0]
+    agent.excludedServiceIDs = [all[0].id]
+    let saved = try JSONEncoder().encode(agent)
+    let decoded = try JSONDecoder().decode(AIAgent.self, from: saved)
+    #expect(!decoded.isServiceIncluded(all[0].id) && decoded.isServiceIncluded(all[2].id))
+    var json = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+    #expect(json["allowedServiceIDs"] == nil)
+    json["allowedServiceIDs"] = ["unreadable identifier"]
+    let damaged = try JSONSerialization.data(withJSONObject: json)
+    let restricted = try JSONDecoder().decode(AIAgent.self, from: damaged)
+    #expect(all.allSatisfy { !restricted.isServiceIncluded($0.id) })
+}
+
+@MainActor
+@Test func workbenchCannotSendToAProviderOutsideTheAgentsAllowedList() async throws {
+    let transport = MockTransport([])
+    let service = transport.provider()
+    var agent = AIAgent.defaults[0]
+    agent.useOnly([UUID()], among: [])
+    let model = WorkbenchModel()
+    model.select(WorkbenchModel.Mode.agent)
+    model.run(agent: agent, service: service, session: transport.session)
+    #expect(!model.isRunning && transport.calls.isEmpty)
+}

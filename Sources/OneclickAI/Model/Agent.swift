@@ -10,6 +10,9 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     var maxTokens: Int
     var serviceBindings: [AgentServiceBinding]
     var excludedServiceIDs: [UUID]
+    /// Nil preserves the existing opt-out policy. An empty list explicitly
+    /// permits no provider, including ones created after the last edit.
+    private(set) var allowedServiceIDs: [UUID]?
     var iconText: String
     var iconImagePNGData: Data?
     var usesLegacyServiceBindingSelectionModel: Bool
@@ -24,6 +27,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         case maxTokens
         case serviceBindings
         case excludedServiceIDs
+        case allowedServiceIDs
         case iconText
         case iconImagePNGData
     }
@@ -50,6 +54,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         self.maxTokens = maxTokens
         self.serviceBindings = serviceBindings
         self.excludedServiceIDs = excludedServiceIDs
+        self.allowedServiceIDs = nil
         self.iconText = Self.sanitizedIconText(iconText)
         self.iconImagePNGData = iconImagePNGData
         self.usesLegacyServiceBindingSelectionModel = false
@@ -68,7 +73,14 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         excludedServiceIDs = try container.decodeIfPresent([UUID].self, forKey: .excludedServiceIDs) ?? []
         iconText = Self.sanitizedIconText(try container.decodeIfPresent(String.self, forKey: .iconText) ?? "")
         iconImagePNGData = try container.decodeIfPresent(Data.self, forKey: .iconImagePNGData)
-        usesLegacyServiceBindingSelectionModel = !container.contains(.excludedServiceIDs) && !serviceBindings.isEmpty
+        // A damaged or explicitly empty restriction must never enable every provider.
+        if container.contains(.allowedServiceIDs) {
+            allowedServiceIDs = (try? container.decode([UUID].self, forKey: .allowedServiceIDs)) ?? []
+        } else {
+            allowedServiceIDs = nil
+        }
+        usesLegacyServiceBindingSelectionModel = !container.contains(.excludedServiceIDs) &&
+            allowedServiceIDs == nil && !serviceBindings.isEmpty
     }
 
     func encode(to encoder: Encoder) throws {
@@ -82,6 +94,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         try container.encode(maxTokens, forKey: .maxTokens)
         try container.encode(serviceBindings, forKey: .serviceBindings)
         try container.encode(excludedServiceIDs, forKey: .excludedServiceIDs)
+        try container.encodeIfPresent(allowedServiceIDs, forKey: .allowedServiceIDs)
         try container.encode(Self.sanitizedIconText(iconText), forKey: .iconText)
         try container.encodeIfPresent(iconImagePNGData, forKey: .iconImagePNGData)
     }
@@ -98,7 +111,8 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     }
 
     var serviceBindingSummary: String {
-        excludedServiceIDs.isEmpty ? tr("供应商：默认全部已启用") : tr("供应商：已解绑 \(excludedServiceIDs.count) 个")
+        if allowedServiceIDs != nil { return tr("仅限手动选中的供应商") }
+        return excludedServiceIDs.isEmpty ? tr("供应商：默认全部已启用") : tr("供应商：已解绑 \(excludedServiceIDs.count) 个")
     }
 
     func binding(for serviceID: UUID) -> AgentServiceBinding? {
@@ -106,7 +120,29 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     }
 
     func isServiceIncluded(_ serviceID: UUID) -> Bool {
-        !excludedServiceIDs.contains(serviceID)
+        (allowedServiceIDs?.contains(serviceID) ?? true) && !excludedServiceIDs.contains(serviceID)
+    }
+
+    mutating func useOnly(_ selected: [UUID], among known: [UUID]) {
+        var seen = Set<UUID>()
+        allowedServiceIDs = selected.filter { seen.insert($0).inserted }
+        // Keep existing exclusions meaningful for configurations read by v1.1.
+        excludedServiceIDs = known.filter { !seen.contains($0) }
+    }
+
+    mutating func setIncluded(_ included: Bool, serviceID: UUID) {
+        if included {
+            excludedServiceIDs.removeAll { $0 == serviceID }
+            if allowedServiceIDs?.contains(serviceID) == false { allowedServiceIDs?.append(serviceID) }
+        } else {
+            if !excludedServiceIDs.contains(serviceID) { excludedServiceIDs.append(serviceID) }
+            allowedServiceIDs?.removeAll { $0 == serviceID }
+        }
+    }
+
+    mutating func includeAllProviders() {
+        allowedServiceIDs = nil
+        excludedServiceIDs = []
     }
 
     static let translateID = UUID(uuidString: "E8BBA4D4-7F99-4EC8-A143-CE8B7FD32001")!

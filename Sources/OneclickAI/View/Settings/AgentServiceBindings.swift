@@ -64,7 +64,8 @@ struct AgentServiceBindingsSplitView: View {
             } label: {
                 Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
             }
-            .disabled(agent.excludedServiceIDs.isEmpty)
+            .disabled(agent.excludedServiceIDs.isEmpty && agent.allowedServiceIDs == nil)
+            .help(tr("允许此 Agent 使用全部已启用及以后启用的供应商"))
 
             Spacer()
 
@@ -81,7 +82,8 @@ struct AgentServiceBindingsSplitView: View {
                     service: selectedService,
                     binding: bindingForService(selectedService),
                     isIncluded: agent.isServiceIncluded(selectedService.id),
-                    includedServiceCount: includedEnabledServicesCount,
+                    isOnlySelection: agent.allowedServiceIDs == [selectedService.id],
+                    restricted: agent.allowedServiceIDs != nil,
                     onToggleInclusion: {
                         toggleInclusion(for: selectedService)
                     },
@@ -188,25 +190,17 @@ struct AgentServiceBindingsSplitView: View {
     }
 
     private func includeAllServices() {
-        agent.excludedServiceIDs.removeAll()
+        agent.includeAllProviders()
     }
 
     private func toggleInclusion(for service: AIServiceConfig) {
-        if agent.isServiceIncluded(service.id) {
-            if !agent.excludedServiceIDs.contains(service.id) {
-                agent.excludedServiceIDs.append(service.id)
-            }
-        } else {
-            agent.excludedServiceIDs.removeAll { $0 == service.id }
-        }
+        let included = !agent.isServiceIncluded(service.id)
+        agent.setIncluded(included, serviceID: service.id)
         normalizeExcludedServiceIDs()
     }
 
     private func keepOnly(_ service: AIServiceConfig) {
-        let enabledServiceIDs = Set(enabledServices.map(\.id))
-        agent.excludedServiceIDs = Array(enabledServiceIDs.subtracting([service.id])).sorted { lhs, rhs in
-            lhs.uuidString < rhs.uuidString
-        }
+        agent.useOnly([service.id], among: serviceRegistry.services.map(\.id))
     }
 
     private func synchronizeSelectedBinding() {
@@ -295,7 +289,8 @@ private struct AgentServiceDetailView: View {
     let service: AIServiceConfig
     @Binding var binding: AgentServiceBinding
     let isIncluded: Bool
-    let includedServiceCount: Int
+    let isOnlySelection: Bool
+    let restricted: Bool
     let onToggleInclusion: () -> Void
     let onKeepOnly: () -> Void
 
@@ -359,6 +354,11 @@ private struct AgentServiceDetailView: View {
     }
 
     private var statusDescription: String {
+        if restricted {
+            return isIncluded
+                ? tr("此供应商已获选。新增的供应商默认不参与，除非你手动启用它们或选择“全部启用”。")
+                : tr("此供应商不会收到内容。选择“重新启用”可把它加入允许列表。")
+        }
         if isIncluded {
             return tr("该供应商当前会参与此 Agent 的请求。你可以直接在下方配置参数覆盖；如果只想保留当前供应商，也可以使用“仅保留此供应商”。")
         }
@@ -391,7 +391,8 @@ private struct AgentServiceDetailView: View {
             onKeepOnly()
         }
         .controlSize(.small)
-        .disabled(isIncluded && includedServiceCount == 1)
+        .disabled(isOnlySelection)
+        .help(tr("仅向这个配置发送内容。新增的供应商默认不参与。"))
     }
 
     private var participationBadge: some View {

@@ -77,11 +77,7 @@ final class AIAgentManager: ObservableObject {
             }
 
             if migrated.usesLegacyServiceBindingSelectionModel {
-                let enabledServiceIDs = Set(AIServiceRegistry.shared.enabledServices.map(\.id))
-                let explicitlySelectedServiceIDs = Set(migrated.serviceBindings.map(\.serviceID))
-                migrated.excludedServiceIDs = Array(enabledServiceIDs.subtracting(explicitlySelectedServiceIDs)).sorted {
-                    $0.uuidString < $1.uuidString
-                }
+                migrated.useOnly(migrated.serviceBindings.map(\.serviceID), among: AIServiceRegistry.shared.services.map(\.id))
             }
 
             migrated.usesLegacyServiceBindingSelectionModel = false
