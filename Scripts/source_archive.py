@@ -23,7 +23,7 @@ FIXED = """
     Sources/OneclickAI/Resources/ThirdPartyNotices.txt
     Vendor/KeyboardShortcuts/Package.swift Vendor/KeyboardShortcuts/README.md
     Vendor/KeyboardShortcuts/license
-    docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
+    docs/CLI.md docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
     docs/images/app-icon.png
 """.split()
 SCREENSHOTS = """
