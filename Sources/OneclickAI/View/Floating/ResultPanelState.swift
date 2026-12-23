@@ -1,0 +1,858 @@
+import AppKit
+import SwiftUI
+
+enum ResultPanelPhase: Equatable {
+    case loading
+    case completed
+}
+
+struct ResultPanelServiceGroup: Identifiable, Hashable {
+    var id: UUID
+    var serviceName: String
+    var providerName: String?
+    var contentText: String
+    var isPrimary: Bool
+    var isError: Bool
+    var isStreaming: Bool
+    var isQueued = false
+
+    var hasOutput: Bool {
+        !isError && !isQueued && contentText.contains { !$0.isWhitespace }
+    }
+
+    var displayText: String {
+        if isQueued { return tr("排队中…") }
+        return contentText.isEmpty ? (isError ? tr("请求失败") : tr("等待响应…")) : contentText
+    }
+
+    init(
+        id: UUID = UUID(),
+        serviceName: String,
+        providerName: String? = nil,
+        contentText: String,
+        isPrimary: Bool = false,
+        isError: Bool = false,
+        isStreaming: Bool = false
+    ) {
+        self.id = id
+        self.serviceName = serviceName
+        self.providerName = providerName
+        self.contentText = contentText
+        self.isPrimary = isPrimary
+        self.isError = isError
+        self.isStreaming = isStreaming
+    }
+}
+
+struct ResultPanelAgentOption: Identifiable, Hashable {
+    var id: UUID
+    var name: String
+
+    /// A menu or panel action does not require a registered shortcut.
+    static func options(for agents: [AIAgent]) -> [Self] {
+        var seen = Set<UUID>()
+        return agents.compactMap { agent in
+            guard seen.insert(agent.id).inserted else { return nil }
+            let name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Self(id: agent.id, name: name.isEmpty ? tr("未命名 Agent") : name)
+        }
+    }
+}
+
+struct ResultPanelModel {
+    var title: String
+    var subtitle: String
+    var providerName: String? = nil
+    var agentOptions: [ResultPanelAgentOption] = []
+    var selectedAgentID: UUID? = nil
+    var text: String
+    var actionText: String? = nil
+    var statusText: String
+    var statusSymbol: String
+    var onAgentSelected: ((UUID) -> Void)? = nil
+    var inlinePromptPlaceholder: String? = nil
+    var onInlinePromptSubmit: ((String, String) -> Void)? = nil
+    var primaryActionTitle: String
+    var onPrimaryAction: ((String) -> Void)? = nil
+    var secondaryActionTitle: String?
+    var onSecondaryAction: ((String) -> Void)?
+    var isPinned: Bool = false
+    var onPinnedChange: ((Bool) -> Void)? = nil
+    var onClose: () -> Void
+    var serviceGroups: [ResultPanelServiceGroup] = []
+}
+
+enum ResultPanelActionRailEdge: Sendable {
+    case leading
+    case trailing
+    case top
+    case bottom
+}
+
+@MainActor
+final class ResultPanelState: ObservableObject {
+    static let compactLoadingHeight: CGFloat = 62
+    static let loadingExpandedMinimumHeight: CGFloat = 132
+    static let completedMinimumHeight: CGFloat = 154
+    static let panelVerticalEdgeInset: CGFloat = 8
+    static let unifiedHorizontalEdgeInset: CGFloat = 4
+    static let unifiedVerticalEdgeInset: CGFloat = 3
+    static let completedVerticalEdgeInset: CGFloat = 7
+    static let loadingHeaderVerticalInset: CGFloat = 3
+    static let completedHeaderVerticalInset: CGFloat = 7
+    static let leadingRailContentLeadingInset: CGFloat = 1
+    static let groupedContentContainerInset: CGFloat = 0
+    static let groupCardHorizontalInset: CGFloat = 4
+    static let groupCardVerticalInset: CGFloat = 3
+    static let topAccessoryRowHeight: CGFloat = 30
+    static let topAccessoryCornerRadius: CGFloat = 10
+    static let actionRailTopVisualOffset: CGFloat = 0
+    static let actionRailTopInset: CGFloat = panelVerticalEdgeInset + actionRailTopVisualOffset
+    static let actionRailBottomInset: CGFloat = panelVerticalEdgeInset
+    static let outerPanelCornerRadius: CGFloat = 20
+    static let contentContainerCornerRadius: CGFloat = 14
+    static let groupCardCornerRadius: CGFloat = 12
+    static let groupContentCornerRadius: CGFloat = 11
+    static let actionButtonCornerRadius: CGFloat = 11
+    static let completedStandaloneTextMinimumHeight: CGFloat = 48
+    static let completedSummaryMinimumHeight: CGFloat = 36
+    static let completedGroupMinimumTextHeight: CGFloat = 30
+    static let completedStreamingGroupMinimumTextHeight: CGFloat = 34
+    static let actionRailMinButtonWidth: CGFloat = 18
+    static let actionRailMaxButtonWidth: CGFloat = 30
+    static let actionRailButtonLineHeight: CGFloat = 12
+    static let actionRailButtonVerticalInset: CGFloat = 8
+    static let actionRailButtonMinHeight: CGFloat = 34
+    static let actionRailButtonSpacing: CGFloat = 4
+    static let actionRailVerticalPadding: CGFloat = actionRailTopInset + actionRailBottomInset
+    static let horizontalActionBarHeight: CGFloat = 26
+    static let horizontalActionBarVerticalInset: CGFloat = 0
+    static let horizontalActionBarEdgeInset: CGFloat = 6
+    static let horizontalActionBarHorizontalPadding: CGFloat = 3
+    static let horizontalActionBarSpacing: CGFloat = 5
+    static let horizontalActionButtonHeight: CGFloat = 26
+    static let horizontalActionButtonCornerRadius: CGFloat = 9
+    static let loadingActionRailVisualSafetyInset: CGFloat = 2
+    static let completedActionRailVisualSafetyInset: CGFloat = 6
+    static let actionRailDynamicAlignmentStartThreshold: CGFloat = 14
+    static let actionRailDynamicAlignmentActivationRange: CGFloat = 140
+
+    @Published var loadingMinimumHeight: CGFloat = 168
+    @Published var phase: ResultPanelPhase = .loading
+    @Published var isLoadingExpanded = true
+    @Published var actionLayout: ResultWindowActionLayout = .bottomBar
+    @Published var actionRailEdge: ResultPanelActionRailEdge = .leading
+    @Published var actionBarPreferredCenterXFromLeading: CGFloat = 180
+    @Published var title = ""
+    @Published var subtitle = ""
+    @Published var providerName = ""
+    @Published var agentOptions: [ResultPanelAgentOption] = []
+    @Published var selectedAgentID: UUID?
+    @Published var text = ""
+    @Published var actionText = ""
+    @Published var statusText = ""
+    @Published var statusSymbol = "sparkles"
+    @Published var inlinePromptText = ""
+    @Published var inlinePromptPlaceholder: String?
+    @Published var primaryActionTitle = ""
+    @Published var secondaryActionTitle: String?
+    @Published var serviceGroups: [ResultPanelServiceGroup] = []
+    @Published var expandedServiceGroupIDs: Set<UUID> = []
+    @Published var isPinned = false
+    @Published var recentlyAdoptedGroupID: UUID?
+    @Published var scrollTargetGroupID: UUID?
+
+    var onInlinePromptSubmit: ((String, String) -> Void)?
+    var onAgentSelected: ((UUID) -> Void)?
+    var onPrimaryAction: ((String) -> Void)?
+    var onSecondaryAction: ((String) -> Void)?
+    var onPinnedChange: ((Bool) -> Void)?
+    var onClose: () -> Void = {}
+    var onActionExecuted: (() -> Void)?  // 当用户执行操作时调用，用于取消正在进行的请求
+
+    var preferredWidth: CGFloat = 520
+    var maxPanelHeight: CGFloat = 520
+    var actionRailPreferredCenterYFromTop: CGFloat = 112
+
+    private var serviceOrder: [UUID: Int] = [:]
+    private var adoptionHighlightTask: Task<Void, Never>?
+    private let clipboard: PasteboardManager
+    private var copyTask: Task<Void, Never>?
+    @Published private(set) var copyTitle = tr("复制")
+
+    init(clipboard: PasteboardManager = .shared) {
+        self.clipboard = clipboard
+    }
+
+    var canCopy: Bool { activeResultText.contains { !$0.isWhitespace } }
+
+    private var expandsServiceGroupsByDefault: Bool {
+        UserDefaultsStore.shared.bool(for: PreferenceKeys.resultWindowExpandGroupsByDefault, default: true)
+    }
+
+    var actionsEnabled: Bool {
+        activeActionText.contains { !$0.isWhitespace }
+    }
+
+    var showsInlinePromptEditor: Bool {
+        phase == .completed && inlinePromptPlaceholder != nil && onInlinePromptSubmit != nil
+    }
+
+    var activeServiceGroup: ResultPanelServiceGroup? {
+        // Primary groups are sorted first, including after a manual adoption.
+        serviceGroups.first(where: \.hasOutput)
+    }
+
+    var activeResultText: String {
+        activeServiceGroup?.contentText ?? (phase == .completed ? text : "")
+    }
+
+    var activeActionText: String {
+        if serviceGroups.isEmpty, phase == .completed { return actionText }
+        return activeResultText
+    }
+
+    var actionTitles: [String] {
+        [primaryActionTitle, secondaryActionTitle, copyTitle]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    var actionRailButtonWidth: CGFloat {
+        let widths = actionTitles.map(estimatedVerticalActionButtonWidth(for:))
+        return min(max(widths.max() ?? Self.actionRailMinButtonWidth, Self.actionRailMinButtonWidth), Self.actionRailMaxButtonWidth)
+    }
+
+    var actionRailSidebarWidth: CGFloat {
+        actionRailButtonWidth + 2
+    }
+
+    var actionRailHeight: CGFloat {
+        estimatedActionRailHeight()
+    }
+
+    var horizontalActionBarContentWidth: CGFloat {
+        let items: [(String, NSFont.Weight)] = [
+            (copyTitle, .regular),
+            (secondaryActionTitle, .regular),
+            (primaryActionTitle, .semibold),
+        ]
+        .compactMap { title, weight in
+            guard let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+            return (trimmed, weight)
+        }
+
+        let widths = items.map { estimatedHorizontalActionButtonWidth(for: $0.0, weight: $0.1) }
+        let totalWidth = widths.reduce(CGFloat.zero, +)
+        let spacing = CGFloat(max(widths.count - 1, 0)) * Self.horizontalActionBarSpacing
+        let horizontalPadding = Self.horizontalActionBarHorizontalPadding * 2
+        return totalWidth + spacing + horizontalPadding
+    }
+
+    var usesCompletedChromeMetrics: Bool {
+        phase == .completed || (phase == .loading && !serviceGroups.isEmpty)
+    }
+
+    var usesSideRailLayout: Bool {
+        guard let displayedActionEdge else { return false }
+        return displayedActionEdge == .leading || displayedActionEdge == .trailing
+    }
+
+    var usesHorizontalActionBarLayout: Bool {
+        guard let displayedActionEdge else { return false }
+        return displayedActionEdge == .top || displayedActionEdge == .bottom
+    }
+
+    var usesTopActionBarLayout: Bool {
+        displayedActionEdge == .top
+    }
+
+    var usesBottomActionBarLayout: Bool {
+        displayedActionEdge == .bottom
+    }
+
+    var displayedActionEdge: ResultPanelActionRailEdge? {
+        // 如果在 loading 阶段但有可用结果，也显示操作按钮
+        let shouldShowActions = phase == .completed || (phase == .loading && actionsEnabled)
+
+        switch actionLayout {
+        case .leadingRail:
+            return shouldShowActions ? .leading : nil
+        case .bottomBar:
+            return shouldShowActions ? .bottom : nil
+        case .followMouse:
+            return shouldShowActions ? actionRailEdge : nil
+        }
+    }
+
+    var actionRailVisualSafetyInset: CGFloat {
+        usesCompletedChromeMetrics ? Self.completedActionRailVisualSafetyInset : Self.loadingActionRailVisualSafetyInset
+    }
+
+    var actionRailRequiredVerticalPadding: CGFloat {
+        Self.actionRailVerticalPadding + actionRailVisualSafetyInset * 2
+    }
+
+    var minPanelHeight: CGFloat {
+        if phase == .loading {
+            let loadingBaseMinimumHeight = usesCompletedChromeMetrics ? Self.completedMinimumHeight : loadingMinimumHeight
+            let actionRailMinimumHeight = usesSideRailLayout
+                ? estimatedActionRailHeight() + actionRailRequiredVerticalPadding
+                : 0
+            let horizontalActionBarMinimumHeight = usesHorizontalActionBarLayout
+                ? Self.horizontalActionBarHeight + Self.horizontalActionBarVerticalInset * 2 + Self.horizontalActionBarEdgeInset * 2
+                : 0
+            return isLoadingExpanded
+                ? max(loadingBaseMinimumHeight, actionRailMinimumHeight, horizontalActionBarMinimumHeight)
+                : Self.compactLoadingHeight
+        }
+
+        let actionRailMinimumHeight = usesSideRailLayout
+            ? estimatedActionRailHeight() + actionRailRequiredVerticalPadding
+            : 0
+        let horizontalActionBarMinimumHeight = usesHorizontalActionBarLayout
+            ? Self.horizontalActionBarHeight + Self.horizontalActionBarVerticalInset * 2 + Self.horizontalActionBarEdgeInset * 2
+            : 0
+        return max(Self.completedMinimumHeight, actionRailMinimumHeight, horizontalActionBarMinimumHeight)
+    }
+
+    var headerTopInset: CGFloat {
+        if phase == .loading && !isLoadingExpanded {
+            return 3
+        }
+        return usesTopActionBarLayout
+            ? (usesCompletedChromeMetrics ? 3 : 2)
+            : (usesCompletedChromeMetrics ? 6 : 3)
+    }
+
+    var headerBottomInset: CGFloat {
+        usesCompletedChromeMetrics ? 0 : 1
+    }
+
+    var mainContentTopInset: CGFloat {
+        usesCompletedChromeMetrics ? 3 : 2
+    }
+
+    func clearContent() {
+        clearAdoptionState()
+        phase = .loading
+        text = ""
+        actionText = ""
+        inlinePromptText = ""
+        serviceGroups = []
+        expandedServiceGroupIDs = []
+        serviceOrder = [:]
+        onPrimaryAction = nil
+        onSecondaryAction = nil
+        resetCopyFeedback()
+        onInlinePromptSubmit = nil
+        onAgentSelected = nil
+        onPinnedChange = nil
+        onClose = {}
+    }
+
+    func configureLoading(
+        title: String,
+        subtitle: String,
+        providerName: String? = nil,
+        summaryText: String,
+        statusText: String,
+        isPinned: Bool,
+        actionLayout: ResultWindowActionLayout,
+        primaryActionTitle: String? = nil,
+        secondaryActionTitle: String? = nil,
+        preferredWidth: CGFloat,
+        maxPanelHeight: CGFloat,
+        minimumHeight: CGFloat = ResultPanelState.loadingExpandedMinimumHeight,
+        startCollapsed: Bool = false
+    ) {
+        phase = .loading
+        isLoadingExpanded = !startCollapsed
+        self.actionLayout = actionLayout
+        self.title = title
+        self.subtitle = subtitle
+        self.providerName = providerName ?? ""
+        agentOptions = []
+        selectedAgentID = nil
+        text = summaryText
+        actionText = summaryText
+        self.statusText = statusText
+        statusSymbol = "sparkles"
+        inlinePromptText = ""
+        inlinePromptPlaceholder = nil
+        self.primaryActionTitle = primaryActionTitle ?? ""
+        self.secondaryActionTitle = secondaryActionTitle
+        serviceGroups = []
+        expandedServiceGroupIDs = []
+        serviceOrder = [:]
+        clearAdoptionState()
+        self.isPinned = isPinned
+        self.preferredWidth = preferredWidth
+        self.maxPanelHeight = maxPanelHeight
+        loadingMinimumHeight = minimumHeight
+        onAgentSelected = nil
+        onInlinePromptSubmit = nil
+        onPrimaryAction = nil
+        onSecondaryAction = nil
+        resetCopyFeedback()
+    }
+
+    func updateLoading(statusText: String, summaryText: String? = nil) {
+        guard phase == .loading else { return }
+        if self.statusText != statusText { self.statusText = statusText }
+        if let summaryText, text != summaryText { text = summaryText }
+    }
+
+    func expandLoadingLayout() {
+        guard phase == .loading else { return }
+        isLoadingExpanded = true
+    }
+
+    func upsertServiceGroup(
+        id: UUID,
+        serviceName: String,
+        providerName: String? = nil,
+        contentText: String,
+        isQueued: Bool = false,
+        order: Int,
+        isPrimary: Bool = false,
+        isError: Bool = false,
+        isStreaming: Bool = false
+    ) {
+        guard phase == .loading else { return }
+        var next = ResultPanelServiceGroup(
+            id: id, serviceName: serviceName, providerName: providerName,
+            contentText: contentText, isPrimary: isPrimary, isError: isError, isStreaming: isStreaming
+        )
+        next.isQueued = isQueued
+        let previousOrder = serviceOrder.updateValue(order, forKey: id)
+        if let index = serviceGroups.firstIndex(where: { $0.id == id }) {
+            let previous = serviceGroups[index]
+            guard previous != next || previousOrder != order else { return }
+            serviceGroups[index] = next
+            if previous.isPrimary != isPrimary || previousOrder != order { sortGroups() }
+        } else {
+            let needsSort = isPrimary || serviceGroups.last.map { (serviceOrder[$0.id] ?? 0) > order } == true
+            serviceGroups.append(next)
+            expandedServiceGroupIDs.insert(id)
+            if needsSort { sortGroups() }
+        }
+    }
+
+    func keepPartialResult() {
+        guard phase == .loading, let active = activeServiceGroup else { return }
+        phase = .completed
+        serviceGroups = serviceGroups.filter(\.hasOutput).map {
+            var group = $0
+            group.isStreaming = false
+            group.isPrimary = group.id == active.id
+            return group
+        }
+        text = active.contentText
+        actionText = active.contentText
+        statusText = tr("已停止，保留当前结果")
+        statusSymbol = "stop.circle"
+        sanitizeExpandedServiceGroups()
+    }
+
+    func apply(snapshot: ResultPanelModel) {
+        phase = .completed
+        isLoadingExpanded = true
+        title = snapshot.title
+        subtitle = snapshot.subtitle
+        providerName = snapshot.providerName ?? ""
+        agentOptions = snapshot.agentOptions
+        selectedAgentID = snapshot.selectedAgentID
+        text = snapshot.text
+        actionText = snapshot.actionText ?? snapshot.text
+        statusText = snapshot.statusText
+        statusSymbol = snapshot.statusSymbol
+        onAgentSelected = snapshot.onAgentSelected
+        inlinePromptText = ""
+        inlinePromptPlaceholder = snapshot.inlinePromptPlaceholder
+        onInlinePromptSubmit = snapshot.onInlinePromptSubmit
+        primaryActionTitle = snapshot.primaryActionTitle
+        secondaryActionTitle = snapshot.secondaryActionTitle
+        onPrimaryAction = snapshot.onPrimaryAction
+        onSecondaryAction = snapshot.onSecondaryAction
+        resetCopyFeedback()
+        onPinnedChange = snapshot.onPinnedChange
+        onClose = snapshot.onClose
+        isPinned = snapshot.isPinned
+        clearAdoptionState()
+
+        // A final response is authoritative, even when a failed request has no groups.
+        serviceOrder = Dictionary(snapshot.serviceGroups.enumerated().map { ($1.id, $0) }, uniquingKeysWith: min)
+        serviceGroups = snapshot.serviceGroups
+        if serviceGroups.count > 1 { sortGroups() }
+        applyCompletedGroupExpansionPreference()
+        sanitizeExpandedServiceGroups()
+        syncPrimaryMetadataFromActiveGroup()
+    }
+
+    func setActionLayout(_ layout: ResultWindowActionLayout) {
+        actionLayout = layout
+    }
+
+    func setActionLayout(
+        _ layout: ResultWindowActionLayout,
+        panelFrame: CGRect?,
+        mouseLocation: CGPoint = NSEvent.mouseLocation
+    ) {
+        actionLayout = layout
+        actionRailEdge = resolvedActionRailEdge(for: layout, panelFrame: panelFrame, mouseLocation: mouseLocation)
+        updateHorizontalActionBarAnchor(panelFrame: panelFrame, mouseLocation: mouseLocation)
+    }
+
+    func setActionLayout(
+        _ layout: ResultWindowActionLayout,
+        resolvedEdge: ResultPanelActionRailEdge
+    ) {
+        actionLayout = layout
+        actionRailEdge = layout == .followMouse ? resolvedEdge : .leading
+    }
+
+    func updateHorizontalActionBarAnchor(
+        panelFrame: CGRect?,
+        mouseLocation: CGPoint = NSEvent.mouseLocation
+    ) {
+        guard let panelFrame else { return }
+        actionBarPreferredCenterXFromLeading = min(
+            max(mouseLocation.x - panelFrame.minX, 0),
+            panelFrame.width
+        )
+    }
+
+    func preferredActionEdge(
+        for layout: ResultWindowActionLayout,
+        panelFrame: CGRect?,
+        mouseLocation: CGPoint = NSEvent.mouseLocation
+    ) -> ResultPanelActionRailEdge {
+        resolvedActionRailEdge(for: layout, panelFrame: panelFrame, mouseLocation: mouseLocation)
+    }
+
+    func preferredHorizontalActionBarLeadingOffset(for containerWidth: CGFloat, contentWidth: CGFloat) -> CGFloat {
+        let safeInset = Self.unifiedHorizontalEdgeInset
+        let halfWidth = contentWidth * 0.5
+        let clampedCenter = min(
+            max(actionBarPreferredCenterXFromLeading, safeInset + halfWidth),
+            max(safeInset + halfWidth, containerWidth - safeInset - halfWidth)
+        )
+        return clampedCenter - halfWidth
+    }
+
+    func submitInlinePrompt() {
+        let trimmed = inlinePromptText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onInlinePromptSubmit?(trimmed, activeResultText)
+        inlinePromptText = ""
+    }
+
+    func performPrimaryAction() {
+        guard actionsEnabled else { return }
+        if phase == .loading {
+            onActionExecuted?()
+        }
+        onPrimaryAction?(activeActionText)
+    }
+
+    func performSecondaryAction() {
+        guard actionsEnabled else { return }
+        if phase == .loading {
+            onActionExecuted?()
+        }
+        onSecondaryAction?(activeActionText)
+    }
+
+    func copyActiveResult() {
+        guard canCopy else { return }
+        copyTask?.cancel()
+        copyTitle = clipboard.copy(activeResultText) ? tr("已复制") : tr("复制失败")
+        copyTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1_500))
+            guard !Task.isCancelled else { return }
+            self?.resetCopyFeedback()
+        }
+    }
+
+    private func resetCopyFeedback() {
+        copyTask?.cancel()
+        copyTask = nil
+        if copyTitle != tr("复制") { copyTitle = tr("复制") }
+    }
+
+    func adoptServiceGroup(id: UUID) {
+        guard phase == .completed else { return }
+        guard let selectedGroup = serviceGroups.first(where: { $0.id == id }),
+              !selectedGroup.isError,
+              !selectedGroup.contentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+
+        resetCopyFeedback()
+        adoptionHighlightTask?.cancel()
+
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+            serviceGroups = serviceGroups.map { group in
+                var updated = group
+                updated.isPrimary = group.id == id
+                return updated
+            }
+            expandedServiceGroupIDs.insert(id)
+            recentlyAdoptedGroupID = id
+            scrollTargetGroupID = id
+            text = selectedGroup.contentText
+            subtitle = selectedGroup.serviceName
+            providerName = selectedGroup.providerName ?? providerName
+            sortGroups()
+        }
+
+        adoptionHighlightTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_150_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.24)) {
+                recentlyAdoptedGroupID = nil
+            }
+        }
+    }
+
+    func consumeScrollTargetGroup(id: UUID) {
+        guard scrollTargetGroupID == id else { return }
+        scrollTargetGroupID = nil
+    }
+
+    func toggleServiceGroupExpansion(id: UUID) {
+        if expandedServiceGroupIDs.contains(id) {
+            expandedServiceGroupIDs.remove(id)
+        } else {
+            expandedServiceGroupIDs.insert(id)
+        }
+        sanitizeExpandedServiceGroups()
+    }
+
+    func applyCompletedGroupExpansionPreference() {
+        guard phase == .completed else { return }
+        if expandsServiceGroupsByDefault {
+            expandedServiceGroupIDs = Set(serviceGroups.map(\.id))
+        } else {
+            expandedServiceGroupIDs = []
+        }
+    }
+
+    private func resolvedActionRailEdge(
+        for layout: ResultWindowActionLayout,
+        panelFrame: CGRect?,
+        mouseLocation: CGPoint
+    ) -> ResultPanelActionRailEdge {
+        switch layout {
+        case .bottomBar, .leadingRail:
+            return .leading
+        case .followMouse:
+            guard let panelFrame else { return .leading }
+            let distances: [(ResultPanelActionRailEdge, CGFloat)] = [
+                (.leading, abs(mouseLocation.x - panelFrame.minX)),
+                (.trailing, abs(panelFrame.maxX - mouseLocation.x)),
+                (.top, abs(panelFrame.maxY - mouseLocation.y)),
+                (.bottom, abs(mouseLocation.y - panelFrame.minY)),
+            ]
+            return distances.min(by: { $0.1 < $1.1 })?.0 ?? .leading
+        }
+    }
+
+    func preferredActionRailTopOffset(for containerHeight: CGFloat) -> CGFloat {
+        let visualSafetyInset = actionRailVisualSafetyInset
+        let baseTop = Self.actionRailTopInset + visualSafetyInset
+        let railHeight = actionRailHeight
+        let maxTop = max(baseTop, containerHeight - Self.actionRailBottomInset - visualSafetyInset - railHeight)
+        guard maxTop > baseTop else { return baseTop }
+
+        let desiredTop = min(
+            max(actionRailPreferredCenterYFromTop - railHeight * 0.5, baseTop),
+            maxTop
+        )
+        let extraHeight = max(0, containerHeight - minPanelHeight)
+        let progress = easedActionRailAlignmentProgress(for: extraHeight)
+        return baseTop + (desiredTop - baseTop) * progress
+    }
+
+    private func easedActionRailAlignmentProgress(for extraHeight: CGFloat) -> CGFloat {
+        let startThreshold = min(Self.actionRailDynamicAlignmentStartThreshold, Self.actionRailDynamicAlignmentActivationRange * 0.45)
+        let activeRange = max(Self.actionRailDynamicAlignmentActivationRange - startThreshold, 1)
+        let normalized = min(max((extraHeight - startThreshold) / activeRange, 0), 1)
+
+        // easeOutCubic: 起步更稳，中段跟随更明显，尾段自然收束
+        let inverse = 1 - normalized
+        return 1 - inverse * inverse * inverse
+    }
+
+    func preferredHeight() -> CGFloat {
+        if phase == .loading, !isLoadingExpanded {
+            return Self.compactLoadingHeight
+        }
+
+        let usesCompletedChromeMetrics = self.usesCompletedChromeMetrics
+        let contentVerticalInset = usesCompletedChromeMetrics ? Self.completedVerticalEdgeInset : Self.unifiedVerticalEdgeInset
+        let headerHeight: CGFloat = 24 + headerTopInset + headerBottomInset
+        let dividerHeight: CGFloat = 0.5
+        let statusHeight: CGFloat = Self.topAccessoryRowHeight
+        let bodyIsExpanded = phase == .completed || isLoadingExpanded
+        let contentSpacing: CGFloat = bodyIsExpanded ? (usesCompletedChromeMetrics ? 6 : 4) : 0
+        let topActionBarHeight: CGFloat = usesTopActionBarLayout
+            ? Self.horizontalActionBarHeight + Self.horizontalActionBarEdgeInset * 2 + Self.horizontalActionBarVerticalInset * 2
+            : 0
+        let bottomActionBarHeight: CGFloat = usesBottomActionBarLayout
+            ? Self.horizontalActionBarHeight + Self.horizontalActionBarEdgeInset * 2 + Self.horizontalActionBarVerticalInset * 2
+            : 0
+        let topActionBarDividerHeight: CGFloat = usesTopActionBarLayout ? dividerHeight : 0
+        let mainContentTopInset = self.mainContentTopInset
+        let mainContentBottomInset = usesBottomActionBarLayout ? 0 : contentVerticalInset
+        let layoutReserve: CGFloat = usesSideRailLayout ? (usesCompletedChromeMetrics ? 4 : 2) : 4
+        let usesSideRail = usesSideRailLayout
+        let textMeasureWidth = max(280, preferredWidth - (usesSideRail ? actionRailSidebarWidth + 36 : 32))
+
+        let contentHeight: CGFloat
+        if serviceGroups.isEmpty {
+            contentHeight = estimatedTextBlockHeight(
+                text,
+                minimum: phase == .loading ? 54 : Self.completedStandaloneTextMinimumHeight,
+                preferredTextWidth: textMeasureWidth
+            )
+        } else {
+            let groupsHeight = serviceGroups.reduce(CGFloat.zero) { partial, group in
+                partial + estimatedGroupHeight(
+                    group,
+                    preferredTextWidth: textMeasureWidth,
+                    isExpanded: expandedServiceGroupIDs.contains(group.id)
+                )
+            }
+            let interGroupSpacing = CGFloat(max(serviceGroups.count - 1, 0)) * 6
+            contentHeight = groupsHeight + interGroupSpacing
+        }
+
+        var headerAndBodyHeight: CGFloat = 0
+        headerAndBodyHeight += headerHeight
+        headerAndBodyHeight += mainContentTopInset
+        headerAndBodyHeight += statusHeight
+        headerAndBodyHeight += contentSpacing
+        headerAndBodyHeight += contentHeight
+        headerAndBodyHeight += mainContentBottomInset
+
+        var actionChromeHeight: CGFloat = 0
+        actionChromeHeight += topActionBarHeight
+        actionChromeHeight += topActionBarDividerHeight
+        actionChromeHeight += bottomActionBarHeight
+
+        let total = headerAndBodyHeight + actionChromeHeight + layoutReserve
+        let preferredTotal = usesSideRail ? max(total, minPanelHeight) : total
+        return min(max(preferredTotal, minPanelHeight), maxPanelHeight)
+    }
+
+    private func sortGroups() {
+        serviceGroups.sort { lhs, rhs in
+            if lhs.isPrimary != rhs.isPrimary {
+                return lhs.isPrimary && !rhs.isPrimary
+            }
+            let leftOrder = serviceOrder[lhs.id] ?? .max
+            let rightOrder = serviceOrder[rhs.id] ?? .max
+            if leftOrder == rightOrder {
+                return lhs.serviceName.localizedStandardCompare(rhs.serviceName) == .orderedAscending
+            }
+            return leftOrder < rightOrder
+        }
+    }
+
+    private func syncPrimaryMetadataFromActiveGroup() {
+        guard let activeServiceGroup else { return }
+        subtitle = activeServiceGroup.serviceName
+        providerName = activeServiceGroup.providerName ?? providerName
+        text = activeServiceGroup.contentText
+    }
+
+    private func estimatedGroupHeight(_ group: ResultPanelServiceGroup, preferredTextWidth: CGFloat, isExpanded: Bool) -> CGFloat {
+        let baseHeader: CGFloat = 22
+        guard isExpanded else {
+            return baseHeader + 10
+        }
+        let padding: CGFloat = 10
+        let minimumTextHeight: CGFloat
+        if usesCompletedChromeMetrics {
+            minimumTextHeight = group.isStreaming
+                ? Self.completedStreamingGroupMinimumTextHeight
+                : Self.completedGroupMinimumTextHeight
+        } else if phase == .loading {
+            minimumTextHeight = 46
+        } else {
+            minimumTextHeight = group.isStreaming
+                ? Self.completedStreamingGroupMinimumTextHeight
+                : Self.completedGroupMinimumTextHeight
+        }
+        return baseHeader + padding + estimatedTextBlockHeight(group.contentText, minimum: minimumTextHeight, preferredTextWidth: preferredTextWidth)
+    }
+
+    private func estimatedTextBlockHeight(_ text: String, minimum: CGFloat, preferredTextWidth: CGFloat) -> CGFloat {
+        guard !text.isEmpty else { return minimum }
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineBreakMode = .byWordWrapping
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 13),
+            .paragraphStyle: paragraphStyle
+        ]
+        let measureWidth = max(preferredTextWidth - 16, 120)
+        let measuredRect = (text as NSString).boundingRect(
+            with: CGSize(width: measureWidth, height: maxPanelHeight),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attributes
+        )
+        return max(minimum, ceil(measuredRect.height) + 10)
+    }
+
+    private func estimatedActionRailHeight() -> CGFloat {
+        let titles = [primaryActionTitle, secondaryActionTitle, tr("复制")].compactMap { $0 }
+        let totalHeight = titles.reduce(CGFloat.zero) { partial, title in
+            partial + estimatedActionButtonHeight(for: title)
+        }
+        let spacing = CGFloat(max(titles.count - 1, 0)) * Self.actionRailButtonSpacing
+        return totalHeight + spacing
+    }
+
+    private func estimatedActionButtonHeight(for title: String) -> CGFloat {
+        let count = max(verticalCharacters(for: title).count, 2)
+        return max(
+            CGFloat(count) * Self.actionRailButtonLineHeight + Self.actionRailButtonVerticalInset,
+            Self.actionRailButtonMinHeight
+        )
+    }
+
+    private func estimatedVerticalActionButtonWidth(for title: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let widestCharacter = verticalCharacters(for: title).reduce(CGFloat.zero) { partial, character in
+            let width = (character as NSString).size(withAttributes: [.font: font]).width
+            return max(partial, ceil(width))
+        }
+        return widestCharacter + 10
+    }
+
+    private func estimatedHorizontalActionButtonWidth(for title: String, weight: NSFont.Weight) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 12, weight: weight)
+        let width = (title as NSString).size(withAttributes: [.font: font]).width
+        return ceil(width) + 18
+    }
+
+    func verticalCharacters(for title: String) -> [String] {
+        title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .map { String($0) }
+    }
+
+    private func sanitizeExpandedServiceGroups() {
+        let currentIDs = Set(serviceGroups.map(\.id))
+        expandedServiceGroupIDs = expandedServiceGroupIDs.intersection(currentIDs)
+    }
+
+    private func clearAdoptionState() {
+        adoptionHighlightTask?.cancel()
+        adoptionHighlightTask = nil
+        recentlyAdoptedGroupID = nil
+        scrollTargetGroupID = nil
+    }
+}
