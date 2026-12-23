@@ -11,8 +11,10 @@ final class AIAgentManager: ObservableObject {
         didSet { persistAgents() }
     }
 
-    private init() {
-        let store = UserDefaultsStore.shared
+    private let store: UserDefaultsStore
+
+    init(store: UserDefaultsStore = .shared) {
+        self.store = store
         let loadedAgents = store.loadCodable([AIAgent].self, forKey: PreferenceKeys.agents, default: AIAgent.defaults)
         let migratedAgents = Self.migrateAgents(loadedAgents)
         self.agents = migratedAgents
@@ -27,7 +29,7 @@ final class AIAgentManager: ObservableObject {
     }
 
     func persistAgents() {
-        UserDefaultsStore.shared.saveCodable(agents, forKey: PreferenceKeys.agents)
+        store.saveCodable(agents, forKey: PreferenceKeys.agents)
     }
 
     func upsert(_ agent: AIAgent) {

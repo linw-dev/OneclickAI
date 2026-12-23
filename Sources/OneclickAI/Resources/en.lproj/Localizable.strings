@@ -40,8 +40,6 @@
 "在本机实时处理，不联网，也不记录历史" = "Processed on this Mac. No network or history.";
 "仅使用 Apple 本机模型，不转发给供应商" = "Apple’s on-device model only. No provider requests.";
 "选择供应商后即可使用，工作台不记录历史" = "Choose a provider to run. No history is saved.";
-"明文 HTTP · " = "Plain HTTP · ";
-"%@运行时只发送到 %@，不记录历史" = "%@Sent only to %@ on Run. No history is saved.";
 "尚未启用供应商" = "No providers enabled";
 "此 Agent 未选用任何供应商" = "No providers selected for this Agent";
 "配置供应商" = "Set up providers";
@@ -68,7 +66,6 @@
 "复制结果" = "Copy result";
 "复制结果 (⇧⌘C)" = "Copy result (⇧⌘C)";
 "正在本机处理…" = "Processing on this Mac…";
-"请检查输入后重试" = "Check your input and try again";
 "处理后的文本会显示在这里" = "Your result will appear here";
 "正在本机生成…" = "Generating on this Mac…";
 "按 ⌘↩ 在本机运行当前 Agent" = "Press ⌘↩ to run this Agent on your Mac";
@@ -759,3 +756,4 @@
 "输入过长。请缩短文本，或选择支持更长上下文的模型。" = "The input is too long. Shorten it or choose a model with a larger context window.";
 "服务暂时不可用，请稍后重试。" = "The service is temporarily unavailable. Try again later.";
 "请至少等待 %lld 秒。" = "Wait at least %lld seconds.";
+"%@ · 仅运行时发送，不记录历史" = "%@ · On Run only, no history";

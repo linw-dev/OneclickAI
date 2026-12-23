@@ -35,6 +35,12 @@ import Testing
     #expect(mock.calls.count == 1)
 }
 
+@Test func displayOriginKeepsPortAndHidesPrivatePathsAndQueries() {
+    #expect(HTTPTransport.displayOrigin("http://127.0.0.1:11434/v1?name=hidden") == "http://127.0.0.1:11434")
+    #expect(HTTPTransport.displayOrigin("https://example.invalid/private/route?key=hidden") == "https://example.invalid")
+    #expect(HTTPTransport.displayOrigin("https://user@example.invalid") == nil)
+}
+
 @Test func catalogPreservesDeploymentPathAndRejectsInvalidOrigins() throws {
     var config = AIServiceConfig.preset(kind: .ollama, priority: 0)
     for suffix in ["", "/", "/messages", "/chat/completions/", "/chatcompletion_v2"] {

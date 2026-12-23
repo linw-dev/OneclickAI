@@ -8,64 +8,37 @@ struct AgentServiceBindingsSplitView: View {
     @ViewState private var hoveredServiceID: UUID?
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Button {
-                        includeAllServices()
-                    } label: {
-                        Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
-                    }
-                    .disabled(agent.excludedServiceIDs.isEmpty)
-
-                    Spacer()
-
-                    Text(tr("参与中 \(includedEnabledServicesCount)/\(enabledServices.count)"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
-
-                if sidebarItems.isEmpty {
-                    SettingsEmptyStateView(
-                        title: tr("暂无已启用供应商"),
-                        systemImage: "shippingbox",
-                        message: tr("当前没有可用的已启用供应商。你可以先去供应商页启用供应商，再回到这里为各供应商配置参数覆盖。")
-                    )
-                } else {
-                    List {
+        GeometryReader { geometry in
+            if sidebarItems.isEmpty {
+                SettingsEmptyStateView(
+                    title: tr("暂无已启用供应商"),
+                    systemImage: "shippingbox",
+                    message: tr("当前没有可用的已启用供应商。你可以先去供应商页启用供应商，再回到这里为各供应商配置参数覆盖。")
+                )
+            } else if geometry.size.width < 560 {
+                VStack(alignment: .leading, spacing: 10) {
+                    actions
+                    Picker(tr("所选供应商"), selection: $selectedServiceID) {
                         ForEach(sidebarItems) { item in
-                            sidebarRow(for: item)
+                            Text(item.title + " · " + item.trailingBadgeText).tag(Optional(item.serviceID))
                         }
                     }
+                    detail
                 }
-            }
-            .frame(minWidth: 250, idealWidth: 270, maxWidth: 310)
-
-            Group {
-                if let selectedService {
-                    AgentServiceDetailView(
-                        service: selectedService,
-                        binding: bindingForService(selectedService),
-                        isIncluded: agent.isServiceIncluded(selectedService.id),
-                        includedServiceCount: includedEnabledServicesCount,
-                        onToggleInclusion: {
-                            toggleInclusion(for: selectedService)
-                        },
-                        onKeepOnly: {
-                            keepOnly(selectedService)
+            } else {
+                HSplitView {
+                    VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
+                        actions.padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
+                        List(selection: $selectedServiceID) {
+                            ForEach(sidebarItems) { item in
+                                sidebarRow(for: item).tag(item.serviceID)
+                            }
                         }
-                    )
-                } else {
-                    SettingsEmptyStateView(
-                        title: tr("请选择已启用供应商"),
-                        systemImage: "sidebar.left",
-                        message: tr("默认情况下，所有已启用供应商都会参与当前 Agent 的请求。左侧选择一个供应商后，可在右侧配置参数覆盖、解绑该供应商，或仅保留当前供应商。")
-                    )
+                    }
+                    .frame(minWidth: 215, idealWidth: 250, maxWidth: 290)
+                    detail
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
         }
         .frame(minHeight: 340)
         .onAppear {
@@ -82,6 +55,50 @@ struct AgentServiceBindingsSplitView: View {
         .onChange(of: agent.excludedServiceIDs) { _ in
             synchronizeSelectedBinding()
         }
+    }
+
+    private var actions: some View {
+        HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
+            Button {
+                includeAllServices()
+            } label: {
+                Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
+            }
+            .disabled(agent.excludedServiceIDs.isEmpty)
+
+            Spacer()
+
+            Text(tr("参与中 \(includedEnabledServicesCount)/\(enabledServices.count)"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var detail: some View {
+        Group {
+            if let selectedService {
+                AgentServiceDetailView(
+                    service: selectedService,
+                    binding: bindingForService(selectedService),
+                    isIncluded: agent.isServiceIncluded(selectedService.id),
+                    includedServiceCount: includedEnabledServicesCount,
+                    onToggleInclusion: {
+                        toggleInclusion(for: selectedService)
+                    },
+                    onKeepOnly: {
+                        keepOnly(selectedService)
+                    }
+                )
+            } else {
+                SettingsEmptyStateView(
+                    title: tr("请选择已启用供应商"),
+                    systemImage: "sidebar.left",
+                    message: tr("默认情况下，所有已启用供应商都会参与当前 Agent 的请求。左侧选择一个供应商后，可在右侧配置参数覆盖、解绑该供应商，或仅保留当前供应商。")
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
     }
 
     @ViewBuilder
@@ -113,9 +130,6 @@ struct AgentServiceBindingsSplitView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            selectedServiceID = item.serviceID
-        }
         .onHover { hovering in
             if hovering {
                 hoveredServiceID = item.serviceID

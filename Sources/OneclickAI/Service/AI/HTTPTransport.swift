@@ -54,6 +54,13 @@ enum HTTPTransport {
         return url
     }
 
+    /// Show where text will go without revealing paths or query values.
+    static func displayOrigin(_ address: String) -> String? {
+        guard let url = try? endpoint(address), let host = url.host, let scheme = url.scheme else { return nil }
+        let port = url.port.map { ":\($0)" } ?? ""
+        return scheme.lowercased() + "://" + host + port
+    }
+
     /// Validate the input before Foundation can silently escape spaces or backslashes.
     static func endpointComponents(_ address: String) -> URLComponents? {
         let forbidden = CharacterSet.controlCharacters.union(.whitespacesAndNewlines)

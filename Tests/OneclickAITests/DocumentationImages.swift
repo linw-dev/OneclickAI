@@ -24,13 +24,14 @@ func renderDocumentationImages() async throws {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }
     let registry = fixture.registry()
+    let agents = AIAgentManager(store: fixture.store)
     let history = HistoryStore(store: fixture.store)
     let workflows = fixture.manager()
     let state = AppState.shared
 
     func environment<V: View>(_ view: V) -> some View {
         view.environmentObject(state)
-            .environmentObject(AIAgentManager.shared)
+            .environmentObject(agents)
             .environmentObject(ManagedApplicationsStore.shared)
             .environmentObject(registry)
             .environmentObject(history)
@@ -79,6 +80,14 @@ func renderDocumentationImages() async throws {
     invalid.edit("{\n  \"items\": [1,2,]\n}")
     try await capture(environment(WorkbenchView(model: invalid)), name: "json-error", width: 790, height: 435, dark: false)
     try await capture(environment(ServiceSettingsTab().padding(14)), name: "provider", width: 1020, height: 690, dark: false)
+    try await capture(environment(ServiceSettingsTab().padding(12)), name: "provider-compact", width: 800, height: 470, dark: false)
+    let device = WorkbenchModel()
+    device.select(WorkbenchModel.Mode.onDevice)
+    try await capture(environment(WorkbenchView(model: device)), name: "device", width: 790, height: 435, dark: true)
+    let external = WorkbenchModel()
+    external.select(WorkbenchModel.Mode.agent)
+    try await capture(environment(WorkbenchView(model: external)), name: "no-providers", width: 790, height: 435, dark: false)
+    try await capture(environment(HistorySettingsTab().padding(12)), name: "history-empty", width: 800, height: 470, dark: false)
     let longResult = String(repeating: "提案 👋 draft\n", count: 4_000)
     try await capture(LongResultView(text: longResult, monospaced: false),
                       name: "long-result", width: 420, height: 270, dark: true)
@@ -104,6 +113,14 @@ func renderDocumentationImages() async throws {
         }
     }
     try await capture(menu(), name: "menu", width: 318, height: 712, dark: true)
+
+    try await capture(environment(AgentManagementTab().padding(12)), name: "agents", width: 800, height: 470, dark: false)
+    try await capture(environment(HistorySettingsTab().padding(12)), name: "history", width: 800, height: 470, dark: true)
+    try await capture(environment(WorkbenchView(model: external)), name: "provider-mode", width: 790, height: 435, dark: false)
+    workflows.upsert(CustomWorkflow(name: english ? "Review a draft" : "评审草稿",
+                                   endpointURL: "https://example.invalid/review",
+                                   responseDisplayPath: "summary", responseApplyPath: "text"))
+    try await capture(environment(CustomWorkflowSettingsTab().padding(12)), name: "workflow", width: 800, height: 470, dark: false)
 
     let panel = ResultPanelState()
     let first = ResultPanelServiceGroup(serviceName: "Local", providerName: "Ollama",

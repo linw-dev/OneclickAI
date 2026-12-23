@@ -236,17 +236,17 @@ private struct ServiceSidebarRow: View {
                         Circle()
                             .fill(service.isEnabled ? Color.green : Color.secondary.opacity(0.45))
                             .frame(width: 8, height: 8)
+                            .accessibilityLabel(service.isEnabled ? tr("已启用") : tr("未启用"))
                         Text(displayName)
                             .font(.headline)
                             .lineLimit(1)
                     }
 
-                    HStack(spacing: 8) {
-                        Text(service.providerKind.rawValue)
-                        Text("·")
-                        Text(service.isEnabled ? tr("已启用") : tr("未启用"))
-                        Text("·")
-                        Text(tr("优先级 \(service.displayPriority)"))
+                    HStack(spacing: 6) {
+                        Text(service.model.isEmpty ? service.providerKind.rawValue : service.model)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Text(tr("优先级 \(service.displayPriority)")).fixedSize()
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -320,9 +320,6 @@ private struct ServiceConfigurationDetailView: View {
                     LabeledContent(tr("供应商类型")) {
                         Text(service.providerKind.rawValue)
                     }
-                    Spacer()
-                    Text(tr("优先级 \(service.displayPriority)"))
-                        .foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 8) {
@@ -418,36 +415,31 @@ private struct ServiceModelParameterDefinitionRow: View {
     var body: some View {
         SettingsRuleCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(spacing: 12) {
                     TextField(tr("显示名称"), text: $parameter.displayName)
-                        .frame(minWidth: 120, idealWidth: 160, maxWidth: .infinity, alignment: .leading)
-
                     TextField(tr("参数 key"), text: $parameter.key)
-                        .frame(minWidth: 160, idealWidth: 220, maxWidth: .infinity, alignment: .leading)
+                    Button(role: .destructive, action: onDelete) {
+                        Label(tr("删除"), systemImage: "trash")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help(tr("删除"))
+                }
+                .textFieldStyle(.roundedBorder)
 
+                HStack(spacing: 12) {
                     Picker(tr("类型"), selection: $parameter.valueType) {
                         ForEach(AIModelParameterValueType.allCases) { valueType in
                             Text(valueType.displayName).tag(valueType)
                         }
                     }
-                    .frame(width: 88)
-
+                    .frame(maxWidth: 175)
+                    Spacer(minLength: 0)
                     Toggle(tr("默认启用"), isOn: $parameter.defaultEnabled)
                         .toggleStyle(.checkbox)
-                        .frame(width: 90, alignment: .leading)
-
-                    Button(role: .destructive, action: onDelete) {
-                        Image(systemName: "trash")
-                    }
-                    .buttonStyle(.borderless)
                 }
 
-                HStack(spacing: 10) {
-                    Text(tr("默认值"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
-
+                LabeledContent(tr("默认值")) {
                     parameterValueEditor
                 }
 

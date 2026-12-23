@@ -89,14 +89,14 @@ struct WorkbenchView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(tr("文本工作台")).font(.system(size: 23, weight: .bold))
                 Label {
-                    Text(privacyHint).lineLimit(1).truncationMode(.middle)
+                    Text(privacyHint).lineLimit(1).truncationMode(.middle).help(privacyHint)
                 } icon: {
-                    Image(systemName: isDevice ? "cpu" : (isLocal ? "lock.fill" : "network"))
+                    Image(systemName: privacyIcon)
                 }
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(privacyIcon == "lock.open" ? Color.orange : Color.secondary)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Picker(tr("处理方式"), selection: Binding(get: { model.mode }, set: { model.select($0) })) {
                 Text(tr("本地工具")).tag(WorkbenchModel.Mode.local)
                 Text(tr("本机 AI")).tag(WorkbenchModel.Mode.onDevice)
@@ -113,10 +113,17 @@ struct WorkbenchView: View {
         if isLocal { return tr("在本机实时处理，不联网，也不记录历史") }
         if isDevice { return tr("仅使用 Apple 本机模型，不转发给供应商") }
         guard let service else { return tr("选择供应商后即可使用，工作台不记录历史") }
-        let url = URL(string: service.endpointURLString)
-        let host = url?.host ?? service.displayName
-        let warning = url?.scheme?.lowercased() == "http" ? tr("明文 HTTP · ") : ""
-        return tr("\(warning)运行时只发送到 \(host)，不记录历史")
+        guard let address = HTTPTransport.displayOrigin(service.endpointURLString) else {
+            return tr("请检查地址、协议和端口。")
+        }
+        return tr("\(address) · 仅运行时发送，不记录历史")
+    }
+
+    private var privacyIcon: String {
+        if isDevice { return "cpu" }
+        if isLocal { return "lock.fill" }
+        guard let service else { return "network" }
+        return service.endpointURLString.lowercased().hasPrefix("http:") ? "lock.open" : "network"
     }
 
     private var tools: some View {
@@ -288,30 +295,17 @@ struct WorkbenchView: View {
             .padding(.horizontal, 16)
             .frame(height: 46)
             Divider()
-            if let issue = model.issue {
-                Label(issue, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .lineLimit(5)
-                    .textSelection(.enabled)
-                    .padding(16)
-            }
             if model.result.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: isLocal ? "text.alignleft" : "sparkles")
-                        .font(.system(size: 26))
-                        .foregroundStyle(.tertiary)
-                    Text(outputHint)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
-                        Button(tr("重新检查")) { Task { await model.checkDeviceModel() } }
-                    } else if model.mode == .agent && services.isEmpty {
-                        Button(tr("打开设置")) {
-                            appState.openSettings(registry.enabledServices.isEmpty ? .services : .agents)
-                        }
+                emptyOutput
+            } else if model.issue != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let issue = model.issue {
+                        Label(issue, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
+                            .padding(.horizontal, 14).padding(.top, 10)
                     }
+                    LongResultView(text: model.result, monospaced: isJSON)
                 }
-                .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.result.utf8.count > 32_768 {
                 LongResultView(text: model.result, monospaced: isJSON)
@@ -350,9 +344,42 @@ struct WorkbenchView: View {
         .workbenchPane(highlighted: false)
     }
 
+    private var emptyOutput: some View {
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 12) {
+                Image(systemName: model.issue != nil ? "exclamationmark.triangle" : (isLocal ? "text.alignleft" : "sparkles"))
+                    .font(.system(size: 26))
+                    .foregroundStyle(model.issue == nil ? Color.secondary.opacity(0.55) : Color.orange)
+                outputMessage
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            outputMessage.fixedSize(horizontal: false, vertical: true)
+            ScrollView { outputMessage }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var outputMessage: some View {
+        VStack(spacing: 8) {
+            if let issue = model.issue {
+                Text(issue).textSelection(.enabled)
+            } else {
+                Text(outputHint).foregroundStyle(.secondary)
+                if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
+                    Button(tr("重新检查")) { Task { await model.checkDeviceModel() } }
+                } else if model.mode == .agent && services.isEmpty {
+                    Button(tr("打开设置")) {
+                        appState.openSettings(registry.enabledServices.isEmpty ? .services : .agents)
+                    }
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+    }
+
     private var outputHint: String {
         if model.isPreparing { return tr("正在本机处理…") }
-        if model.issue != nil { return tr("请检查输入后重试") }
         if isLocal { return tr("处理后的文本会显示在这里") }
         if isDevice {
             if model.isRunning { return tr("正在本机生成…") }

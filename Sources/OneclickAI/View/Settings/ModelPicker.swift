@@ -12,9 +12,7 @@ struct ModelPicker: View {
     @FocusState private var searching: Bool
 
     private var destination: String? {
-        guard let url = try? ModelCatalog.endpoint(for: service), let host = url.host else { return nil }
-        let port = url.port.map { ":\($0)" } ?? ""
-        return (url.scheme ?? "") + "://" + host + port
+        HTTPTransport.displayOrigin(service.endpointURLString)
     }
 
     var body: some View {
