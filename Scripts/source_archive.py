@@ -29,8 +29,8 @@ FIXED = """
     docs/images/app-icon.png
 """.split()
 SCREENSHOTS = """
-    workbench workbench-dark review review-dark pipeline json-error mapping
-    comparison provider menu social-preview
+    workbench workbench-dark drafts drafts-dark review review-dark pipeline json-error mapping
+    comparison provider menu menu-empty workflow-display workflow-write social-preview
 """.split()
 FIXED.extend(f"docs/images/{language}{name}.png"
              for language in ("", "zh/") for name in SCREENSHOTS)

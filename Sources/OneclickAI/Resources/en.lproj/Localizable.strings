@@ -833,8 +833,8 @@
 /* Compare drafts */
 "对比" = "Compare";
 "仅在本机对比，不联网，也不记录历史" = "Offline on this Mac · No history saved";
-"请在周五的设计评审前，把旧版原型发给团队。\n\n会议定在 15:00，地点在一楼会议室。" = "Please send the draft before Friday’s design review.\n\nThe meeting starts at 15:00 in the studio.";
-"请在周五的设计评审前，将新版原型发给团队。\n\n会议定在 16:00，地点在一楼会议室。" = "Please share the prototype before Friday’s design review.\n\nThe meeting starts at 16:00 in the studio.";
+"请在周五的设计评审前，把原型发送给团队。\n\n会议定在 15:00，地点在一楼会议室。" = "Please send the draft ahead of Friday’s review.\n\nThe meeting starts at 15:00 in the studio.";
+"请在周五的设计评审前，把原型分享给团队。\n\n会议定在 16:00，地点在一楼会议室。" = "Please share the draft before Friday’s review.\n\nThe meeting starts at 16:00 in the studio.";
 "原稿" = "Original";
 "修订稿" = "Revision";
 "交换两侧" = "Swap drafts";

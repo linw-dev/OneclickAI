@@ -58,11 +58,34 @@ Field suggestions are optional and local. They examine JSON samples up to 256 Ki
 
 Invalid paths, missing required fields, empty output, HTTP failure and nonempty mapped errors other than `false` or `0` prevent write-back. An optional error field may be absent. Empty or whitespace-only display and write-back values are rejected. Check the field content itself before applying.
 
+必填路径无效、字段缺失、输出为空或仅含空白、HTTP 请求失败都会阻止写回。错误字段可以缺省，有非空内容且值不是 `false` 或 `0` 时会阻止写回。
+
+## Check what will be inserted · 核对实际写回内容
+
+When a completed workflow returns two different values in the floating panel, switch between **Display** and **Write-back**. **Copy** follows the visible tab. **Replace** and **Append** use the write-back value on both tabs. In this example, they insert `Friday at 3 pm`. Use **Compare write-back** to open a local review of the original selection and that value. Comparing alone does not copy, send or insert anything.
+
+<p align="center">
+  <img src="images/workflow-display.png" width="48%" alt="Display shows the summary Design review. Edits use Write-back.">
+  <img src="images/workflow-write.png" width="48%" alt="Write-back shows Friday at 3 pm. Replace or Append uses this field.">
+</p>
+
+工作流完成后，如果两个值不同，浮窗会提供**展示内容**和**写回内容**。**复制**取当前可见字段，**回填替换**和**增添**始终使用写回值，本例中是“周五下午三点”。点**对比回填内容**，即可在工作台逐处审阅原选区与拟写回的正文。对比操作本身不会复制、发送或写回。
+
+<details>
+<summary>简体中文界面</summary>
+<img src="images/zh/workflow-display.png" width="48%" alt="展示内容为设计评审，替换与增添使用写回内容">
+<img src="images/zh/workflow-write.png" width="48%" alt="写回内容为周五下午三点">
+</details>
+
+Choose the floating panel as the completion action to review before writing. Automatic replace and append can update the editor before you see a result.
+
+需要先核对再写回时，请将完成动作设为浮窗显示。自动替换和自动增添可能在你看到结果之前就更新编辑器。
+
 ## Live requests · 实际请求
 
 - Enter an endpoint you control in **Configuration**. A URL like `https://example.invalid/review` is a placeholder. Use HTTPS with certificate verification enabled. Save the full value of each custom header, including any prefix, through the Keychain control.
 - **Test workflow → Live request** shows the method and destination. Only the send button issues a request. It can incur charges or modify data. DELETE asks for confirmation. Cancelling cannot undo an action the server already received.
-- **Reuse response offline** moves an HTTP success into the local sample editor, even if the mapping failed. Change paths and retry without another request. Failed HTTP response bodies stay hidden.
+- **Reuse response offline** copies a successful response into the sample editor when it can be decoded, even if the mapping failed. JSON strings retain their quotes and escapes so you can try different paths without another request. Failed HTTP response bodies stay hidden.
 - Test input stands in for the selection and full text. The example source app is fictional. During a menu or shortcut action the selection and application are real. Review the [privacy guide](../PRIVACY.md) before using full-text placeholders.
 
 在**基础配置**中填写自己控制的 HTTPS 地址，按需在钥匙串中保存完整请求头值。**测试工作流 → 实际请求**会显示方法和目标，按发送按钮才会请求。可能计费或修改数据，DELETE 会再次确认。取消不能撤回服务器已收到的操作。HTTP 成功但字段映射失败时，点**用此响应离线调试**，修改字段后可以反复本地试验。测试使用虚构应用身份，选区和全文均由测试文本代替。菜单和快捷键调用会读取真实选区。
@@ -94,8 +117,12 @@ For `<div id="answer"><b class="value">示例 42</b></div>`, all three selectors
 | CSS subset · CSS 子集 | `div#answer > b.value` |
 | XPath | `//div/b/text()` |
 
-Regex takes the first capture group when present. CSS supports common tags, IDs, classes, simple attributes and descendant or child relations. Multiple XPath nodes are joined with line breaks. Full-text mode uses the entire response. Plain text must be valid UTF-8. Responses are limited to 8 MiB.
+Regex takes the first capture group when present. CSS supports common tags, IDs, classes, simple attributes and descendant or child relations. Multiple XPath nodes are joined with line breaks. Full-text mode uses the entire response. Prefer UTF-8 for JSON. Plain text must be valid UTF-8. The response body and offline sample each have an 8 MiB limit.
 
-正则有捕获组时取第一组。CSS 支持常用标签、ID、类、简单属性、后代和子元素。XPath 多个命中项用换行连接。全文模式保留整个响应。纯文本必须是有效的 UTF-8，响应上限为 8 MiB。
+CSS and XPath see the document after Foundation parses and repairs its HTML. Some containers such as `section` or `article` may disappear. Prefer a specific class or ID such as `.error` on a retained node. Try samples with and without the error. An optional selector that matches nothing cannot stop a write-back.
+
+正则有捕获组时取第一组。CSS 支持常用标签、ID、类、简单属性、后代和子元素。XPath 多个命中项用换行连接。全文模式保留整个响应。JSON 建议使用 UTF-8，纯文本必须是有效的 UTF-8。响应正文与离线样例分别限制为 8 MiB。
+
+CSS 和 XPath 读取的是 Foundation 解析并整理后的 HTML。部分 `section` 或 `article` 容器可能被移除。建议优先使用保留节点上的类或 ID，例如 `.error`，分别用含错误和不含错误的样例验证。可选的错误选择器未命中时不会阻止写回。
 
 [Offline tests](../Tests/OneclickAITests/WorkflowTestModelTests.swift) · [Field suggestions](../Tests/OneclickAITests/WorkflowSampleFieldsTests.swift) · [Local HTTP integration](../Scripts/check_loopback.py)

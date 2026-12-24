@@ -31,6 +31,8 @@ docs/images/*
 !docs/images/app-icon.png
 !docs/images/workbench.png
 !docs/images/workbench-dark.png
+!docs/images/drafts.png
+!docs/images/drafts-dark.png
 !docs/images/review.png
 !docs/images/review-dark.png
 !docs/images/pipeline.png
@@ -39,11 +41,16 @@ docs/images/*
 !docs/images/comparison.png
 !docs/images/provider.png
 !docs/images/menu.png
+!docs/images/menu-empty.png
+!docs/images/workflow-display.png
+!docs/images/workflow-write.png
 !docs/images/social-preview.png
 !docs/images/zh/
 docs/images/zh/*
 !docs/images/zh/workbench.png
 !docs/images/zh/workbench-dark.png
+!docs/images/zh/drafts.png
+!docs/images/zh/drafts-dark.png
 !docs/images/zh/review.png
 !docs/images/zh/review-dark.png
 !docs/images/zh/pipeline.png
@@ -52,4 +59,7 @@ docs/images/zh/*
 !docs/images/zh/comparison.png
 !docs/images/zh/provider.png
 !docs/images/zh/menu.png
+!docs/images/zh/menu-empty.png
+!docs/images/zh/workflow-display.png
+!docs/images/zh/workflow-write.png
 !docs/images/zh/social-preview.png

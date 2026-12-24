@@ -23,8 +23,8 @@ final class DraftComparison: ObservableObject {
 
         static var sample: Self {
             Self(
-                original: tr("请在周五的设计评审前，把旧版原型发给团队。\n\n会议定在 15:00，地点在一楼会议室。"),
-                revision: tr("请在周五的设计评审前，将新版原型发给团队。\n\n会议定在 16:00，地点在一楼会议室。"),
+                original: tr("请在周五的设计评审前，把原型发送给团队。\n\n会议定在 15:00，地点在一楼会议室。"),
+                revision: tr("请在周五的设计评审前，把原型分享给团队。\n\n会议定在 16:00，地点在一楼会议室。"),
                 samples: [.original, .revision]
             )
         }

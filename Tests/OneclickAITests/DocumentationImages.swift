@@ -108,6 +108,9 @@ func renderDocumentationImages() async throws {
     let sampleReview = try #require(edits)
     let time = try #require(sampleReview.edits.first { $0.original == "15:00" && $0.proposed == "16:00" })
     let expected = proposal.replacingOccurrences(of: "16:00", with: "15:00")
+    try #require(sampleReview.edits.count == (english ? 3 : 2))
+    try #require(sampleReview.edits.filter { !$0.details.isEmpty }.map(\.id) == [time.id])
+    try #require(sampleReview.preview(rejecting: [time.id]).text.utf8.elementsEqual(expected.utf8))
     for dark in [true, false] {
         let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false) { _ in }
         try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark) { window in
@@ -265,8 +268,9 @@ func renderDocumentationImages() async throws {
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison-many",
                       width: 460, height: panel.preferredHeight(), dark: true)
 
-    let comparison = try #require(NSImage(contentsOf: folder.appendingPathComponent("comparison.png")))
-    let cover = RepositoryPreview(icon: app.applicationIconImage, comparison: comparison, english: english)
+    let review = try #require(NSImage(contentsOf: folder.appendingPathComponent("review-dark.png")))
+    let icon = try #require(NSImage(contentsOf: root.appendingPathComponent("docs/images/app-icon.png")))
+    let cover = RepositoryPreview(icon: icon, review: review, english: english)
     let renderer = ImageRenderer(content: cover)
     renderer.isOpaque = true
     let image = try #require(renderer.cgImage)
@@ -279,7 +283,7 @@ func renderDocumentationImages() async throws {
 /// Fixed pixel dimensions keep the repository artwork independent of the display scale.
 private struct RepositoryPreview: View {
     let icon: NSImage
-    let comparison: NSImage
+    let review: NSImage
     let english: Bool
     private let mint = Color(red: 0.43, green: 0.95, blue: 0.85)
 
@@ -297,40 +301,31 @@ private struct RepositoryPreview: View {
                     .rotationEffect(.degrees(-34))
                     .offset(x: 455 + CGFloat(i * 9), y: 110)
             }
-            HStack(spacing: 24) {
+            HStack(spacing: 34) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Image(nsImage: icon).resizable().frame(width: 124, height: 124).offset(x: -12)
+                    Image(nsImage: icon).resizable().interpolation(.high).frame(width: 108, height: 108).offset(x: -10)
                     Text("OneclickAI")
-                        .font(.system(size: 78, weight: .bold))
-                        .foregroundStyle(.white).padding(.top, 15)
-                    Text(english ? "Text tools for macOS" : "原生 macOS 文本工具")
-                        .font(.system(size: 36, weight: .semibold)).foregroundStyle(mint)
-                        .padding(.top, 5)
-                    Text(english ? "Clean up text offline. Compare AI\nreplies and pick the edits to keep." :
-                         "离线整理文字，比较多份 AI 回复，\n逐处选择想保留的改动。")
-                        .font(.system(size: 25, weight: .regular)).lineSpacing(6)
-                        .foregroundStyle(.white.opacity(0.85)).padding(.top, 27)
+                        .font(.system(size: 74, weight: .bold))
+                        .foregroundStyle(.white).padding(.top, 12)
+                    Text(english ? "Review drafts offline" : "离线对比，逐处审阅")
+                        .font(.system(size: 35, weight: .semibold)).foregroundStyle(mint)
+                        .padding(.top, 6)
+                    Text(english ? "Accept the new wording.\nKeep the meeting at 15:00." :
+                         "采用更自然的措辞，\n会议仍在 15:00 开始。")
+                        .font(.system(size: 27, weight: .medium)).lineSpacing(6)
+                        .foregroundStyle(.white.opacity(0.92)).padding(.top, 26)
+                    Text(english ? "macOS app  ·  Swift libraries  ·  CLI" : "macOS 应用  ·  Swift 库  ·  命令行")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72)).padding(.top, 32)
                 }
                 .fixedSize()
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(english ? ["请在周五的设计评审前，", "发出最新的原型。"] :
-                                    ["Please share the updated prototype", "before Friday’s design review."], id: \.self) { line in
-                            Text(line).font(.system(size: 29, weight: .medium))
-                                .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(Color(red: 0.10, green: 0.39, blue: 0.70))
-                        }
-                    }
-                    .padding(.leading, 20)
-                    Image(nsImage: comparison).resizable().interpolation(.high)
-                        .frame(width: 610, height: 610 * 262 / 566)
-                        .clipShape(RoundedRectangle(cornerRadius: 21))
-                        .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(.white.opacity(0.26)))
-                        .shadow(color: .black.opacity(0.38), radius: 28, y: 14)
-                }
+                Image(nsImage: review).resizable().interpolation(.high)
+                    .frame(width: 752, height: 448)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.25)))
+                    .shadow(color: .black.opacity(0.4), radius: 34, y: 18)
             }
-            .padding(.horizontal, 80)
+            .padding(.horizontal, 58)
         }
         .frame(width: 1280, height: 640)
         .clipped()
