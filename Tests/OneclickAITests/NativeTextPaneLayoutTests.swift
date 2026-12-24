@@ -71,21 +71,46 @@ import Testing
     }
 }
 
+/// Exercise the caret path without presenting a window or taking focus from other apps.
 @MainActor
-@Test func openingLongJSONShapesRepeatedEmojiConsistently() throws {
+private final class FocusedTextWindow: NSWindow {
+    var active = false
+    override var isKeyWindow: Bool { active }
+    override var isMainWindow: Bool { active }
+    override var isVisible: Bool { active || super.isVisible }
+    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        if place == .out { super.order(place, relativeTo: otherWin) }
+    }
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func openingLongJSONShapesRepeatedEmojiConsistently(focused: Bool) throws {
     let scroll = NativeTextPane.makeScrollView()
     let view = try #require(scroll.documentView as? NSTextView)
     let manager = try #require(view.layoutManager)
     let container = try #require(view.textContainer)
     let coordinator = NativeTextPane.Coordinator()
-    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
-
+    let editor = focused ? NativeTextPane.Editor() : nil
+    let area = NSRect(x: 0, y: 0, width: 340, height: 320)
+    let window = focused ? FocusedTextWindow(contentRect: area, styleMask: .titled,
+                                           backing: .buffered, defer: false) : nil
+    window?.isReleasedWhenClosed = false
+    window?.active = true
+    window?.contentView = scroll
+    editor?.view = view
+    coordinator.editor = editor
+    view.delegate = coordinator
+    defer {
+        NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+        window?.active = false
+        window?.close()
+    }
     let prefix = "{\"draft\":\"OPENING"
     let unit = "👨🏾‍💻🇨🇳👨🏽‍🔧e\u{301}a"
     let count = 800
     let text = prefix + String(repeating: unit, count: count) + "\"}"
-    let pane = NativeTextPane(text: text, monospaced: true, inset: .zero)
-    scroll.frame = NSRect(x: 0, y: 0, width: 540, height: 320)
+    scroll.frame = area
     scroll.layoutSubtreeIfNeeded()
 
     func glyphs(_ index: Int) -> [CGGlyph] {
@@ -96,14 +121,20 @@ import Testing
         let actual = manager.getGlyphs(in: range, glyphs: &ids, properties: nil, characterIndexes: nil, bidiLevels: nil)
         return actual == ids.count ? ids : []
     }
-    for prior in ["", "中文 🧑🏾‍💻"] {
-        NativeTextPane(text: prior, monospaced: true, inset: .zero).apply(to: scroll, coordinator: coordinator)
-        pane.apply(to: scroll, coordinator: coordinator)
+    let equalLength = String(repeating: "x", count: text.utf16.count)
+    let lines = String(repeating: "line\r\n", count: 600)
+    for (prior, next) in [("", text), ("中文 🧑🏾‍💻", text), (equalLength, text), (lines, text + "\r\n")] {
+        NativeTextPane(text: prior, monospaced: true, inset: .zero, editor: editor)
+            .apply(to: scroll, coordinator: coordinator)
+        if let window { try #require(window.makeFirstResponder(view)) }
+        NativeTextPane(text: next, monospaced: true, inset: .zero, editor: editor)
+            .apply(to: scroll, coordinator: coordinator)
         manager.ensureLayout(for: container)
         let reference = glyphs(0)
         try #require(!reference.isEmpty)
         let same = (1..<count).allSatisfy { glyphs($0) == reference }
         #expect(same)
-        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), text))
+        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), next))
+        if focused { #expect(window?.firstResponder === view) }
     }
 }

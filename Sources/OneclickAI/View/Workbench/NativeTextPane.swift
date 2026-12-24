@@ -174,8 +174,40 @@ struct NativeTextPane: NSViewRepresentable {
         return scroll
     }
 
+    // A focused editor can lay out the caret synchronously inside a whole
+    // document replacement. Shape the new paragraph before TextKit splits a
+    // joined emoji across its lazy glyph batches. Ordinary typing never arms this.
+    private final class PaneTextView: NSTextView {
+        var pendingParagraph: NSRange?
+
+        func prepareForReplacement(_ text: String) {
+            // Observed chunk boundary on long JSON lines. A UTF-8 lead byte
+            // of F0 or higher signals a supplementary scalar. Skip ordinary
+            // paragraphs and allow a single trailing line ending.
+            let threshold = 8_192
+            guard text.utf8.count > threshold, !text.utf8.dropLast().contains(10),
+                  text.utf8.contains(where: { $0 >= 0xf0 }) else { return }
+            let source = text as NSString
+            let paragraph = source.paragraphRange(for: NSRange())
+            if paragraph.length > threshold, paragraph.length == source.length {
+                pendingParagraph = paragraph
+            }
+        }
+
+        func shapeIfReady() {
+            guard let range = pendingParagraph, textStorage?.length == range.length else { return }
+            pendingParagraph = nil
+            layoutManager?.ensureGlyphs(forCharacterRange: range)
+        }
+
+        override func updateInsertionPointStateAndRestartTimer(_ restart: Bool) {
+            shapeIfReady()
+            super.updateInsertionPointStateAndRestartTimer(restart)
+        }
+    }
+
     static func makeScrollView() -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = PaneTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
@@ -269,6 +301,9 @@ struct NativeTextPane: NSViewRepresentable {
         // selection. Replacing the text can move the caret again.
         if !previous.isEmpty, !composing { resetPosition() }
 
+        let pane = view as? PaneTextView
+        if monospaced, !composing { pane?.prepareForReplacement(text) }
+
         // Inheriting the old first run's fallback and then resetting the font
         // can leave thousands of extra attribute runs on every subsequent edit.
         let replacingFallback = view.font != font
@@ -278,15 +313,9 @@ struct NativeTextPane: NSViewRepresentable {
             view.string = text
             if replacingFallback { view.font = font }
         }
-        // When lazily generating a long line in chunks, TextKit can split
-        // joined emoji around 8,192 UTF-16 units. Shape a single paragraph
-        // with supplementary scalars once, without forcing line layout.
-        if monospaced, !composing, let storage = view.textStorage, storage.length > 8_192 {
-            let paragraph = (storage.string as NSString).paragraphRange(for: NSRange())
-            if paragraph.length == storage.length, text.utf8.contains(where: { $0 >= 0xf0 }) {
-                view.layoutManager?.ensureGlyphs(forCharacterRange: paragraph)
-            }
-        }
+        // A detached or read-only pane may never have updated its caret.
+        pane?.shapeIfReady()
+        pane?.pendingParagraph = nil
         if let coordinator, let position, WorkbenchText.equal(position.text, text),
            let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
             position.restore(in: view, coordinator: coordinator)
