@@ -53,3 +53,25 @@ import Testing
         #expect(session.preview.text.utf8.elementsEqual(b.utf8))
     }
 }
+
+@MainActor
+@Test func uniformSpacingCountsFullCharactersAndRejectsMixedOrPartialRuns() {
+    let size = DraftReview.byteLimit
+    let crlf = "CRLF"
+    for (unit, expected) in [
+        (" ", tr("空格数 \(size)")),
+        ("\t", tr("制表符数 \(size)")),
+        ("\u{a0}", tr("不换行空格数 \(size / 2)")),
+        ("\r\n", tr("\(crlf) 换行数 \(size / 2)")),
+        ("\u{2028}", "U+2028 × \(size / 3)")
+    ] {
+        let run = String(repeating: unit, count: size / unit.utf8.count)
+        let slice = ("甲" + run + "乙").dropFirst().dropLast()
+        #expect(DraftReviewSheet.whitespaceRun(slice) == expected)
+        #expect(DraftReviewSheet.visible(slice) == expected)
+        #expect(DraftReviewSheet.whitespaceRun((run + "x")[...]) == nil)
+    }
+    for mixed in ["", " x", " \t", "\r\n\r", "\r\n\n\n", "\u{a0}  ", "\u{2028}\u{2029}"] {
+        #expect(DraftReviewSheet.whitespaceRun(mixed[...]) == nil)
+    }
+}

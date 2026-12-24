@@ -150,9 +150,17 @@ struct DraftReviewSheet: View {
     /// The full count matters when two different runs would both truncate to
     /// the same row of dots. Keep this description out of the selectable text.
     static func whitespaceRun(_ value: Substring) -> String? {
-        guard let first = value.first, first.isWhitespace,
-              value.allSatisfy({ $0 == first }) else { return nil }
-        let count = value.count
+        guard let first = value.first, first.isWhitespace else { return nil }
+        // A uniform run matches itself shifted by one complete grapheme.
+        // Check the bytes in bulk on redraws, counting CRLF as one unit.
+        let width = first.utf8.count
+        var slice = value
+        let count: Int? = slice.withUTF8 { bytes in
+            guard bytes.count.isMultiple(of: width), let start = bytes.baseAddress,
+                  memcmp(start, start.advanced(by: width), bytes.count - width) == 0 else { return nil }
+            return bytes.count / width
+        }
+        guard let count else { return nil }
         switch first {
         case " ": return tr("空格数 \(count)")
         case "\t": return tr("制表符数 \(count)")
@@ -387,8 +395,9 @@ struct ReviewDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title).font(.headline).accessibilityHeading(.h2)
-                if offset > 0 || (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
-                    Text(verbatim: DraftReviewSheet.whitespaceRun(value) ?? DraftReviewSheet.visible(value, offset: offset))
+                let run = DraftReviewSheet.whitespaceRun(value)
+                if run != nil || offset > 0 || (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
+                    Text(verbatim: run ?? DraftReviewSheet.visible(value, offset: offset))
                         .font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
