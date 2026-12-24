@@ -32,7 +32,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         )
     }
 
-    func show() {
+    func show(preparing navigate: () -> Void = {}) {
+        // Menu bar actions remain reachable while the window has a sheet.
+        // Bring the dialog forward without changing its tab or selection.
+        if windowController?.window?.attachedSheet == nil { navigate() }
         if windowController == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 1_036, height: 700),

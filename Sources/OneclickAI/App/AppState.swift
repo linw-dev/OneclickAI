@@ -612,20 +612,22 @@ final class AppState: ObservableObject {
                            preserveCurrentWindowPosition: true)
     }
 
-    func openSettings(_ tab: SettingsTab) {
-        selectedSettingsTab = tab
-        SettingsWindowController.shared.show()
+    func openSettings(_ tab: SettingsTab, prepare: () -> Void = {}) {
+        SettingsWindowController.shared.show {
+            prepare()
+            selectedSettingsTab = tab
+        }
     }
 
     func openWorkflowSettings(focusing workflowID: UUID? = nil) {
-        selectedWorkflowSettingsID = workflowID
-        openSettings(.workflows)
+        openSettings(.workflows) { selectedWorkflowSettingsID = workflowID }
     }
 
     func openApplicationSettings(for application: KnownApplicationPreset) {
-        ManagedApplicationsStore.shared.add(application)
-        selectedApplicationSettingsBundleIdentifier = application.bundleIdentifier
-        openSettings(.applications)
+        openSettings(.applications) {
+            ManagedApplicationsStore.shared.add(application)
+            selectedApplicationSettingsBundleIdentifier = application.bundleIdentifier
+        }
     }
 
     func processSelectionFromStatusMenu(
