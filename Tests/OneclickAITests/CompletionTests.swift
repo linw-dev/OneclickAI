@@ -97,6 +97,21 @@ func sse(_ text: String) throws -> String {
     #expect(try OpenAICompatibleService(config: second).requestIdentity(for: agent) != id)
 }
 
+@Test func requestIdentityRetainsAuthorizationSpellingAndIgnoresASCIIHeaderCase() throws {
+    var provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    provider.credential = CredentialReference(id: provider.id, endpoint: provider.endpointURLString)
+    let agent = AIAgent.defaults[0]
+    func identity(_ service: AIServiceConfig) throws -> OpenAICompatibleService.RequestIdentity {
+        try OpenAICompatibleService(config: service).requestIdentity(for: agent)
+    }
+    provider.apiKeyPrefix = "Café "
+    let before = try identity(provider)
+    provider.apiKeyHeaderName = "authorization"
+    #expect(try identity(provider) == before)
+    provider.apiKeyPrefix = "Cafe\u{301} "
+    #expect(try identity(provider) != before)
+}
+
 @Test func providerBaseURLDoesNotSilentlyRepairInvalidInput() throws {
     var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
     for address in ["https://a.test/with space", "https://a.test/v1\\extra", "https://a.test:/v1",

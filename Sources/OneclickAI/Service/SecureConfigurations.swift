@@ -11,7 +11,11 @@ extension AIServiceConfig: SecuredConfiguration {
     var references: [CredentialReference] { credential.map { [$0] } ?? [] }
 
     static func hasValidCredentialIDs(in items: [Self]) -> Bool {
-        items.allSatisfy { $0.credential == nil || $0.credential?.id == $0.id }
+        // Never let a stale legacy value overwrite a referenced credential.
+        items.allSatisfy { service in
+            guard let reference = service.credential else { return true }
+            return reference.id == service.id && service.apiKey.isEmpty
+        }
     }
 
     mutating func takeLegacySecrets(into pending: inout [CredentialReference: String]) {
@@ -33,7 +37,9 @@ extension CustomWorkflow: SecuredConfiguration {
         for workflow in items {
             for header in workflow.customHeaders {
                 guard ids.insert(header.id).inserted else { return false }
-                if let reference = header.credential, reference.id != header.id { return false }
+                if let reference = header.credential {
+                    guard reference.id == header.id && header.value.isEmpty else { return false }
+                }
             }
         }
         return true

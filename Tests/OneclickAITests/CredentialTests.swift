@@ -357,3 +357,111 @@ struct PreferenceFixture {
         #expect(fixture.defaults.data(forKey: key) == bad && fixture.backend.accessCount == 0)
     }
 }
+
+@MainActor
+@Test func credentialReadbackMustMatchEveryUTF8Byte() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let endpoint = "https://example.invalid"
+    let reference = CredentialReference(endpoint: endpoint)
+    let first = "café", second = "cafe\u{301}"
+    #expect(first == second && !first.utf8.elementsEqual(second.utf8))
+    try await fixture.vault.update(.providers, saving: [reference: first])
+    fixture.backend.simulate(.ignoreWrite)
+    await #expect(throws: CredentialError.self) {
+        try await fixture.vault.update(.providers, saving: [reference: second])
+    }
+    fixture.backend.simulate(.none)
+    try await fixture.vault.update(.providers, saving: [reference: second])
+    let data = try #require(try fixture.backend.read(account: "providers"))
+    let entries = try JSONDecoder().decode([String: [String: String]].self, from: data)
+    let stored = try #require(entries[reference.id.uuidString]?["value"])
+    #expect(stored.utf8.elementsEqual(second.utf8))
+}
+
+@MainActor
+@Test func headerCorrectionsKeepTheirExactSpelling() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let registry = fixture.registry()
+    var service = try #require(registry.services.first)
+    let invalid = "X-\u{212A}ey", valid = "X-Key"
+    #expect(invalid == valid)
+    #expect(throws: AIServiceError.self) { try HTTPTransport.validateHeader(name: invalid, value: "sample") }
+    try HTTPTransport.validateHeader(name: valid, value: "sample")
+    service.apiKeyHeaderName = invalid
+    service.apiKeyPrefix = "Café "
+    registry.update(service)
+    service.apiKeyHeaderName = valid
+    registry.update(service)
+    let corrected = try #require(fixture.registry().services.first)
+    #expect(corrected.apiKeyHeaderName.utf8.elementsEqual(valid.utf8))
+    service.apiKeyPrefix = "Cafe\u{301} "
+    registry.update(service)
+    let after = try #require(fixture.registry().services.first)
+    #expect(after.apiKeyPrefix.utf8.elementsEqual(service.apiKeyPrefix.utf8))
+
+    let manager = fixture.manager()
+    var workflow = CustomWorkflow(name: "Test", customHeaders: [.init(name: invalid)])
+    manager.upsert(workflow)
+    workflow.customHeaders[0].name = valid
+    manager.update(workflow)
+    let header = try #require(fixture.manager().workflows.first?.customHeaders.first)
+    #expect(header.name.utf8.elementsEqual(valid.utf8))
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
+@Test func mixedCredentialFormatsNeverReplaceExistingReferences() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    var provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    provider.credential = CredentialReference(id: provider.id, endpoint: provider.endpointURLString)
+    let encoded = try JSONEncoder().encode(provider)
+    var record = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    record["apiKey"] = "legacy"
+    let original = try JSONSerialization.data(withJSONObject: [record])
+    fixture.defaults.set(original, forKey: PreferenceKeys.serviceConfigs)
+    let registry = fixture.registry()
+    #expect(registry.isDamaged && !registry.needsMigration && !registry.canEdit)
+    await registry.migrateIfNeeded()
+    #expect(fixture.defaults.data(forKey: PreferenceKeys.serviceConfigs) == original)
+
+    let id = UUID().uuidString
+    let rows = [
+        #"{"customHeaders":[{"id":"\#(id)","name":"X-Example","value":"legacy","credential":{"id":"\#(id)"}}]}"#,
+        #"{"customHeaders":[{"id":"\#(id)","name":"X-Example","value":""}],"apiKey":"legacy","apiKeyHeaderName":"Authorization"}"#,
+        #"{"apiKey":"legacy"}"#,
+    ]
+    for row in rows {
+        let data = Data("[\(row)]".utf8)
+        fixture.defaults.set(data, forKey: PreferenceKeys.customWorkflows)
+        let manager = fixture.manager()
+        #expect(manager.isDamaged && !manager.needsMigration && !manager.canEdit)
+        await manager.migrateIfNeeded()
+        #expect(fixture.defaults.data(forKey: PreferenceKeys.customWorkflows) == data)
+    }
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@Test func invalidPublicHeaderSettingsStopBeforeCredentialLookup() async throws {
+    let backend = MemoryCredentials()
+    let vault = CredentialVault(backend: backend)
+    let agent = AIAgent.defaults[0]
+    var provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    provider.baseURL = "https://example.invalid"
+    for (name, prefix) in [("X-\u{212A}ey", "valid"), ("X-Key", "invalid\r\n")] {
+        provider.apiKeyHeaderName = name
+        provider.apiKeyPrefix = prefix
+        provider.credential = nil
+        #expect(provider.setupIssue == nil)
+        provider.credential = CredentialReference(id: provider.id, endpoint: provider.baseURL)
+        let client = OpenAICompatibleService(config: provider, vault: vault)
+        #expect(provider.setupIssue != nil)
+        #expect(throws: AIServiceError.self) { try client.requestIdentity(for: agent) }
+        await #expect(throws: AIServiceError.self) {
+            _ = try await client.transform(text: "fixture", agent: agent)
+        }
+    }
+    #expect(backend.accessCount == 0)
+}

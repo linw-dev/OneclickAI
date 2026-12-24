@@ -28,6 +28,9 @@ private func plan(
     missingModel.model = " \n"
     var moved = valid
     moved.credential = CredentialReference(endpoint: "https://b.invalid")
+    var invalidHeader = valid
+    invalidHeader.credential = CredentialReference(id: valid.id, endpoint: valid.baseURL)
+    invalidHeader.apiKeyHeaderName = "X-\u{212A}ey"
     var header = CustomWorkflowHeader(name: "X-Test")
     var workflow = CustomWorkflow(name: "Test", endpointURL: "https://a.invalid/",
                                   customHeaders: [header], requestBodyTemplate: "{{selection.fullText}}")
@@ -44,7 +47,7 @@ private func plan(
     workflow.endpointURL = "not a url?private=example"
     let cases: [(SelectionPlan, SettingsTab)] = [
         (plan([valid], agent: excluded), .agents), (plan([missingModel]), .services),
-        (plan([moved]), .services), (plan([missingModel, moved]), .services),
+        (plan([moved]), .services), (plan([missingModel, moved]), .services), (plan([invalidHeader]), .services),
         (plan([service("https://a.invalid:0/?private=example")]), .services),
         (noValue, .workflows), (wrongOrigin, .workflows), (empty, .workflows), (workflowPlan(workflow), .workflows)
     ]
@@ -98,6 +101,11 @@ private func plan(
     model.model = composed
     var otherModel = model
     otherModel.model = decomposed
+    var header = a
+    header.credential = CredentialReference(id: a.id, endpoint: a.baseURL)
+    header.apiKeyPrefix = composed
+    var editedHeader = header
+    editedHeader.apiKeyPrefix = decomposed
     var custom = a
     let parameter = AIModelParameterDefinition(key: composed, valueType: .string, stringValue: composed)
     custom.modelParameters = [parameter]
@@ -123,6 +131,7 @@ private func plan(
     let changes: [(SelectionPlan, SelectionPlan?)] = [
         (original, nil), (original, plan([a])), (original, plan([b, a])), (original, plan([otherPath, b])),
         (plan([model]), plan([otherModel])), (before, rewritten),
+        (plan([header]), plan([editedHeader])),
         (plan([custom]), plan([otherKey])), (plan([custom]), plan([otherValue])),
         (plan([custom], agent: agent), plan([custom], agent: otherPrompt)),
         (plan([custom], agent: agent), plan([custom], agent: otherOverride)),

@@ -138,15 +138,15 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
     var providerKind: AIProviderKind
     var displayName: String
     @RequestString var baseURL: String
-    var apiKey: String
+    @RequestString var apiKey: String
     var credential: CredentialReference?
     @RequestString var model: String
     var isEnabled: Bool
     var priority: Int
     var supportsStructuredOutput: Bool
     var streamResponses: Bool
-    var apiKeyHeaderName: String
-    var apiKeyPrefix: String
+    @RequestString var apiKeyHeaderName: String
+    @RequestString var apiKeyPrefix: String
     var modelParameters: [AIModelParameterDefinition]
 
     enum CodingKeys: String, CodingKey {

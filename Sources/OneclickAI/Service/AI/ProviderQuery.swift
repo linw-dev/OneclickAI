@@ -2,6 +2,13 @@ import Foundation
 import os
 
 extension AIServiceConfig {
+    // Reject invalid public header settings before capturing a selection
+    // or reading a saved key. Keyless servers never send this header.
+    func validateAuthorizationHeader() throws {
+        guard credential != nil || !apiKey.isEmpty else { return }
+        try HTTPTransport.validateHeader(name: apiKeyHeaderName, value: apiKeyPrefix + apiKey)
+    }
+
     /// Only public, local settings. A keyless local server is a valid choice.
     var setupIssue: String? {
         let endpoint = endpointURLString
@@ -10,6 +17,8 @@ extension AIServiceConfig {
             return tr("请先在供应商设置中填写模型名称。")
         }
         if credential?.matches(endpoint) == false { return CredentialError.changedDestination.localizedDescription }
+        do { try validateAuthorizationHeader() }
+        catch { return error.localizedDescription }
         return nil
     }
 

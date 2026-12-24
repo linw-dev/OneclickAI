@@ -86,21 +86,17 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
         responseApplyPath = try container.decode(.responseApplyPath, defaultIfMissing: "")
         responseErrorPath = try container.decode(.responseErrorPath, defaultIfMissing: "")
 
-        if customHeaders.isEmpty {
+        let legacyAPIKey = try container.decodeIfPresent(String.self, forKey: .apiKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !legacyAPIKey.isEmpty {
             let legacyHeaderName = try container.decodeIfPresent(String.self, forKey: .apiKeyHeaderName)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let legacyHeaderPrefix = try container.decodeIfPresent(String.self, forKey: .apiKeyHeaderPrefix) ?? ""
-            let legacyAPIKey = try container.decodeIfPresent(String.self, forKey: .apiKey)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-            if !legacyHeaderName.isEmpty, !legacyAPIKey.isEmpty {
-                customHeaders = [
-                    .init(
-                        name: legacyHeaderName,
-                        value: legacyHeaderPrefix + legacyAPIKey
-                    )
-                ]
+            guard customHeaders.isEmpty, !legacyHeaderName.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: .apiKey, in: container,
+                                                       debugDescription: "Ambiguous legacy workflow header")
             }
+            customHeaders = [.init(name: legacyHeaderName, value: legacyHeaderPrefix + legacyAPIKey)]
         }
     }
 
@@ -219,8 +215,8 @@ enum CustomWorkflowTextExtractionMode: String, CaseIterable, Codable, Hashable, 
 
 struct CustomWorkflowHeader: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
-    var name: String
-    var value: String
+    @RequestString var name: String
+    @RequestString var value: String
     var credential: CredentialReference?
 
     private enum CodingKeys: String, CodingKey { case id, name, value, credential }

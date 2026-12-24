@@ -100,7 +100,9 @@ actor CredentialVault {
 
     private struct Entry: Codable, Equatable {
         let origin: String?
-        let value: String
+        // Treat a discarded write as a failure even when the old value
+        // and the replacement have canonically equivalent spelling.
+        @RequestString var value: String
     }
 
     private let backend: any CredentialBackend

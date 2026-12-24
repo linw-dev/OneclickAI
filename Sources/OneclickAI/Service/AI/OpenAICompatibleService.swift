@@ -32,7 +32,7 @@ final class OpenAICompatibleService: Sendable {
     struct RequestIdentity: Hashable {
         let endpoint: URL
         let keyHeader: String
-        let authorization: String?
+        let authorization: RequestString?
         let credential: CredentialReference?
         let payload: Data
     }
@@ -116,6 +116,7 @@ final class OpenAICompatibleService: Sendable {
 
     private func authorizationKey() async throws -> String {
         try Task.checkCancellation()
+        try config.validateAuthorizationHeader()
         guard let reference = config.credential else { return config.apiKey }
         let values = try await vault.values([reference], for: config.endpointURLString, in: .providers)
         guard let key = values[reference.id] else { throw CredentialError.missing }
@@ -240,13 +241,15 @@ final class OpenAICompatibleService: Sendable {
 
     // Compare actual, agent-specific parameters, including overrides. Never log this value.
     func requestIdentity(for agent: AIAgent) throws -> RequestIdentity {
+        try config.validateAuthorizationHeader()
         let options = RequestOptions(stream: config.streamResponses, structuredOutput: config.supportsStructuredOutput)
         let request = try makeRequest(text: "", agent: agent, options: options)
         guard let endpoint = request.url, let payload = request.httpBody else { throw AIServiceError.invalidResponse }
+        let hasKey = !config.apiKey.isEmpty || config.credential != nil
         return RequestIdentity(
             endpoint: endpoint,
-            keyHeader: config.apiKey.isEmpty && config.credential == nil ? "" : config.apiKeyHeaderName.lowercased(),
-            authorization: config.apiKey.isEmpty && config.credential == nil ? nil : config.apiKeyPrefix + config.apiKey,
+            keyHeader: hasKey ? config.apiKeyHeaderName.lowercased() : "",
+            authorization: hasKey ? RequestString(wrappedValue: config.apiKeyPrefix + config.apiKey) : nil,
             credential: config.credential,
             payload: payload
         )
