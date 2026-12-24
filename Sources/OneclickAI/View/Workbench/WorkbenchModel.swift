@@ -181,8 +181,10 @@ final class WorkbenchModel: ObservableObject {
         if WorkbenchText.equal(input, text) {
             // A whole-document paste is user input even when it matches the demo.
             guard showingExample, inputEditor.replacingAll else { return }
-            previousInput?.replacement = text
         }
+        // Tools and modes can change the displayed example. Native undo
+        // returns to the example the user actually began editing.
+        if showingExample { previousInput?.replacement = input }
         let typing = abs(text.utf8.count - input.utf8.count) < 1_024
         input = text
         showingExample = false
