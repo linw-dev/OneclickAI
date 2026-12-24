@@ -10,10 +10,12 @@ import Testing
     let backend = MemoryCredentials()
     let vault = CredentialVault(backend: backend)
     let agent = AIAgent.defaults[0]
-    let message = tr("模型参数名的 Unicode 写法冲突。请在供应商设置中重命名或停用其中一个参数。")
-    for (left, right) in [
-        ("café", "cafe\u{301}"), ("private.cafe\u{301}", "private.café"),
-        ("meta.café.one", "meta.cafe\u{301}.two"), ("K", "\u{212A}")
+    let spelling = tr("模型参数名的 Unicode 写法冲突。请在供应商设置中重命名或停用其中一个参数。")
+    let shape = tr("同一模型参数不能既是值又包含子参数。请重命名或停用其中一个参数。")
+    for (left, right, message) in [
+        ("café", "cafe\u{301}", spelling), ("private.cafe\u{301}", "private.café", spelling),
+        ("meta.café.one", "meta.cafe\u{301}.two", spelling), ("K", "\u{212A}", spelling),
+        ("options", " options . .size", shape), ("options.group.size", "options.group", shape)
     ] {
         provider.modelParameters = [
             .init(key: left, valueType: .string, stringValue: "first"),
@@ -33,6 +35,40 @@ import Testing
         }
     }
     #expect(backend.accessCount == 0)
+}
+
+@Test func modelParameterWarningsMatchTheFieldsWrittenToTheRequest() throws {
+    var provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    provider.supportsStructuredOutput = false
+    provider.modelParameters = []
+    let agent = AIAgent.defaults[0]
+    func payload() throws -> Data {
+        try OpenAICompatibleService(config: provider).requestIdentity(for: agent).payload
+    }
+    let baseline = try payload()
+    let twelve = (1...12).map { "part\($0)" }.joined(separator: ".")
+    var parameter = AIModelParameterDefinition(key: "", valueType: .integer, integerValue: 23)
+    for key in ["  . \n . ", "model.version", ". .MESSAGES.test", " .\t .Stream.enabled",
+                "response_format\n .hint", ".\n.response_format.extra", twelve + ".tooDeep"] {
+        parameter.key = key
+        #expect(parameter.requestPath.warning != nil)
+        #expect(parameter.key.utf8.elementsEqual(key.utf8))
+        provider.modelParameters = [parameter]
+        #expect(try payload() == baseline)
+    }
+
+    parameter.key = " . \n .\(twelve).."
+    #expect(parameter.requestPath.warning == nil)
+    provider.modelParameters = [parameter, .init(key: " options . .model ", valueType: .integer, integerValue: 7)]
+    let body = try #require(JSONSerialization.jsonObject(with: payload()) as? [String: Any])
+    let options = try #require(body["options"] as? [String: Int])
+    #expect(options["model"] == 7)
+    var value: Any = body
+    for level in 1...12 {
+        let field = try #require(value as? [String: Any])
+        value = try #require(field["part\(level)"])
+    }
+    #expect(value as? Int == 23)
 }
 
 @Test func parameterConflictChecksRespectAgentOverridesAndExactDuplicates() throws {

@@ -299,22 +299,32 @@ final class OpenAICompatibleService: Sendable {
 
 extension AIServiceConfig {
     func parameterIssue(for agent: AIAgent) -> String? {
-        // Avoid building a parameter dictionary on every workbench keystroke
-        // when equivalent Unicode spellings are impossible.
+        // Flat ASCII keys cannot have a Unicode or parent/child conflict.
         guard modelParameters.count > 1,
-              modelParameters.contains(where: { $0.key.utf8.contains(where: { $0 >= 128 }) }) else { return nil }
+              modelParameters.contains(where: { $0.key.utf8.contains(where: { $0 == 46 || $0 >= 128 }) }) else { return nil }
         do { _ = try requestParameters(for: agent) }
         catch { return error.localizedDescription }
         return nil
     }
 
     fileprivate func requestParameters(for agent: AIAgent) throws -> [String: Any] {
+        let overrides = agent.binding(for: id)?.parameterOverrides ?? []
+        let byID = Dictionary(overrides.map { ($0.parameterID, $0) }, uniquingKeysWith: { _, last in last })
         var parameters = [String: Any]()
-        for parameter in resolvedModelParameters(for: agent) {
-            let path = parameter.key.split(separator: ".")
-                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            try setRequestValue(parameter.value, path: path[...], in: &parameters)
+        for definition in modelParameters {
+            guard case let .fields(path) = definition.requestPath else { continue }
+            let value: Any
+            if let override = byID[definition.id] {
+                guard override.isEnabled else { continue }
+                value = override.payloadValue(for: definition.valueType)
+            } else if path.count == 1, !definition.key.contains("."),
+                      let legacy = legacyParameterFallback(for: path[0], agent: agent) {
+                value = legacy
+            } else {
+                guard definition.defaultEnabled else { continue }
+                value = definition.payloadValue
+            }
+            try setRequestValue(value, path: path[...], in: &parameters)
         }
         return parameters
     }
@@ -323,8 +333,14 @@ extension AIServiceConfig {
         guard let key = path.first else { return }
         // Swift dictionaries otherwise keep the first spelling with the last
         // value. Exact duplicates still use the last enabled definition.
-        if let index = body.index(forKey: key), !body[index].key.utf8.elementsEqual(key.utf8) {
-            throw AIServiceError.message(tr("模型参数名的 Unicode 写法冲突。请在供应商设置中重命名或停用其中一个参数。"))
+        if let index = body.index(forKey: key) {
+            let existing = body[index]
+            guard existing.key.utf8.elementsEqual(key.utf8) else {
+                throw AIServiceError.message(tr("模型参数名的 Unicode 写法冲突。请在供应商设置中重命名或停用其中一个参数。"))
+            }
+            guard (existing.value is [String: Any]) == (path.count > 1) else {
+                throw AIServiceError.message(tr("同一模型参数不能既是值又包含子参数。请重命名或停用其中一个参数。"))
+            }
         }
         guard path.count > 1 else {
             body[key] = value
@@ -335,33 +351,9 @@ extension AIServiceConfig {
         body[key] = nested
     }
 
-    private func resolvedModelParameters(for agent: AIAgent) -> [(key: String, value: Any)] {
-        let binding = agent.binding(for: id)
-        let overridesByID = Dictionary((binding?.parameterOverrides ?? []).map { ($0.parameterID, $0) }, uniquingKeysWith: { _, last in last })
-
-        return modelParameters.compactMap { definition in
-            let key = definition.sanitizedKey
-            guard !key.isEmpty else { return nil }
-            let path = key.split(separator: ".")
-            guard let first = path.first, path.count <= 12,
-                  !AIModelParameterDefinition.reservedRequestKeys.contains(first.trimmingCharacters(in: .whitespaces).lowercased()) else { return nil }
-
-            if let override = overridesByID[definition.id] {
-                guard override.isEnabled else { return nil }
-                return (key, override.payloadValue(for: definition.valueType))
-            }
-
-            if let legacyValue = legacyParameterFallback(for: definition, agent: agent) {
-                return (key, legacyValue)
-            }
-
-            guard definition.defaultEnabled else { return nil }
-            return (key, definition.payloadValue)
-        }
-    }
-
-    private func legacyParameterFallback(for definition: AIModelParameterDefinition, agent: AIAgent) -> Any? {
-        switch definition.sanitizedKey.lowercased() {
+    // Legacy sliders apply only to literal top-level names, as in the Agent editor.
+    private func legacyParameterFallback(for key: String, agent: AIAgent) -> Any? {
+        switch key.lowercased() {
         case "temperature":
             return agent.temperatureEnabled ? agent.temperature : nil
         case "max_tokens":

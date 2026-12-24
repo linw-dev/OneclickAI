@@ -99,12 +99,40 @@ struct AIModelParameterDefinition: Identifiable, Codable, Hashable, Sendable {
         displayName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static let reservedRequestKeys: Set<String> = [
+    private static let reservedRequestKeys: Set<String> = [
         "model",
         "messages",
         "stream",
         "response_format",
     ]
+
+    enum RequestPath {
+        case fields([String])
+        case empty, reserved, tooDeep
+
+        var warning: String? {
+            switch self {
+            case .fields: nil
+            case .empty: tr("请填写模型参数名。空白路径不会写入请求体。")
+            case .reserved: tr("该参数 key 会覆盖系统保留字段，当前不会写入请求体。建议改成 temperature、max_tokens、top_p 等实际模型参数名。")
+            case .tooDeep: tr("模型参数路径最多支持 12 层。此参数不会写入请求体。")
+            }
+        }
+    }
+
+    /// Use the same path in the editor, preflight and request. Preserve the
+    /// user's spelling and count only nonempty fields toward the depth limit.
+    var requestPath: RequestPath {
+        var fields = [String]()
+        for part in key.lazy.split(separator: ".") {
+            let field = Self.sanitizedKey(String(part))
+            guard !field.isEmpty else { continue }
+            if fields.isEmpty, Self.reservedRequestKeys.contains(field.lowercased()) { return .reserved }
+            guard fields.count < 12 else { return .tooDeep }
+            fields.append(field)
+        }
+        return fields.isEmpty ? .empty : .fields(fields)
+    }
 
     static func defaultTemplates() -> [AIModelParameterDefinition] {
         [

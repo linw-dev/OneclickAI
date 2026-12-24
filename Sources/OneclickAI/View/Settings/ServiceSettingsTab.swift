@@ -389,8 +389,8 @@ private struct ServiceModelParameterDefinitionRow: View {
                     parameterValueEditor
                 }
 
-                if AIModelParameterDefinition.reservedRequestKeys.contains(parameter.sanitizedKey.lowercased()) {
-                    Text(tr("该参数 key 会覆盖系统保留字段，当前不会写入请求体。建议改成 temperature、max_tokens、top_p 等实际模型参数名。"))
+                if let warning = parameter.requestPath.warning {
+                    Text(warning)
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
