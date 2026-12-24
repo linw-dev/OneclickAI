@@ -45,6 +45,10 @@ struct ExerciseReview {
                 return ("Send · Mon, 1st June 2026 · £1 050 325.75 · v1.3.0" + suffix,
                         "Share · Fri, 4th June 2027 · £2 050 333.75 · v2.0.1" + suffix)
             }
+            if step % 240 == 140 {
+                return ("Send · 9:30 AM (CST) · +$25/month · 1\u{202f}000 mg" + suffix,
+                        "Share · 9:30 PM (HKT) · -€25/year · 1\u{202f}000 kg" + suffix)
+            }
             if (step / 10).isMultiple(of: 2) {
                 let period = (step / 10).isMultiple(of: 4) ? ("上午 09:00", "下午 01:00") : ("a.m. 9:00", "p.m. 1:00")
                 return ("Send the draft · \(period.0) · €10.25 · https://a.invalid/one" + suffix,
@@ -74,6 +78,9 @@ struct ExerciseReview {
             return (String(repeating: "Old " + word + " text" + line, count: count),
                     String(repeating: "New " + word + " text" + line, count: count))
         case 6:
+            if step % 100 == 46 {
+                return ("At 9:30 AM UTC+02:00.", "At 9:30 PM UTC-05:00.")
+            }
             if step % 100 == 26 {
                 return ("Join at https://room.invalid/live and use PIN 5128.",
                         "Use PIN 5128 to join at https://room.invalid/live")
@@ -162,6 +169,12 @@ struct ExerciseReview {
         }
         if step % 100 == 26 {
             guard review.edits.map(\.details) == [[.number, .link]] else { throw Failure.details(step) }
+        }
+        if step % 100 == 46 {
+            guard review.edits.map(\.details) == [.number],
+                  review.edits.map(\.original) == ["9:30 AM UTC+02:00"],
+                  review.edits.map(\.proposed) == ["9:30 PM UTC-05:00"]
+            else { throw Failure.details(step) }
         }
         if step % 80 == 67 {
             guard review.edits.map(\.line) == [1, 2], review.edits.allSatisfy({ $0.details.isEmpty }),
