@@ -48,7 +48,7 @@ public struct ReviewDetails: OptionSet, Sendable {
         if prefix.starts(with: "https://".utf8, by: matches) { schemeLength = 8 }
         else if prefix.starts(with: "http://".utf8, by: matches) { schemeLength = 7 }
         else { return nil }
-        let link = tail.prefix { character in
+        func belongs(_ character: Character) -> Bool {
             // ASCII whitespace, double quotes, angle brackets and backticks.
             if let byte = character.asciiValue {
                 switch byte {
@@ -62,7 +62,22 @@ public struct ReviewDetails: OptionSet, Sendable {
             default: return true
             }
         }
-        return link.utf8.count > schemeLength ? link.endIndex : nil
+        let link = tail.prefix(while: belongs)
+        guard link.utf8.count > schemeLength else { return nil }
+
+        // A single Unicode host label may use an ideographic full stop as
+        // its domain separator. Require a letter suffix and an explicit
+        // path, so a sentence or a date following a URL stays independent.
+        let end = link.endIndex
+        guard end < tail.endIndex, tail[end] == "。", !link.utf8.dropFirst(schemeLength).contains(47)
+        else { return end }
+        let host = link.dropFirst(schemeLength)
+        guard host.contains(where: { !$0.isASCII }), host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
+        else { return end }
+        let rest = tail[tail.index(after: end)...]
+        let suffix = rest.prefix(63).prefix { $0.isLetter && !$0.isNumber }
+        guard suffix.count >= 2, suffix.endIndex < tail.endIndex, tail[suffix.endIndex] == "/" else { return end }
+        return tail[suffix.endIndex...].prefix(while: belongs).endIndex
     }
 
     /// Signed values, percentages, common dates, times and decimal numbers.

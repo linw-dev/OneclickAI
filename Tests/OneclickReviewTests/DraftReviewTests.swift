@@ -240,3 +240,24 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
     let measures = try await review("5'11\"", "6'10\"")
     #expect(measures.edits.map(\.original) == ["5", "11"])
 }
+
+@Test func reviewKeepsUnicodeDomainAndPathTogetherWithoutTakingTheNextSentence() async throws {
+    let old = "https://例子。测试/手册?doc=1", new = "https://网址。站点/指南?doc=2"
+    let value = try await review(old + "。周五见。", new + "。周六见。")
+    #expect(value.edits.map(\.details) == [[.link, .number], []])
+    #expect(value.preview(rejecting: [0]).text == old + "。周六见。")
+    #expect(value.preview(rejecting: [1]).text == new + "。周五见。")
+
+    for (before, after) in [
+        ("https://例子。2026/05", "https://网址。2027/06"),
+        ("https://例子。第一节/草案", "https://网址。第二节/定稿"),
+        ("https://例子.测试。周五/上午", "https://网址.站点。周六/下午"),
+        ("https://例子.测试/文档。明天见", "https://网址.站点/说明。后天见")
+    ] {
+        let pair = try await review(before, after)
+        let entry = try #require(pair.edits.first)
+        #expect(entry.original == before.prefix { $0 != "。" })
+        #expect(entry.details == .link)
+        #expect(pair.edits.dropFirst().allSatisfy { !$0.details.contains(.link) })
+    }
+}
