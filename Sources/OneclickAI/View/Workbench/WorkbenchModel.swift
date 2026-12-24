@@ -45,9 +45,11 @@ final class WorkbenchModel: ObservableObject {
     init(deviceModel: any DeviceTextModel = AppleTextModel()) {
         self.deviceModel = deviceModel
         result = (try? tool.transform(input)) ?? ""
-        let count = result.count
-        resultCount = count
-        changeSummary = Self.summary(for: steps, from: input, to: result, inputCount: inputCount ?? 0, resultCount: count)
+        let counts = WorkbenchText.Counts(characters: inputCount ?? 0, lines: nil)
+        if let info = try? Self.summary(for: steps, from: input, to: result, counts: counts) {
+            resultCount = info.count
+            changeSummary = info.summary
+        }
     }
 
     /// Marked text belongs to the input method until the user commits it.
@@ -248,14 +250,17 @@ final class WorkbenchModel: ObservableObject {
             defer {
                 if let self, self.generation == generation { self.isPreparing = false }
             }
-            if deferred {
-                let count = await Self.characterCount(text)
-                guard let self, generation == self.generation else { return }
-                self.inputCount = count
-            }
             do {
-                guard let count = self?.inputCount else { return }
-                let value = try await Self.localResult(steps, input: text, count: count)
+                let counts: WorkbenchText.Counts
+                if deferred {
+                    counts = try await Self.previewCounts(text)
+                    guard let self, generation == self.generation else { return }
+                    self.inputCount = counts.characters
+                } else {
+                    guard let count = self?.inputCount else { return }
+                    counts = .init(characters: count, lines: nil)
+                }
+                let value = try await Self.localResult(steps, input: text, counts: counts)
                 guard let self, generation == self.generation else { return }
                 self.result = value.text
                 self.resultCount = value.count
@@ -270,22 +275,31 @@ final class WorkbenchModel: ObservableObject {
 
     private nonisolated static func characterCount(_ text: String) async -> Int { text.count }
 
+    private nonisolated static func previewCounts(_ text: String) async throws -> WorkbenchText.Counts {
+        try WorkbenchText.previewCounts(text)
+    }
+
     private nonisolated static func localResult(
-        _ steps: [TextTool], input: String, count: Int
+        _ steps: [TextTool], input: String, counts: WorkbenchText.Counts
     ) async throws -> (text: String, count: Int, summary: String) {
         let output = try TextPipeline(steps).apply(to: input)
         try Task.checkCancellation()
-        let resultCount = output.count
-        let summary = summary(for: steps, from: input, to: output, inputCount: count, resultCount: resultCount)
-        return (output, resultCount, summary)
+        let info = try summary(for: steps, from: input, to: output, counts: counts)
+        return (output, info.count, info.summary)
     }
 
     private nonisolated static func summary(
-        for steps: [TextTool], from input: String, to output: String, inputCount: Int, resultCount: Int
-    ) -> String {
-        if WorkbenchText.equal(input, output) { return tr("无需调整") }
-        if steps == [.cleanSpacing] { return tr("精简 \(max(0, inputCount - resultCount)) 字符") }
-        return tr("\(WorkbenchText.lineCount(input)) 行 → \(WorkbenchText.lineCount(output)) 行")
+        for steps: [TextTool], from input: String, to output: String, counts: WorkbenchText.Counts
+    ) throws -> (count: Int, summary: String) {
+        if WorkbenchText.equal(input, output) { return (counts.characters, tr("无需调整")) }
+        let result = try WorkbenchText.previewCounts(output)
+        if steps == [.cleanSpacing] {
+            return (result.characters, tr("精简 \(max(0, counts.characters - result.characters)) 字符"))
+        }
+        let before = counts.lines ?? WorkbenchText.lineCount(input)
+        try Task.checkCancellation()
+        let after = result.lines ?? WorkbenchText.lineCount(output)
+        return (result.characters, tr("\(before) 行 → \(after) 行"))
     }
 
     private var example: String {

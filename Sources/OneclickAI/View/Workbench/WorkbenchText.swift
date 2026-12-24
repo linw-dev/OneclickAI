@@ -50,4 +50,69 @@ enum WorkbenchText {
         }
         return lines
     }
+
+    /// Use the already counted lines on ASCII drafts. For other scripts
+    /// the summary only needs a line scan if the text actually changed.
+    struct Counts {
+        let characters: Int
+        let lines: Int?
+    }
+
+    static func previewCounts(_ text: String) throws -> Counts {
+        try Task.checkCancellation()
+        var source = text
+        if let counts = try source.withUTF8(asciiCounts) { return counts }
+
+        let bytes = source.utf8
+        var characters = 0, start = source.startIndex
+        while let target = bytes.index(start, offsetBy: 65_536, limitedBy: bytes.endIndex), target < bytes.endIndex {
+            try Task.checkCancellation()
+            // Between ASCII bytes or after a newline, only CRLF can
+            // cross a boundary. Otherwise advance by whole characters.
+            var end = target
+            let limit = bytes.index(target, offsetBy: 512, limitedBy: bytes.endIndex) ?? bytes.endIndex
+            while end < limit {
+                let previous = bytes[bytes.index(before: end)], next = bytes[end]
+                if (10...13).contains(previous) || (previous < 128 && next < 128) {
+                    if previous == 13 && next == 10 { bytes.formIndex(after: &end) }
+                    characters += source.distance(from: start, to: end)
+                    start = end
+                    break
+                }
+                bytes.formIndex(after: &end)
+            }
+            // With no nearby boundary, still stop at the next checkpoint.
+            while start < target {
+                source.formIndex(after: &start)
+                characters += 1
+            }
+        }
+        characters += source.distance(from: start, to: source.endIndex)
+        try Task.checkCancellation()
+        return Counts(characters: characters, lines: nil)
+    }
+
+    // In ASCII every byte is one character except CRLF. Count both
+    // measures together and check for cancellation between blocks.
+    private static func asciiCounts(_ bytes: UnsafeBufferPointer<UInt8>) throws -> Counts? {
+        guard let last = bytes.last else { return Counts(characters: 0, lines: 1) }
+        guard last < 128 else { return nil }
+        var offset = 0, pairs = 0
+        var breaks = (10...13).contains(last) ? 1 : 0
+        while offset < bytes.count - 1 {
+            try Task.checkCancellation()
+            let end = min(offset + 16_384, bytes.count - 1)
+            var combined: UInt8 = 0
+            for i in offset..<end {
+                let byte = bytes[i], next = bytes[i + 1]
+                combined |= byte
+                // Both totals are bounded by the byte count.
+                breaks &+= (10...13).contains(byte) ? 1 : 0
+                pairs &+= byte == 13 && next == 10 ? 1 : 0
+            }
+            if combined >= 128 { return nil }
+            offset = end
+        }
+        return Counts(characters: bytes.count - pairs, lines: 1 + breaks - pairs)
+    }
 }
