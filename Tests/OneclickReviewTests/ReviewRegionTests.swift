@@ -123,3 +123,68 @@ private func compare(_ original: String, _ proposal: String) async throws -> Dra
         }
     }
 }
+
+@Test func distantValuesRetainTheirLineNumbersFlagsAndMixedPreview() async throws {
+    let block = String(repeating: "Call the team 👩🏽‍💻 e\u{301}\r\n请复查草稿。\u{2028}", count: 200)
+    let old = ["15:00", "https://one.invalid/草稿", "é", "🙋🏻‍♂️"]
+    let new = ["16:30", "https://two.invalid/提交", "e\u{301}", "👩🏻‍🎨"]
+    let separator = " start " + block + " end "
+    let before = old.joined(separator: separator), after = new.joined(separator: separator)
+    let review = try await compare(before, after)
+    try #require(!review.grouped && review.edits.count == 4)
+    #expect(review.edits.map(\.line) == [1, 401, 801, 1201])
+    #expect(review.edits.map(\.details) == [.number, .link, [], []])
+    for mask in 0..<16 {
+        let ids = Set(old.indices.filter { mask & (1 << $0) != 0 })
+        let preview = review.preview(rejecting: ids)
+        let actual = preview.text as NSString
+        let chosen = old.indices.map { ids.contains($0) ? old[$0] : new[$0] }
+        #expect(preview.text.utf8.elementsEqual(chosen.joined(separator: separator).utf8))
+        for edit in review.edits {
+            #expect(actual.substring(with: preview.ranges[edit.id]).utf8.elementsEqual(chosen[edit.id].utf8))
+        }
+    }
+}
+
+@Test func distantChangesRespectAmbiguousTokenMatchesAndWhitespace() async throws {
+    let repeated = String(repeating: "old pen held in the crowd\n", count: 200)
+    let ambiguous = try await compare("old " + repeated + "head", "new " + repeated + "tail")
+    // The first "old" aligns with the next occurrence in the proposal.
+    #expect(ambiguous.edits.map(\.original) == ["", "old ", "head"])
+    #expect(ambiguous.edits.map(\.proposed) == ["new ", "", "tail"])
+    #expect(ambiguous.edits.map(\.line) == [1, 1, 201])
+
+    let block = String(repeating: "abc 123 xYz 👨‍👩‍👧‍👦\r\n", count: 130)
+    let space = try await compare("A " + block + "   b", "B " + block + "  b")
+    #expect(space.edits.map(\.original) == ["A", "   "])
+    #expect(space.edits.map(\.proposed) == ["B", "  "])
+    #expect(space.preview(rejecting: [1]).text.utf8.elementsEqual(("B " + block + "   b").utf8))
+}
+
+@Test func longUnspacedProseKeepsLinksIntactAndDistantChangesSeparate() async throws {
+    let body = String(repeating: "单", count: 40_000)
+    let value = try await compare("甲\(body)乙", "丙\(body)丁")
+    #expect(!value.grouped && value.edits.map(\.original) == ["甲", "乙"])
+    #expect(value.preview(rejecting: [1]).text == "丙\(body)乙")
+    let path = String(repeating: "查收本周文档", count: 700)
+    let old = "https://one.invalid/" + path + "甲", new = "https://two.invalid/" + path + "乙"
+    let link = try await compare(old + "\nstart 09:00", new + "\nstart 10:00")
+    #expect(link.edits.map(\.details) == [.link, .number])
+    #expect(link.edits.first?.original == Substring(old))
+    #expect(link.preview(rejecting: [0]).text == old + "\nstart 10:00")
+}
+
+@Test func editsBeyondTheWindowLimitKeepTheSameChoices() async throws {
+    let block = String(repeating: "abc x y z 甲乙丙\n", count: 110)
+    for n in [2, 3, 8, 9] {
+        let gap = " " + block + " "
+        let before = Array(repeating: "old", count: n).joined(separator: gap)
+        let after = Array(repeating: "revised", count: n).joined(separator: gap)
+        let review = try await compare(before, after)
+        #expect(!review.grouped && review.edits.count == n)
+        #expect(review.edits.map(\.line) == (0..<n).map { 1 + $0 * 110 })
+        let keep = Set((0..<n).filter { $0.isMultiple(of: 2) })
+        let chosen = (0..<n).map { keep.contains($0) ? "old" : "revised" }
+        #expect(review.preview(rejecting: keep).text == chosen.joined(separator: gap))
+    }
+}

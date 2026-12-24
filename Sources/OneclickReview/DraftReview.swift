@@ -117,27 +117,14 @@ public struct DraftReview: Sendable {
             try Task.checkCancellation()
             return DraftReview(edits: [], grouped: false, unchanged: [input[...]])
         }
-        var identifiers = [[UInt8]: Int]()
-        var before = try tokens(old, identifiers: &identifiers)
-        var after = try tokens(new, identifiers: &identifiers)
-        // Matching always favors the prefix. A repeated token in a shared
-        // suffix could still extend that prefix on just one side.
-        if old.endIndex < input.endIndex, before.count != after.count,
-           zip(before, after).allSatisfy({ $0.id == $1.id }) {
-            before += try tokens(input[old.endIndex...], identifiers: &identifiers)
-            after += try tokens(result[new.endIndex...], identifiers: &identifiers)
-            old = input[old.startIndex...]
-            new = result[new.startIndex...]
-        }
-        let alignment = try anchors(before, after)
+        var coarse = false
         typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
         var ranges = [Change]()
         // Retain the original budget signal even when nearby edits coalesce.
         var rawCount = 0
-        var left = old.startIndex, right = new.startIndex
-        func visit(_ end: String.Index, _ next: String.Index) {
-            guard left != end || right != next else { return }
-            var original = input[left..<end], proposed = result[right..<next]
+        func visit(_ oldRange: Range<String.Index>, _ newRange: Range<String.Index>) {
+            guard !oldRange.isEmpty || !newRange.isEmpty else { return }
+            var original = input[oldRange], proposed = result[newRange]
             guard !original.utf8.elementsEqual(proposed.utf8) else { return }
             // A shared newline belongs to the preceding text. Including it
             // in the change would report the previous line and highlight it.
@@ -159,7 +146,7 @@ public struct DraftReview: Sendable {
             var change: Change = (original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details)
             // A shared 午, $ or ° can separate changes to the same value.
             // Reunite them before a group boundary can split the pair.
-            if !alignment.coarse, let prior = ranges.last, details.contains(.number) || prior.2.contains(.number) {
+            if !coarse, let prior = ranges.last, details.contains(.number) || prior.2.contains(.number) {
                 let earlier = input[prior.0], later = result[prior.1]
                 if let a = dayPeriodStart(original, after: earlier), let b = dayPeriodStart(proposed, after: later) {
                     while let part = ranges.last, part.0.upperBound > a || part.1.upperBound > b {
@@ -177,13 +164,35 @@ public struct DraftReview: Sendable {
             }
             ranges.append(change)
         }
-        for (offset, (i, j)) in alignment.matches.enumerated() {
-            if offset.isMultiple(of: 1_024) { try Task.checkCancellation() }
-            visit(before[i].range.lowerBound, after[j].range.lowerBound)
-            left = before[i].range.upperBound
-            right = after[j].range.upperBound
+        if min(old.utf8.count, new.utf8.count) >= 4_096,
+           let substitutions = try isolatedSubstitutions(old, new) {
+            for (x, y) in substitutions {
+                visit(x.range, y.range)
+            }
+        } else {
+            var identifiers = [[UInt8]: Int]()
+            var before = try tokens(old, identifiers: &identifiers)
+            var after = try tokens(new, identifiers: &identifiers)
+            // Matching always favors the prefix. A repeated token in a shared
+            // suffix could still extend that prefix on just one side.
+            if old.endIndex < input.endIndex, before.count != after.count,
+               zip(before, after).allSatisfy({ $0.id == $1.id }) {
+                before += try tokens(input[old.endIndex...], identifiers: &identifiers)
+                after += try tokens(result[new.endIndex...], identifiers: &identifiers)
+                old = input[old.startIndex...]
+                new = result[new.startIndex...]
+            }
+            let alignment = try anchors(before, after)
+            coarse = alignment.coarse
+            var left = old.startIndex, right = new.startIndex
+            for (offset, (i, j)) in alignment.matches.enumerated() {
+                if offset.isMultiple(of: 1_024) { try Task.checkCancellation() }
+                visit(left..<before[i].range.lowerBound, right..<after[j].range.lowerBound)
+                left = before[i].range.upperBound
+                right = after[j].range.upperBound
+            }
+            visit(left..<old.endIndex, right..<new.endIndex)
         }
-        visit(old.endIndex, new.endIndex)
         try Task.checkCancellation()
 
         // Bound UI work even if every line in a paste has a spacing change.
@@ -212,7 +221,7 @@ public struct DraftReview: Sendable {
         }
         try Task.checkCancellation()
         shared.append(input[cursor...])
-        return DraftReview(edits: edits, grouped: alignment.coarse || rawCount > groupLimit, unchanged: shared)
+        return DraftReview(edits: edits, grouped: coarse || rawCount > groupLimit, unchanged: shared)
     }
 
     // The same currency symbol or code can anchor two otherwise separate
@@ -432,6 +441,40 @@ public struct DraftReview: Sendable {
             result.append(Token(id: id, range: range))
         }
         return result
+    }
+
+    /// If k single-token substitutions explain both drafts, no optimal
+    /// alignment can shift a token more than k places. Reject the shortcut
+    /// if either changed token has a possible match within that distance.
+    /// All other tokens are then forced to match in order.
+    private static func isolatedSubstitutions(_ a: Substring, _ b: Substring) throws -> [(Token, Token)]? {
+        guard let windows = ReviewRegion.windows(a, b) else { return nil }
+        let k = windows.count
+        // Myers can reach distance 2k on at most 4k + 1 diagonals, moving
+        // forward on each. Keep even that upper bound within the original
+        // comparison budget. Each token uses at least one UTF-16 code unit.
+        let limit = alignmentBudget / (4 * k + 1)
+        guard min(a.utf8.count, b.utf8.count) <= limit || utf16Length(a) <= limit else { return nil }
+        var ids = [[UInt8]: Int]()
+        var changes = [(Token, Token)]()
+        for (old, new) in windows {
+            let x = try tokens(old, identifiers: &ids)
+            let y = try tokens(new, identifiers: &ids)
+            guard x.count == y.count, let i = x.indices.first(where: { x[$0].id != y[$0].id }),
+                  i >= k || (old.startIndex == a.startIndex && new.startIndex == b.startIndex),
+                  x.count - i > k || (old.endIndex == a.endIndex && new.endIndex == b.endIndex)
+            else { return nil }
+
+            // Include whitespace in the proof, even though it has no token.
+            let left = x[i], right = y[i]
+            guard old[..<left.range.lowerBound].utf8.elementsEqual(new[..<right.range.lowerBound].utf8),
+                  old[left.range.upperBound...].utf8.elementsEqual(new[right.range.upperBound...].utf8)
+            else { return nil }
+            let neighbors = max(0, i - k)..<min(i + k + 1, x.count)
+            guard !neighbors.contains(where: { x[$0].id == right.id || y[$0].id == left.id }) else { return nil }
+            changes.append((left, right))
+        }
+        return changes
     }
 
     /// Trim identical edges first. For long drafts try sparse alignment before
