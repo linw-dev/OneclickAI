@@ -80,6 +80,32 @@ import Testing
 }
 
 @MainActor
+@Test func agentMenuCommandsStayWithTheirOriginalResult() {
+    let panel = ResultPanelState()
+    let first = UUID(), other = UUID()
+    var requested = [UUID]()
+    let result = ResultPanelModel(
+        title: "Translate", subtitle: "A",
+        agentOptions: [.init(id: first, name: "Translate"), .init(id: other, name: "Polish")],
+        selectedAgentID: first, text: "Output", statusText: "Ready", statusSymbol: "sparkles",
+        onAgentSelected: { requested.append($0) }, primaryActionTitle: "Replace",
+        secondaryActionTitle: nil, onSecondaryAction: nil, onClose: {})
+    panel.apply(snapshot: result)
+    let oldMenu = panel.agentMenuID
+    panel.runAgent(first, from: oldMenu)
+    panel.runAgent(UUID(), from: oldMenu)
+    panel.apply(snapshot: result)
+    panel.runAgent(other, from: oldMenu)
+    #expect(requested.isEmpty)
+    let currentMenu = panel.agentMenuID
+    panel.runAgent(other, from: currentMenu)
+    #expect(requested == [other])
+    panel.clearContent()
+    panel.runAgent(other, from: currentMenu)
+    #expect(requested == [other])
+}
+
+@MainActor
 @Test func actionColumnHeightStaysFixedWhenCopyFeedbackAndLanguageChange() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }

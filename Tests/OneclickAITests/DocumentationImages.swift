@@ -224,6 +224,11 @@ func renderDocumentationImages() async throws {
     panel.setActionLayout(.leadingRail)
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison-column",
                       width: 460, height: panel.preferredHeight(), dark: false)
+    panel.agentOptions = (0..<20).map { .init(id: UUID(), name: "Agent \($0)") } + [
+        .init(id: AIAgent.translateID, name: english ? "Translate the product newsletter into English" : "把每周产品更新邮件翻译为简体中文")
+    ]
+    try await capture(environment(ResultPanelView(model: panel)), name: "comparison-many",
+                      width: 460, height: panel.preferredHeight(), dark: true)
 
     let comparison = try #require(NSImage(contentsOf: folder.appendingPathComponent("comparison.png")))
     let cover = RepositoryPreview(icon: app.applicationIconImage, comparison: comparison, english: english)

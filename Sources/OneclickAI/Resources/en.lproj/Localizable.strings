@@ -363,6 +363,12 @@
 "停止生成，保留当前结果" = "Stop generating and keep the current result";
 "取消置顶" = "Unpin";
 "置顶窗口" = "Keep on top";
+"收起 %@ 的结果" = "Collapse results from %@";
+"展开 %@ 的结果" = "Expand results from %@";
+"已采用 %@ 的结果" = "Selected result from %@";
+"采用 %@ 的结果" = "Use result from %@";
+"换个 Agent 运行" = "Run another Agent";
+"用原选区发起新请求，并将此 Agent 设为该应用的首选。" = "Send a new request with the original selection and make this Agent the default for that app.";
 "取消并关闭 (Esc)" = "Cancel and close (Esc)";
 "关闭 (Esc)" = "Close (Esc)";
 "完成 OneclickAI 权限设置" = "Use OneclickAI across apps";

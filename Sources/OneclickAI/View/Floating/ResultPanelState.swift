@@ -163,6 +163,7 @@ final class ResultPanelState: ObservableObject {
 
     var onInlinePromptSubmit: ((String, String) -> Void)?
     var onAgentSelected: ((UUID) -> Void)?
+    private(set) var agentMenuID = UUID()
     var onPrimaryAction: ((String) -> Void)?
     var onSecondaryAction: ((String) -> Void)?
     var onPinnedChange: ((Bool) -> Void)?
@@ -195,6 +196,14 @@ final class ResultPanelState: ObservableObject {
 
     var showsInlinePromptEditor: Bool {
         phase == .completed && inlinePromptPlaceholder != nil && onInlinePromptSubmit != nil
+    }
+
+    /// A native menu can outlive the result for which it was opened. Never
+    /// run its command against a newer selection, even for the same Agent.
+    func runAgent(_ id: UUID, from menuID: UUID) {
+        guard phase == .completed, menuID == agentMenuID, selectedAgentID != nil,
+              selectedAgentID != id, agentOptions.contains(where: { $0.id == id }) else { return }
+        onAgentSelected?(id)
     }
 
     var activeServiceGroup: ResultPanelServiceGroup? {
@@ -462,6 +471,7 @@ final class ResultPanelState: ObservableObject {
     }
 
     func apply(snapshot: ResultPanelModel) {
+        agentMenuID = UUID()
         phase = .completed
         isLoadingExpanded = true
         title = snapshot.title

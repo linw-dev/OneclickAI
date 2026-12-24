@@ -236,6 +236,7 @@ struct ResultPanelView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(model.inlinePromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(tr("根据你的补充说明重新生成结果"))
                 .help(tr("根据你的补充说明重新生成结果"))
             }
             .padding(.leading, 10)
@@ -423,6 +424,7 @@ struct ResultPanelView: View {
                         .frame(width: 12, height: 12)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isExpanded ? tr("收起 \(group.serviceName) 的结果") : tr("展开 \(group.serviceName) 的结果"))
 
                 adoptionBadge(for: group, canAdopt: canAdopt, isFreshlyAdopted: isFreshlyAdopted)
 
@@ -530,7 +532,9 @@ struct ResultPanelView: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(.primary)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(tr("已采用 \(group.serviceName) 的结果"))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background {
@@ -550,7 +554,7 @@ struct ResultPanelView: View {
             } label: {
                 Text(tr("采用此结果"))
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -564,6 +568,7 @@ struct ResultPanelView: View {
                     )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(tr("采用 \(group.serviceName) 的结果"))
         }
     }
 
@@ -746,7 +751,7 @@ struct ResultPanelView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
             headerAgentSwitcher
-            .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             if model.phase == .loading, model.actionsEnabled {
                 Button {
@@ -768,6 +773,7 @@ struct ResultPanelView: View {
                     .background(Color.white.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(model.isPinned ? tr("取消置顶") : tr("置顶窗口"))
             .help(model.isPinned ? tr("取消置顶") : tr("置顶窗口"))
 
             Button(action: model.onClose) {
@@ -779,6 +785,7 @@ struct ResultPanelView: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(model.phase == .loading ? tr("取消并关闭 (Esc)") : tr("关闭 (Esc)"))
             .help(model.phase == .loading ? tr("取消并关闭 (Esc)") : tr("关闭 (Esc)"))
         }
         .padding(.horizontal, 8)
@@ -792,40 +799,55 @@ struct ResultPanelView: View {
            model.agentOptions.count > 1,
            let selectedAgentID = model.selectedAgentID,
            model.onAgentSelected != nil {
-            ScrollView(.horizontal, showsIndicators: false) {
+            let menuID = model.agentMenuID
+            let hint = tr("用原选区发起新请求，并将此 Agent 设为该应用的首选。")
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     ForEach(model.agentOptions) { option in
-                        let isSelected = option.id == selectedAgentID
-                        let isHovered = hoveredHeaderAgentID == option.id
-
-                        Button {
-                            guard !isSelected else { return }
-                            model.onAgentSelected?(option.id)
-                        } label: {
-                            headerAgentChip(
-                                title: option.name,
-                                isSelected: isSelected,
-                                isHovered: isHovered,
-                                isInteractive: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .onHover { hovered in
-                            guard option.id != selectedAgentID else { return }
-                            if hovered {
-                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                                    hoveredHeaderAgentID = option.id
-                                }
-                            } else if hoveredHeaderAgentID == option.id {
-                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                                    hoveredHeaderAgentID = nil
+                        if option.id == selectedAgentID {
+                            headerAgentChip(title: option.name, isSelected: true, isHovered: false, isInteractive: false)
+                                .accessibilityAddTraits(.isSelected)
+                        } else {
+                            Button {
+                                model.runAgent(option.id, from: menuID)
+                            } label: {
+                                headerAgentChip(title: option.name, isSelected: false,
+                                                isHovered: hoveredHeaderAgentID == option.id, isInteractive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .help(hint)
+                            .accessibilityHint(hint)
+                            .onHover { hovered in
+                                if hovered || hoveredHeaderAgentID == option.id {
+                                    hoveredHeaderAgentID = hovered ? option.id : nil
                                 }
                             }
                         }
                     }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+
+                HStack(spacing: 8) {
+                    Text(headerAgentDisplayName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                        .help(headerAgentDisplayName)
+                        .accessibilityAddTraits(.isSelected)
+                    Menu(tr("换个 Agent 运行")) {
+                        ForEach(model.agentOptions) { option in
+                            if option.id != selectedAgentID {
+                                Button(option.name) { model.runAgent(option.id, from: menuID) }
+                                    .accessibilityHint(hint)
+                            }
+                        }
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                    .help(hint)
+                    .accessibilityHint(hint)
+                }
+                .padding(.leading, 6)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             headerAgentChip(
                 title: headerAgentDisplayName,
@@ -853,11 +875,7 @@ struct ResultPanelView: View {
         Text(title)
             .font(.system(size: 12.5, weight: .semibold))
             .lineLimit(1)
-            .foregroundStyle(
-                isSelected
-                    ? Color.accentColor
-                    : (isInteractive && isHovered ? Color.accentColor.opacity(0.92) : Color.primary)
-            )
+            .foregroundStyle(.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
