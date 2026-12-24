@@ -26,10 +26,10 @@ struct PermissionGuideView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("完成 OneclickAI 权限设置"))
+            Text(tr("在其他应用中使用 OneclickAI"))
                 .font(.title2.weight(.semibold))
 
-            Text(tr("为了读取选中文本并在处理完成后自动写回，请先完成以下系统授权。授权后点击\"重新检查\"。"))
+            Text(tr("工作台的本地工具无需联网或授权。通过 macOS 服务导入选区也无需授权。"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -39,7 +39,7 @@ struct PermissionGuideView: View {
     private var accessibilityCard: some View {
         PermissionRequirementCard(
             title: tr("辅助功能"),
-            message: tr("用于读取当前焦点应用的选中文本、定位选区位置，并在处理完成后自动回填或增添结果。"),
+            message: tr("通过菜单栏或快捷键读取其他应用的选区并定位浮窗。按你的设置或操作，可替换选区或追加结果。"),
             statusText: appState.hasAccessibilityPermission ? tr("已授权") : tr("未授权"),
             statusSystemImage: appState.hasAccessibilityPermission ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
             statusTint: appState.hasAccessibilityPermission ? .green : .orange,
@@ -57,7 +57,7 @@ struct PermissionGuideView: View {
     private var inputMonitoringCard: some View {
         PermissionRequirementCard(
             title: tr("监控键盘输入"),
-            message: tr("如果你把某条 Agent 快捷键设置成 Fn 单键，部分 macOS 设备需要此权限。"),
+            message: tr("部分 Mac 需要此权限才能用 Fn 单键触发 Agent 或工作流。"),
             detailMessage: showInputMonitoringDetails ? tr("如果点击\"请求权限\"后系统没有弹框，OneclickAI 会自动带你打开系统设置，请手动勾选授权。") : nil,
             showDetailsButton: !showInputMonitoringDetails,
             onToggleDetails: {
@@ -87,10 +87,8 @@ struct PermissionGuideView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack {
-                Button(tr("打开设置页")) {
-                    appState.openSettings(.general)
-                }
-                .buttonStyle(.bordered)
+                Button(tr("打开工作台")) { open(.workbench) }
+                Button(tr("打开设置页")) { open(.general) }
 
                 Spacer()
 
@@ -98,6 +96,7 @@ struct PermissionGuideView: View {
                     PermissionGuideWindowController.shared.close()
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
 
                 Button(tr("重新检查")) {
                     appState.recheckPermissionsFromGuide()
@@ -105,6 +104,11 @@ struct PermissionGuideView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
+    }
+
+    private func open(_ tab: SettingsTab) {
+        PermissionGuideWindowController.shared.close()
+        appState.openSettings(tab)
     }
 
     private var inputMonitoringStatusText: String {
