@@ -8,9 +8,11 @@ Keep the improved wording and the original meeting time. Open **Compare** with *
 
 ### Draft review · 草稿审阅
 
+- [Try the meeting, price and link in your browser](https://linw-dev.github.io/OneclickAI/#en). The [demo](Demo/README.md) uses 36 results computed by the Swift review library. [免安装试用](https://linw-dev.github.io/OneclickAI/#zh)，只用虚构示例，选择留在浏览器里。
 - Paste two drafts or open two UTF-8 files read-only. Each side accepts up to 128 KiB. Compare completed panel results and saved history against their source. 可分别粘贴或打开两个文件，也可从浮窗或历史进入对比。云盘文件可能由系统下载。
 - Move between changes, inspect them with **⌘I**, keep flagged originals together and undo or redo decisions. The review supports up to 256 choices. Number and HTTP(S) cues can miss changes or include adjacent words. 金额、时段和链接会尽量成组。提示只是辅助，请核对整组内容。
 - Restore the selection and reading position of an unchanged draft. Switching into or out of Compare clears native undo stacks. **⌥⌘Z** still restores the last eligible draft command. 多次整篇替换大稿时会限制原生撤销记录，普通输入不触发此限制。
+- **Use as input** now compares against the working draft. You can keep the entire original from Compare and still bring it into Tools. 切换工具后编辑示例，撤销到示例原状时仍能找回之前的工作稿。
 - Import [OneclickReview and OneclickCore](docs/CLI.md) independently from Swift 6 on macOS or Linux. Run the [offline example](Examples/OfflineDemo.swift) to try both. 新的审阅库提供修改分组、行号、提示和 UTF-16 选区。
 
 ### Performance · 性能
@@ -18,14 +20,16 @@ Keep the improved wording and the original meeting time. Open **Compare** with *
 - Skip matching edges in long drafts and keep distant edits separate. Reuse UTF-16 lengths for preview ranges and avoid rebuilding an unchanged draft. 优化长稿局部修改、首屏排版和重复审阅。很长的单行文本仍可能需要明显的排版时间。
 - Locate invalid JSON using byte and UTF-16 offsets. Remove a trailing comma in one undoable edit. Reduce memory for deduplication and speed up mixed-script line joining. [Measurements and limits](docs/PERFORMANCE.md) · [原始数据](docs/benchmarks-v1.3.0.csv)
 - Fix split UTF-16 surrogate pairs during lazy TextKit layout. Joined emoji now render consistently in the tested long lines, multiline edits, undo, redo and streamed appends. 修复分批排版时表情连字显示不一致的问题，已覆盖长行、多段编辑、撤销、重做与追加文本。
+- The [CLI](docs/CLI.md) waits when a nonblocking output pipe fills, reports file size errors with status 74 and rejects oversized input at the first excess byte. 下游暂停读取时减少 CPU 空耗，输入超过 64 MiB 时无需等到管道关闭。
 
 ### Reliability and privacy · 可靠性与隐私
 
 - Incomplete streams remain selectable in the workbench. Whole-result actions require completion. Discard stale previews and recheck destinations around selection capture. 回复中断后仍可选取已收到的文字。配置或选区失效时阻止误用旧结果。
+- The panel distinguishes a blocked write, a confirmed edit and an unconfirmed attempt. Changing answers retires queued actions. 写回未确认时，请先核对原文再决定是否重试，避免重复增添。
 - Workflow **Copy** follows the visible field. **Compare**, **Append** and **Replace** use the configured write-back field. Preserve exact model IDs, endpoint paths and JSON key spellings. [Workflows · 字段示例](docs/WORKFLOWS.md)
 - Keep unreadable provider or workflow settings intact. Preserve Agent overrides while providers are unavailable. Verify credential updates byte for byte. 遇到配置损坏或凭据归属不明时保留原存档。供应商和工作流可分别恢复。
 - Check request headers and conflicting model parameters before reading saved provider credentials. Other eligible providers may still run. 请求头无效或参数路径冲突时暂停该供应商。请检查 Agent 的覆盖设置与候补范围。
-- History stays off on new installs. Pausing or clearing blocks pending additions. Large histories encode in the background and flush on normal quit. A force quit may lose recent additions. 历史记录仍需主动开启。升级时会保留已有设置。[Privacy and upgrade notes · 隐私与升级](PRIVACY.md)
+- History stays off on new installs. Pausing or clearing blocks pending additions. Search details and deletion follow the current matches. Large histories encode in the background and flush on normal quit. A force quit may lose recent additions. 升级时会保留已有设置。搜索期间隐藏旧结果，防止误删其他记录。[Privacy and upgrade notes · 隐私与升级](PRIVACY.md)
 
 This preview ships source code and its SHA-256 checksum. The locally built app uses an ad-hoc signature. 本次发布源码及校验文件，未提供经 Apple 公证的安装包。
 
