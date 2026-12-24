@@ -64,7 +64,7 @@ struct CompletionStream {
 
     func finish() throws -> (text: String, raw: String) {
         if plainResponse.isEmpty && !receivedCompletion {
-            throw AIServiceError.message(tr("流式响应提前结束，未写回不完整的内容。请重试或关闭流式输出。"))
+            throw CompletionDecoder.incompleteStream
         }
         let raw = plainResponse.isEmpty ? accumulated : try CompletionDecoder.content(in: Data(plainResponse.utf8)) ?? ""
         return try CompletionDecoder.finalize(raw, structured: structured)
@@ -76,11 +76,15 @@ enum CompletionDecoder {
         .message(tr("供应商返回错误，请检查模型与鉴权配置。"))
     }
 
-    static func content(in data: Data) throws -> String? {
-        try decode(data).content
+    static var incompleteStream: AIServiceError {
+        .message(tr("流式响应提前结束，未写回不完整的内容。请重试或关闭流式输出。"))
     }
 
-    static func decode(_ data: Data) throws -> (content: String?, finished: Bool) {
+    static func content(in data: Data) throws -> String? {
+        try decode(data, standalone: true).content
+    }
+
+    static func decode(_ data: Data, standalone: Bool = false) throws -> (content: String?, finished: Bool) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw AIServiceError.invalidResponse
         }
@@ -104,6 +108,12 @@ enum CompletionDecoder {
                 case "content_filter": throw AIServiceError.message(tr("供应商拦截了本次输出。"))
                 default: throw AIServiceError.message(tr("模型未正常结束文本输出，已停止自动写回。"))
                 }
+            }
+            // Complete messages may omit finish_reason. A lone, unfinished
+            // streaming chunk cannot stand in for a whole JSON response.
+            if standalone, !finished,
+               choice["delta"] is [String: Any] || object["object"] as? String == "chat.completion.chunk" {
+                throw incompleteStream
             }
             for key in ["message", "delta"] {
                 if let message = choice[key] as? [String: Any] {
