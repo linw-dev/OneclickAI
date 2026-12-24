@@ -26,7 +26,29 @@ final class HistoryStore: ObservableObject {
 
     var isRecording: Bool {
         get { recordingPreference && !isDamaged }
-        set { if !isDamaged { recordingPreference = newValue } }
+        set {
+            guard !isDamaged, recordingPreference != newValue else { return }
+            recordingGeneration &+= 1
+            recordingPreference = newValue
+        }
+    }
+
+    /// Capture at the user's action, before scheduling selection capture or a request.
+    /// Pausing or clearing history invalidates pending writes, even after a restart of recording.
+    @MainActor
+    struct Recorder {
+        fileprivate let history: HistoryStore
+        fileprivate let generation: UInt64
+
+        func add(_ record: @autoclosure () -> HistoryRecord) {
+            guard generation == history.recordingGeneration else { return }
+            history.add(record())
+        }
+    }
+
+    private var recordingGeneration: UInt64 = 0
+    var recorder: Recorder? {
+        isRecording ? Recorder(history: self, generation: recordingGeneration) : nil
     }
 
     private let store: UserDefaultsStore
@@ -66,6 +88,7 @@ final class HistoryStore: ObservableObject {
     }
 
     func clear() {
+        recordingGeneration &+= 1
         if isDamaged {
             recordingPreference = false
             isDamaged = false

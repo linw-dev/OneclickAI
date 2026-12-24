@@ -41,8 +41,9 @@ final class AppState: ObservableObject {
         }
         applyAppearancePreference()
         hotkeyManager.onTrigger = { [weak self] target, application in
+            let recorder = self?.historyStore.recorder
             Task { @MainActor in
-                await self?.processSelection(in: application, triggerTarget: target)
+                await self?.processSelection(in: application, triggerTarget: target, recorder: recorder)
             }
         }
         floatingPanel.onResultWindowCloseRequested = { [weak self] in
@@ -155,6 +156,7 @@ final class AppState: ObservableObject {
     private func processSelection(
         in application: FrontmostApplicationInfo,
         triggerTarget: ExecutionTriggerTarget?,
+        recorder: HistoryStore.Recorder?,
         localAction: LocalTextAction? = nil
     ) async {
         guard !isSelectionProcessingInFlight else {
@@ -195,7 +197,7 @@ final class AppState: ObservableObject {
         if let localAction {
             await runLocalAction(localAction, selection: selection)
         } else {
-            await executeSelectionProcessing(selection: selection, triggerTarget: triggerTarget)
+            await executeSelectionProcessing(selection: selection, triggerTarget: triggerTarget, recorder: recorder)
         }
     }
 
@@ -272,6 +274,7 @@ final class AppState: ObservableObject {
     private func executeSelectionProcessing(
         selection: SelectionSnapshot,
         triggerTarget: ExecutionTriggerTarget?,
+        recorder: HistoryStore.Recorder?,
         preserveCurrentWindowPosition: Bool = false,
         forceLargeWindowDuringProcessing: Bool = false,
         handlingModeOverride: AIResultHandlingMode? = nil
@@ -305,6 +308,7 @@ final class AppState: ObservableObject {
             await executeCustomWorkflowProcessing(
                 selection: selection,
                 workflow: workflow,
+                recorder: recorder,
                 preserveCurrentWindowPosition: preserveCurrentWindowPosition,
                 forceLargeWindowDuringProcessing: forceLargeWindowDuringProcessing,
                 handlingModeOverride: handlingModeOverride
@@ -375,7 +379,7 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
 
             lastStatusMessage = statusMessage(for: resultHandlingMode, autoApplied: autoApplied)
-            historyStore.add(
+            recorder?.add(
                 .init(
                     id: UUID(),
                     createdAt: Date(),
@@ -445,6 +449,7 @@ final class AppState: ObservableObject {
     private func executeCustomWorkflowProcessing(
         selection: SelectionSnapshot,
         workflow: CustomWorkflow,
+        recorder: HistoryStore.Recorder?,
         preserveCurrentWindowPosition: Bool = false,
         forceLargeWindowDuringProcessing: Bool = false,
         handlingModeOverride: AIResultHandlingMode? = nil
@@ -531,7 +536,7 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
 
             lastStatusMessage = statusMessage(for: resultHandlingMode, autoApplied: autoApplied)
-            historyStore.add(
+            recorder?.add(
                 .init(
                     id: UUID(),
                     createdAt: Date(),
@@ -603,6 +608,7 @@ final class AppState: ObservableObject {
     private func switchResultPanelAgent(
         to agentID: UUID,
         selection: SelectionSnapshot,
+        recorder: HistoryStore.Recorder?,
         handlingMode: AIResultHandlingMode
     ) async {
         guard !isSelectionProcessingInFlight else { return }
@@ -613,6 +619,7 @@ final class AppState: ObservableObject {
         await executeSelectionProcessing(
             selection: selection,
             triggerTarget: .agent(agentID),
+            recorder: recorder,
             preserveCurrentWindowPosition: true,
             forceLargeWindowDuringProcessing: true,
             handlingModeOverride: handlingMode
@@ -636,14 +643,15 @@ final class AppState: ObservableObject {
     }
 
     func processSelectionFromStatusMenu(
-        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget? = nil, localAction: LocalTextAction? = nil
+        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget? = nil,
+        recorder: HistoryStore.Recorder? = nil, localAction: LocalTextAction? = nil
     ) async {
         StatusBarController.shared.closePopover()
         guard let target else {
             floatingPanel.showHint(text: tr("请先在其他应用中选中文本"))
             return
         }
-        await processSelection(in: target, triggerTarget: trigger, localAction: localAction)
+        await processSelection(in: target, triggerTarget: trigger, recorder: recorder, localAction: localAction)
     }
 
     func applyAppearancePreference() {
@@ -851,20 +859,24 @@ final class AppState: ObservableObject {
             statusSymbol: status.symbol,
             onAgentSelected: { [weak self] selectedAgentID in
                 guard selectedAgentID != agent.id else { return }
+                let recorder = self?.historyStore.recorder
                 Task { @MainActor in
                     await self?.switchResultPanelAgent(
                         to: selectedAgentID,
                         selection: selection,
+                        recorder: recorder,
                         handlingMode: handlingMode
                     )
                 }
             },
             inlinePromptPlaceholder: inlinePromptPlaceholder,
             onInlinePromptSubmit: { [weak self] instruction, currentDisplayedText in
+                let recorder = self?.historyStore.recorder
                 Task { @MainActor in
                     await self?.reviseResultInFloatingPanel(
                         instruction: instruction,
                         selection: selection,
+                        recorder: recorder,
                         agent: agent,
                         currentResultText: currentDisplayedText,
                         handlingMode: handlingMode
@@ -940,6 +952,7 @@ final class AppState: ObservableObject {
     private func reviseResultInFloatingPanel(
         instruction: String,
         selection: SelectionSnapshot,
+        recorder: HistoryStore.Recorder?,
         agent previousAgent: AIAgent,
         currentResultText: String,
         handlingMode: AIResultHandlingMode
@@ -989,7 +1002,7 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
 
             lastStatusMessage = tr("已根据补充说明更新浮窗结果")
-            historyStore.add(
+            recorder?.add(
                 .init(
                     id: UUID(),
                     createdAt: Date(),
@@ -1028,11 +1041,13 @@ final class AppState: ObservableObject {
                     statusText: tr("请求失败"),
                     statusSymbol: "exclamationmark.triangle.fill",
                     inlinePromptPlaceholder: tr("输入新的修改说明后可再次尝试"),
-                    onInlinePromptSubmit: { [weak self] newInstruction, displayedText in
+                    onInlinePromptSubmit: { [weak self] newInstruction, _ in
+                        let recorder = self?.historyStore.recorder
                         Task { @MainActor in
                             await self?.reviseResultInFloatingPanel(
                                 instruction: newInstruction,
                                 selection: selection,
+                                recorder: recorder,
                                 agent: agent,
                                 currentResultText: currentResultText,
                                 handlingMode: handlingMode

@@ -236,6 +236,13 @@ struct StatusBarMenu: View {
         }
     }
 
+    private func runSelection(_ trigger: ExecutionTriggerTarget?) {
+        let recorder = historyStore.recorder
+        Task {
+            await appState.processSelectionFromStatusMenu(in: currentApplication, trigger: trigger, recorder: recorder)
+        }
+    }
+
     private var quickActionButton: some View {
         HStack(spacing: 6) {
             Button {
@@ -246,7 +253,7 @@ struct StatusBarMenu: View {
                     appState.openSettings(.services)
                 } else {
                     let target = menuAgent.map { ExecutionTriggerTarget.agent($0.id) }
-                    Task { await appState.processSelectionFromStatusMenu(in: currentApplication, trigger: target) }
+                    runSelection(target)
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -264,7 +271,7 @@ struct StatusBarMenu: View {
                 Section(tr("用 Agent 处理选区")) {
                     ForEach(agentManager.agents) { agent in
                         Button(String(agent.name.prefix(26))) {
-                            Task { await appState.processSelectionFromStatusMenu(in: currentApplication, trigger: .agent(agent.id)) }
+                            runSelection(.agent(agent.id))
                         }
                     }
                 }
@@ -272,7 +279,7 @@ struct StatusBarMenu: View {
                     Section(tr("执行 HTTP 工作流")) {
                         ForEach(workflowManager.workflows) { workflow in
                             Button(String(workflow.resolvedName.prefix(26))) {
-                                Task { await appState.processSelectionFromStatusMenu(in: currentApplication, trigger: .workflow(workflow.id)) }
+                                runSelection(.workflow(workflow.id))
                             }
                         }
                     }
