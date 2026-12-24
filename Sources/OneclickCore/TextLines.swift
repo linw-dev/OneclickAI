@@ -86,20 +86,68 @@ enum TextLines {
         }
     }
 
-    static func unique(_ input: String) throws -> String {
-        var seen = Set<Substring>()
-        return try lines(in: input, trim: false) { line, result in
-            // Substring keeps Swift's canonical Unicode equality (é and e + ◌́).
-            guard seen.insert(line).inserted else { return }
-            if seen.count > 1 { result.append("\n") }
+    static func unique(
+        _ input: String,
+        fingerprint: (Substring) -> UInt32 = { UInt32(truncatingIfNeeded: $0.hashValue) }
+    ) throws -> String {
+        var seen = LineIndex()
+        var emitted = false
+        return try lines(in: input, trim: false) { line, range, bytes, result in
+            guard try seen.insert(line, key: fingerprint(line), range: range, bytes: bytes) else { return }
+            if emitted { result.append("\n") }
             result.append(contentsOf: line)
+            emitted = true
+        }
+    }
+
+    // Common entries hold just a fingerprint and a UTF-8 offset into the
+    // original text. Equal hashes never suffice to discard a line.
+    private struct LineIndex {
+        private var offsets = [UInt32: UInt32]()
+        private var overflow = Set<Substring>()
+
+        mutating func insert(
+            _ line: Substring, key: UInt32, range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>
+        ) throws -> Bool {
+            if let offset = offsets[key] {
+                if offset == .max { return overflow.insert(line).inserted }
+                let start = Int(offset)
+                let end = start + range.count
+                // The earlier occurrence has a line break after it. Check that
+                // boundary before accepting an exact byte match.
+                if end < bytes.count, lineBreak(bytes, at: end) != nil,
+                   bytes[start..<end].elementsEqual(bytes[range]) { return false }
+
+                // Equivalent spellings (é and e + ◌́) can have different lengths.
+                // Recover the complete first line before comparing graphemes.
+                var last = start
+                while last < bytes.count && lineBreak(bytes, at: last) == nil {
+                    if last.isMultiple(of: 16_384) { try Task.checkCancellation() }
+                    last += 1
+                }
+                let source = line.base
+                let lower = source.utf8.index(source.startIndex, offsetBy: start)
+                let upper = source.utf8.index(source.startIndex, offsetBy: last)
+                let first = source[lower..<upper]
+                if first == line { return false }
+
+                // A real collision. Promote the whole bucket so no later match
+                // has to scan this first line again.
+                offsets[key] = .max
+                overflow.insert(first)
+            } else if let offset = UInt32(exactly: range.lowerBound), offset != .max {
+                offsets[key] = offset
+                return true
+            }
+            // Also handles positions outside the compact offset range.
+            return overflow.insert(line).inserted
         }
     }
 
     static func join(_ input: String) throws -> String {
         var paragraphBreak = false
         var continuingCJK = false
-        return try lines(in: input, trim: true) { line, result in
+        return try lines(in: input, trim: true) { line, _, _, result in
             guard let first = line.unicodeScalars.first else {
                 paragraphBreak = true
                 return
@@ -123,7 +171,8 @@ enum TextLines {
     // Specialize the scan for each visitor so deduplication skips all trimming.
     @inline(__always)
     private static func lines(
-        in input: String, trim: Bool, visit: (Substring, inout String) -> Void
+        in input: String, trim: Bool,
+        visit: (Substring, Range<Int>, UnsafeBufferPointer<UInt8>, inout String) throws -> Void
     ) throws -> String {
         // Force a contiguous representation once, including for NSString-backed input.
         var text = input
@@ -133,21 +182,33 @@ enum TextLines {
             result.reserveCapacity(bytes.count)
             var start = 0, end = 0, cursor = 0
             var nextCheck = 0
-            func emit() {
+            func emit() throws {
                 let lower = text.utf8.index(text.startIndex, offsetBy: start)
                 let upper = text.utf8.index(lower, offsetBy: end - start)
-                visit(text[lower..<upper], &result)
+                try visit(text[lower..<upper], start..<end, bytes, &result)
             }
             while cursor < bytes.count {
                 if cursor >= nextCheck {
                     try Task.checkCancellation()
                     nextCheck = cursor + 16_384
                 }
+                if !trim {
+                    // Skip runs between possible breaks, stopping at the next
+                    // cancellation check. NEL starts with C2, LS and PS with E2.
+                    let limit = min(nextCheck, bytes.count)
+                    while cursor < limit {
+                        let byte = bytes[cursor]
+                        if byte < 14 || byte == 0xc2 || byte == 0xe2 { break }
+                        cursor += 1
+                    }
+                    end = cursor
+                    if cursor == limit { continue }
+                }
                 if trim && bytes[cursor] > 32 && bytes[cursor] < 128 {
                     cursor += 1
                     end = cursor
                 } else if let width = lineBreak(bytes, at: cursor) {
-                    emit()
+                    try emit()
                     cursor += width
                     start = cursor
                     end = cursor
@@ -161,7 +222,7 @@ enum TextLines {
             }
             // A single unchanged line needs neither hashing nor a second copy.
             if start == 0 && end == bytes.count { return text }
-            emit()
+            try emit()
             return result
         }
     }
