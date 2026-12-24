@@ -117,8 +117,9 @@ struct DraftReviewSheet: View {
 
     private func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
         let focused = state.focus == edit.id
+        let offset = state.focusOffsets[edit.id]
         return HStack(alignment: .top, spacing: 6) {
-            Toggle(Self.choiceLabel(edit), isOn: Binding(
+            Toggle(Self.choiceLabel(edit, offset: offset), isOn: Binding(
                 get: { !state.excluded.contains(edit.id) },
                 set: { session?.choose($0, at: edit.id) }
             ))
@@ -126,7 +127,7 @@ struct DraftReviewSheet: View {
             .labelsHidden()
             Button { session?.select(edit.id) } label: {
                 if let context = state.review.context(for: edit.id) {
-                    change(edit, context: context, keptOriginal: state.excluded.contains(edit.id))
+                    change(edit, context: context, offset: offset, keptOriginal: state.excluded.contains(edit.id))
                 }
             }
             .buttonStyle(.plain)
@@ -165,16 +166,18 @@ struct DraftReviewSheet: View {
 
     /// A checkbox reached on its own should identify the edit without
     /// requiring a second stop on the adjacent navigation button.
-    static func choiceLabel(_ edit: DraftReview.Edit) -> String {
+    static func choiceLabel(_ edit: DraftReview.Edit, offset: Int? = nil) -> String {
+        let offset = offset ?? DraftReviewSession.focusOffset(edit)
         func phrase(_ value: Substring) -> String {
             if value.isEmpty { return tr("此处没有文本") }
-            return whitespaceRun(value) ?? visible(value)
+            return whitespaceRun(value) ?? visible(value, offset: offset)
         }
         let before = phrase(edit.original), after = phrase(edit.proposed)
         return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
     }
 
-    private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring), keptOriginal: Bool) -> some View {
+    private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring),
+                        offset: Int, keptOriginal: Bool) -> some View {
         let left = context.left.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? ""
         let right = context.right.prefix(while: { !$0.isNewline })
         return VStack(alignment: .leading, spacing: 4) {
@@ -188,21 +191,21 @@ struct DraftReviewSheet: View {
                 }
             }
             .font(.caption.monospacedDigit()).lineLimit(1)
-            fragment(edit.original, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
-            fragment(edit.proposed, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
+            fragment(edit.original, offset: offset, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
+            fragment(edit.proposed, offset: offset, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private func fragment(_ value: Substring, left: Substring, right: Substring,
+    private func fragment(_ value: Substring, offset: Int, left: Substring, right: Substring,
                           proposed: Bool, keptOriginal: Bool) -> some View {
         let used = proposed != keptOriginal
         let color: Color = keptOriginal ? (used ? .primary : .secondary) : (proposed ? .green : .red)
         let icon = keptOriginal ? (used ? "checkmark" : "xmark") : (proposed ? "plus" : "minus")
-        let visible = Self.visible(value)
+        let visible = Self.visible(value, offset: offset)
         let padding = max(0, (32 - visible.count) / 2)
-        let prefix = Self.snippet(left, length: padding, leading: true)
+        let prefix = offset > 0 ? "" : Self.snippet(left, length: padding, leading: true)
         let suffix = Self.snippet(right, length: padding, leading: false)
         return HStack(spacing: 6) {
             Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(color)
@@ -249,7 +252,12 @@ struct DraftReviewSheet: View {
 
     /// Whitespace markers are presentation only. The clipboard always receives
     /// the exact accepted slices, including tabs and original line endings.
-    static func visible(_ value: Substring) -> String {
+    static func visible(_ value: Substring, offset: Int = 0) -> String {
+        if offset > 0 {
+            let change = String.Index(utf16Offset: offset, in: value)
+            let start = value[..<change].suffix(4).startIndex
+            return "…" + visible(value[start...])
+        }
         if value.isEmpty { return "∅" }
         let sample = value.prefix(fragmentLimit)
         let spaces = sample.allSatisfy(\.isWhitespace)
@@ -281,7 +289,8 @@ struct DraftReviewSheet: View {
                         .keyboardShortcut("i", modifiers: .command)
                         .help(tr("查看完整改动 (⌘I)"))
                         .popover(isPresented: $showingDetails) {
-                            ReviewDetailView(edit: state.review.edits[focus], monospaced: monospaced)
+                            ReviewDetailView(edit: state.review.edits[focus], monospaced: monospaced,
+                                             offset: state.focusOffsets[focus])
                         }
                         Button { session?.move(.previous) } label: {
                             Label(tr("上一处改动"), systemImage: "chevron.up")
@@ -302,7 +311,8 @@ struct DraftReviewSheet: View {
             .padding(.horizontal, 14).frame(height: 36)
             Divider()
             ReviewTextPane(preview: state.preview, excluded: state.excluded, focus: state.focus,
-                           reveal: state.reveal, monospaced: monospaced)
+                           reveal: state.reveal, monospaced: monospaced,
+                           focusOffset: state.focus.map { state.focusOffsets[$0] } ?? 0)
         }
         .frame(maxWidth: .infinity)
         .reviewPanel()
@@ -362,6 +372,7 @@ struct DraftReviewSheet: View {
 struct ReviewDetailView: View {
     let edit: DraftReview.Edit
     let monospaced: Bool
+    var offset = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -376,8 +387,8 @@ struct ReviewDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title).font(.headline).accessibilityHeading(.h2)
-                if !value.isEmpty, value.allSatisfy(\.isWhitespace) {
-                    Text(verbatim: DraftReviewSheet.whitespaceRun(value) ?? DraftReviewSheet.visible(value))
+                if offset > 0 || (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
+                    Text(verbatim: DraftReviewSheet.whitespaceRun(value) ?? DraftReviewSheet.visible(value, offset: offset))
                         .font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
             }

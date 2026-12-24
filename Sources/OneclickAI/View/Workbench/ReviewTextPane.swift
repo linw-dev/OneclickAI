@@ -9,6 +9,7 @@ struct ReviewTextPane: NSViewRepresentable {
     let focus: Int?
     let reveal: Int
     let monospaced: Bool
+    var focusOffset = 0
 
     @MainActor
     final class Coordinator {
@@ -19,10 +20,10 @@ struct ReviewTextPane: NSViewRepresentable {
         var monospaced: Bool?
         private let marker = GapMarker()
 
-        func show(_ range: NSRange?, in view: NSTextView) {
+        func show(_ range: NSRange?, offset: Int, in view: NSTextView) {
             marker.removeFromSuperview()
             guard let range else { return }
-            let start = NSRange(location: range.location, length: 0)
+            let start = NSRange(location: range.location + min(offset, range.length), length: 0)
             view.scrollRangeToVisible(start)
             // Accepted deletions and declined insertions have no glyph to
             // underline. Show a caret at the boundary without inserting text.
@@ -105,7 +106,7 @@ struct ReviewTextPane: NSViewRepresentable {
         // SwiftUI can make its first update before the document has a frame.
         DispatchQueue.main.async { [weak coordinator, weak view] in
             guard let coordinator, let view, coordinator.preview === preview, coordinator.reveal == reveal else { return }
-            coordinator.show(range, in: view)
+            coordinator.show(range, offset: focusOffset, in: view)
         }
     }
 }

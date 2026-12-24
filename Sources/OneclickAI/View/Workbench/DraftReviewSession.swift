@@ -5,6 +5,7 @@ import OneclickReview
 struct DraftReviewSession {
     let review: DraftReview
     let marked: [Int]
+    let focusOffsets: [Int]
     private(set) var preview: DraftReview.Preview
     private(set) var excluded = Set<Int>()
     private(set) var focus: Int?
@@ -22,8 +23,25 @@ struct DraftReviewSession {
     init(_ review: DraftReview) {
         self.review = review
         marked = review.edits.compactMap { $0.details.isEmpty ? nil : $0.id }
+        focusOffsets = review.edits.map(Self.focusOffset)
         preview = review.preview(rejecting: [])
         focus = review.edits.indices.first
+    }
+
+    /// A URL or identifier can be one change even when only its tail differs.
+    /// Locate the first distinct grapheme once, in the UTF-16 units TextKit uses.
+    /// Short edits and spacing runs keep their full context.
+    static func focusOffset(_ edit: DraftReview.Edit) -> Int {
+        let a = edit.original, b = edit.proposed
+        guard max(a.utf8.count, b.utf8.count) > 32, a.first?.isWhitespace == false else { return 0 }
+        var i = a.startIndex, j = b.startIndex
+        var shared = 0
+        while i < a.endIndex, j < b.endIndex, a[i].utf8.elementsEqual(b[j].utf8) {
+            a.formIndex(after: &i)
+            b.formIndex(after: &j)
+            shared += 1
+        }
+        return shared >= 12 ? a[..<i].utf16.count : 0
     }
 
     var canUndo: Bool { position > 0 }
