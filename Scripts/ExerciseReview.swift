@@ -29,6 +29,14 @@ struct ExerciseReview {
                 let after = ["Share", "下午2点45分", "68°F", "CA$ 23.56"]
                 return (before.joined(separator: line) + suffix, after.joined(separator: line) + suffix)
             }
+            if step % 240 == 20 {
+                return ("Send · 42 requests/min · ￥16/人 · 4 in by 4 in" + suffix,
+                        "Share · 2 requests/s · ￥48/桌 · 6 ft by 4 ft" + suffix)
+            }
+            if step % 240 == 60 {
+                return ("Send\t9:30 AM\t4 × 6 cm\t$9/word" + suffix,
+                        "Share\t9:30 PM\t6 × 8 cm\t$18/page" + suffix)
+            }
             if step % 80 == 30 {
                 return ("Send · 12 km/h · 美元\t12.50 · 2026 年 12 月 24 日" + suffix,
                         "Share · 3.3 m/s · 欧元\t23.45 · 2027 年 11 月 23 日" + suffix)
@@ -78,6 +86,10 @@ struct ExerciseReview {
             return (String(repeating: "Old " + word + " text" + line, count: count),
                     String(repeating: "New " + word + " text" + line, count: count))
         case 6:
+            if step % 100 == 66 {
+                return ("https://a.invalid/x/4x6px.png, 4 × 6 cm",
+                        "6 × 8 cm, https://a.invalid/x/4x6px.png")
+            }
             if step % 100 == 46 {
                 return ("At 9:30 AM UTC+02:00.", "At 9:30 PM UTC-05:00.")
             }
@@ -95,6 +107,7 @@ struct ExerciseReview {
             let prefix = String(repeating: "x", count: length)
             return (prefix + "!", prefix + "?")
         case 7:
+            if step % 160 == 37 { return ("12\ttrue", "24\tfalse") }
             if step % 40 == 7 {
                 // Three isolated substitutions separated by long unchanged spans.
                 let notes = " " + String(repeating: "Record " + word + " 草稿" + line, count: 180)
@@ -167,7 +180,11 @@ struct ExerciseReview {
                   review.edits.map(\.proposed) == ["Share", "16:30", "soon"]
             else { throw Failure.details(step) }
         }
-        if step % 100 == 26 {
+        if step % 160 == 37 {
+            guard review.edits.map(\.details) == [.number, []],
+                  review.preview(rejecting: [0]).text == "12\tfalse" else { throw Failure.details(step) }
+        }
+        if step % 100 == 26 || step % 100 == 66 {
             guard review.edits.map(\.details) == [[.number, .link]] else { throw Failure.details(step) }
         }
         if step % 100 == 46 {
