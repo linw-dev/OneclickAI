@@ -122,7 +122,7 @@ func renderDocumentationImages() async throws {
             }
             for _ in 0..<time.id { try await press(125, "\u{F701}", [.command, .option, .function, .numericPad]) }
             try await press(40, "k", .command)
-            func containsReviewedText(_ view: NSView) -> Bool {
+            @MainActor func containsReviewedText(_ view: NSView) -> Bool {
                 if let editor = view as? NSTextView { return !editor.isEditable && editor.string.utf8.elementsEqual(expected.utf8) }
                 return view.subviews.contains { containsReviewedText($0) }
             }
