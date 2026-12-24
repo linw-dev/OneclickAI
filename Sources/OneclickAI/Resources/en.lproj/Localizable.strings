@@ -720,6 +720,8 @@
 "没有可添加的应用" = "No apps to add";
 "请尝试刷新应用列表，或调整搜索关键词。" = "Refresh the app list or try another search term.";
 "清空全部" = "Clear all";
+"最近的更改尚未保存。本机仍保留上次保存的历史。" = "Recent changes haven’t been saved. The previous history is still on this Mac.";
+"重试保存" = "Retry save";
 "永久删除全部历史记录？" = "Permanently delete all history?";
 "保存本机历史" = "Save local history";
 "保存最近 100 条原文与结果。工作台不记录。" = "Keep the last 100 inputs and results. The workbench never records history.";

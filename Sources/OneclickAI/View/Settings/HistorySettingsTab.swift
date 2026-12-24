@@ -107,6 +107,13 @@ struct HistorySettingsTab: View {
             Toggle(tr("保存本机历史"), isOn: $historyStore.isRecording)
                 .toggleStyle(.switch)
                 .disabled(historyStore.isDamaged)
+            if historyStore.saveFailed {
+                Label(tr("最近的更改尚未保存。本机仍保留上次保存的历史。"), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(tr("重试保存")) { historyStore.flushPendingWrites() }
+            }
             Text(historyStore.isRecording
                  ? tr("保存最近 100 条原文与结果。工作台不记录。")
                  : tr("不保存新记录。已有内容会保留，直至你手动删除。"))
