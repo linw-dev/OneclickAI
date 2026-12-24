@@ -9,32 +9,37 @@ English and Chinese are both welcome. A small reproducible example often makes a
 | Task | Source | A useful check |
 | --- | --- | --- |
 | Fix how selected prose joins · 断行与空白 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
+| Change how edits are grouped · 草稿分组 | [OneclickReview](Sources/OneclickReview) | [Review tests](Tests/OneclickReviewTests), `make check-replays` |
 | Improve a shell pipe · 命令行 | [oneclick](Sources/OneclickCLI) | [CLI integration](Scripts/check_cli.py) |
-| Polish draft review · 审阅与编辑 | [Workbench](Sources/OneclickAI/View/Workbench) | [Review](Tests/OneclickAITests/DraftReviewTests.swift) and [TextKit](Tests/OneclickAITests/TextPaneTests.swift) |
+| Polish draft review · 审阅与编辑 | [Workbench](Sources/OneclickAI/View/Workbench) | [Comparison](Tests/OneclickAITests/DraftComparisonTests.swift), [files](Tests/OneclickAITests/DraftFileTests.swift), [review](Tests/OneclickAITests/ReviewInteractionTests.swift), [TextKit](Tests/OneclickAITests/TextPaneTests.swift) |
 | Handle a provider response · 供应商 | [AI services](Sources/OneclickAI/Service/AI) | [Mock transport](Tests/OneclickAITests/MockTransport.swift), `make integration` |
 | Add a workflow fixture · 工作流 | [Workflow](Sources/OneclickAI/Service/Workflow) | [Mapping tests](Tests/OneclickAITests/WorkflowTestModelTests.swift) |
 | Improve a translation · 翻译 | [Settings](Sources/OneclickAI/View/Settings) and [resources](Sources/OneclickAI/Resources) | `make screenshots` in both languages |
-| Trace cross-app actions · 选区读写 | [App](Sources/OneclickAI/App) and [Accessibility](Sources/OneclickAI/Service/Accessibility) | [Selection tests](Tests/OneclickAITests/SelectionTests.swift) |
+| Trace cross-app actions · 选区读写 | [App](Sources/OneclickAI/App) and [Accessibility](Sources/OneclickAI/Service/Accessibility) | [Destination checks](Tests/OneclickAITests/SelectionPlanTests.swift), [selection tests](Tests/OneclickAITests/SelectionTests.swift) |
 
 ## Build locally · 本地开发
 
-Use Swift 6, Python 3 and Make. The library and CLI support macOS and Linux. The GUI targets macOS 13+. Use macOS 14+ with Swift Testing to run the app tests. The bundled [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) sources are used only by the Mac app.
+Use Swift 6, Python 3, Git and Make. Both libraries and the CLI support macOS and Linux. The GUI targets macOS 13+. Use macOS 14+ with Swift Testing to run the app tests. The bundled [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) sources are used only by the Mac app.
 
 ```sh
 # macOS or Linux
-make test check-cli check-package
+swift run --package-path Examples OfflineDemo
+make test check-cli check-replays check-package
 # macOS
 make verify integration
 ./script/build_and_run.sh --preview
 ```
 
 - `make test` uses synthetic inputs, mock HTTP transports, isolated preferences and in-memory credentials. Keep the general clipboard, real Keychain, remote services and other users' windows out of automated tests.
+- `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
-- `make check-package` builds a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). Include new public files in [the archive manifest](Scripts/source_archive.py).
+- `make check-package` builds a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. Include new public files in [the archive manifest](Scripts/source_archive.py).
 - The preview uses a separate bundle ID and preferences. It has no macOS Services registration. A preview may still retain its own settings across launches. Use synthetic text and keep live requests disabled.
 - `make clean` removes generated build products and caches. Existing source release archives stay in `Build`.
 
-本地开发请使用 Swift 6、Python 3 和 Make。核心库和命令行可在 macOS 和 Linux 上开发。运行应用测试建议使用 macOS 14+。`make integration` 只连接临时本机服务。预览应用有独立偏好设置，不注册系统服务。预览设置可能跨次启动保留，请使用虚构数据。新增公开文件时同步更新源码归档清单。
+本地开发请使用 Swift 6、Python 3、Git 和 Make。两个库和命令行均可在 macOS 和 Linux 上开发。示例最后一行应为 `Share the draft at 15:00.`。调整审阅分组时，请检查全部采用、全部保留和部分采用的 UTF-8 字节与 UTF-16 高亮范围。可用 `make check-replays` 复核两套固定样例。
+
+应用测试建议使用 macOS 14+。`make integration` 只连接临时本机服务。预览应用使用独立偏好设置，不注册系统服务。预览设置可能跨次启动保留，请使用虚构数据。新增公开文件时同步更新源码归档清单。
 
 ## Before a pull request · 提交前
 

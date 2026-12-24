@@ -1,24 +1,37 @@
 # Release checklist · 发布前检查
 
-v1.2.0 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.3.0 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
 - [ ] Match `VERSION`, the CLI version, `CFBundleVersion`, both READMEs, changelog and the intended tag. Review the MIT license, [third-party notices](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt) and [private reporting link](../SECURITY.md).
-- [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, stream frame count and exact output checks. Keep local decoder time separate from end-to-end latency.
+- [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
-- [ ] Commit the final files locally. `make verify-source` compares the packaged bytes with **HEAD** and must fail for a changed or extra file. It requires a Git checkout. The other build targets also work from an extracted source ZIP.
+- [ ] Commit the final files locally. `make verify-source` compares the packaged bytes with **HEAD** and must fail for a changed or extra archive entry. It requires a Git checkout. Inspect untracked files separately.
 
 ```sh
 git status --short --untracked-files=all
-git diff --check
-make verify integration check-package verify-source
+git diff v1.2.0 --check
+make verify integration check-replays check-package verify-source
 make universal device-check
 make benchmark-text benchmark-stream benchmark
+make benchmark-workbench > Build/measurements.csv
+swift run --package-path Examples OfflineDemo
 ```
 
-On Linux run `make test check-cli check-package verify-source`. In a Mac checkout, `make device-check` reports system availability. On an eligible Mac it also runs one synthetic prompt locally. A successful availability check can report an unsupported device. Use `make exercise-text EXERCISE_SECONDS=21660` for a six-hour offline core run and keep its final `PASS` line.
+On Linux run `make test check-cli check-replays check-package verify-source`. On a Mac, `make device-check` reports system availability. On an eligible Mac it also runs one synthetic prompt locally. A successful availability check can report an unsupported device. The [example](../Examples/OfflineDemo.swift) uses **both** public products and ends with `Share the draft at 15:00.`.
+
+For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and `make exercise-review EXERCISE_SECONDS=43260` in separate terminals. Record the revision, elapsed time and final `PASS` for each. Report the actual snapshot tested when the candidate changes.
+
+## Try the workbench · 试用工作台
+
+- [ ] In an isolated preview, select **Compare** with ⌘2 and load the sample. Open review with ⇧⌘D. Keep the original time, undo and redo. Both languages should show the new wording with **15:00**. Inspect a long edit with ⌘I, then use ⌥⌘↩ to bring it into Tools. Revisit both drafts.
+- [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.
+- [ ] Format `{"items":[1,2,]}`, select and remove the extra comma, then undo. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
+- [ ] With fixtures, stop a provider midstream. Check that unfinished workbench output cannot replace the input. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied, compared and applied. Check that new destinations cannot receive a request from an old selection.
+
+分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查 JSON 修复、输入法和窄窗口。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
 
 ## Test the source archive · 源码复核
 
@@ -31,7 +44,7 @@ make verify-source
 (cd Build && shasum -a 256 -c "$name.sha256")
 scratch="$(mktemp -d)"
 ditto -x -k "Build/$name" "$scratch"
-(cd "$scratch/OneclickAI" && make verify integration check-package)
+(cd "$scratch/OneclickAI" && make verify integration check-replays check-package)
 cmp "Build/$name" "$scratch/OneclickAI/Build/$name"
 ```
 
@@ -40,7 +53,10 @@ cmp "Build/$name" "$scratch/OneclickAI/Build/$name"
 - [ ] Download both files into a new folder. In the trusted Git checkout run the verifier against the local tag, supplying the **downloaded** file path. It reads both artifacts without extracting the ZIP.
 
 ```sh
-python3 Scripts/verify_source.py --ref v1.2.0 /path/to/downloads/OneclickAI-1.2.0-source.zip
+downloads="$(mktemp -d)"
+gh release download v1.3.0 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.3.0-source.zip*'
+python3 Scripts/verify_source.py --ref v1.3.0 "$downloads/OneclickAI-1.3.0-source.zip"
 ```
 
 - [ ] Compare the release asset digest and size with the local build. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
