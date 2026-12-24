@@ -78,7 +78,7 @@ Build/OneclickAI.icns: Scripts/render_icon.swift
 	iconutil -c icns -o $@ Build/OneclickAI.iconset
 
 run: build
-	open $(APP_BUNDLE)
+	open "$(APP_BUNDLE)" --args --workbench
 
 # Keep independent tests from competing for AppKit's main actor on CI.
 # Provider scheduling, cancellation and stream concurrency still run inside tests.
