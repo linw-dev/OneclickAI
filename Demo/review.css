@@ -352,3 +352,25 @@ footer a, .privacy a { min-height: 44px; }
   .flag, .privacy { font-size: .82rem; }
   footer { flex-wrap: wrap; row-gap: .14rem; }
 }
+
+/* A large default font can leave less than 20 em for a phone's entire viewport. */
+@media (max-width: 20rem) {
+  header, nav, .toolbar, .privacy { flex-wrap: wrap; }
+  header { padding-top: .8rem; gap: .5rem; }
+  nav, .history { margin-left: auto; }
+  .toolbar { padding-block: .2rem; }
+  [role="tablist"] { flex-wrap: wrap; }
+  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: .28rem; }
+  .flag { grid-column: 2; margin-left: 0; }
+  .diff span, .privacy p, h1, h2, #hint { overflow-wrap: anywhere; }
+  h1, #goal, .preview h2 span { text-wrap: balance; }
+  :lang(en) .privacy a { margin-left: 0; }
+}
+@media (max-width: 14rem) {
+  :root { --gutter: .52rem; }
+  nav { justify-content: flex-end; }
+  :lang(zh) h1 { font-size: 1.88rem; }
+  .diff { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); }
+  .diff > span { grid-column: 2; justify-self: start; }
+  .diff svg { grid-column: 1; grid-row: 2; }
+}

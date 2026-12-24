@@ -29,5 +29,6 @@ Open `Build/Demo/index.html` in a browser. Everything needed for review is in th
 - Use the arrow keys, Home or End on the sample tabs. Tab to a checkbox and press Space. Check that the count, word marks and reviewed text agree.
 - Try **Undo**, **Redo** and **Reset**. With focus in the demo, use ⌘Z or Ctrl+Z to undo and add Shift to redo. Reset is reversible.
 - Check both languages on a narrow screen. Keep **15:00**, **$24.50** or **248.00 元**, and `https://go.test/a`. Check that switching languages keeps the choices separate.
+- Set the browser’s default font to 32 px and try a 320 px viewport. Check that the toolbar wraps and the flag leaves both amounts readable.
 
-在桌面和手机宽度下，检查勾选、键盘操作、撤销和重做。重置也可以撤销。用两种语言分别保留时间、金额和原链接，再切换回来核对成稿。
+在桌面和手机宽度下，检查勾选、键盘操作、撤销和重做。重置也可以撤销。用两种语言分别保留时间、金额和原链接，再切换回来核对成稿。把浏览器默认字号调到 32 像素，在 320 像素宽的窗口确认工具栏能换行，标记不会遮住金额。
