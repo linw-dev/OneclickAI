@@ -157,16 +157,19 @@ public struct DraftReview: Sendable {
                 ReviewDetails.inChange(original).union(ReviewDetails.inChange(proposed))
             rawCount += 1
             var change: Change = (original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details)
-            // A shared 午 or .m. can separate a changed day period from its
-            // clock. Reunite them before a group boundary can split the pair.
-            if !alignment.coarse, details.contains(.number), let prior = ranges.last {
-                if let a = dayPeriodStart(original), let b = dayPeriodStart(proposed) {
+            // A shared 午, $ or ° can separate changes to the same value.
+            // Reunite them before a group boundary can split the pair.
+            if !alignment.coarse, let prior = ranges.last, details.contains(.number) || prior.2.contains(.number) {
+                let earlier = input[prior.0], later = result[prior.1]
+                if let a = dayPeriodStart(original, after: earlier), let b = dayPeriodStart(proposed, after: later) {
                     while let part = ranges.last, part.0.upperBound > a || part.1.upperBound > b {
                         ranges.removeLast()
                         change = (part.0.lowerBound..<original.endIndex, part.1.lowerBound..<proposed.endIndex,
                                   change.2.union(part.2))
                     }
-                } else if joinsPrice(original, proposed, after: input[prior.0], result[prior.1]) {
+                } else if details.contains(.number)
+                    ? joinsPrice(original, proposed, after: earlier, later)
+                    : ReviewDetails.bindsUnit(original, to: earlier) && ReviewDetails.bindsUnit(proposed, to: later) {
                     ranges.removeLast()
                     change = (prior.0.lowerBound..<original.endIndex, prior.1.lowerBound..<proposed.endIndex,
                               change.2.union(prior.2))
@@ -225,15 +228,30 @@ public struct DraftReview: Sendable {
             if prior.isNumber || prior == ")" || prior == "]" || prior == "_" { return false }
             return !prior.isLetter || (prior.unicodeScalars.first?.value ?? 0) >= 0x2000
         }
-        guard endsInSign(left) || endsInSign(right),
-              let a = old.unicodeScalars.first, let b = new.unicodeScalars.first,
-              ReviewDetails.isDigit(a), ReviewDetails.isDigit(b) else { return false }
-
         // Unchanged text between decisions is identical in both drafts.
         var unit = old.base[left.endIndex..<old.startIndex]
         // At most three letters, a dollar sign and a narrow no-break space.
-        guard unit.utf8.count <= 7 else { return false }
+        guard unit.utf8.count <= 7, unit.first == "$" || endsInSign(left) || endsInSign(right),
+              let a = ReviewDetails.dropLeadingSpace(old).unicodeScalars.first,
+              let b = ReviewDetails.dropLeadingSpace(new).unicodeScalars.first,
+              ReviewDetails.isDigit(a), ReviewDetails.isDigit(b) else { return false }
         if unit.last == " " || unit.last == "\u{a0}" || unit.last == "\u{202f}" { unit.removeLast() }
+        // A shared $ also separates changes to a regional label and an
+        // amount, including insertion or removal of the label.
+        func dollarLabel(_ part: Substring) -> Bool {
+            if part.isEmpty { return true }
+            let tail = part.suffix(3)
+            let last = tail.lastIndex { !$0.isASCII || !$0.isUppercase }
+            if let last {
+                let c = tail[last]
+                if c.isASCII && (c.isLetter || c.isNumber || c == "_") { return false }
+                if (c == "+" || c == "-" || c == "−") && !endsInSign(tail[...last]) { return false }
+            }
+            let label = last.map { tail[tail.index(after: $0)...] } ?? tail
+            return ["US", "CA", "AU", "NZ", "HK", "SG", "TW", "NT", "MX", "A", "C", "R", "S"].contains(label)
+        }
+        if unit == "$", dollarLabel(left), dollarLabel(right) { return true }
+        guard endsInSign(left) || endsInSign(right) else { return false }
         if unit.unicodeScalars.count == 1, unit.unicodeScalars.first?.properties.generalCategory == .currencySymbol {
             return true
         }
@@ -243,25 +261,17 @@ public struct DraftReview: Sendable {
         return dollars || (unit.utf8.count == 3 && ReviewDetails.currencyCodes.contains(String(unit)))
     }
 
-    /// Look just before an H:mm or HH:mm change for a day period
-    /// whose own spelling was split across one or more earlier edits.
-    private static func dayPeriodStart(_ value: Substring) -> String.Index? {
-        func valid(_ digits: Substring, below limit: Int) -> Bool {
-            var number = 0
-            for character in digits {
-                guard let digit = character.wholeNumberValue, digit < 10 else { return false }
-                number = number * 10 + digit
-            }
-            return !digits.isEmpty && number < limit
-        }
-        guard let start = value.prefix(8).firstIndex(where: \.isNumber) else { return nil }
-        let time = value[start...]
-        let hour = time.prefix(2).prefix(while: \.isNumber)
-        let rest = time[hour.endIndex...]
-        guard rest.first == ":" || rest.first == "：" else { return nil }
-        let minutes = rest.dropFirst().prefix(3).prefix(while: \.isNumber)
-        guard minutes.count == 2, valid(hour, below: 24), valid(minutes, below: 60) else { return nil }
-        let head = value.base[..<time.startIndex].suffix(12)
+    /// An unchanged 午, .m. or 点 can separate changes to the same clock.
+    private static func dayPeriodStart(_ value: Substring, after prior: Substring) -> String.Index? {
+        guard let start = ReviewDetails.clockStart(value) else { return nil }
+        // A changed hour has already checked its day period.
+        if prior.endIndex > start { return start }
+        let period = dayPeriod(before: start, in: value.base)
+        return period ?? (start < value.startIndex ? start : nil)
+    }
+
+    private static func dayPeriod(before start: String.Index, in text: String) -> String.Index? {
+        let head = text[..<start].suffix(12)
         guard let end = head.lastIndex(where: { !$0.isWhitespace || $0.isNewline }) else { return nil }
         let label = head[...end]
         let marker: Substring
@@ -272,7 +282,7 @@ public struct DraftReview: Sendable {
             guard label.last == "." || label.last == "m" || label.last == "M" else { return nil }
             marker = label.suffix(label.last == "." ? 4 : 3)
             // Opening brackets and quotation marks can introduce a day period.
-            if let prior = value.base[..<marker.startIndex].last, !prior.isWhitespace, prior != "\"", prior != "'" {
+            if let prior = text[..<marker.startIndex].last, !prior.isWhitespace, prior != "\"", prior != "'" {
                 guard prior.unicodeScalars.count == 1, let category = prior.unicodeScalars.first?.properties.generalCategory,
                       category == .openPunctuation || category == .initialPunctuation else { return nil }
             }
@@ -282,7 +292,7 @@ public struct DraftReview: Sendable {
             }
         }
         // In "9:00 a.m. 11:00", the period belongs to the first clock.
-        let prefix = value.base[..<marker.startIndex].suffix(12)
+        let prefix = text[..<marker.startIndex].suffix(12)
         if let end = prefix.lastIndex(where: { !$0.isWhitespace || $0.isNewline }),
            let colon = prefix[...end].suffix(3).first, colon == ":" || colon == "：",
            prefix[...end].suffix(2).allSatisfy(\.isNumber) { return nil }

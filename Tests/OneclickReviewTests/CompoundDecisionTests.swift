@@ -1,0 +1,116 @@
+import Foundation
+import OneclickReview
+import Testing
+
+private func expectOneValue(_ a: String, _ b: String) async throws {
+    let edge = String(repeating: "报价 🧭 e\u{301}\r\n", count: 60)
+    for (left, right) in [("", ""), (edge + "A ", " Z\n" + edge)] {
+        for (old, new) in [(a, b), (b, a)] {
+            let original = left + old + right, proposed = left + new + right
+            let result = try await DraftReview.compare(original, proposed)
+            let review = try #require(result)
+            #expect(review.edits.map(\.details) == [.number], "\(old) → \(new)")
+            let ids = Set(review.edits.filter { $0.details.contains(.number) }.map(\.id))
+            #expect(review.preview(rejecting: ids).text.utf8.elementsEqual(original.utf8))
+            #expect(review.preview().text.utf8.elementsEqual(proposed.utf8))
+        }
+    }
+}
+
+@Test func changingCurrencyLabelsStayWithTheirAmounts() async throws {
+    for (a, b) in [
+        ("US$ 12.45", "CA$ 23.56"), ("−US$ 123.60", "+CA$ 98.75"),
+        ("US$\u{a0}12.45", "HK$\u{a0}23.56"), ("AU$\u{202f}3.85", "NZ$\u{202f}4.60"),
+        ("1.2 万美元", "2.6 万欧元"), ("3亿日元", "2亿港元"), ("1 万 美元", "2 万 英镑"),
+        ("US$ 12.15", "$ 14.25"), ("US$\u{a0}12.15", "CA$ 14.25"), ("R$ 22.30", "A$ 18.55")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func changingUnitsStayWithTheirReadings() async throws {
+    for (a, b) in [
+        ("20°C", "68°F"), ("−40.0 °C", "12.5 °F"), ("17 ° C", "62.6 ° F"),
+        ("１０\u{a0}°C", "５０\u{a0}°F"), ("12 km/h", "3.3 m/s"),
+        ("8 m/s", "29 km/h"), ("12 km/h", "0.2 km/min"), ("10.5 mg/mL", "1.05 g/dL"),
+        ("30 °C", "42°F"), ("12 ° C", "34°F"), ("12 km / h", "3 m / s"), ("12 mg/mL", "2 μg/L")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func changingChineseClocksKeepTheDayPeriodAndAllTheirDigits() async throws {
+    for (a, b) in [
+        ("上午9点30分", "下午2点45分"), ("上午 9 点 30 分", "下午 2 点 45 分"),
+        ("上午9点30分", "下午9点45分"), ("上午9点30分", "下午2点30分"),
+        ("上午9点", "下午3点"), ("上午9时", "下午3时"), ("下午2点半", "上午9点半"),
+        ("9点30分", "10点15分"), ("9时30分", "10时15分"), ("09 时 30 分", "10 时 15 分"),
+        ("09时30分10秒", "10时15分12秒"), ("09时30分10秒", "10时30分12秒"),
+        ("０９時３０分", "１０時１５分"), ("上午９點３０分", "下午１點１５分"),
+        ("上午9点半", "下午2点整"), ("上午9点半", "下午2点"), ("上午9点", "下午2点30分"),
+        ("上午9点半", "下午9点30分"), ("周六9点15分", "周日10点45分")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func repeatedDigitsCanMoveBetweenHourMinuteAndSecondFields() async throws {
+    for (a, b) in [
+        ("上午09点30分00秒", "下午10点15分30秒"),
+        ("上午05点10分05秒", "下午10点05分05秒"),
+        ("上午05点10分05秒", "下午10点05分10秒"),
+        ("09 时 30 分 00 秒", "10 时 15 分 30 秒")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func unrelatedValuesStaySelectableAroundStructuredValues() async throws {
+    for (a, b, gap, c, d) in [
+        ("上午", "下午", "\n", "9点", "3点"), ("上午", "下午", " ", "50点", "60点"),
+        ("上午", "下午", " ", "9点心", "3点心"), ("1", "2", " 点\n", "10分", "25分"),
+        ("3", "4", " 时\t", "20分", "35分"), ("3", "4", " 时 ", "20 条", "25 条"),
+        ("9", "10", " 点 ", "65 分", "15 分"), ("4", "5", " 点 ", "20 元", "35 元"),
+        ("3", "5", "° ", "Case", "Folder"), ("3", "5", "°\n", "C", "F"),
+        ("3", "5", "°\t", "C", "F"), ("US", "CA", "$\n", "12", "34"),
+        ("first", "second", "$ ", "12", "34"), ("1", "2", " / ", "kg", "lb"),
+        ("AB", "CD", "$ ", "12", "34"), ("ID", "OK", "$ ", "12", "34"),
+        ("xUS", "yCA", "$ ", "12", "34"), ("x-US", "x+CA", "$ ", "12", "34"),
+        ("3", "5", "° ", "CΔ", "FΔ"), ("3", "5", "° ", "Cé", "Fè"),
+        ("3 km", "5 m", "/", "book", "memo"), ("5", "6", " 千人 ", "开会", "到场")
+    ] {
+        let result = try await DraftReview.compare(a + gap + c, b + gap + d)
+        let review = try #require(result)
+        #expect(review.preview(rejecting: [0]).text == a + gap + d)
+        #expect(review.preview(rejecting: [1]).text == b + gap + c)
+    }
+}
+
+@Test func changingNearbyValuesCanStillBeChosenIndependently() async throws {
+    let before = ["上午9点30分", "US$ 12.45", "10 °C", "12 km/h", "https://old.invalid/a"]
+    let after = ["下午2点45分", "CA$ 23.56", "50 °F", "3.3 m/s", "https://new.invalid/b"]
+    func draft(_ parts: [String]) -> String {
+        "🧭 e\u{301}\r\n于\(parts[0])付款 \(parts[1])，温度 \(parts[2])，速度 \(parts[3])。详情 \(parts[4])"
+    }
+    let result = try await DraftReview.compare(draft(before), draft(after))
+    let review = try #require(result)
+    try #require(review.edits.count == 5)
+    #expect(review.edits.map(\.details) == [.number, .number, .number, .number, .link])
+    for mask in 0..<32 {
+        let ids = Set(before.indices.filter { mask & (1 << $0) != 0 })
+        let preview = review.preview(rejecting: ids)
+        let expected = before.indices.map { ids.contains($0) ? before[$0] : after[$0] }
+        #expect(preview.text.utf8.elementsEqual(draft(expected).utf8))
+        for edit in review.edits {
+            let chosen = ids.contains(edit.id) ? edit.original : edit.proposed
+            #expect((preview.text as NSString).substring(with: preview.ranges[edit.id]).utf8.elementsEqual(chosen.utf8))
+        }
+    }
+}
+
+@Test func groupedChineseClocksRemainSelectableAsWholeValues() async throws {
+    for count in [DraftReview.groupLimit / 3, DraftReview.groupLimit / 3 + 1] {
+        let old = "上午9点30分 end\n", new = "下午2点45分 end\n"
+        let result = try await DraftReview.compare(String(repeating: old, count: count),
+                                                   String(repeating: new, count: count))
+        let review = try #require(result)
+        try #require(review.edits.count == count)
+        #expect(review.grouped == (3 * count > DraftReview.groupLimit))
+        #expect(review.edits.map(\.line) == Array(1...count))
+        let ids = Set(review.edits.indices.filter { $0.isMultiple(of: 2) })
+        let expected = review.edits.indices.map { ids.contains($0) ? old : new }.joined()
+        #expect(review.preview(rejecting: ids).text.utf8.elementsEqual(expected.utf8))
+    }
+}
