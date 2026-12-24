@@ -138,7 +138,7 @@ swift run --package-path Examples OfflineDemo
 <img src="docs/images/zh/provider.png" width="100%" alt="供应商配置中有模型查询、钥匙串保存、连接测试和明文 HTTP 提醒">
 
 1. 打开**供应商**，核对 Base URL 和模型 ID。需要鉴权时使用**保存到钥匙串**。新安装时 22 个可编辑的预置配置全部关闭。
-2. **查询模型**会使用已保存的凭据向同源地址发出一次 GET，不发送草稿。也可以手动填写模型 ID。**测试连接**只发送一次固定的 `ping`，可能计费。
+2. **查询模型**会使用已保存的凭据向同源地址发出一次 GET，不发送草稿。列表会略过规范等价但编码不同的同名选项，可以手动填写精确的模型 ID。**测试连接**只发送一次固定的 `ping`，可能计费。
 3. 打开**启用此供应商**。Agent 默认包含所有已启用的供应商。选择**仅保留此供应商**后，今后新启用的供应商也不会自动加入。使用快捷键前请核对发送范围。
 
 客户端使用 OpenAI 兼容的 Chat Completions 协议。预置包括 Ollama、vLLM、CLIProxyAPI、OpenAI、Azure OpenAI、DeepSeek、OpenRouter、Groq、Qwen 等。请核对实际地址、模型、协议和功能支持，部分服务需要兼容网关。瞬时错误时每个供应商最多重试两次。HTTP 400 后的兼容性尝试可能再次发送原文。

@@ -56,6 +56,10 @@ Field suggestions are optional and local. They examine JSON samples up to 256 Ki
 
 试用 `rows[0].title` 和 `rows[0].text`，数组下标从零开始。显示字段留空会显示全部 JSON，写回字段留空则沿用显示结果。将 `error` 改成 `"blocked"` 可验证错误拦截。字段建议在本地分析最多 256 KiB 的样例，最多展示 48 条路径、12 层、每个数组的前三项。包含点号、方括号、控制字符或首尾空格的键不提供建议。可在**基础配置 → 响应映射**里手动填写支持的其他路径。
 
+The app looks up the exact key first. The menu omits keys with conflicting Unicode spellings such as `é` and `e\u0301` in the same object. You can type an exact path. Older spellings match when only one canonically equivalent key exists. Avoid a leading `U+FEFF` in a key. The system JSON decoder can remove it before lookup.
+
+字段按实际拼写优先匹配。同一对象含有 `é` 和 `e\u0301` 这类规范等价的键时，建议菜单会略过这两个键，可手动输入精确路径。旧拼写只有一个规范等价的候选键时仍可匹配。键名开头的 `U+FEFF` 可能被系统 JSON 解码器移除。
+
 Invalid paths, missing required fields, empty output, HTTP failure and nonempty mapped errors other than `false` or `0` prevent write-back. An optional error field may be absent. Empty or whitespace-only display and write-back values are rejected. Check the field content itself before applying.
 
 必填路径无效、字段缺失、输出为空或仅含空白、HTTP 请求失败都会阻止写回。错误字段可以缺省，有非空内容且值不是 `false` 或 `0` 时会阻止写回。

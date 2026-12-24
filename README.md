@@ -138,7 +138,7 @@ For a workflow with two fields, **Copy** uses the visible tab. **Compare write-b
 <img src="docs/images/provider.png" width="100%" alt="Provider settings show the URL, model search, Keychain control, connection test and HTTP warning">
 
 1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 22 editable presets start disabled.
-2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. You can enter an ID manually. **Test connection** sends a fixed `ping` once and may be billable.
+2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. The picker omits conflicting Unicode spellings. You can enter the exact model ID manually. **Test connection** sends a fixed `ping` once and may be billable.
 3. Turn on **Enable this provider**. Agents include all enabled providers by default. **Only this provider** keeps newly enabled providers out until you add them. Check the routing before using a shortcut.
 
 The client speaks OpenAI-compatible Chat Completions. Presets include Ollama, vLLM, CLIProxyAPI, OpenAI, Azure OpenAI, DeepSeek, OpenRouter, Groq, Qwen and others. Check the actual URL, model, protocol and capabilities of your service. Some require a gateway. Transient errors can trigger up to two retries per provider. Compatibility attempts after HTTP 400 can send the input again.
