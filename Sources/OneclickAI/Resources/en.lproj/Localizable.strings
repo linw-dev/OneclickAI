@@ -274,6 +274,7 @@
 "请求过于频繁或额度不足。" = "Rate limit reached or quota exhausted.";
 "未收到可用的响应，请检查接口和网络。" = "No usable response. Check the endpoint and your connection.";
 "请先在供应商设置中填写模型名称。" = "Enter a model name in the provider settings.";
+"模型参数名的 Unicode 写法冲突。请在供应商设置中重命名或停用其中一个参数。" = "Model parameter names have conflicting Unicode spellings. Rename or disable one of them in Providers.";
 "出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。" = "Redirect blocked to protect your text. Set the base URL to the final address.";
 
 "选区超过 12,000 字符，请分段处理" = "The selection exceeds 12,000 characters. Split it into shorter sections.";

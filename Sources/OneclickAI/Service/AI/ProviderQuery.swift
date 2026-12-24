@@ -12,6 +12,10 @@ extension AIServiceConfig {
         if credential?.matches(endpoint) == false { return CredentialError.changedDestination.localizedDescription }
         return nil
     }
+
+    func setupIssue(for agent: AIAgent) -> String? {
+        setupIssue ?? parameterIssue(for: agent)
+    }
 }
 
 /// A snapshot of who can receive this input. New submissions and follow-ups
@@ -37,8 +41,8 @@ struct ProviderQuery: Sendable {
         // Allow a usable fallback to run even if the first service is incomplete.
         var setupIssue: String? {
             guard let first = eligible.first else { return tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置") }
-            guard let issue = first.setupIssue else { return nil }
-            return eligible.dropFirst().contains(where: { $0.setupIssue == nil }) ? nil : issue
+            guard let issue = first.setupIssue(for: agent) else { return nil }
+            return eligible.dropFirst().contains(where: { $0.setupIssue(for: agent) == nil }) ? nil : issue
         }
     }
 

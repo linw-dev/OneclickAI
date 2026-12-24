@@ -141,6 +141,7 @@ final class OpenAICompatibleService: Sendable {
         initialOptions: RequestOptions,
         onUpdate: Preview?
     ) async throws -> AIServiceExecutionResult {
+        if let issue = config.parameterIssue(for: agent) { throw AIServiceError.message(issue) }
         let attempts = compatibilityAttempts(for: initialOptions)
         let apiKey = try await authorizationKey()
         var index = 0
@@ -268,15 +269,10 @@ final class OpenAICompatibleService: Sendable {
             ["role": "user", "content": text],
         ]
 
-        var body: [String: Any] = [
-            "model": config.model,
-            "messages": messages,
-            "stream": options.stream,
-        ]
-
-        for parameter in resolvedModelParameters(for: agent) {
-            setRequestValue(parameter.value, for: parameter.key, in: &body)
-        }
+        var body = try config.requestParameters(for: agent)
+        body["model"] = config.model
+        body["messages"] = messages
+        body["stream"] = options.stream
 
         if options.structuredOutput {
             body["response_format"] = [
@@ -299,42 +295,51 @@ final class OpenAICompatibleService: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         return request
     }
+}
 
-    private func setRequestValue(_ value: Any, for keyPath: String, in body: inout [String: Any]) {
-        let components = keyPath
-            .split(separator: ".")
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard let first = components.first else { return }
-        guard components.count > 1 else {
-            body[first] = value
-            return
-        }
-
-        setNestedRequestValue(value, path: Array(components[1...]), key: first, in: &body)
+extension AIServiceConfig {
+    func parameterIssue(for agent: AIAgent) -> String? {
+        // Avoid building a parameter dictionary on every workbench keystroke
+        // when equivalent Unicode spellings are impossible.
+        guard modelParameters.count > 1,
+              modelParameters.contains(where: { $0.key.utf8.contains(where: { $0 >= 128 }) }) else { return nil }
+        do { _ = try requestParameters(for: agent) }
+        catch { return error.localizedDescription }
+        return nil
     }
 
-    private func setNestedRequestValue(_ value: Any, path: [String], key: String, in body: inout [String: Any]) {
-        guard let next = path.first else {
+    fileprivate func requestParameters(for agent: AIAgent) throws -> [String: Any] {
+        var parameters = [String: Any]()
+        for parameter in resolvedModelParameters(for: agent) {
+            let path = parameter.key.split(separator: ".")
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            try setRequestValue(parameter.value, path: path[...], in: &parameters)
+        }
+        return parameters
+    }
+
+    private func setRequestValue(_ value: Any, path: ArraySlice<String>, in body: inout [String: Any]) throws {
+        guard let key = path.first else { return }
+        // Swift dictionaries otherwise keep the first spelling with the last
+        // value. Exact duplicates still use the last enabled definition.
+        if let index = body.index(forKey: key), !body[index].key.utf8.elementsEqual(key.utf8) {
+            throw AIServiceError.message(tr("模型参数名的 Unicode 写法冲突。请在供应商设置中重命名或停用其中一个参数。"))
+        }
+        guard path.count > 1 else {
             body[key] = value
             return
         }
-
         var nested = body[key] as? [String: Any] ?? [:]
-        if path.count == 1 {
-            nested[next] = value
-        } else {
-            setNestedRequestValue(value, path: Array(path.dropFirst()), key: next, in: &nested)
-        }
+        try setRequestValue(value, path: path.dropFirst(), in: &nested)
         body[key] = nested
     }
 
     private func resolvedModelParameters(for agent: AIAgent) -> [(key: String, value: Any)] {
-        let binding = agent.binding(for: config.id)
+        let binding = agent.binding(for: id)
         let overridesByID = Dictionary((binding?.parameterOverrides ?? []).map { ($0.parameterID, $0) }, uniquingKeysWith: { _, last in last })
 
-        return config.modelParameters.compactMap { definition in
+        return modelParameters.compactMap { definition in
             let key = definition.sanitizedKey
             guard !key.isEmpty else { return nil }
             let path = key.split(separator: ".")

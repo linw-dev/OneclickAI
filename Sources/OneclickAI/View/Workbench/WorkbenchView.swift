@@ -48,11 +48,11 @@ struct WorkbenchView: View {
         guard model.isAIMode else { return nil }
         if agents.isDamaged { return (tr("无法读取 Agent 配置，已暂停调用。"), .agents) }
         guard model.mode == .agent else { return nil }
-        guard let service else {
+        guard let service, let agent else {
             if registry.enabledServices.isEmpty { return (tr("配置供应商后即可在这里试用 Agent"), .services) }
             return (tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置"), .agents)
         }
-        return service.setupIssue.map { ($0, .services) }
+        return service.setupIssue(for: agent).map { ($0, .services) }
     }
 
     private var isJSON: Bool { isLocal && model.tool == .formatJSON }
