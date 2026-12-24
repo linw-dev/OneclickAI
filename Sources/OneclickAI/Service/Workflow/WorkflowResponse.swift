@@ -4,6 +4,28 @@ enum WorkflowResponsePayload {
     case json(Any, rawText: String)
     case plainText(WorkflowTextResponse)
 
+    static func parseJSON(from data: Data) throws -> Self {
+        let value = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        // Replaying the source must preserve quotes, escapes and number spelling.
+        // Only infer the encoding after Foundation has accepted the JSON.
+        guard let source = String(data: data, encoding: jsonEncoding(data)) else {
+            throw AIServiceError.invalidResponse
+        }
+        return .json(value, rawText: source)
+    }
+
+    private static func jsonEncoding(_ data: Data) -> String.Encoding {
+        // Without a BOM, the first token or whitespace is ASCII. Its zero
+        // bytes distinguish UTF-16 and UTF-32 even for all-ASCII documents.
+        if data.starts(with: [0xff, 0xfe, 0, 0]) || data.starts(with: [0, 0, 0xfe, 0xff]) { return .utf32 }
+        if data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff]) { return .utf16 }
+        if data.starts(with: [0, 0]) { return .utf32BigEndian }
+        if data.first == 0 { return .utf16BigEndian }
+        if data.dropFirst().starts(with: [0, 0, 0]) { return .utf32LittleEndian }
+        if data.dropFirst().first == 0 { return .utf16LittleEndian }
+        return .utf8
+    }
+
     var rawText: String {
         switch self {
         case .json(_, let rawText):

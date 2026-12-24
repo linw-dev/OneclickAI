@@ -80,7 +80,8 @@ final class CustomWorkflowService: Sendable {
         try Task.checkCancellation()
         guard response.utf8.count <= HTTPTransport.bodyLimit else { throw HTTPTransport.responseTooLarge }
         let body = try renderedRequestBody(selection: input)
-        return try project(body: body.text, data: Data(response.utf8))
+        let payload = try parseResponsePayload(from: Data(response.utf8))
+        return try project(body: body.text, responsePayload: payload)
     }
 
     private func performPreview(input: WorkflowInput, onMappingFailure: MappingFailure?) async throws -> CustomWorkflowPreviewResult {
@@ -94,22 +95,24 @@ final class CustomWorkflowService: Sendable {
                 throw AIServiceError.httpError(http.statusCode, tr("请检查工作流地址、请求格式和鉴权配置。"))
             }
         }
+        var source: String?
         do {
-            return try project(body: renderedRequestBody.text, data: data)
+            let payload = try parseResponsePayload(from: data)
+            source = payload.rawText
+            return try project(body: renderedRequestBody.text, responsePayload: payload)
         } catch {
             // Only an explicit test may inspect a successful HTTP response that
             // could not be projected. Error pages and live actions never reach it.
             try Task.checkCancellation()
             if let onMappingFailure {
-                await onMappingFailure(renderedRequestBody.text, String(decoding: data, as: UTF8.self))
+                await onMappingFailure(renderedRequestBody.text, source ?? String(decoding: data, as: UTF8.self))
             }
             throw error
         }
     }
 
-    private func project(body: String, data: Data) throws -> CustomWorkflowPreviewResult {
+    private func project(body: String, responsePayload: WorkflowResponsePayload) throws -> CustomWorkflowPreviewResult {
         try Task.checkCancellation()
-        let responsePayload = try parseResponsePayload(from: data)
         let rawText = responsePayload.rawText
         let projectedErrorText = try responsePayload.extractOptionalString(
             path: workflow.responseErrorPath,
@@ -184,14 +187,11 @@ final class CustomWorkflowService: Sendable {
     }
 
     private func parseResponsePayload(from data: Data) throws -> WorkflowResponsePayload {
+        try Task.checkCancellation()
         switch workflow.responseBodyMode {
         case .json:
             do {
-                let responseObject = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-                return .json(
-                    responseObject,
-                    rawText: rawResponseText(from: data, responseObject: responseObject)
-                )
+                return try WorkflowResponsePayload.parseJSON(from: data)
             } catch {
                 throw AIServiceError.message(tr("工作流当前按 JSON 解析响应，但返回内容不是合法 JSON。若目标接口返回 HTML / 文本，请把“响应解析方式”改成“纯文本 / HTML”。"))
             }
@@ -201,14 +201,6 @@ final class CustomWorkflowService: Sendable {
             }
             return .plainText(WorkflowTextResponse(text))
         }
-    }
-
-    private func rawResponseText(from data: Data, responseObject: Any) -> String {
-        if let text = String(data: data, encoding: .utf8),
-           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return text
-        }
-        return (try? ResponseProjector.stringify(responseObject, prettyPrinted: true)) ?? ""
     }
 
     private static let insecureSession = HTTPTransport.makeSession(delegate: InsecureTLSURLSessionDelegate())
