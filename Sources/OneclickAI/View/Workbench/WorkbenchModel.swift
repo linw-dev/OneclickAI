@@ -149,7 +149,11 @@ final class WorkbenchModel: ObservableObject {
 
     func edit(_ text: String) {
         dismissCompositionHint()
-        guard !WorkbenchText.equal(input, text) else { return }
+        if WorkbenchText.equal(input, text) {
+            // A whole-document paste is user input even when it matches the demo.
+            guard showingExample, inputEditor.replacingAll else { return }
+            previousInput?.replacement = text
+        }
         let typing = abs(text.utf8.count - input.utf8.count) < 1_024
         input = text
         showingExample = false
@@ -159,7 +163,14 @@ final class WorkbenchModel: ObservableObject {
     func replaceInput(with text: String, isExample: Bool = false) {
         guard readyForAction() else { return }
         let text = WorkbenchText.snapshot(text)
-        previousInput = (input, showingExample, text)
+        // A repeated import must invalidate pending work without spending
+        // the only undo point on another copy of the same document.
+        if !WorkbenchText.equal(input, text) || (isExample && !showingExample) {
+            previousInput = (input, showingExample, text)
+        } else if showingExample {
+            // Switching tools may have changed the example since it was loaded.
+            previousInput?.replacement = text
+        }
         input = text
         showingExample = isExample
         refresh()
