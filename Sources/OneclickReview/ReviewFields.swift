@@ -16,10 +16,20 @@ enum ReviewFields {
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
         coarse: Bool, matches: inout [(Int, Int)]
     ) throws -> [Pair] {
-        if !coarse, min(before.count, after.count) >= 4,
-           let rows = try numberedRows(a, b, before, after) {
-            matches.removeAll()
-            return rows
+        let limit = min(before.count, after.count)
+        if !coarse, limit > 1,
+           let first = (0..<limit).first(where: { before[$0].id != after[$0].id }) {
+            var shared = 0
+            while shared + first + 1 < limit &&
+                    before[before.count - shared - 1].id == after[after.count - shared - 1].id {
+                shared += 1
+            }
+            if limit >= 4, let rows = try numberedRows(a, b, before, after, first: first, shared: shared) {
+                matches.removeAll()
+                return rows
+            }
+            if !matches.isEmpty, movedValue(a, b, before[first..<(before.count - shared)],
+                                            after[first..<(after.count - shared)], matches: &matches) { return [] }
         }
         if let rows = try readingRows(a, b, before, after, coarse: coarse) {
             matches.removeAll()
@@ -90,18 +100,47 @@ enum ReviewFields {
         return cuts
     }
 
+    /// An unchanged time can move past a longer run of words, e.g.
+    /// “at 09:00 in London” → “in London at 09:00”. Pair the deletion
+    /// and insertion so neither the time nor the city is lost or repeated.
+    private static func movedValue(
+        _ a: Substring, _ b: Substring, _ before: ArraySlice<Token>, _ after: ArraySlice<Token>,
+        matches: inout [(Int, Int)]
+    ) -> Bool {
+        // Limit this to a short passage with just one clock or address.
+        func single(_ text: Substring, _ tokens: ArraySlice<Token>) -> Int? {
+            guard let first = tokens.first, let last = tokens.last else { return nil }
+            let passage = text.utf8[first.range.lowerBound..<last.range.upperBound]
+            guard passage.count <= 256, passage.contains(58) else { return nil }
+            var found: Int?
+            for i in tokens.indices {
+                let token = tokens[i]
+                if number(text, token) {
+                    var time = ReviewDetails.Clock(rest: text[token.range])
+                    guard time.time(short: true), time.rest.isEmpty else { return nil }
+                } else if !isLink(text, token) { continue }
+                guard found == nil else { return nil }
+                found = i
+            }
+            return found
+        }
+        guard let x = single(a, before), let y = single(b, after),
+              x != y, before[x].id == after[y].id else { return false }
+        guard let begin = matches.firstIndex(where: { $0.0 >= x || $0.1 >= y }),
+              matches[begin].0 != x else { return false }
+        let end = matches[begin...].firstIndex { $0.0 > x && $0.1 > y } ?? matches.endIndex
+        guard begin < end else { return false }
+        matches.removeSubrange(begin..<end)
+        return true
+    }
+
     /// Keep unchanged list markers in place when a task moves, including
     /// rotations and task names containing their own punctuation.
     private static func numberedRows(
-        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
+        first: Int, shared: Int
     ) throws -> [Pair]? {
         typealias Item = (header: Range<String.Index>, body: Substring)
-        let limit = min(before.count, after.count)
-        guard let first = (0..<limit).first(where: { before[$0].id != after[$0].id }) else { return nil }
-        var shared = 0
-        while shared + first + 1 < limit && before[before.count - shared - 1].id == after[after.count - shared - 1].id {
-            shared += 1
-        }
         func items(_ text: Substring, _ tokens: [Token]) throws -> [Item]? {
             // A trimmed common prefix can end just after the first "1.".
             let head = text.base[..<tokens[first].range.lowerBound].suffix(48)

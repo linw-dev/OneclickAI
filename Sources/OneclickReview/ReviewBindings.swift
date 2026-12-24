@@ -38,11 +38,65 @@ extension ReviewDetails {
         case "开会", "開會", "出发", "出發", "开始", "開始", "结束", "結束", "集合": return true
         default: break
         }
+        if tail.first == "至" || tail.first == "到" {
+            var end = dropLeadingSpace(tail.dropFirst())
+            if isChinesePeriod(end.prefix(2)) { end = dropLeadingSpace(end.dropFirst(2)) }
+            let hour = end.prefix(3).prefix(while: \.isNumber)
+            if (1...2).contains(hour.count), let next = end[hour.endIndex...].first,
+               "点點时時".contains(next) { return true }
+        }
         switch tail.first {
         case "前", "后", "後", "见", "見", "到":
             guard let next = tail.dropFirst().first else { return true }
             return next.isWhitespace || next.isPunctuation
         default: return false
+        }
+    }
+
+    /// A written hour next to the same information in digits, as in
+    /// “下午三点半（15:30）”. Keep both representations in one decision.
+    private static func writtenHour(before digits: Substring, endingAt end: String.Index) -> String.Index? {
+        let head = dropTrailingSpace(digits.base[..<digits.startIndex])
+        guard let open = head.last, open == "（" || open == "(",
+              digits[end...].first == (open == "（" ? "）" : ")") else { return nil }
+        let label = dropTrailingSpace(withoutLast(head)).suffix(11)
+        guard let point = label.lastIndex(where: { "点點时時".contains($0) }) else { return nil }
+        func numeral(_ c: Character) -> Bool { "一二三四五六七八九十两兩零〇".contains(c) }
+        let minutes = label[label.index(after: point)...]
+        if !minutes.isEmpty && minutes != "半" && minutes != "整" {
+            guard minutes.last == "分", (2...4).contains(minutes.count),
+                  withoutLast(minutes).allSatisfy(numeral) else { return nil }
+        }
+        let prefix = label[..<point]
+        let start = prefix.lastIndex { !numeral($0) }.map { prefix.index(after: $0) } ?? prefix.startIndex
+        guard (1...3).contains(prefix[start...].count) else { return nil }
+        let period = prefix[..<start].suffix(2)
+        return isChinesePeriod(period) ? period.startIndex : start
+    }
+
+    /// Find the preceding standalone clock, excluding identifiers like Ticket9:30.
+    private static func clockBefore(_ head: Substring) -> String.Index? {
+        let time = dropTrailingSpace(head).suffix(9)
+        let start = time.lastIndex { !$0.isNumber && $0 != ":" }.map { time.index(after: $0) } ?? time.startIndex
+        if let prior = head.base[..<start].last, isWord(prior) { return nil }
+        var clock = Clock(rest: time[start...])
+        guard clock.time(short: true), clock.rest.isEmpty else { return nil }
+        return start
+    }
+
+    // An unchanged “.m.” can separate a new hour from a new time zone.
+    private static func clockBeforeZone(_ zone: Substring) -> String.Index? {
+        guard let letter = zone.first, letter.isASCII && letter.isUppercase else { return nil }
+        switch zone.prefix(9).prefix(while: isWord) {
+        case "Pacific", "Eastern", "Mountain", "Central", "UTC", "GMT", "CET", "CEST",
+             "EST", "EDT", "CST", "CDT", "MST", "MDT", "PST", "PDT": break
+        default: return nil
+        }
+        let head = dropTrailingSpace(zone.base[..<zone.startIndex])
+        let period = head.suffix(head.last == "." ? 4 : 2)
+        switch period.lowercased() {
+        case "a.m.", "p.m.", "am", "pm": return clockBefore(head[..<period.startIndex])
+        default: return nil
         }
     }
 
@@ -56,12 +110,8 @@ extension ReviewDetails {
         case "utc", "gmt": break
         default: return nil
         }
-        let time = dropTrailingSpace(head[..<zone.startIndex]).suffix(9)
-        let start = time.lastIndex { !$0.isNumber && $0 != ":" }.map { time.index(after: $0) } ?? time.startIndex
-        if let prior = head[..<start].last, isWord(prior) { return nil }
-        var clock = Clock(rest: time[start...])
         var change = Clock(rest: offset)
-        guard clock.time(short: true), clock.rest.isEmpty, change.offset(short: true) else { return nil }
+        guard let start = clockBefore(head[..<zone.startIndex]), change.offset(short: true) else { return nil }
         if let next = change.rest.first, next.isNumber || next.isLetter || next == ":" { return nil }
         // A separated “GMT +2 kg” may be a new quantity. Do not use
         // capitalization to decide whether the following word is a unit.
@@ -162,6 +212,7 @@ extension ReviewDetails {
         // or at an empty insertion point immediately next to them.
         let start: String.Index
         let focus = dropLeadingSpace(value.base[value.startIndex...])
+        if let time = clockBeforeZone(focus) { return .clock(time) }
         if focus.first == "+" || focus.first == "-" || focus.first == "−",
            let time = clockBeforeOffset(focus) { return .clock(time) }
         if let c = focus.first, !c.isASCII, "点點时時分秒月日".contains(c) {
@@ -180,6 +231,12 @@ extension ReviewDetails {
         if rest.first == ":" || rest.first == "：" {
             let minutes = rest.dropFirst().prefix(3).prefix(while: decimal)
             guard minutes.count == 2, valid(first, below: 24), valid(minutes, below: 60) else { return nil }
+            let head = dropTrailingSpace(value.base[..<first.startIndex])
+            if head.last == "–" || head.last == "—", let begin = clockBefore(withoutLast(head)) {
+                return .clock(begin)
+            }
+            if head.last == "(" || head.last == "（",
+               let begin = writtenHour(before: time, endingAt: minutes.endIndex) { return .clock(begin) }
             return .clock(first.startIndex)
         }
         let suffix = dropLeadingSpace(rest)
@@ -223,26 +280,61 @@ extension ReviewDetails {
                 }
             }
         }
-        return valid(field, below: 24) ? .clock(field.startIndex) : nil
+        guard valid(field, below: 24) else { return nil }
+        let head = value.base[..<field.startIndex]
+        if head.last == "至" || head.last == "到",
+           let firstHour = previous(value.base[head.index(before: head.endIndex)...], after: hours),
+           valid(firstHour, below: 24) {
+            return .clock(firstHour.startIndex)
+        }
+        return .clock(field.startIndex)
     }
 
     private static func currency(_ name: Substring) -> Bool {
         switch name {
         case "美元", "美金", "欧元", "歐元", "英镑", "英鎊", "日元", "港元",
-             "港币", "港幣", "澳元", "加元", "韩元", "韓元", "新元": return true
+             "港币", "港幣", "澳元", "加元", "韩元", "韓元", "新元", "台币", "台幣", "臺幣": return true
+        default: return false
+        }
+    }
+
+    private static func currencyName(_ name: Substring) -> Bool {
+        switch name {
+        case "人民币", "人民幣", "新台币", "新台幣", "新臺幣": return true
         default: return false
         }
     }
 
     static func endsInCurrency(_ value: Substring) -> Bool {
-        currency(value.suffix(2)) || value.hasSuffix("人民币") || value.hasSuffix("人民幣")
+        currency(value.suffix(2)) || currencyName(value.suffix(3))
+    }
+
+    // A billing period changes the meaning of the amount. Require
+    // an explicit currency immediately before the number. In particular
+    // a slash between independent fields need not introduce a unit.
+    private static func billingUnit(_ tail: Substring, after price: Substring) -> Bool {
+        guard price.last?.isNumber == true else { return false }
+        switch tail.prefix(9).prefix(while: isWord) {
+        case "s", "sec", "second", "min", "minute", "h", "hr", "hour", "day", "night",
+             "week", "month", "year", "km", "mi", "kg", "GB", "MB": break
+        default: return false
+        }
+        let head = price.base[..<price.endIndex].suffix(40)
+        guard let i = head.lastIndex(where: { $0.isLetter || $0.unicodeScalars.first?.properties.generalCategory == .currencySymbol }) else { return false }
+        if head[i].unicodeScalars.first?.properties.generalCategory != .currencySymbol {
+            let code = head[...i].suffix(3)
+            guard code.utf8.count == 3, currencyCodes.contains(String(code)) else { return false }
+            if let prior = head.base[..<code.startIndex].last, isWord(prior) { return false }
+        }
+        let amount = dropLeadingSpace(head[head.index(after: i)...])
+        return numberEnd(amount) == amount.endIndex
     }
 
     // A shared °, scale or slash can leave half of a changed unit outside
     // the number decision. Match the notation in both drafts, never arbitrary words.
     static func bindsUnit(_ current: Substring, to previous: Substring) -> Bool {
         let value = dropLeadingSpace(current), prior = dropTrailingSpace(previous)
-        guard let first = value.first, prior.endIndex < value.startIndex else { return false }
+        guard prior.endIndex < value.startIndex else { return false }
         // Don't mistake a neighboring label, date or clock for a
         // quantity in a tab-separated row. Inspect only the last word.
         func quantity(_ part: Substring) -> Bool {
@@ -255,6 +347,16 @@ extension ReviewDetails {
         let scale = gap.first == "\t" ? gap.drop(while: { $0 == "\t" || space($0) }) : gap
         if scale.startIndex != gap.startIndex && !quantity(prior) { return false }
         let tail = value.base[value.startIndex...]
+        if ["万", "萬", "亿", "億"].contains(gap), prior.last?.isNumber == true {
+            // 元 can remain unchanged when a draft replaces 万元 with 万美元.
+            if tail.first == "元" {
+                guard let c = tail.dropFirst().first else { return true }
+                return c.isPunctuation || c.isWhitespace || c == "整"
+            }
+            return currency(tail.prefix(2)) || currencyName(tail.prefix(3))
+        }
+        guard let first = value.first else { return false }
+        if gap == "per" || gap == "/", billingUnit(tail, after: prior) { return true }
         func symbol() -> Substring { tail.prefix(4).prefix(while: isWord) }
         if first == "C" || first == "F" {
             return scale == "°" && symbol().count == 1 && prior.last?.isNumber == true
@@ -278,6 +380,9 @@ extension ReviewDetails {
             let mass = ["ng", "µg", "μg", "mg", "g", "kg"].contains(numerator)
             switch unit {
             case "s", "min", "h", "s²", "h²":
+                if ["B", "kB", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB"].contains(numerator) {
+                    return unit.last != "²"
+                }
                 return degrees || ["mm", "cm", "m", "km", "ft", "mi"].contains(numerator)
                     || (mass && unit.last != "²")
             case "mL", "dL", "L", "kg": return mass
@@ -297,8 +402,7 @@ extension ReviewDetails {
             guard let after = unit.dropFirst(length).first else { return true }
             return after.isWhitespace || after.isPunctuation || after == "|" || after == "｜"
         }
-        guard ["万", "萬", "亿", "億"].contains(gap) else { return false }
-        return currency(tail.prefix(2)) || tail.hasPrefix("人民币") || tail.hasPrefix("人民幣")
+        return false
     }
 
     // The same currency symbol or code can anchor two otherwise separate
