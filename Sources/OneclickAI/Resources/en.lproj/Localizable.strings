@@ -833,7 +833,7 @@
 "在两侧输入或粘贴文本，再逐处审阅改动。" = "Type or paste text on both sides to review edits.";
 "每份草稿最多可审阅 128 KiB，请分段对比。" = "Review supports up to 128 KiB per draft. Try a shorter section.";
 "两份草稿完全相同。" = "The two drafts are identical.";
-"试试保留新措辞，同时把会议时间改回 15:00。" = "Try keeping the new wording and the original meeting time of 15:00.";
+"试试选用新措辞，保留 15:00 的会议时间。" = "Try keeping the new wording and a 15:00 start.";
 "逐处选择要保留的改动，两份草稿都会保留。" = "Choose which edits to keep. Both drafts stay intact.";
 "1 字节" = "1 byte";
 "在本机对比这条记录的原文和结果，可撤销。" = "Compare this entry’s input and result offline. You can undo the import.";
@@ -855,3 +855,5 @@
 "下一处改动 (⌥⌘↓)" = "Next edit (⌥⌘↓)";
 "采用此处改动" = "Accept this edit";
 "此处保留原文" = "Keep original here";
+"原稿仍是示例，请确认后再审阅。" = "The original is still a sample. Check it before reviewing.";
+"修订稿仍是示例，请确认后再审阅。" = "The revision is still a sample. Check it before reviewing.";

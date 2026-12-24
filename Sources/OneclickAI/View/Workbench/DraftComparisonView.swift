@@ -95,7 +95,10 @@ struct DraftComparisonView: View {
             Label(tr("两份草稿完全相同。"), systemImage: "checkmark.circle")
         case .ready:
             if model.pair.isSample {
-                Label(tr("试试保留新措辞，同时把会议时间改回 15:00。"), systemImage: "lightbulb")
+                Label(tr("试试选用新措辞，保留 15:00 的会议时间。"), systemImage: "lightbulb")
+            } else if let sample = model.pair.samples.first {
+                Label(sample == .original ? tr("原稿仍是示例，请确认后再审阅。") : tr("修订稿仍是示例，请确认后再审阅。"),
+                      systemImage: "info.circle")
             } else {
                 Label(tr("逐处选择要保留的改动，两份草稿都会保留。"), systemImage: "checklist")
             }
@@ -117,7 +120,7 @@ private struct ComparisonEditor: View {
             HStack(spacing: 8) {
                 Label(title, systemImage: side == .original ? "doc.plaintext" : "square.and.pencil")
                     .font(.headline)
-                if model.pair.isSample { Text(tr("示例")).font(.caption).foregroundStyle(.secondary) }
+                if model.pair.samples.contains(side) { Text(tr("示例")).font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button {
                     if model.paste(from: .general, side: side) { editor.focus() } else { noText = true }
@@ -137,7 +140,7 @@ private struct ComparisonEditor: View {
                         .padding(.leading, 5).allowsHitTesting(false)
                 }
                 NativeTextPane(text: text, monospaced: false, label: title, inset: .zero, editor: editor) {
-                    model.edit($0, side: side)
+                    model.edit($0, side: side, replacingAll: editor.replacingAll)
                 }
                 .focused($focused)
             }

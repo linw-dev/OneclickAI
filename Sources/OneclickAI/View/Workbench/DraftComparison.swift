@@ -5,25 +5,30 @@ import SwiftUI
 /// pipeline can read them. Only "Use as input" exports an accepted review.
 @MainActor
 final class DraftComparison: ObservableObject {
-    enum Side { case original, revision }
+    enum Side {
+        case original, revision
+        var opposite: Self { self == .original ? .revision : .original }
+    }
     enum Status { case missing, oversized, identical, ready }
 
     struct Pair {
         var original: String
         var revision: String
-        var isSample = false
+        var samples = Set<Side>()
+        var isSample: Bool { samples.count == 2 }
 
         static var sample: Self {
             Self(
                 original: tr("请在周五的设计评审前，把旧版原型发给团队。\n\n会议定在 15:00，地点在一楼会议室。"),
                 revision: tr("请在周五的设计评审前，将新版原型发给团队。\n\n会议定在 16:00，地点在一楼会议室。"),
-                isSample: true
+                samples: [.original, .revision]
             )
         }
 
         subscript(_ side: Side) -> String {
             get { side == .original ? original : revision }
             set {
+                samples.remove(side)
                 if side == .original { original = newValue } else { revision = newValue }
             }
         }
@@ -52,11 +57,12 @@ final class DraftComparison: ObservableObject {
         }
     }
 
-    func edit(_ text: String, side: Side) {
+    func edit(_ text: String, side: Side, replacingAll: Bool = false) {
         guard !WorkbenchText.equal(pair[side], text) else { return }
-        var value = pair
+        // Replacing an entire example (including ⌘A, ⌘V) starts a fresh pair.
+        // A smaller edit keeps the other example visibly labelled.
+        var value = replacingAll && pair.isSample ? Pair(original: "", revision: "") : pair
         value[side] = text
-        value.isSample = false
         // Keyboard edits belong to each editor's native undo manager.
         previous = nil
         started = true
@@ -72,7 +78,10 @@ final class DraftComparison: ObservableObject {
         return true
     }
 
-    func swap() { replace(with: Pair(original: pair.revision, revision: pair.original)) }
+    func swap() {
+        replace(with: Pair(original: pair.revision, revision: pair.original,
+                           samples: Set(pair.samples.map(\.opposite))))
+    }
     func clear() { replace(with: Pair(original: "", revision: "")) }
     func loadSample() { replace(with: .sample) }
 
@@ -83,7 +92,7 @@ final class DraftComparison: ObservableObject {
     }
 
     func replace(with value: Pair) {
-        guard pair.isSample != value.isSample || !WorkbenchText.equal(pair.original, value.original) ||
+        guard pair.samples != value.samples || !WorkbenchText.equal(pair.original, value.original) ||
                 !WorkbenchText.equal(pair.revision, value.revision) else { return }
         started = true
         previous = pair

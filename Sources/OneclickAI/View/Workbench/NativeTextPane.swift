@@ -17,6 +17,8 @@ struct NativeTextPane: NSViewRepresentable {
     final class Editor {
         weak var view: NSTextView?
 
+        var replacingAll: Bool { (view?.delegate as? Coordinator)?.replacingAll == true }
+
         /// Route programmatic insertions through the native undo manager.
         @discardableResult
         func insert(_ token: String, in source: String, replacing range: (NSRange) -> NSRange?) -> Bool {
@@ -58,7 +60,16 @@ struct NativeTextPane: NSViewRepresentable {
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
+        private(set) var replacingAll = false
+
+        func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            replacingAll = range.location == 0 && range.length > 0 && range.length == view.textStorage?.length
+                && replacementString != nil && !view.hasMarkedText()
+            return true
+        }
+
         func textDidChange(_ notification: Notification) {
+            defer { replacingAll = false }
             guard let view = notification.object as? NSTextView, !view.hasMarkedText() else { return }
             let draft = view.string
             rendered = draft

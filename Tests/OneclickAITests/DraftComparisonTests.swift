@@ -142,3 +142,31 @@ import Testing
     #expect(workbench.input == "  a b  ")
     workbench.stop()
 }
+
+@MainActor
+@Test func nativeReplacementStartsAFreshComparisonAndPartialEditsKeepSampleLabels() throws {
+    let comparison = DraftComparison()
+    let original = comparison.pair.original
+    let editor = NativeTextPane.Editor()
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    editor.view = view
+    NativeTextPane(text: original, monospaced: false, editor: editor) {
+        comparison.edit($0, side: .original, replacingAll: editor.replacingAll)
+    }.apply(to: scroll, coordinator: coordinator)
+    view.setSelectedRange(NSRange(location: 0, length: original.utf16.count))
+    view.insertText("First real draft", replacementRange: view.selectedRange())
+    #expect(comparison.pair.original == "First real draft")
+    #expect(comparison.pair.revision.isEmpty && comparison.pair.status == .missing)
+    #expect(comparison.pair.samples.isEmpty && !editor.replacingAll)
+    NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+    comparison.loadSample()
+    comparison.edit(original + "!", side: .original)
+    #expect(comparison.pair.samples == [.revision])
+    comparison.swap()
+    #expect(comparison.pair.samples == [.original])
+    comparison.edit("Replaced", side: .original, replacingAll: true)
+    #expect(comparison.pair.samples.isEmpty && comparison.pair.revision == original + "!")
+}
