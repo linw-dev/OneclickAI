@@ -64,6 +64,36 @@ struct NativeTextPane: NSViewRepresentable {
 
         private(set) var replacingAll = false
 
+        // TextKit keeps attributed copies of replaced documents for undo.
+        // Budget only runs of large, whole-document replacements. A single
+        // paste and ordinary typing keep the default unlimited undo depth.
+        private var replacementSizes = [Int]()
+        private var replacedBytes = 0
+
+        func resetReplacementHistory() {
+            replacementSizes.removeAll(keepingCapacity: true)
+            replacedBytes = 0
+            if undo.levelsOfUndo != 0 { undo.levelsOfUndo = 0 }
+        }
+
+        private func updateUndoDepth() {
+            guard !undo.isUndoing, !undo.isRedoing else { return }
+            guard replacingAll, let bytes = rendered?.utf8.count, bytes >= 128 * 1_024 else {
+                resetReplacementHistory()
+                return
+            }
+            replacementSizes.append(bytes)
+            replacedBytes += bytes
+            // Use UTF-8 as an estimate, not as a bound on attributed storage.
+            // Keep at least eight groups, even for very large documents.
+            let target = 16 * 1_024 * 1_024
+            guard undo.levelsOfUndo != 0 || (replacedBytes > target && replacementSizes.count > 8) else { return }
+            while replacedBytes > target && replacementSizes.count > 8 {
+                replacedBytes -= replacementSizes.removeFirst()
+            }
+            if undo.levelsOfUndo != replacementSizes.count { undo.levelsOfUndo = replacementSizes.count }
+        }
+
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
             // An IME can commit a selection by removing all marked text,
             // then inserting the confirmed string into the now-empty view.
@@ -75,6 +105,7 @@ struct NativeTextPane: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             defer { replacingAll = false }
             guard let view = notification.object as? NSTextView, !view.hasMarkedText() else { return }
+            updateUndoDepth()
             let draft = WorkbenchText.snapshot(view.string)
             rendered = draft
             onEdit?(draft)
@@ -160,6 +191,7 @@ struct NativeTextPane: NSViewRepresentable {
         if editable {
             view.breakUndoCoalescing()
             coordinator?.undo.removeAllActions()
+            coordinator?.resetReplacementHistory()
         }
         view.string = text
         view.setSelectedRange(NSRange(location: 0, length: 0))

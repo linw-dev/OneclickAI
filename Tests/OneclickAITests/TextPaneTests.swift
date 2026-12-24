@@ -237,6 +237,55 @@ import Testing
 }
 
 @MainActor
+@Test func largeWholeDocumentReplacementsBudgetOnlyTheirOwnRunOfEdits() throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let coordinator = NativeTextPane.Coordinator()
+    let editor = NativeTextPane.Editor()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    editor.view = view
+    coordinator.editor = editor
+    let undo = coordinator.undo
+    undo.groupsByEvent = false
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    let line = String(repeating: "x", count: 63) + "\n"
+    let document = String(repeating: line, count: 32_768)
+    func replace(with text: String, in range: NSRange? = nil) {
+        let target = range ?? NSRange(location: 0, length: view.textStorage?.length ?? 0)
+        view.setSelectedRange(target)
+        view.breakUndoCoalescing()
+        undo.beginUndoGrouping()
+        view.insertText(text, replacementRange: target)
+        view.breakUndoCoalescing()
+        undo.endUndoGrouping()
+    }
+    NativeTextPane(text: "0" + document, monospaced: false, editor: editor)
+        .apply(to: scroll, coordinator: coordinator)
+    for i in 1...10 {
+        replace(with: "\(i)" + document)
+        #expect(undo.levelsOfUndo == (i <= 8 ? 0 : 8))
+    }
+    for i in (2...9).reversed() {
+        try #require(undo.canUndo)
+        undo.undo()
+        #expect(coordinator.rendered?.hasPrefix("\(i)x") == true)
+    }
+    #expect(!undo.canUndo)
+    for _ in 0..<8 { undo.redo() }
+    #expect(coordinator.rendered?.hasPrefix("10x") == true && !undo.canRedo)
+    let small = String(repeating: line, count: 2_048)
+    for _ in 0..<4 { replace(with: small) }
+    #expect(undo.levelsOfUndo > 8)
+    for _ in 0..<12 { replace(with: "a", in: NSRange(location: 0, length: 0)) }
+    #expect(undo.levelsOfUndo == 0)
+    for _ in 0..<12 { undo.undo() }
+    #expect(coordinator.rendered == small && undo.canUndo)
+    NativeTextPane(text: "Other", monospaced: false, editor: editor)
+        .apply(to: scroll, coordinator: coordinator)
+    #expect(!undo.canUndo && !undo.canRedo && undo.levelsOfUndo == 0)
+}
+
+@MainActor
 @Test func reviewReplacesOneChoiceWithoutDroppingTheReadersSelection() async throws {
     let scroll = NativeTextPane.makeScrollView()
     let view = try #require(scroll.documentView as? NSTextView)
