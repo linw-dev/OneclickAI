@@ -79,6 +79,7 @@ public struct ReviewDetails: OptionSet, Sendable {
         }
         func belongs(_ character: Character) -> Bool {
             if let byte = character.asciiValue { return !delimiter(byte) }
+            if character.isLetter { return true }
             guard !character.isWhitespace else { return false }
             switch character {
             case "“", "”", "‘", "’", "「", "」", "《", "》", "（", "）", "，", "。", "；", "！", "？", "、": return false
@@ -97,7 +98,10 @@ public struct ReviewDetails: OptionSet, Sendable {
         if bytes[at] < 128, next == bytes.endIndex || bytes[next] < 128 {
             return bytes[..<at].count > schemeLength ? at : nil
         }
-        let link = tail.prefix(while: belongs)
+        // All prior bytes are ASCII non-delimiters. Resume at the
+        // last one in case it combines with the next Unicode scalar.
+        let resume = bytes.index(before: at)
+        let link = tail[..<tail[resume...].prefix(while: belongs).endIndex]
         guard link.utf8.count > schemeLength else { return nil }
 
         var end = link.endIndex
@@ -141,14 +145,27 @@ public struct ReviewDetails: OptionSet, Sendable {
     /// even when the two descriptions differ in length. Split only at
     /// whitespace around a complete standalone HTTP(S) token.
     static func linkInPhrase(_ text: Substring) -> Substring? {
-        guard text.utf8.contains(where: { $0 == 32 || (9...13).contains($0) || $0 >= 128 }),
-              text.contains(where: \.isWhitespace) else { return nil }
+        func space(_ byte: UInt8) -> Bool { byte == 32 || (9...13).contains(byte) }
+        let bytes = text.utf8
+        // Non-ASCII White_Space scalars start with C2 or E1...E3.
+        // Verify the full Character at both ends of each candidate.
+        guard bytes.contains(where: { space($0) || $0 == 0xc2 || (0xe1...0xe3).contains($0) }) else { return nil }
         var link: Substring?
-        for part in text.split(whereSeparator: \.isWhitespace) where part.utf8.count > 7 {
-            if linkEnd(part) == part.endIndex {
-                guard link == nil else { return nil }
-                link = part
+        var cursor = text.startIndex
+        while let h = bytes[cursor...].firstIndex(where: { $0 | 32 == 104 }) {
+            cursor = bytes.index(after: h)
+            guard cursor < text.endIndex, bytes[cursor] | 32 == 116 else { continue }
+            if h != text.startIndex {
+                let prior = bytes[bytes.index(before: h)]
+                // Even an ASCII space may follow a Unicode prepend character.
+                guard space(prior) || prior >= 128, String.Index(h, within: text.base) != nil,
+                      text[..<h].last?.isWhitespace == true else { continue }
             }
+            guard let end = linkEnd(text[h...]) else { continue }
+            cursor = end
+            guard end == text.endIndex || text[end].isWhitespace else { continue }
+            guard link == nil, h != text.startIndex || end < text.endIndex else { return nil }
+            link = text[h..<end]
         }
         return link
     }
