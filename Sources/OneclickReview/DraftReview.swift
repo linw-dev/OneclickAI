@@ -148,7 +148,7 @@ public struct DraftReview: Sendable {
             // Reunite them before a group boundary can split the pair.
             if !coarse, let prior = ranges.last, details.contains(.number) || prior.2.contains(.number) {
                 let earlier = input[prior.0], later = result[prior.1]
-                if let a = dayPeriodStart(original, after: earlier), let b = dayPeriodStart(proposed, after: later) {
+                if let (a, b) = fieldStarts(original, proposed, after: earlier, later) {
                     while let part = ranges.last, part.0.upperBound > a || part.1.upperBound > b {
                         ranges.removeLast()
                         change = (part.0.lowerBound..<original.endIndex, part.1.lowerBound..<proposed.endIndex,
@@ -270,13 +270,25 @@ public struct DraftReview: Sendable {
         return dollars || (unit.utf8.count == 3 && ReviewDetails.currencyCodes.contains(String(unit)))
     }
 
-    /// An unchanged 午, .m. or 点 can separate changes to the same clock.
-    private static func dayPeriodStart(_ value: Substring, after prior: Substring) -> String.Index? {
-        guard let start = ReviewDetails.clockStart(value) else { return nil }
-        // A changed hour has already checked its day period.
-        if prior.endIndex > start { return start }
-        let period = dayPeriod(before: start, in: value.base)
-        return period ?? (start < value.startIndex ? start : nil)
+    /// Bind fields only if both drafts contain the same kind of value.
+    private static func fieldStarts(
+        _ old: Substring, _ new: Substring, after left: Substring, _ right: Substring
+    ) -> (String.Index, String.Index)? {
+        guard let a = ReviewDetails.field(old), let b = ReviewDetails.field(new) else { return nil }
+        switch (a, b) {
+        case let (.date(x), .date(y)):
+            guard left.endIndex >= x, right.endIndex >= y else { return nil }
+            return (x, y)
+        case let (.clock(x), .clock(y)):
+            func start(_ index: String.Index, in value: Substring, after prior: Substring) -> String.Index? {
+                // A changed hour has already checked its day period.
+                if prior.endIndex > index { return index }
+                return dayPeriod(before: index, in: value.base) ?? (index < value.startIndex ? index : nil)
+            }
+            guard let first = start(x, in: old, after: left), let last = start(y, in: new, after: right) else { return nil }
+            return (first, last)
+        default: return nil
+        }
     }
 
     private static func dayPeriod(before start: String.Index, in text: String) -> String.Index? {
@@ -284,10 +296,9 @@ public struct DraftReview: Sendable {
         guard let end = head.lastIndex(where: { !$0.isWhitespace || $0.isNewline }) else { return nil }
         let label = head[...end]
         let marker: Substring
-        switch label.suffix(2) {
-        case "上午", "中午", "下午", "早上", "晚上", "凌晨", "清晨", "早晨":
+        if ReviewDetails.isChinesePeriod(label.suffix(2)) {
             marker = label.suffix(2)
-        default:
+        } else {
             guard label.last == "." || label.last == "m" || label.last == "M" else { return nil }
             marker = label.suffix(label.last == "." ? 4 : 3)
             // Opening brackets and quotation marks can introduce a day period.

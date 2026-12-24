@@ -6,48 +6,85 @@ extension ReviewDetails {
         c == " " || c == "\u{a0}" || c == "\u{202f}"
     }
 
+    // Substring.dropLast() can traverse a whole draft prefix. All three
+    // callers already know that the last character exists.
+    private static func withoutLast(_ text: Substring) -> Substring {
+        text[..<text.index(before: text.endIndex)]
+    }
+
     private static func dropTrailingSpace(_ text: Substring) -> Substring {
-        space(text.last) ? text.dropLast() : text
+        space(text.last) ? withoutLast(text) : text
     }
 
     static func dropLeadingSpace(_ text: Substring) -> Substring {
         space(text.first) ? text.dropFirst() : text
     }
 
-    // Read at most two decimal digits per field. Look past the selected
-    // slice because an unchanged 点, 分 or 秒 may be just outside its range.
-    static func clockStart(_ value: Substring) -> String.Index? {
+    // Same word boundary as the tokenizer. “SKU2026” is not a year.
+    private static func isWord(_ c: Character) -> Bool {
+        (c.unicodeScalars.first?.value ?? 0) < 0x2000 && (c.isLetter || c.isNumber || c == "_")
+    }
+
+    static func isChinesePeriod(_ text: Substring) -> Bool {
+        switch text {
+        case "上午", "中午", "下午", "早上", "晚上", "凌晨", "清晨", "早晨": return true
+        default: return false
+        }
+    }
+
+    // Do not treat every word following 点 as part of a clock (e.g. 点心).
+    private static func schedule(_ tail: Substring) -> Bool {
+        switch tail.prefix(2) {
+        case "开会", "開會", "出发", "出發", "开始", "開始", "结束", "結束", "集合": return true
+        default: break
+        }
+        switch tail.first {
+        case "前", "后", "後", "见", "見", "到":
+            guard let next = tail.dropFirst().first else { return true }
+            return next.isWhitespace || next.isPunctuation
+        default: return false
+        }
+    }
+
+    enum Field {
+        case date(String.Index)
+        case clock(String.Index)
+    }
+
+    // Look past the selected slice because an unchanged field marker may
+    // fall just outside the changed text. Never cross tabs or line breaks.
+    static func field(_ value: Substring) -> Field? {
         func decimal(_ c: Character) -> Bool { c.unicodeScalars.first.map(isDigit) == true }
-        func valid(_ digits: Substring, below limit: Int) -> Bool {
+        func valid(_ digits: Substring, below limit: Int, minimum: Int = 0) -> Bool {
             guard (1...2).contains(digits.count) else { return false }
             var number = 0
             for character in digits {
                 guard let digit = character.wholeNumberValue, digit < 10 else { return false }
                 number = number * 10 + digit
             }
-            return number < limit
+            return minimum <= number && number < limit
         }
-        func digits(before end: String.Index) -> Substring {
-            let body = dropTrailingSpace(value.base[..<end]).suffix(3)
+        func digits(before end: String.Index, width: Int = 2) -> Substring {
+            let body = dropTrailingSpace(value.base[..<end]).suffix(width + 1)
             if let stop = body.lastIndex(where: { !decimal($0) }) { return body[body.index(after: stop)...] }
             return body
         }
-        func previous(_ field: Substring, after markers: String) -> Substring? {
+        func previous(_ field: Substring, after markers: String, width: Int = 2) -> Substring? {
             let head = dropTrailingSpace(value.base[..<field.startIndex])
             guard let last = head.last, markers.contains(last) else { return nil }
-            return digits(before: head.index(before: head.endIndex))
+            return digits(before: head.index(before: head.endIndex), width: width)
         }
         let hours = "点點时時"
         // 9点半 → 2点整, including insertion or removal of the final marker.
         if value.isEmpty || value.first == "半" || value.first == "整",
-           let hour = previous(value, after: hours), valid(hour, below: 24) { return hour.startIndex }
+           let hour = previous(value, after: hours), valid(hour, below: 24) { return .clock(hour.startIndex) }
 
         // The same digits can move from minutes to seconds. If alignment
         // retained those digits, a change can start on the field separator
         // or at an empty insertion point immediately next to them.
         let start: String.Index
         let focus = dropLeadingSpace(value.base[value.startIndex...])
-        if let c = focus.first, !c.isASCII, hours.contains(c) || c == "分" || c == "秒" {
+        if let c = focus.first, !c.isASCII, "点點时時分秒月日".contains(c) {
             start = digits(before: focus.startIndex).startIndex
         } else if value.isEmpty, let c = focus.first, decimal(c) {
             start = focus.startIndex
@@ -61,11 +98,28 @@ extension ReviewDetails {
         if rest.first == ":" || rest.first == "：" {
             let minutes = rest.dropFirst().prefix(3).prefix(while: decimal)
             guard minutes.count == 2, valid(first, below: 24), valid(minutes, below: 60) else { return nil }
-            return first.startIndex
+            return .clock(first.startIndex)
         }
         let suffix = dropLeadingSpace(rest)
         guard let marker = suffix.first else { return nil }
         var field = first
+        if marker == "月" || marker == "日" {
+            let tail = suffix.dropFirst()
+            // 月薪 and 日元 are words. A date may run directly into 上午9点.
+            guard tail.first?.isLetter != true || isChinesePeriod(tail.prefix(2)) || schedule(tail) else { return nil }
+            if marker == "日" {
+                guard valid(field, below: 32, minimum: 1), let month = previous(field, after: "月") else { return nil }
+                field = month
+            }
+            guard valid(field, below: 13, minimum: 1) else { return nil }
+            if let year = previous(field, after: "年", width: 4), year.count == 4 { field = year }
+            let head = value.base[..<field.startIndex]
+            if let c = head.last {
+                if isWord(c) || c.isNumber { return nil }
+                if ".,/+-".contains(c), withoutLast(head).last?.isNumber == true { return nil }
+            }
+            return .date(field.startIndex)
+        }
         if marker == "秒" {
             guard valid(field, below: 60), let minutes = previous(field, after: "分") else { return nil }
             field = minutes
@@ -77,11 +131,17 @@ extension ReviewDetails {
             guard hours.contains(marker) else { return nil }
             let tail = suffix.dropFirst()
             if let next = tail.first, !next.isWhitespace, !next.isPunctuation, next != "半", next != "整" {
-                let minutes = tail.prefix(3).prefix(while: decimal)
-                guard valid(minutes, below: 60), dropLeadingSpace(tail[minutes.endIndex...]).first == "分" else { return nil }
+                if decimal(next) {
+                    let minutes = tail.prefix(3).prefix(while: decimal)
+                    guard valid(minutes, below: 60),
+                          dropLeadingSpace(tail[minutes.endIndex...]).first == "分" else { return nil }
+                } else {
+                    guard isChinesePeriod(dropTrailingSpace(value.base[..<start]).suffix(2)),
+                          schedule(tail) else { return nil }
+                }
             }
         }
-        return valid(field, below: 24) ? field.startIndex : nil
+        return valid(field, below: 24) ? .clock(field.startIndex) : nil
     }
 
     // A shared °, scale or slash can leave half of a changed unit outside
@@ -92,17 +152,12 @@ extension ReviewDetails {
         let gap = dropTrailingSpace(dropLeadingSpace(value.base[prior.endIndex..<value.startIndex]))
         guard gap.utf8.count <= 12 else { return false }
         let tail = value.base[value.startIndex...]
-        // Use the same word boundary as the tokenizer. “Fête” is not °F.
-        func symbol() -> Substring {
-            tail.prefix(4).prefix {
-                ($0.unicodeScalars.first?.value ?? 0) < 0x2000 && ($0.isLetter || $0.isNumber || $0 == "_")
-            }
-        }
+        func symbol() -> Substring { tail.prefix(4).prefix(while: isWord) }
         if first == "C" || first == "F" {
             return gap == "°" && symbol().count == 1 && prior.last?.isNumber == true
         }
         if gap.last == "/" {
-            let head = dropTrailingSpace(value.base[..<gap.endIndex].dropLast()).suffix(8)
+            let head = dropTrailingSpace(withoutLast(value.base[..<gap.endIndex])).suffix(8)
             guard let end = head.lastIndex(where: { !$0.isLetter }) else { return false }
             let digits = dropTrailingSpace(head[...end])
             guard digits.endIndex > prior.startIndex, digits.endIndex <= prior.endIndex,
@@ -114,7 +169,20 @@ extension ReviewDetails {
             default: return false
             }
         }
-        guard ["万", "萬", "亿", "億"].contains(gap), prior.last?.isNumber == true else { return false }
+        guard prior.last?.isNumber == true else { return false }
+        if gap == "千" || gap == "千英" {
+            // Keep the entire unit contiguous and exclude longer words such as 码头.
+            guard gap.endIndex == value.startIndex, numberEnd(prior) == prior.endIndex else { return false }
+            let start = gap == "千英" ? gap.index(before: gap.endIndex) : value.startIndex
+            let unit = value.base[start...]
+            let length: Int
+            if let c = unit.first, "米码碼".contains(c) { length = 1 }
+            else if ["英里", "英尺", "公尺", "海里"].contains(unit.prefix(2)) { length = 2 }
+            else { return false }
+            guard let after = unit.dropFirst(length).first else { return true }
+            return after.isWhitespace || after.isPunctuation || after == "|" || after == "｜"
+        }
+        guard ["万", "萬", "亿", "億"].contains(gap) else { return false }
         switch tail.prefix(2) {
         case "美元", "美金", "欧元", "歐元", "英镑", "英鎊", "日元", "港元",
              "港币", "港幣", "澳元", "加元", "韩元", "韓元", "新元": return true
