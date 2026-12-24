@@ -70,6 +70,13 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         maxTokensEnabled = try container.decodeIfPresent(Bool.self, forKey: .maxTokensEnabled) ?? true
         maxTokens = try container.decode(Int.self, forKey: .maxTokens)
         serviceBindings = try container.decodeIfPresent([AgentServiceBinding].self, forKey: .serviceBindings) ?? []
+        for binding in serviceBindings {
+            let overrides = binding.parameterOverrides
+            guard Set(overrides.map(\.parameterID)).count == overrides.count else {
+                throw DecodingError.dataCorruptedError(forKey: .serviceBindings, in: container,
+                                                      debugDescription: "Duplicate parameter override ID")
+            }
+        }
         // A missing field belongs to the legacy format. A present but
         // unreadable restriction must never silently enable every provider.
         excludedServiceIDs = container.contains(.excludedServiceIDs)

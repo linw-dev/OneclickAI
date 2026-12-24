@@ -28,6 +28,21 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
         return updated
     }
 
+    /// An unreadable archive also presents an empty provider list. Opening
+    /// Agent settings must not treat that as the user deleting every provider.
+    func reconciledBindings(
+        _ bindings: [AgentServiceBinding],
+        normalize: (AgentServiceBinding, AIServiceConfig) -> AgentServiceBinding
+    ) -> [AgentServiceBinding] {
+        guard !isDamaged else { return bindings }
+        let byID = Dictionary(uniqueKeysWithValues: services.map { ($0.id, $0) })
+        var seen = Set<UUID>()
+        return bindings.compactMap { binding in
+            guard let service = byID[binding.serviceID], seen.insert(binding.serviceID).inserted else { return nil }
+            return normalize(binding, service)
+        }
+    }
+
     func update(_ service: AIServiceConfig) {
         edit { services in
             guard let i = services.firstIndex(where: { $0.id == service.id }) else { return }

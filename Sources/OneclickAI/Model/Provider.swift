@@ -212,6 +212,10 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
         apiKeyHeaderName = try container.decode(String.self, forKey: .apiKeyHeaderName)
         apiKeyPrefix = try container.decode(String.self, forKey: .apiKeyPrefix)
         modelParameters = try container.decodeIfPresent([AIModelParameterDefinition].self, forKey: .modelParameters) ?? AIModelParameterDefinition.defaultTemplates()
+        guard Set(modelParameters.map(\.id)).count == modelParameters.count else {
+            throw DecodingError.dataCorruptedError(forKey: .modelParameters, in: container,
+                                                  debugDescription: "Duplicate model parameter ID")
+        }
     }
 
     func encode(to encoder: Encoder) throws {

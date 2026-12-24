@@ -203,14 +203,7 @@ struct AgentServiceBindingsSplitView: View {
     }
 
     private func normalizeServiceBindings() {
-        let servicesByID = Dictionary(uniqueKeysWithValues: serviceRegistry.services.map { ($0.id, $0) })
-        var seenServiceIDs = Set<UUID>()
-        let normalized = agent.serviceBindings.compactMap { binding -> AgentServiceBinding? in
-            guard let resolvedService = servicesByID[binding.serviceID] else { return nil }
-            guard seenServiceIDs.insert(binding.serviceID).inserted else { return nil }
-            return normalizeBinding(binding, for: resolvedService)
-        }
-
+        let normalized = serviceRegistry.reconciledBindings(agent.serviceBindings, normalize: normalizeBinding)
         if normalized != agent.serviceBindings {
             agent.serviceBindings = normalized
         }

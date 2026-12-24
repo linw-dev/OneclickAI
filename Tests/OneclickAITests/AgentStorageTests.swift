@@ -3,6 +3,62 @@ import Testing
 @testable import OneclickAI
 
 @MainActor
+@Test func damagedProviderListKeepsAgentOverridesButDeletedProvidersAreRemoved() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let service = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    let parameter = try #require(service.modelParameters.first)
+    let override = AgentServiceParameterOverride(parameterID: parameter.id, isEnabled: true, doubleValue: 0.7)
+    let binding = AgentServiceBinding(serviceID: service.id, parameterOverrides: [override])
+    let key = PreferenceKeys.serviceConfigs
+    let damaged = Data("unknown provider format".utf8)
+    fixture.defaults.set(damaged, forKey: key)
+    let broken = fixture.registry()
+    #expect(broken.isDamaged && broken.enabledServices.isEmpty)
+    let kept = broken.reconciledBindings([binding]) { _, _ in
+        Issue.record("Cannot rebuild overrides without the saved provider")
+        return binding
+    }
+    #expect(kept == [binding])
+    #expect(fixture.defaults.data(forKey: key) == damaged)
+
+    fixture.store.saveCodable([service], forKey: key)
+    let restored = fixture.registry()
+    let surviving = restored.reconciledBindings([binding, .init(serviceID: UUID())]) { current, _ in current }
+    #expect(surviving == [binding])
+    fixture.store.saveCodable([AIServiceConfig](), forKey: key)
+    let empty = fixture.registry().reconciledBindings([binding]) { current, _ in current }
+    #expect(empty.isEmpty)
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
+@Test func duplicateParameterIDsKeepTheOriginalArchivesReadOnly() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    let parameter = try #require(service.modelParameters.first)
+    service.modelParameters.append(parameter)
+    let providers = try JSONEncoder().encode([service])
+    fixture.defaults.set(providers, forKey: PreferenceKeys.serviceConfigs)
+    let registry = fixture.registry()
+    #expect(registry.isDamaged && registry.enabledServices.isEmpty)
+    registry.setEnabled(true, for: service.id)
+    #expect(fixture.defaults.data(forKey: PreferenceKeys.serviceConfigs) == providers)
+
+    var agent = AIAgent.defaults[0]
+    let override = AgentServiceParameterOverride.fromDefinition(parameter)
+    agent.serviceBindings = [.init(serviceID: service.id, parameterOverrides: [override, override])]
+    let agents = try JSONEncoder().encode([agent])
+    fixture.defaults.set(agents, forKey: PreferenceKeys.agents)
+    let manager = AIAgentManager(store: fixture.store)
+    #expect(manager.isDamaged && manager.agents.isEmpty)
+    manager.upsert(AIAgent.defaults[0])
+    #expect(fixture.defaults.data(forKey: PreferenceKeys.agents) == agents)
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
 @Test func damagedAgentSettingsNeverCreateUnrestrictedDefaultsOrOverwriteData() throws {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }
