@@ -276,7 +276,11 @@ struct WorkbenchView: View {
                     .onAppear {
                         guard let focusAfterReview else { return }
                         self.focusAfterReview = nil
-                        if isLocal && model.generation == focusAfterReview { editor.focus() }
+                        // The representable can appear one turn before its
+                        // NSTextView is attached to the window.
+                        DispatchQueue.main.async {
+                            if model.mode == .local && model.generation == focusAfterReview { editor.focus() }
+                        }
                     }
             }
             .font(textFont)
