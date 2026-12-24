@@ -85,3 +85,23 @@ import Testing
         #expect(try TextTool.formatJSON.apply(to: pretty).utf8.elementsEqual(pretty.utf8))
     }
 }
+
+@Test func diagnosticsKeepExactByteAndUTF16OffsetsWithoutIncludingContent() {
+    for prefix in [
+        "", " ", "\u{feff}", "[", "[\r\n", "\"a\"", "{\"🔐\": ", "[\"e\u{301}\",",
+        "\u{feff}[\r\n\"👩🏽‍💻\",\t", "[\"秘密\u{85}\u{2028}\u{2029}💬\",\n",
+        "[\n" + String(repeating: "\"a💬中é\",\r\n", count: 2000),
+    ] {
+        for suffix in ["", "?", "秘密"] {
+            if prefix == "\"a\"" && suffix.isEmpty { continue }
+            do {
+                _ = try TextTool.formatJSON.apply(to: prefix + suffix)
+                Issue.record("Expected invalid JSON")
+            } catch let issue as JSONIssue {
+                #expect(issue.utf8Offset == prefix.utf8.count)
+                #expect(issue.utf16Offset == prefix.utf16.count)
+                #expect(!issue.description.contains("秘密"))
+            } catch { Issue.record("Unexpected error") }
+        }
+    }
+}

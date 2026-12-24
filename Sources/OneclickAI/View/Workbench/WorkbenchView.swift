@@ -1,3 +1,4 @@
+import OneclickCore
 import SwiftUI
 
 struct WorkbenchView: View {
@@ -398,12 +399,12 @@ struct WorkbenchView: View {
             if let issue = model.issue {
                 Text(issue).textSelection(.enabled)
                 if let location = model.jsonIssue {
-                    Button(tr("定位到原文")) {
-                        let input = model.input
-                        Task {
-                            let range = await location.selection(in: input)
-                            guard model.jsonIssue == location, WorkbenchText.equal(model.input, input) else { return }
-                            editor.focus(selecting: range)
+                    HStack(spacing: 10) {
+                        Button(tr("定位到原文")) { showIssue(location) }
+                        if location.reason == .trailingComma {
+                            Button(tr("移除多余逗号")) { showIssue(location, removeComma: true) }
+                                .buttonStyle(.borderedProminent)
+                                .help(tr("只删除这一处逗号，可按 ⌘Z 撤销"))
                         }
                     }
                 }
@@ -421,6 +422,21 @@ struct WorkbenchView: View {
             }
         }
         .multilineTextAlignment(.center)
+    }
+
+    private func showIssue(_ issue: JSONIssue, removeComma: Bool = false) {
+        let input = model.input
+        let generation = model.generation
+        Task {
+            guard let range = await issue.selection(in: input),
+                  model.generation == generation, model.jsonIssue == issue,
+                  WorkbenchText.equal(model.input, input) else { return }
+            if removeComma && issue.reason == .trailingComma {
+                editor.removeComma(at: range, in: input)
+            } else {
+                editor.focus(selecting: range)
+            }
+        }
     }
 
     private var outputHint: String {

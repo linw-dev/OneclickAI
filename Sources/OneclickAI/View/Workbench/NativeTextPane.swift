@@ -31,6 +31,14 @@ struct NativeTextPane: NSViewRepresentable {
             return true
         }
 
+        /// A syntax fix is a single undoable edit. Revalidate the highlighted
+        /// byte and the live editor contents even after the parser succeeds.
+        @discardableResult
+        func removeComma(at range: NSRange, in source: String) -> Bool {
+            guard range.length == 1, let index = Range(range, in: source), source[index] == "," else { return false }
+            return insert("", in: source) { _ in range }
+        }
+
         func focus(selecting range: NSRange? = nil) {
             guard let view else { return }
             view.window?.makeFirstResponder(view)

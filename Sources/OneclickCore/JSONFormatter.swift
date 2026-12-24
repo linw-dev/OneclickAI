@@ -18,6 +18,10 @@ public struct JSONIssue: Error, Equatable, Sendable, CustomStringConvertible {
     /// One-based line and grapheme column in the input.
     public let line: Int
     public let column: Int
+    /// Zero-based UTF-8 byte offset in the original input, or its byte count at EOF.
+    public let utf8Offset: Int
+    /// Zero-based UTF-16 code unit offset for editors and Foundation ranges.
+    public let utf16Offset: Int
 
     public var description: String { "\(reason.rawValue) (line \(line), column \(column))" }
 }
@@ -240,19 +244,28 @@ enum JSONFormatter {
             var line = 1, start = 0, offset = 0
             var nextCheck = 0
             var onlyASCII = true
+            var utf16Offset = cursor
             while offset < cursor {
                 if offset >= nextCheck {
                     if Task.isCancelled { return CancellationError() }
                     nextCheck = offset + 16_384
                 }
                 if let width = TextLines.lineBreak(prefix, at: offset) {
+                    // CRLF occupies two UTF-16 units. Unicode line separators use one.
+                    if input[offset] >= 128 { utf16Offset -= width - 1 }
                     line += 1
                     offset += width
                     start = offset
                     onlyASCII = true
-                } else {
-                    if input[offset] >= 128 { onlyASCII = false }
+                } else if input[offset] < 128 {
                     offset += 1
+                } else {
+                    // Two-byte scalars save one code unit. Both three- and
+                    // four-byte scalars save two, including surrogate pairs.
+                    let first = input[offset]
+                    utf16Offset -= first < 0xe0 ? 1 : 2
+                    offset += first < 0xe0 ? 2 : (first < 0xf0 ? 3 : 4)
+                    onlyASCII = false
                 }
             }
             var column = cursor - start + 1
@@ -269,7 +282,8 @@ enum JSONFormatter {
                 }
             }
             if Task.isCancelled { return CancellationError() }
-            return JSONIssue(reason: reason, line: line, column: column)
+            return JSONIssue(reason: reason, line: line, column: column,
+                             utf8Offset: cursor, utf16Offset: utf16Offset)
         }
     }
 }

@@ -53,32 +53,6 @@ extension TextTool {
 }
 
 extension JSONIssue {
-    /// Convert the formatter's grapheme position to a TextKit UTF-16 range.
-    /// For a trailing comma the parser points at the closing bracket, so
-    /// select the comma itself, including when whitespace follows it.
-    func selection(in text: String) async -> NSRange? {
-        var row = 1
-        var col = 1
-        var previous: String.Index?
-        for index in text.indices {
-            if row == line && col == column {
-                if reason == .trailingComma, let previous, text[previous] == "," {
-                    return NSRange(previous..<text.index(after: previous), in: text)
-                }
-                if reason == .value, text[index].isLetter {
-                    let token = text[index...].prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-                    return NSRange(token.startIndex..<token.endIndex, in: text)
-                }
-                return NSRange(index..<text.index(after: index), in: text)
-            }
-            let character = text[index]
-            if !character.isWhitespace { previous = index }
-            if character.isNewline { row += 1; col = 1 } else { col += 1 }
-        }
-        guard row == line && col == column else { return nil }
-        return NSRange(location: text.utf16.count, length: 0)
-    }
-
     var userMessage: String {
         let hint = switch reason {
         case .value: tr("请填写有效的 JSON 值")

@@ -124,3 +124,54 @@ import Testing
     #expect(model.result.utf8.elementsEqual(body.utf8))
     #expect(model.resultCount == body.count)
 }
+
+@Test func jsonSelectionIncludesTheClusterContainingACombiningError() async throws {
+    let source = "\"🌱\"\u{301}X"
+    do {
+        _ = try TextTool.formatJSON.apply(to: source)
+        Issue.record("Expected invalid JSON")
+    } catch let issue as JSONIssue {
+        let selected = await issue.selection(in: source)
+        let range = try #require(selected)
+        let expected = "\"\u{301}"
+        #expect((source as NSString).substring(with: range) == expected)
+        #expect(issue.utf16Offset == 4 && issue.utf8Offset == 6)
+    }
+}
+
+@MainActor
+@Test func removeTrailingJSONCommaIsExactUndoableAndChecksTheLiveEditor() async throws {
+    let editor = NativeTextPane.Editor()
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    editor.view = view
+    let source = "{\r\n  \"🌱\": [1, \"e\u{301},2\",  \r\n]\n}"
+    let expected = "{\r\n  \"🌱\": [1, \"e\u{301},2\"  \r\n]\n}"
+    var stored = source
+    NativeTextPane(text: source, monospaced: true, editor: editor) { stored = $0 }
+        .apply(to: scroll, coordinator: coordinator)
+    do {
+        _ = try TextTool.formatJSON.apply(to: source)
+        Issue.record("Expected a trailing comma")
+    } catch let issue as JSONIssue {
+        #expect(issue.reason == .trailingComma)
+        let selection = await issue.selection(in: source)
+        let range = try #require(selection)
+        #expect(!editor.removeComma(at: NSRange(location: 0, length: 1), in: source))
+        #expect(!editor.removeComma(at: range, in: source + "changed"))
+        #expect(view.string.utf8.elementsEqual(source.utf8))
+        #expect(editor.removeComma(at: range, in: source))
+        #expect(view.string.utf8.elementsEqual(expected.utf8))
+        #expect(stored.utf8.elementsEqual(expected.utf8))
+        _ = try TextTool.formatJSON.apply(to: stored)
+        #expect(coordinator.undo.canUndo)
+        coordinator.undo.undo()
+        #expect(view.string.utf8.elementsEqual(source.utf8))
+        #expect(stored.utf8.elementsEqual(source.utf8))
+        coordinator.undo.redo()
+        #expect(view.string.utf8.elementsEqual(expected.utf8))
+    }
+    NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+}

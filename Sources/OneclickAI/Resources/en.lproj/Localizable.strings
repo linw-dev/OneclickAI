@@ -837,3 +837,7 @@
 "逐处选择要保留的改动，两份草稿都会保留。" = "Choose which edits to keep. Both drafts stay intact.";
 "1 字节" = "1 byte";
 "在本机对比这条记录的原文和结果，可撤销。" = "Compare this entry’s input and result offline. You can undo the import.";
+
+/* JSON diagnostics */
+"移除多余逗号" = "Remove comma";
+"只删除这一处逗号，可按 ⌘Z 撤销" = "Remove just this comma. Press ⌘Z to undo.";
