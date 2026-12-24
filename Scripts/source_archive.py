@@ -35,12 +35,14 @@ FIXED.extend(f"docs/images/{language}{name}.png"
              for language in ("", "zh/") for name in SCREENSHOTS)
 PATTERNS = (
     "Sources/OneclickCore/*.swift",
+    "Sources/OneclickReview/*.swift",
     "Sources/OneclickCLI/*.swift",
     "Sources/OneclickAI/**/*.swift",
     "Sources/OneclickAI/Resources/*.lproj/Localizable.strings",
     "Sources/OneclickAI/Resources/*.lproj/ServicesMenu.strings",
     "Sources/OneclickAI/Resources/*.lproj/InfoPlist.strings",
     "Tests/OneclickCoreTests/*.swift",
+    "Tests/OneclickReviewTests/*.swift",
     "Tests/OneclickAITests/*.swift",
     "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/**/*.swift",
     "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/Localization/*.lproj/Localizable.strings",

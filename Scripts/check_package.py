@@ -36,7 +36,8 @@ let package = Package(
     platforms: [.macOS(.v13)],
     dependencies: [.package(url: {json.dumps(library.as_uri())}, exact: "{version}")],
     targets: [.executableTarget(name: "OfflineDemo", dependencies: [
-        .product(name: "OneclickCore", package: "OneclickAI")
+        .product(name: "OneclickCore", package: "OneclickAI"),
+        .product(name: "OneclickReview", package: "OneclickAI")
     ])]
 )
 """)

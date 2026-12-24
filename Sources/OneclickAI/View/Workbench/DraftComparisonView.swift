@@ -1,3 +1,4 @@
+import OneclickReview
 import SwiftUI
 
 struct DraftComparisonView: View {

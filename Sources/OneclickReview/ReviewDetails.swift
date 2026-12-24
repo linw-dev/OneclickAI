@@ -3,10 +3,14 @@ import Foundation
 /// Local cues for edits worth double-checking. The scanner never opens a
 /// link. Matching whole tokens prevents a new host from being combined with
 /// an old path, or the whole part of one price with another price's cents.
-struct ReviewDetails: OptionSet, Sendable {
-    let rawValue: UInt8
-    static let number = Self(rawValue: 1)
-    static let link = Self(rawValue: 2)
+public struct ReviewDetails: OptionSet, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+
+    /// A changed slice contains decimal digits.
+    public static let number = Self(rawValue: 1)
+    /// A changed slice contains an HTTP or HTTPS scheme.
+    public static let link = Self(rawValue: 2)
 
     static func inChange(_ value: Substring) -> Self {
         var result = Self()

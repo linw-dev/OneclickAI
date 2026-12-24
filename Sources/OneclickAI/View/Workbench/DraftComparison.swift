@@ -1,4 +1,5 @@
 import AppKit
+import OneclickReview
 import SwiftUI
 
 /// Two independent, window-scoped editors. Neither a provider nor the local

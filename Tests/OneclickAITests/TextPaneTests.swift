@@ -1,5 +1,6 @@
 import AppKit
 import OneclickCore
+import OneclickReview
 import Testing
 @testable import OneclickAI
 

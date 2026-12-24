@@ -8,12 +8,15 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .library(name: "OneclickCore", targets: ["OneclickCore"]),
+        .library(name: "OneclickReview", targets: ["OneclickReview"]),
         .executable(name: "oneclick", targets: ["OneclickCLI"]),
     ],
     targets: [
         .target(name: "OneclickCore"),
+        .target(name: "OneclickReview"),
         .executableTarget(name: "OneclickCLI", dependencies: ["OneclickCore"]),
         .testTarget(name: "OneclickCoreTests", dependencies: ["OneclickCore"]),
+        .testTarget(name: "OneclickReviewTests", dependencies: ["OneclickReview"]),
     ]
 )
 
@@ -32,6 +35,7 @@ package.targets.append(contentsOf: [
         name: "OneclickAI",
         dependencies: [
             "OneclickCore",
+            "OneclickReview",
             "KeyboardShortcuts",
         ],
         resources: [.process("Resources")],
@@ -40,6 +44,6 @@ package.targets.append(contentsOf: [
             .linkedFramework("Carbon"),
         ]
     ),
-    .testTarget(name: "OneclickAITests", dependencies: ["OneclickAI"]),
+    .testTarget(name: "OneclickAITests", dependencies: ["OneclickAI", "OneclickCore", "OneclickReview"]),
 ])
 #endif

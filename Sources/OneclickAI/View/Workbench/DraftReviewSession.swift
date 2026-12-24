@@ -1,3 +1,5 @@
+import OneclickReview
+
 /// A sheet owns one session. Its history holds only choices and a location,
 /// never prior copies of the text or the host window's undo manager.
 struct DraftReviewSession {

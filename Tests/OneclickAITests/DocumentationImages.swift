@@ -1,4 +1,5 @@
 import AppKit
+import OneclickReview
 import SwiftUI
 import Testing
 @testable import OneclickAI

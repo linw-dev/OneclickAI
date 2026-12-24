@@ -1,3 +1,4 @@
+import OneclickReview
 import SwiftUI
 
 struct DraftReviewSheet: View {
@@ -122,7 +123,9 @@ struct DraftReviewSheet: View {
             .toggleStyle(.checkbox)
             .labelsHidden()
             Button { session?.select(edit.id) } label: {
-                change(edit, context: state.review.context(for: edit))
+                if let context = state.review.context(for: edit.id) {
+                    change(edit, context: context)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(focused ? .isSelected : [])

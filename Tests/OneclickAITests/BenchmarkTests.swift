@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import NaturalLanguage
+import OneclickReview
 import Testing
 @testable import OneclickAI
 

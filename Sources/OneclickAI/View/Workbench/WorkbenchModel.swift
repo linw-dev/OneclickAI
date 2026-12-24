@@ -1,5 +1,6 @@
 import Foundation
 import OneclickCore
+import OneclickReview
 import SwiftUI
 
 @MainActor

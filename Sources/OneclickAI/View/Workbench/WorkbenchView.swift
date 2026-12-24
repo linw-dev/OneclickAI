@@ -1,4 +1,5 @@
 import OneclickCore
+import OneclickReview
 import SwiftUI
 
 struct WorkbenchView: View {

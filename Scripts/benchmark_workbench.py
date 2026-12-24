@@ -51,7 +51,7 @@ def current(folder):
     selection = folder / "JSONSelection.swift"
     selection.write_bytes((view / selection.name).read_bytes().replace(b"import OneclickCore\n", b""))
     return [*sorted((ROOT / "Sources/OneclickCore").glob("*.swift")),
-            view / "DraftReview.swift", view / "ReviewDetails.swift", selection]
+            *sorted((ROOT / "Sources/OneclickReview").glob("*.swift")), selection]
 
 
 def measure(folder, rounds):

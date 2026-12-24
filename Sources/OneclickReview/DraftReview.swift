@@ -2,32 +2,38 @@ import Foundation
 
 /// An in-memory review of a completed draft. Shared text stays byte-for-byte
 /// intact. Every edit can independently keep the input or take the proposal.
-struct DraftReview: Sendable {
-    struct Edit: Identifiable, Sendable {
-        let id: Int
-        let line: Int
-        let original: Substring
-        let proposed: Substring
-        let details: ReviewDetails
+public struct DraftReview: Sendable {
+    /// A replacement, insertion or deletion. The slices retain their source strings.
+    public struct Edit: Identifiable, Sendable {
+        /// Zero-based position in this review only. A new comparison starts over at zero.
+        public let id: Int
+        /// One-based starting line in the original draft.
+        public let line: Int
+        public let original: Substring
+        public let proposed: Substring
+        public let details: ReviewDetails
     }
 
-    static let byteLimit = 128 * 1_024
-    static let groupLimit = 256
+    /// Maximum UTF-8 byte count of each draft.
+    public static let byteLimit = 128 * 1_024
+    /// Maximum number of independently selectable changes.
+    public static let groupLimit = 256
     private static let alignmentBudget = 1_000_000
-    let edits: [Edit]
-    let grouped: Bool
+    /// Changes in document order, empty when the UTF-8 bytes are identical.
+    public let edits: [Edit]
+    /// True when the alignment or edit budget required coarser changes.
+    public let grouped: Bool
     private let unchanged: [Substring]
 
-    static func supported(_ input: String, _ result: String) -> Bool {
+    public static func supported(_ input: String, _ result: String) -> Bool {
         input.utf8.count <= byteLimit && result.utf8.count <= byteLimit
     }
 
-    /// Navigation reuses the same immutable preview. TextKit can distinguish
-    /// a new choice from a cursor move without reading the entire document.
-    final class Preview: Sendable {
-        let text: String
-        /// TextKit positions, including zero-length ranges for deletions.
-        let ranges: [NSRange]
+    /// An immutable result that can be reused while navigating between changes.
+    public final class Preview: Sendable {
+        public let text: String
+        /// UTF-16 ranges in `text`, in edit order. An empty slice has length zero.
+        public let ranges: [NSRange]
 
         init(text: String, ranges: [NSRange]) {
             self.text = text
@@ -35,7 +41,9 @@ struct DraftReview: Sendable {
         }
     }
 
-    func preview(rejecting exclusions: Set<Int>) -> Preview {
+    /// Keep the original slices for the specified local edit IDs and accept
+    /// the remaining changes. IDs outside this review's bounds are ignored.
+    public func preview(rejecting exclusions: Set<Int> = []) -> Preview {
         var value = ""
         var ranges = [NSRange]()
         ranges.reserveCapacity(edits.count)
@@ -54,12 +62,15 @@ struct DraftReview: Sendable {
         return Preview(text: value, ranges: ranges)
     }
 
-    func context(for edit: Edit) -> (left: Substring, right: Substring) {
-        (unchanged[edit.id].suffix(20), unchanged[edit.id + 1].prefix(20))
+    /// Up to 20 unchanged characters on each side, or nil for an unknown index.
+    public func context(for id: Int) -> (left: Substring, right: Substring)? {
+        guard edits.indices.contains(id) else { return nil }
+        return (unchanged[id].suffix(20), unchanged[id + 1].prefix(20))
     }
 
-    /// Run only when the user opens Review. No work is added to live typing.
-    static func compare(_ input: String, _ result: String) async throws -> DraftReview? {
+    /// Compare two complete drafts locally. Returns nil if either exceeds
+    /// `byteLimit`. Cancellation throws `CancellationError`.
+    public static func compare(_ input: String, _ result: String) async throws -> DraftReview? {
         guard supported(input, result) else { return nil }
         try Task.checkCancellation()
         var identifiers = [[UInt8]: Int]()
@@ -205,12 +216,12 @@ struct DraftReview: Sendable {
             right -= 1
         }
         let rows = left - start, cols = right - start
-        let cells = rows * cols
-        let fitsTable = cells <= alignmentBudget
+        let (cells, overflow) = rows.multipliedReportingOverflow(by: cols)
+        let fitsTable = !overflow && cells <= alignmentBudget
         // Above a 128 KiB UInt16 table, try a short search first. If a table
         // is still affordable, limit the probe to 64 steps (2,144 diagonals)
         // so dense edits can fall back to the exact table at little extra cost.
-        let aligned = try cells > 65_536 && appendSparseMatches(
+        let aligned = try (overflow || cells > 65_536) && appendSparseMatches(
             a, b, start: start, rows: rows, cols: cols, limit: fitsTable ? 64 : 2 * groupLimit, to: &matches
         )
         if !aligned, fitsTable, rows > 0, cols > 0 {
