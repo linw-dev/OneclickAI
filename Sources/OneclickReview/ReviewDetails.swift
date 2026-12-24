@@ -84,23 +84,26 @@ public struct ReviewDetails: OptionSet, Sendable {
     /// A separator only joins a value when it has digits on both sides.
     static func numberEnd(_ tail: Substring) -> String.Index? {
         guard !tail.isEmpty else { return nil }
-        func digit(_ c: Character) -> Bool { c.unicodeScalars.first.map(isDigit) == true }
+        func digit(at index: String.Index) -> Bool { isDigit(tail.unicodeScalars[index]) }
         var index = tail.startIndex
         let first = tail[index]
         let signed = first == "-" || first == "+" || first == "−"
         if signed { tail.formIndex(after: &index) }
-        guard index < tail.endIndex && digit(tail[index]) else { return nil }
+        guard index < tail.endIndex && digit(at: index) else { return nil }
         while index < tail.endIndex {
-            let character = tail[index]
-            if digit(character) {
+            if digit(at: index) {
                 tail.formIndex(after: &index)
                 continue
             }
+            // Match only standalone punctuation, never part of a larger grapheme.
+            guard tail[index].unicodeScalars.count == 1 else { break }
+            let character = tail.unicodeScalars[index]
             switch character {
             case "%", "％", "‰": return tail.index(after: index)
-            case ".", ",", ":", "/", "-", "٫", "٬", "：", "．", "\u{202f}", "\u{a0}", "年", "月":
+            // U+F98E is canonically equivalent to 年.
+            case ".", ",", ":", "/", "-", "٫", "٬", "：", "．", "\u{202f}", "\u{a0}", "年", "\u{f98e}", "月":
                 let next = tail.index(after: index)
-                if next < tail.endIndex && digit(tail[next]) {
+                if next < tail.endIndex && digit(at: next) {
                     // A comma after cents or before a one-digit list item
                     // separates values. Keep decimal commas and 1,234.56.
                     if character == "," {
@@ -119,10 +122,10 @@ public struct ReviewDetails: OptionSet, Sendable {
                 }
                 var next = tail.index(after: index)
                 for _ in 0..<3 {
-                    guard next < tail.endIndex, digit(tail[next]) else { return index }
+                    guard next < tail.endIndex, digit(at: next) else { return index }
                     tail.formIndex(after: &next)
                 }
-                if next < tail.endIndex && digit(tail[next]) { return index }
+                if next < tail.endIndex && digit(at: next) { return index }
                 if character == "，" {
                     guard next < tail.endIndex, tail[next] == "．" || tail[next] == "." else { return index }
                 }
@@ -133,7 +136,7 @@ public struct ReviewDetails: OptionSet, Sendable {
                 if next < tail.endIndex && (tail[next] == "-" || tail[next] == "+" || tail[next] == "−") {
                     tail.formIndex(after: &next)
                 }
-                if next < tail.endIndex && digit(tail[next]) {
+                if next < tail.endIndex && digit(at: next) {
                     index = next
                     continue
                 }

@@ -229,6 +229,14 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
     }
 }
 
+@Test func reviewMatchesNumericSeparatorsOnlyAsWholeCharacters() async throws {
+    let value = try await review("A 1️⃣.\u{301}25 Z", "A 2️⃣.\u{301}35 Z")
+    #expect(value.edits.map(\.original) == ["1️⃣", "25"])
+    #expect(value.preview(rejecting: [0]).text.utf8.elementsEqual("A 1️⃣.\u{301}35 Z".utf8))
+    let date = try await review("2026\u{f98e}12月24", "2027\u{f98e}11月23")
+    #expect(date.edits.map(\.details) == [.number])
+}
+
 @Test func reviewKeepsColumnsAndIndependentDatesSelectable() async throws {
     let value = try await review("SKU1,23,USD18.25,19.75", "SKU2,45,USD20.50,22.15")
     #expect(value.edits.map(\.original) == ["SKU1", "23", "USD18.25", "19.75"])
