@@ -30,9 +30,41 @@ def check_stream_limits(binary):
         source.truncate(limit)
         source.seek(0)
         check(binary, ["--check", "unique-lines"], source)
-        source.truncate(limit + 1)
+        # Leave a sentinel after the first excess byte. On a live pipe the
+        # producer might not send another byte until it sees the rejection.
+        source.truncate(limit + 2)
         source.seek(0)
         check(binary, ["--check", "unique-lines"], source, code=65, message=b"64 MiB")
+        if source.tell() != limit + 1:
+            raise SystemExit("Read past the first excess byte")
+
+
+def check_nonblocking_input(binary):
+    # EAGAIN may be reported as an I/O error or the read may wait. It must
+    # never be treated as EOF while the producer still has a suffix to send.
+    reader, writer = os.pipe()
+    with os.fdopen(reader, "rb", 0) as source, os.fdopen(writer, "wb", 0) as upstream:
+        os.set_blocking(reader, False)
+        upstream.write(b"private sample")
+        with subprocess.Popen(
+            [binary, "clean-spacing"], stdin=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) as run:
+            try:
+                output, error = run.communicate(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                upstream.write(b" end")
+                upstream.close()
+                try:
+                    output, error = run.communicate(timeout=15)
+                except subprocess.TimeoutExpired:
+                    run.kill()
+                    raise
+        if os.get_blocking(reader):
+            raise SystemExit("Changed shared stdin flags")
+        if run.returncode == 74 and not output and b"text stream" in error and b"private sample" not in error:
+            return
+        if run.returncode != 0 or output != b"private sample end" or error:
+            raise SystemExit("Unexpected result from a nonblocking input pipe")
 
 
 def check_delayed_reader(binary):
@@ -160,6 +192,7 @@ def main():
     check_stream_limits(binary)
     check_pipe_errors(binary)
     check_delayed_reader(binary)
+    check_nonblocking_input(binary)
     check_output_limits(binary)
     print("Verified CLI version, UTF-8, size limits, pipelines, --check, diagnostics, pipes and exit statuses.")
 

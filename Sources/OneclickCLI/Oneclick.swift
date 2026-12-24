@@ -101,8 +101,10 @@ struct Oneclick {
     static func readInput() throws -> String {
         let handle = FileHandle.standardInput
         let limit = 64 * 1_024 * 1_024
-        let chunkSize = 64 * 1_024
+        var data = Data()
         func readChunk() throws -> Data? {
+            // Reject the first excess byte without waiting for a full chunk or EOF.
+            let chunkSize = min(64 * 1_024, limit - data.count + 1)
             #if canImport(ObjectiveC)
             // Release Foundation's temporary read buffers on each iteration.
             return try autoreleasepool { try handle.read(upToCount: chunkSize) }
@@ -111,7 +113,6 @@ struct Oneclick {
             #endif
         }
 
-        var data = Data()
         while let chunk = try readChunk(), !chunk.isEmpty {
             guard data.count <= limit - chunk.count else {
                 fail("Input exceeds 64 MiB. Split the input before running oneclick.", code: 65)
