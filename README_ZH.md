@@ -33,7 +33,7 @@ cd OneclickAI
 make run
 ```
 
-也可以解压[发布页的源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0)，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip.sha256)。解压后进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
 
 1. 在工作台点**对比**，或按 **⌘2**。首次打开自带两份会议通知示例。
 2. 按 **⇧⌘D** 审阅，取消勾选时间改动，或选择**核对 1 处 → 标记处保留原文**。
@@ -63,6 +63,8 @@ make run
 | **⌘Z** / **⇧⌘Z** | 撤销 / 重做一次审阅选择或原生文本编辑 |
 | **⇧⌘C** / **⌥⌘↩** | 复制成稿 / 用作原文 |
 
+返回内容未变的草稿时，编辑器会恢复选区，让之前阅读的位置重新可见。进出对比模式会重建编辑器，原生撤销历史会清空。符合恢复条件的上一次草稿操作仍可按 **⌥⌘Z** 撤销。
+
 连续整篇替换至少 128 KiB 的大稿件、累计估算超过 16 MiB 时，应用会限制原生撤销深度，至少保留八组，以降低内存占用。普通键入不会触发此限制。
 </details>
 
@@ -73,7 +75,7 @@ make run
 
 在 Mac 菜单栏找到星光图标。点**对比草稿**可以直接进入工作台，不读取其他应用的选区。没有辅助功能权限或目标编辑器时，四个本地工具也会在工作台打开。
 
-在**通用 → 界面语言**选择简体中文或英语，重启后生效。在支持查找的设置列表中可按 **⌘F** 搜索。运行 `./script/build_and_run.sh --preview` 可使用独立的应用标识和偏好设置。升级前请阅读[钥匙串迁移说明](PRIVACY.md)。
+在**通用 → 界面语言**选择简体中文或英语，重启后生效。在支持查找的设置列表中可按 **⌘F** 搜索。运行 `./script/build_and_run.sh --preview` 可使用独立的应用标识和偏好设置。再次运行会重启该预览应用，请先保存草稿。升级前请阅读[钥匙串迁移说明](PRIVACY.md)。
 
 <br clear="right">
 </details>
@@ -149,6 +151,8 @@ swift run --package-path Examples OfflineDemo
 <img align="right" src="docs/images/zh/menu.png" width="196" alt="开启历史后的菜单栏示例，包含本地工具与七日趋势。">
 
 新安装时历史记录默认关闭。开启后最多保留最近 100 条跨应用 Agent 或工作流成功记录，包括原文和结果。可以搜索，也可将一条记录的原文和结果放回工作台对比。暂停会保留已有记录。暂停或清空后，在途请求也不会补写历史。
+
+较大的历史记录会在后台保存。正常退出时应用会补写，强制退出可能丢失最近尚未保存的记录。
 
 供应商密钥和工作流请求头值保存在钥匙串。URL、提示词、模板和已开启的历史保存在偏好设置中，请勿在这些字段放入密钥。全文变量可能发送选区之外的内容，剪贴板工具可能保留临时副本。[数据流与权限说明](PRIVACY.md) · [私密报告漏洞](SECURITY.md)
 

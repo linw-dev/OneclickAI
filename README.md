@@ -33,7 +33,7 @@ cd OneclickAI
 make run
 ```
 
-Or unpack [the source ZIP](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0) and run `make run` beside `Package.swift`. The command opens `Build/OneclickAI.app` with a local ad-hoc signature. This is a **source preview**. It ships without a notarized installer.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
 
 1. Choose **Compare** in the workbench or press **⌘2**. The first sample contains two versions of the same invitation.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
@@ -63,6 +63,8 @@ Flags point to possible changes involving digits or HTTP(S) links, including som
 | **⌘Z** / **⇧⌘Z** | Undo / redo a review decision or a native edit |
 | **⇧⌘C** / **⌥⌘↩** | Copy reviewed text / use it as input |
 
+When you return to an unchanged draft, the editor restores your selection and brings the reading position back into view. Switching in or out of Compare recreates the editors and clears their native undo histories. **⌥⌘Z** still restores the last eligible draft operation.
+
 After repeated whole-document replacements of drafts at least 128 KiB each, the app can limit native undo depth to manage memory. It keeps at least eight groups when the estimate passes 16 MiB. Ordinary typing does not trigger this limit.
 </details>
 
@@ -73,7 +75,7 @@ After repeated whole-document replacements of drafts at least 128 KiB each, the 
 
 Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench without reading a selection. With no Accessibility access or target editor, the four local tools also open here.
 
-Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list. Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Read the [migration notes](PRIVACY.md) before upgrading.
+Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list. Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Read the [migration notes](PRIVACY.md) before upgrading.
 
 <br clear="right">
 </details>
@@ -149,6 +151,8 @@ Edit prompts, provider overrides, shortcuts and per-app completion actions. Sing
 <img align="right" src="docs/images/menu.png" width="196" alt="Menu bar actions with optional history enabled and sample activity.">
 
 History is off on new installs. When enabled, it retains up to 100 successful cross-app Agent or workflow runs, including source and output. Search entries or compare a saved result with its source. Pausing keeps earlier entries. Pausing or clearing also stops pending requests from adding records.
+
+Large histories save in the background. Quit normally to finish pending writes. A force quit can lose recent additions.
 
 Saved provider keys and workflow header values use Keychain. URLs, prompts, templates and enabled history live in preferences. Keep secrets out of them. Full-text variables can send more than your selection. Clipboard managers may retain temporary copies. [Data flow and permissions](PRIVACY.md) · [Report a vulnerability privately](SECURITY.md)
 
