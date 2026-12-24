@@ -43,11 +43,13 @@ struct SelectionPlan: Equatable, Sendable {
         return false
     }
 
+    // A snapshot can hold an AXUIElement. Keep the callbacks on the same
+    // actor as the editor even on Swift versions that don't infer isolation.
     @MainActor
     static func capture(
-        resolve: () throws(Failure) -> Self,
-        activate: () async -> Bool,
-        read: (AutoSelectionMode, Bool) async -> SelectionSnapshot?
+        resolve: @MainActor () throws(Failure) -> Self,
+        activate: @MainActor () async -> Bool,
+        read: @MainActor (AutoSelectionMode, Bool) async -> SelectionSnapshot?
     ) async throws(Failure) -> (Action, SelectionSnapshot) {
         let plan = try resolve()
         try plan.action.validate()

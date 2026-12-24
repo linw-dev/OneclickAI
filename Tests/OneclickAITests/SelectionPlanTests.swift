@@ -158,8 +158,18 @@ private func plan(
     for (candidate, expectsFull) in cases {
         var reads = 0
         let (action, selection) = try await SelectionPlan.capture(
-            resolve: { candidate }, activate: { true },
+            resolve: {
+                MainActor.preconditionIsolated()
+                return candidate
+            },
+            activate: {
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                return true
+            },
             read: { mode, full in
+                await Task.yield()
+                MainActor.preconditionIsolated()
                 #expect(mode == candidate.autoSelection)
                 #expect(full == expectsFull)
                 reads += 1
