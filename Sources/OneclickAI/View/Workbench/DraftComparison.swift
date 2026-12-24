@@ -99,7 +99,7 @@ final class DraftComparison: ObservableObject {
     func paste(from board: NSPasteboard, side: Side) -> Bool {
         guard let text = board.string(forType: .string), !text.isEmpty else { return false }
         var value = pair.isSample ? Pair(original: "", revision: "") : pair
-        value[side] = text
+        value[side] = WorkbenchText.snapshot(text)
         replace(with: value)
         return true
     }

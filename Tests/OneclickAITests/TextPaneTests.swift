@@ -175,3 +175,32 @@ import Testing
     }
     NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
 }
+
+@MainActor
+@Test func nativeEditorSharesAnExactSnapshotUntilTheNextEdit() throws {
+    let editor = NativeTextPane.Editor()
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    coordinator.editor = editor
+    editor.view = view
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    var draft = ""
+    NativeTextPane(text: draft, monospaced: false, editor: editor) { draft = $0 }
+        .apply(to: scroll, coordinator: coordinator)
+    let input = "\u{feff}" + String(repeating: "e\u{301}\0👩🏽‍💻 文\r\né หัวข้อ\n", count: 5_000)
+    view.insertText(input, replacementRange: NSRange(location: 0, length: 0))
+    let prior = draft
+    #expect(prior.isContiguousUTF8 && coordinator.rendered?.isContiguousUTF8 == true)
+    #expect(prior.utf8.elementsEqual(input.utf8))
+    view.breakUndoCoalescing()
+    view.insertText("🌱", replacementRange: NSRange(location: 1, length: 2))
+    #expect(prior.utf8.elementsEqual(input.utf8))
+    let expected = (input as NSString).replacingCharacters(in: NSRange(location: 1, length: 2), with: "🌱")
+    #expect(draft.isContiguousUTF8 && draft.utf8.elementsEqual(expected.utf8))
+    let selection = view.selectedRange()
+    NativeTextPane(text: draft, monospaced: false, editor: editor)
+        .apply(to: scroll, coordinator: coordinator)
+    #expect(view.selectedRange() == selection && coordinator.undo.canUndo)
+}

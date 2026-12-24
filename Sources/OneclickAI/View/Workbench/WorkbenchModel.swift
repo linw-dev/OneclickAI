@@ -157,6 +157,7 @@ final class WorkbenchModel: ObservableObject {
 
     func replaceInput(with text: String, isExample: Bool = false) {
         guard readyForAction() else { return }
+        let text = WorkbenchText.snapshot(text)
         previousInput = (input, showingExample, text)
         input = text
         showingExample = isExample

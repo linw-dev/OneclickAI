@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import NaturalLanguage
 import Testing
@@ -158,6 +159,45 @@ func benchmarkWorkbenchText() {
     let currentLines = medianTime(iterations: 5, expected: 30_001) { WorkbenchText.lineCount(original) }
     print(String(format: "Draft %d bytes | prefix check %.2f → %.2f µs | count lines %.2f → %.2f µs",
                  original.utf8.count, reference, current, previousLines, currentLines))
+}
+
+/// Measure one edit snapshot and the next unchanged AppKit update. The
+/// v1.2.0 coordinator held view.string directly. Depending on the OS and
+/// document, TextKit may back that String with noncontiguous UTF-16.
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
+func benchmarkTextKitEdit() throws {
+    let editor = NativeTextPane.Editor()
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    editor.view = view
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    for line in ["Please send\nthe draft.\n\n", "今天交付\n设计文稿。\n\n", "👩🏽‍💻 cafe\u{301}  提案\r\n"] {
+        let input = String(repeating: line, count: 768_000 / line.utf8.count)
+        NativeTextPane(text: "", monospaced: false, editor: editor)
+            .apply(to: scroll, coordinator: coordinator)
+        view.insertText(input, replacementRange: NSRange(location: 0, length: 0))
+        let selection = view.selectedRange()
+        let contiguous = view.string.isContiguousUTF8
+        var baseline = [UInt64](), current = [UInt64]()
+        for index in 0..<12 {
+            for bulk in [index.isMultiple(of: 2), !index.isMultiple(of: 2)] {
+                let start = DispatchTime.now().uptimeNanoseconds
+                let draft = bulk ? WorkbenchText.snapshot(view.string) : view.string
+                coordinator.rendered = draft
+                NativeTextPane(text: draft, monospaced: false, editor: editor)
+                    .apply(to: scroll, coordinator: coordinator)
+                let elapsed = DispatchTime.now().uptimeNanoseconds - start
+                precondition(WorkbenchText.equal(draft, input) && view.selectedRange() == selection)
+                guard index > 0 else { continue }
+                if bulk { current.append(elapsed) } else { baseline.append(elapsed) }
+            }
+        }
+        print("TextKit \(input.utf8.count) bytes, contiguous \(contiguous) | capture + refresh, median of 11 | "
+              + "v1.2.0 \(Double(baseline.sorted()[5]) / 1e6) ms | current \(Double(current.sorted()[5]) / 1e6) ms")
+    }
 }
 
 /// Both sides evaluate identical XPath selectors on identical bytes. The old

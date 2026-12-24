@@ -24,7 +24,7 @@ struct NativeTextPane: NSViewRepresentable {
         @discardableResult
         func insert(_ token: String, in source: String, replacing range: (NSRange) -> NSRange?) -> Bool {
             guard let view, view.isEditable, !view.hasMarkedText(),
-                  WorkbenchText.equal(view.string, source), let target = range(view.selectedRange()),
+                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), source), let target = range(view.selectedRange()),
                   target.location != NSNotFound, Range(target, in: source) != nil else { return false }
             focus()
             view.breakUndoCoalescing()
@@ -75,7 +75,7 @@ struct NativeTextPane: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             defer { replacingAll = false }
             guard let view = notification.object as? NSTextView, !view.hasMarkedText() else { return }
-            let draft = view.string
+            let draft = WorkbenchText.snapshot(view.string)
             rendered = draft
             onEdit?(draft)
         }
