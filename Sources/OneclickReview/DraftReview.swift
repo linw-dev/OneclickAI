@@ -341,6 +341,10 @@ public struct DraftReview: Sendable {
                     prefix = 2
                 } else { return end }
                 guard word.dropFirst(prefix).allSatisfy({ (48...57).contains($0) }) else { return end }
+            case 46 where word.count > 1 && word.first.map({ $0 | 32 }) == 118 &&
+                word.dropFirst().allSatisfy({ (48...57).contains($0) }):
+                // A version such as v1.2.3 must not be split at its first dot.
+                break
             case 39, 44, 46, 128...255:
                 guard word.count > 3, word.prefix(3).allSatisfy({ (65...90).contains($0) }),
                       word.dropFirst(3).allSatisfy({ (48...57).contains($0) }),

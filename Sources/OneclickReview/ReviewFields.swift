@@ -108,31 +108,63 @@ enum ReviewFields {
         _ a: Substring, _ b: Substring, _ before: ArraySlice<Token>, _ after: ArraySlice<Token>,
         matches: inout [(Int, Int)]
     ) -> Bool {
-        // Limit this to a short passage with just one clock or address.
-        func single(_ text: Substring, _ tokens: ArraySlice<Token>) -> Int? {
+        // In a short sentence a clock, link, price or reference can
+        // travel with another number. Only join if both drafts contain
+        // exactly the same values. A table or schedule can have two
+        // independent entries of the same kind.
+        func facts(_ text: Substring, _ tokens: ArraySlice<Token>) -> [Int]? {
             guard let first = tokens.first, let last = tokens.last else { return nil }
             let passage = text.utf8[first.range.lowerBound..<last.range.upperBound]
-            guard passage.count <= 256, passage.contains(58) else { return nil }
-            var found: Int?
+            guard passage.count <= 256, passage.contains(where: { $0 == 58 || $0 == 36 || $0 == 45 || $0 >= 128 })
+            else { return nil }
+            var primary: Int?, second: Int?
             for i in tokens.indices {
                 let token = tokens[i]
                 if number(text, token) {
-                    var time = ReviewDetails.Clock(rest: text[token.range])
-                    guard time.time(short: true), time.rest.isEmpty else { return nil }
+                    var clock = ReviewDetails.Clock(rest: text[token.range])
+                    let left = text.base[..<token.range.lowerBound].last
+                    if left?.unicodeScalars.first?.properties.generalCategory != .currencySymbol,
+                       !(clock.time(short: true) && clock.rest.isEmpty) {
+                        guard second == nil else { return nil }
+                        second = i
+                        continue
+                    }
                 } else if !isLink(text, token) { continue }
-                guard found == nil else { return nil }
-                found = i
+                guard primary == nil else { return nil }
+                primary = i
             }
-            return found
+            if let primary {
+                if second != nil && text[first.range.lowerBound..<last.range.upperBound].contains(where: delimiter) {
+                    return nil
+                }
+                return [primary, second].compactMap { $0 }
+            }
+            guard let i = second, text[tokens[i].range].first == "-",
+                  text.base[..<tokens[i].range.lowerBound].last?.isUppercase == true else { return nil }
+            return [i]
         }
-        guard let x = single(a, before), let y = single(b, after),
-              x != y, before[x].id == after[y].id else { return false }
-        guard let begin = matches.firstIndex(where: { $0.0 >= x || $0.1 >= y }),
-              matches[begin].0 != x else { return false }
-        let end = matches[begin...].firstIndex { $0.0 > x && $0.1 > y } ?? matches.endIndex
-        guard begin < end else { return false }
-        matches.removeSubrange(begin..<end)
-        return true
+        guard let old = facts(a, before), let new = facts(b, after), old.count == new.count else { return false }
+        let pairs = zip(old, new)
+        guard pairs.allSatisfy({ before[$0].id == after[$1].id }) else { return false }
+        var changed = false
+        for (x, y) in pairs {
+            if x == y {
+                // A fixed header such as “13:00” stays at the same position.
+                func slot(_ text: Substring, _ tokens: ArraySlice<Token>) -> Int? {
+                    guard let start = tokens.first?.range.lowerBound, let end = tokens.last?.range.upperBound,
+                          text[start..<end].contains(where: delimiter) else { return nil }
+                    return text[start..<tokens[x].range.lowerBound].filter(delimiter).count
+                }
+                if let i = slot(a, before), i == slot(b, after) { continue }
+            }
+            guard let begin = matches.firstIndex(where: { $0.0 >= x || $0.1 >= y }),
+                  matches[begin].0 != x else { continue }
+            let end = matches[begin...].firstIndex { $0.0 > x && $0.1 > y } ?? matches.endIndex
+            guard begin < end else { continue }
+            matches.removeSubrange(begin..<end)
+            changed = true
+        }
+        return changed
     }
 
     /// Keep unchanged list markers in place when a task moves, including
@@ -292,7 +324,20 @@ enum ReviewFields {
     private static func alignedReadings(
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], _ matches: [(Int, Int)]
     ) throws -> Bool {
-        guard matches.contains(where: { x, y in x != y && number(a, before[x]) }) else { return false }
+        // A second clock can reuse the first clock's AM/PM label.
+        // Pair it by position only when it follows a time in both drafts.
+        func suffix(_ text: Substring, _ tokens: [Token], _ i: Int) -> Bool {
+            guard i > 0 else { return false }
+            let label = text[tokens[i].range]
+            guard label.utf8.count == 2, label.lowercased() == "am" || label.lowercased() == "pm" else { return false }
+            let preceding = tokens[i - 1].range
+            guard !text[preceding.upperBound..<tokens[i].range.lowerBound].contains(where: delimiter) else { return false }
+            var clock = ReviewDetails.Clock(rest: text[preceding])
+            return clock.time(short: true) && clock.rest.isEmpty
+        }
+        guard matches.contains(where: { x, y in
+            x != y && (number(a, before[x]) || suffix(a, before, x) && suffix(b, after, y))
+        }) else { return false }
         var changed = 0
         for i in before.indices {
             if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
@@ -322,11 +367,18 @@ enum ReviewFields {
     ) throws -> Bool {
         var x = a.startIndex, y = b.startIndex
         var hasValue = false
+        // Only v-prefixed version tokens may contain the internal dot.
+        func version(_ text: Substring, _ token: Token) -> Bool {
+            let bytes = text.utf8[token.range]
+            guard let v = bytes.first, v | 32 == 118, let digit = bytes.dropFirst().first else { return false }
+            return (48...57).contains(digit) && bytes.contains(46)
+        }
         for i in before.indices {
             if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
             let first = before[i], second = after[i]
             if first.id == second.id { continue }
-            if (number(a, first) && number(b, second)) || (isLink(a, first) && isLink(b, second)) {
+            if (number(a, first) && number(b, second)) || (isLink(a, first) && isLink(b, second))
+                || (version(a, first) && version(b, second)) {
                 hasValue = true
             } else if !ReviewDetails.isEnglishMonth(a[first.range]) || !ReviewDetails.isEnglishMonth(b[second.range]) {
                 return false
