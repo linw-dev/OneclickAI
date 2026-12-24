@@ -51,14 +51,17 @@ def check_pipe_errors(binary):
 
 def check_documented_pipe(binary, root):
     # Derive the copyable example without executing commands from Markdown.
-    text = " green   tea\ngreen tea\n茶\n"
-    tools = ["clean-spacing", "unique-lines"]
-    quoted = text.replace("\n", r"\n")
-    command = f"printf '{quoted}' | Build/bin/oneclick {' '.join(tools)}"
-    for guide in ("README.md", "README_ZH.md", "docs/CLI.md"):
-        if command not in (root / guide).read_text(encoding="utf-8").splitlines():
-            raise SystemExit(f"Check the cleanup example and newline escapes in {guide}")
-    check(binary, tools, text.encode(), expected="green tea\n茶\n".encode())
+    examples = [
+        (" green   tea\ngreen tea\n茶\n", ["clean-spacing", "unique-lines"], "green tea\n茶\n"),
+        ("green tea\n", ["--check", "clean-spacing"], ""),
+    ]
+    for text, tools, expected in examples:
+        quoted = text.replace("\n", r"\n")
+        command = f"printf '{quoted}' | Build/bin/oneclick {' '.join(tools)}"
+        for guide in ("README.md", "README_ZH.md", "docs/CLI.md"):
+            if command not in (root / guide).read_text(encoding="utf-8").splitlines():
+                raise SystemExit(f"Check the cleanup example and newline escapes in {guide}")
+        check(binary, tools, text.encode(), expected=expected.encode())
 
 
 def main():

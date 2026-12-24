@@ -73,7 +73,7 @@ make run
 
 <img align="right" src="docs/images/zh/menu-empty.png" width="235" alt="历史关闭、未配置供应商时，菜单中仍可使用本地工具和对比草稿。">
 
-在 Mac 菜单栏找到星光图标。点**对比草稿**可以直接进入工作台，不读取其他应用的选区。没有辅助功能权限或目标编辑器时，四个本地工具也会在工作台打开。
+在 Mac 菜单栏找到星光图标。点**对比草稿**可以直接进入工作台，不读取其他应用的选区。未授予辅助功能权限或菜单未识别到外部应用时，四个本地工具也会在工作台打开。如果编辑器不支持读取选区，可以打开工作台手动粘贴。
 
 在**通用 → 界面语言**选择简体中文或英语，重启后生效。在支持查找的设置列表中可按 **⌘F** 搜索。运行 `./script/build_and_run.sh --preview` 可使用独立的应用标识和偏好设置。再次运行会重启该预览应用，请先保存草稿。升级前请阅读[钥匙串迁移说明](PRIVACY.md)。
 
@@ -82,15 +82,18 @@ make run
 
 ### 命令行与 Swift
 
-在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。管道输出 `green tea` 和 `茶` 两行，Swift 示例的最后一行是 `Share the draft at 15:00.`。
+在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。第一条管道输出 `green tea` 和 `茶` 两行，Swift 示例的最后一行是 `Share the draft at 15:00.`。
 
 ```sh
 make cli
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
+printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-用 `oneclick --check` 只检查是否需要调整，不输出正文。Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。[SwiftPM 接入和退出码](docs/CLI.md) · [示例源码](Examples/OfflineDemo.swift)
+`--check` 不输出正文。上面的示例空格已规范，退出码为 0。需要调整时，退出码为 1。
+
+Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。[SwiftPM 接入和退出码](docs/CLI.md) · [示例源码](Examples/OfflineDemo.swift)
 
 ## 整理粘贴的文字
 

@@ -39,7 +39,7 @@ Cancellation stops pending work where possible. It cannot recall a request alrea
 
 ## macOS permissions
 
-The CLI and libraries require none of these permissions. Standard macOS Services can import selected text from a participating app without Accessibility. Opening the menu or choosing **Compare drafts** does not read a selection. Without permission or a target editor, the menu’s local tools open in the workbench.
+The CLI and libraries require none of these permissions. Standard macOS Services can import selected text from a participating app without Accessibility. Opening the menu or choosing **Compare drafts** does not read a selection. The menu’s local tools open in the workbench when OneclickAI lacks Accessibility access or the menu cannot identify an external app. If a selection cannot be read, you can open the workbench and paste the text.
 
 A cross-app action uses Accessibility to read the selection and optionally expand a caret to a line or paragraph. The focused value may be read for that expansion, an unavailable range lookup, verification or an explicit `selection.fullText` / `selection.fullJSON` template. The general `selection` placeholder alone does not request the document. Write-back rechecks the focused editor and original text. Secure input or unsupported editors may prevent it. If a write cannot be confirmed, inspect the target before trying again.
 
@@ -90,7 +90,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 ## 权限和剪贴板
 
-命令行和 Swift 库无需以下权限。支持 macOS 服务的应用可以把选区导入工作台，无需授予辅助功能权限。仅打开菜单或选择对比草稿不会读取选区。没有权限或目标编辑器时，菜单中的本地工具直接打开工作台。
+命令行和 Swift 库无需以下权限。支持 macOS 服务的应用可以把选区导入工作台，无需授予辅助功能权限。仅打开菜单或选择对比草稿不会读取选区。未授予辅助功能权限或菜单未识别到外部应用时，菜单中的本地工具直接打开工作台。无法读取选区时，可以打开工作台手动粘贴。
 
 跨应用操作通过辅助功能读取选中文字，按需扩展当前行或段落。扩展选区、按范围读取失败、写回校验或明确引用 `selection.fullText` / `selection.fullJSON` 时可能读取焦点输入框全文。仅引用 `selection` 不请求全文。写回前会重新核对焦点输入框和原选区。安全输入和部分编辑器会阻止这些操作。无法确认是否写回时，请先检查原文再重试。
 

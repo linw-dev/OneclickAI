@@ -6,12 +6,13 @@ The `oneclick` filter uses the same four tools as the Mac app. They live in `One
 
 ## Try a pipe · 管道示例
 
-From the source directory, run the following commands. The first pipe produces two lines, `green tea` and `茶`.
+From the source directory, run the following commands. The first pipe produces two lines, `green tea` and `茶`. The second exits with 0 and prints nothing.
 
 ```sh
 make cli
 Build/bin/oneclick --version
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
+printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 printf '{"n":1e9000,"n":-0}' | Build/bin/oneclick format-json
 ```
 

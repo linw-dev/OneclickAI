@@ -73,7 +73,7 @@ After repeated whole-document replacements of drafts at least 128 KiB each, the 
 
 <img align="right" src="docs/images/menu-empty.png" width="235" alt="Menu with history off and local tools available before setting up a provider.">
 
-Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench without reading a selection. With no Accessibility access or target editor, the four local tools also open here.
+Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench without reading a selection. The four local tools open here if OneclickAI lacks Accessibility access or the menu cannot identify an external app. If your editor does not support selection access, open the workbench and paste the text.
 
 Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list. Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Read the [migration notes](PRIVACY.md) before upgrading.
 
@@ -82,15 +82,18 @@ Choose English or Simplified Chinese in **General → Interface language**, then
 
 ### Terminal and Swift
 
-Run these from the source directory with Swift 6 on macOS or Linux. The pipe prints `green tea` and `茶` on separate lines. The Swift demo finishes with `Share the draft at 15:00.`
+Run these from the source directory with Swift 6 on macOS or Linux. The first pipe prints `green tea` and `茶` on separate lines. The Swift demo finishes with `Share the draft at 15:00.`
 
 ```sh
 make cli
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
+printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-Use `oneclick --check` for a read-only check. In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. [SwiftPM setup and exit codes](docs/CLI.md) · [Example source](Examples/OfflineDemo.swift)
+`--check` produces no text. It exits with 0 for the clean sample above and 1 if spacing needs to change.
+
+In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. [SwiftPM setup and exit codes](docs/CLI.md) · [Example source](Examples/OfflineDemo.swift)
 
 ## Clean up pasted text
 
