@@ -1,15 +1,19 @@
 """Compare real editor and offline paths with v1.2.0. Only use local Git objects."""
 import argparse
+import csv
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
+from statistics import median
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "020e02555bf82844eb2ab2e84cf58f5b43796b0c"
+HEADER = "round,version,fixture,input_bytes,samples,p50_ns,p95_ns,edits,peak_KiB"
 LEGACY = "Sources/OneclickAI/Service/Workflow/LocalTextAction.swift"
 WORKBENCH = "Sources/OneclickAI/View/Workbench"
 SOURCES = {
@@ -64,7 +68,7 @@ def measure(folder, rounds):
                         ROOT / "Scripts/BenchmarkWorkbench.swift", *sources, "-o", binary], check=True)
         binaries.append(binary)
 
-    print("round,version,fixture,input_bytes,samples,p50_ns,p95_ns,edits,peak_KiB", flush=True)
+    print(HEADER, flush=True)
     for index in range(rounds):
         for binary in binaries if index % 2 == 0 else reversed(binaries):
             for suite in ("editor", "unique"):
@@ -73,10 +77,66 @@ def measure(folder, rounds):
                     print(f"{index + 1},{binary.name},{line}", flush=True)
 
 
+def summarize(path):
+    """Recreate the table without compiling Swift. Pair the same round before rounding."""
+    measurements, runs, versions, sizes, edits = {}, set(), set(), {}, {}
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != HEADER.split(","):
+            raise SystemExit("Expected the CSV from make benchmark-workbench")
+        for row in reader:
+            name, version = row["fixture"], row["version"]
+            if None in row or None in row.values() or not re.fullmatch(r"[a-z0-9_]+", name):
+                raise SystemExit(f"Invalid result on CSV line {reader.line_num}")
+            try:
+                run, size, samples, p50, p95 = (int(row[k]) for k in
+                                                ("round", "input_bytes", "samples", "p50_ns", "p95_ns"))
+                count = int(row["edits"]) if row["edits"] else None
+                peak = int(row["peak_KiB"]) if row["peak_KiB"] else None
+            except (TypeError, ValueError):
+                raise SystemExit(f"Invalid number on CSV line {reader.line_num}") from None
+            key = (name, version, run)
+            if (key in measurements or version not in ("v1.2.0", "current") or
+                    run < 1 or size < 1 or samples != 21 or not 0 < p50 <= p95 or
+                    size != sizes.setdefault(name, size) or count != edits.setdefault((name, version), count) or
+                    (count is not None and count < 0) or (peak is not None and peak <= 0)):
+                raise SystemExit(f"Inconsistent results on CSV line {reader.line_num}")
+            measurements[key] = p50, p95, peak
+            runs.add(run)
+            versions.add(version)
+    if ("current" not in versions or min(runs) != 1 or max(runs) != len(runs) or
+            len(measurements) != len(runs) * len(versions) * len(sizes)):
+        raise SystemExit("Missing a round, version or fixture")
+
+    pair = ("v1.2.0", "current")
+    print("fixture,input_bytes,v1.2.0_p50_ms,current_p50_ms,v1.2.0_p95_ms,current_p95_ms,median_ratio,"
+          "v1.2.0_edits,current_edits,v1.2.0_peak_MiB,current_peak_MiB")
+    for name, size in sizes.items():
+        def times(version, index):
+            return [measurements[name, version, run][index] for run in sorted(runs)] if version in versions else []
+
+        cells = [times(version, index) for index in (0, 1) for version in pair]
+        ratios = [old / new for old, new in zip(cells[0], cells[1])]
+        values = [f"{median(data) / 1e6:.6f}" if data else "" for data in cells]
+        values.append(f"{median(ratios):.2f}" if ratios else "")
+        for version in pair:
+            count = edits.get((name, version))
+            values.append(str(count) if count is not None else "")
+        for version in pair:
+            peaks = times(version, 2)
+            values.append(f"{median(peaks) / 1024:.1f}" if peaks and None not in peaks else "")
+        print(",".join([name, str(size), *values]))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rounds", type=int, choices=range(1, 10), default=3)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rounds", type=int, choices=range(1, 10), default=3)
+    mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize p50, p95 and paired ratios in an existing CSV")
     options = parser.parse_args()
+    if options.summary:
+        summarize(options.summary)
+        sys.exit(0)
     build = ROOT / ".build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="workbench-", dir=build) as scratch:

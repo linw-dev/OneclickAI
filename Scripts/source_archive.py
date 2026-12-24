@@ -26,7 +26,7 @@ FIXED = """
     Vendor/KeyboardShortcuts/Package.swift Vendor/KeyboardShortcuts/README.md
     Vendor/KeyboardShortcuts/license
     docs/CLI.md docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
-    docs/images/app-icon.png
+    docs/benchmarks-v1.3.0.csv docs/benchmarks-v1.3.0.txt docs/images/app-icon.png
 """.split()
 SCREENSHOTS = """
     workbench workbench-dark drafts drafts-dark review review-dark pipeline json-error mapping
