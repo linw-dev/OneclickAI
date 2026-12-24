@@ -95,11 +95,28 @@ private actor TestDeviceModel: DeviceTextModel {
     try await waitForAppState { workbench.result == "Some" }
     workbench.stop()
     #expect(workbench.result == "Some" && !workbench.isRunning && workbench.stopped)
+    #expect(workbench.resultForCopy() == nil && !workbench.useResultAsInput())
+    #expect(workbench.input == "Keep this.")
+
+    // Native selection still lets the user keep just the text they chose.
+    let scroll = NativeTextPane.makeScrollView()
+    scroll.frame = NSRect(x: 0, y: 0, width: 400, height: 260)
+    NativeTextPane(text: workbench.result, monospaced: false).apply(to: scroll)
+    let view = try #require(scroll.documentView as? NSTextView)
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    view.setSelectedRange(NSRange(location: 0, length: 2))
+    #expect(view.isSelectable && !view.isEditable)
+    #expect(view.selectedRange() == NSRange(location: 0, length: 2))
+    #expect(view.writeSelection(to: board, types: view.writablePasteboardTypes))
+    #expect(board.string(forType: .string) == "So")
+
     workbench.runOnDevice(agent: AIAgent.defaults[0])
     try await waitForAppState { workbench.result == "Some" }
     workbench.select(.local)
     try await waitForAppState { workbench.result == "Keep this." }
     #expect(workbench.issue == nil && !workbench.isRunning)
+    #expect(workbench.resultForCopy() == "Keep this.")
 }
 
 @MainActor

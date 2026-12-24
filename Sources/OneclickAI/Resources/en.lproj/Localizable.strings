@@ -867,3 +867,5 @@
 "查看完整改动" = "Show full edit";
 "查看完整改动 (⌘I)" = "Show full edit (⌘I)";
 "此处没有文本" = "No text here";
+"预览" = "Preview";
+"结果未完成。按 ⌘↩ 重试，或选中文字按 ⌘C 复制。" = "Incomplete result. Press ⌘↩ to retry, or select text and press ⌘C to copy.";

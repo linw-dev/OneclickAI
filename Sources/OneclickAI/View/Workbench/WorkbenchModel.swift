@@ -69,9 +69,8 @@ final class WorkbenchModel: ObservableObject {
         guard mode != next, readyForAction() else { return }
         statusCheck += 1
         if next == .compare {
-            let complete = !isRunning && !isPreparing && !stopped && issue == nil
             comparison.prepare(original: showingExample ? "" : input,
-                               revision: showingExample || !complete ? "" : result)
+                               revision: !showingExample && hasCompletedResult ? result : "")
             stop()
             mode = .compare
             return
@@ -97,9 +96,25 @@ final class WorkbenchModel: ObservableObject {
         let monospaced: Bool
     }
 
+    // Partial output stays selectable, but whole-result actions require a successful finish.
+    var hasCompletedResult: Bool {
+        mode != .compare && !result.isEmpty && !isRunning && !isPreparing && !stopped && issue == nil
+    }
+
     var hasCompletedChanges: Bool {
-        mode != .compare && !isRunning && !isPreparing && !stopped && issue == nil
-            && !result.isEmpty && !WorkbenchText.equal(input, result)
+        hasCompletedResult && !WorkbenchText.equal(input, result)
+    }
+
+    func resultForCopy() -> String? {
+        guard hasCompletedResult, readyForAction() else { return nil }
+        return result
+    }
+
+    @discardableResult
+    func useResultAsInput() -> Bool {
+        guard hasCompletedChanges, readyForAction() else { return false }
+        replaceInput(with: result)
+        return true
     }
 
     func reviewResult() -> ResultReview? {

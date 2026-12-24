@@ -91,8 +91,10 @@ struct WorkbenchView: View {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { copied = false }
         }
-        .onChange(of: model.result) { _ in copied = false }
-        .onChange(of: model.generation) { _ in review = nil }
+        .onChange(of: model.generation) { _ in
+            copied = false
+            review = nil
+        }
         .sheet(item: $review) { request in
             DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced) {
                 if model.acceptResult($0, from: request) { editor.focus() }
@@ -322,9 +324,11 @@ struct WorkbenchView: View {
     }
 
     private var output: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let title = !model.result.isEmpty && !model.hasCompletedResult ? tr("预览") : tr("结果")
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Label(tr("结果"), systemImage: "checkmark.circle").font(.headline)
+                Label(title, systemImage: model.hasCompletedResult ? "checkmark.circle" : "text.alignleft")
+                    .font(.headline)
                 if !model.changeSummary.isEmpty {
                     Text(model.changeSummary)
                         .font(.callout.monospacedDigit())
@@ -335,13 +339,12 @@ struct WorkbenchView: View {
                 if model.stopped { Text(tr("已停止")).font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button {
-                    model.replaceInput(with: model.result)
-                    editor.focus()
+                    if model.useResultAsInput() { editor.focus() }
                 } label: {
                     Label(tr("用作原文"), systemImage: "arrow.turn.up.left")
                 }
                 .buttonStyle(.borderless)
-                .disabled(model.result.isEmpty || model.isRunning || WorkbenchText.equal(model.input, model.result))
+                .disabled(!model.hasCompletedChanges)
             }
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -354,7 +357,12 @@ struct WorkbenchView: View {
                         .foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
                         .padding(.horizontal, 14).padding(.top, 10)
                 }
-                NativeTextPane(text: model.result, monospaced: isJSON)
+                if model.stopped {
+                    Text(tr("结果未完成。按 ⌘↩ 重试，或选中文字按 ⌘C 复制。"))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .padding(.horizontal, 14).padding(.top, 10)
+                }
+                NativeTextPane(text: model.result, monospaced: isJSON, label: title)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
@@ -385,15 +393,15 @@ struct WorkbenchView: View {
                     .disabled(!supported)
                 }
                 Button {
-                    guard model.readyForAction() else { return }
-                    copied = PasteboardManager.shared.copy(model.result)
+                    guard let text = model.resultForCopy() else { return }
+                    copied = PasteboardManager.shared.copy(text)
                     copyFailed = !copied
                 } label: {
                     Label(copied ? tr("已复制") : tr("复制结果"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .buttonStyle(.borderedProminent)
-                .disabled(model.result.isEmpty)
+                .disabled(!model.hasCompletedResult)
                 .help(tr("复制结果 (⇧⌘C)"))
             }
             .font(.callout)
