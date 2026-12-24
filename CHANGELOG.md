@@ -17,7 +17,7 @@ Keep the improved wording and the original meeting time. Open **Compare** with *
 
 - Skip matching edges in long drafts and keep distant edits separate. Reuse UTF-16 lengths for preview ranges and avoid rebuilding an unchanged draft. 优化长稿局部修改、首屏排版和重复审阅。很长的单行文本仍可能需要明显的排版时间。
 - Locate invalid JSON using byte and UTF-16 offsets. Remove a trailing comma in one undoable edit. Reduce memory for deduplication and speed up mixed-script line joining. [Measurements and limits](docs/PERFORMANCE.md) · [原始数据](docs/benchmarks-v1.3.0.csv)
-- Improve the initial display of joined emoji on long JSON lines. TextKit can still draw some sequences differently after edits or undo, or in multiline text. 长行首次载入时的表情连字显示有所改善。继续编辑、撤销或处理多段文字时，个别连字的显示仍可能变化。
+- Fix split UTF-16 surrogate pairs during lazy TextKit layout. Joined emoji now render consistently in the tested long lines, multiline edits, undo, redo and streamed appends. 修复分批排版时表情连字显示不一致的问题，已覆盖长行、多段编辑、撤销、重做与追加文本。
 
 ### Reliability and privacy · 可靠性与隐私
 

@@ -86,15 +86,22 @@ Run these on macOS from the same checkout. The [raw output](benchmarks-v1.3.0.tx
 make benchmark-text benchmark-stream benchmark
 ```
 
-The [app benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift) compare operations in the **same v1.3.0 Release build**. On 768,000 bytes of mixed text, capturing and refreshing the native editor took 26.529 ms holding the TextKit string directly and 0.595 ms using a bulk snapshot. On 118,528 mixed bytes with 64 edits, a full TextKit update took 16.001 ms and updating one choice took 0.351 ms. These timings use a detached editor and exclude window drawing and scrolling.
+The [app benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift) compare update strategies in the **same v1.3.0 Release build**. These detached editor measurements exclude window drawing and scrolling.
 
-Window layout still matters. In a separate hidden-window check, editing near the start of a roughly 256 KiB, single-line JSON string with Chinese text, Latin text and emoji took about 314 ms. Near the end it took about 3 ms. The starting document was 262,142 bytes. For each position, four processes each warmed up once and then replaced a selection eight times in a 540 × 320 pt editor. The medians include native editing, refreshing and two offscreen renders per edit. Initial loading now requests the full paragraph's glyphs for long single-line JSON with supplementary characters. After edits or undo, or with multiple paragraphs, TextKit can still render some joined emoji differently. The checked text and UTF-16 selection offsets stayed intact.
+| Mixed text | Reference | Time (ms) | Alternative | Time (ms) |
+| --- | --- | ---: | --- | ---: |
+| Capture and refresh 768,000 bytes | Direct TextKit string | 27.171 | Bulk snapshot | 0.608 |
+| Update 118,528 bytes with 64 edits | Redraw all | 17.321 | Update one choice | 0.353 |
 
-实测约 256 KiB 的单行中英文混排 JSON，靠前编辑中位约 314 毫秒，靠后约 3 毫秒。该补充检查在隐藏窗口中进行，每个位置共 32 次，计入原生编辑、刷新和离屏绘制。长单行 JSON 首次载入时会尽量保持表情连字的显示。继续编辑、撤销或处理多段文字时，个别连字的显示仍可能变化。本次核对的正文和 UTF-16 选区一致。
+**Long single lines still take time to lay out.** In a separate hidden-window check, editing a 262,142-byte, single-line JSON string containing Chinese, Latin text and emoji took **336.2 ms near the start**, 117.1 ms in the middle and **3.35 ms near the end**. For each position, four processes each warmed up once and replaced a selection eight times in a 540 × 320 pt editor. The medians include native editing, refreshing and two offscreen renders per edit.
 
-The stream replay and small text fixtures compare against **v1.1.0**. Decoding 2,048 structured previews of a 50 KiB reply took 994.994 ms → 7.039 ms. The same plain text took 5.086 ms → 5.055 ms. The replay checks each preview. Most of the structured improvement was already in v1.2.0.
+[NativeTextPane](../Sources/OneclickAI/View/Workbench/NativeTextPane.swift) now checks the edges of each glyph batch for split UTF-16 surrogate pairs. [Regression tests](../Tests/OneclickAITests/NativeTextPaneLayoutTests.swift) cover loading, editing, undo, redo and appending to a read-only result. This is a display fix. The same hidden-window check before the fix took 330.2 ms near the start and 3.32 ms near the end. Both measurements use development snapshots of v1.3.0. Font and system versions can change the results.
 
-上方 TextKit 两种更新方式的对照采用同一个 v1.3.0 构建，未计入滚动及窗口绘制。流式解码与小文本基准的对照版本是 v1.1.0，普通文本流基本持平，结构化回复的主要提升在 v1.2.0 就已经实现。
+上表对比同一 v1.3.0 构建中的两种更新方式，未计入滚动和窗口绘制。另用隐藏窗口实测约 256 KiB 的单行混排 JSON，每个位置编辑 32 次，计入刷新和离屏绘制。开头、中间和末尾分别约为 336、117 和 3.35 毫秒。分批排版时补全被拆开的 UTF-16 代理对，改善了多段文字、修改和撤销后的表情显示。这项修复在本组测试中略增耗时。
+
+The stream replay and small text fixtures compare against **v1.1.0**. Decoding 2,048 structured previews of a 50 KiB reply took 1,012.178 ms → 7.285 ms. The same plain text took 5.170 ms → 5.263 ms. The replay checks each preview. Most of the structured improvement was already in v1.2.0.
+
+流式解码与小文本基准的对照版本是 v1.1.0。普通文本流略慢，结构化回复的主要提升在 v1.2.0 就已经实现。这里仅计算本机解码，模型与网络等待另计。
 
 ## Stability checks · 持续回放
 
