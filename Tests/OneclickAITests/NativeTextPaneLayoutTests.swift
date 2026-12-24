@@ -132,8 +132,8 @@ func openingLongJSONShapesRepeatedEmojiConsistently(focused: Bool) throws {
         manager.ensureLayout(for: container)
         let reference = glyphs(0)
         try #require(!reference.isEmpty)
-        let same = (1..<count).allSatisfy { glyphs($0) == reference }
-        #expect(same)
+        let mismatch = (1..<count).first { glyphs($0) != reference }
+        #expect(mismatch == nil, "Replaced \(prior.utf16.count) UTF-16 units with \(next.utf16.count)")
         #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), next))
         if focused { #expect(window?.firstResponder === view) }
     }

@@ -195,9 +195,14 @@ struct NativeTextPane: NSViewRepresentable {
         }
 
         func shapeIfReady() {
-            guard let range = pendingParagraph, textStorage?.length == range.length else { return }
+            guard let range = pendingParagraph, textStorage?.length == range.length,
+                  let manager = layoutManager else { return }
             pendingParagraph = nil
-            layoutManager?.ensureGlyphs(forCharacterRange: range)
+            // On some AppKit releases the caret already generated the first
+            // batch before this callback. ensureGlyphs alone would retain it.
+            manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+            manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            manager.ensureGlyphs(forCharacterRange: range)
         }
 
         override func updateInsertionPointStateAndRestartTimer(_ restart: Bool) {

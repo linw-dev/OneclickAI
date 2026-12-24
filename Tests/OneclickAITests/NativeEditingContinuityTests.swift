@@ -6,10 +6,15 @@ import Testing
 private struct DraftPane {
     let scroll = NativeTextPane.makeScrollView()
     let coordinator = NativeTextPane.Coordinator()
+    let window: NSWindow
     let view: NSTextView
 
     init(_ text: String, editor: NativeTextPane.Editor) throws {
-        scroll.frame = NSRect(x: 0, y: 0, width: 450, height: 220)
+        let area = NSRect(x: 0, y: 0, width: 450, height: 220)
+        window = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = scroll
+        window.setContentSize(area.size)
         view = try #require(scroll.documentView as? NSTextView)
         view.delegate = coordinator
         coordinator.editor = editor
@@ -19,16 +24,23 @@ private struct DraftPane {
         scroll.layoutSubtreeIfNeeded()
     }
 
-    func visibleCharacters() throws -> NSRange {
-        let manager = try #require(view.layoutManager)
-        let container = try #require(view.textContainer)
+    func visibleCharacters() -> NSRange {
+        scroll.layoutSubtreeIfNeeded()
+        guard let manager = view.layoutManager, let container = view.textContainer,
+              !view.visibleRect.isEmpty else { return NSRange() }
         let rect = view.visibleRect.offsetBy(dx: -view.textContainerOrigin.x, dy: -view.textContainerOrigin.y)
         let glyphs = manager.glyphRange(forBoundingRect: rect, in: container)
         return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
     }
 
+    func shows(_ index: Int) -> Bool {
+        NSLocationInRange(index, visibleCharacters())
+    }
+
     func close() {
         NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+        window.contentView = nil
+        window.close()
     }
 }
 
@@ -45,8 +57,11 @@ private struct DraftPane {
     first.view.scrollRangeToVisible(end)
     second.view.setSelectedRange(end)
     second.view.scrollRangeToVisible(end)
+    // On older AppKit versions the viewport can start moving before the
+    // requested text is visible. Save the position a reader would see.
+    try await waitForAppState { first.shows(end.location) && second.shows(end.location) }
     try #require(first.view.visibleRect.minY > 0 && second.view.visibleRect.minY > 0)
-    let visible = try first.visibleCharacters()
+    let visible = first.visibleCharacters()
     let reading = visible.location + visible.length / 2
     first.close()
     second.close()
@@ -59,10 +74,10 @@ private struct DraftPane {
         b.close()
     }
     #expect(a.view.selectedRange() == start && b.view.selectedRange() == end)
-    try await waitForAppState { a.view.visibleRect.minY > 0 && b.view.visibleRect.minY > 0 }
+    try await waitForAppState { a.shows(reading) && b.shows(end.location) }
+    #expect(a.view.visibleRect.minY > 0 && b.view.visibleRect.minY > 0)
     #expect(a.view.selectedRange() == start && b.view.selectedRange() == end)
-    #expect(try NSLocationInRange(reading, a.visibleCharacters()))
-    #expect(try NSLocationInRange(end.location, b.visibleCharacters()))
+    #expect(a.shows(reading) && b.shows(end.location))
 }
 
 @MainActor
@@ -105,6 +120,7 @@ private struct DraftPane {
     await withCheckedContinuation { continuation in
         DispatchQueue.main.async { continuation.resume() }
     }
+    try await waitForAppState { second.shows(next.location) && second.view.visibleRect.minY == 0 }
     #expect(second.view.selectedRange() == next && second.view.visibleRect.minY == 0)
 }
 
