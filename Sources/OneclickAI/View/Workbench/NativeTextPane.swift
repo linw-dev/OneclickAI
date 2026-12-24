@@ -65,8 +65,10 @@ struct NativeTextPane: NSViewRepresentable {
         private(set) var replacingAll = false
 
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            replacingAll = range.location == 0 && range.length > 0 && range.length == view.textStorage?.length
-                && replacementString != nil && !view.hasMarkedText()
+            // An IME can commit a selection by removing all marked text,
+            // then inserting the confirmed string into the now-empty view.
+            replacingAll = range.location == 0 && range.length == view.textStorage?.length
+                && replacementString != nil && (range.length > 0 || replacingAll)
             return true
         }
 

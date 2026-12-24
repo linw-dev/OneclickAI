@@ -258,3 +258,76 @@ import Testing
     #expect(model.input == "Important note" && !model.canRestore)
     model.stop()
 }
+
+@MainActor
+@Test func nativeUndoRestoresOnlyGenuineSampleLabels() throws {
+    for side in [DraftComparison.Side.original, .revision] {
+        for replaceAll in [false, true] {
+            let model = DraftComparison()
+            let text = model.pair[side]
+            let editor = side == .original ? model.originalEditor : model.revisionEditor
+            let scroll = NativeTextPane.makeScrollView()
+            let view = try #require(scroll.documentView as? NSTextView)
+            let coordinator = NativeTextPane.Coordinator()
+            view.delegate = coordinator
+            coordinator.editor = editor
+            editor.view = view
+            defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+            NativeTextPane(text: text, monospaced: false, editor: editor) {
+                model.edit($0, side: side, replacingAll: editor.replacingAll)
+            }.apply(to: scroll, coordinator: coordinator)
+            let length = text.utf16.count
+            let target = replaceAll ? NSRange(location: 0, length: length) : NSRange(location: length, length: 0)
+            view.insertText("!", replacementRange: target)
+            #expect(!model.pair.samples.contains(side))
+            coordinator.undo.undo()
+            #expect(model.pair.samples.contains(side) && model.pair[side] == text)
+            #expect(model.pair.isSample == !replaceAll)
+            coordinator.undo.redo()
+            #expect(!model.pair.samples.contains(side))
+            coordinator.undo.undo()
+            if !replaceAll {
+                model.edit("New draft", side: side.opposite, replacingAll: true)
+                #expect(model.pair[side].isEmpty && model.pair.samples.isEmpty)
+            }
+        }
+    }
+    let sample = DraftComparison.Pair.sample
+    let imported = DraftComparison()
+    imported.prepare(original: sample.original, revision: sample.revision)
+    #expect(imported.pair.samples.isEmpty)
+    imported.edit("Revision", side: .revision, replacingAll: true)
+    #expect(imported.pair.original == sample.original && imported.pair.samples.isEmpty)
+}
+
+@MainActor
+@Test func wholeSampleReplacementCommitsTheFinalInputMethodText() throws {
+    for confirmByUnmarking in [false, true] {
+        let model = DraftComparison()
+        let editor = model.revisionEditor
+        let scroll = NativeTextPane.makeScrollView()
+        let view = try #require(scroll.documentView as? NSTextView)
+        let coordinator = NativeTextPane.Coordinator()
+        view.delegate = coordinator
+        coordinator.editor = editor
+        editor.view = view
+        defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+        let sample = model.pair.revision
+        NativeTextPane(text: sample, monospaced: false, editor: editor) {
+            model.edit($0, side: .revision, replacingAll: editor.replacingAll)
+        }.apply(to: scroll, coordinator: coordinator)
+        let entire = NSRange(location: 0, length: sample.utf16.count)
+        view.setMarkedText("p", selectedRange: NSRange(location: 1, length: 0), replacementRange: entire)
+        view.setMarkedText("拼音", selectedRange: NSRange(location: 2, length: 0), replacementRange: view.markedRange())
+        #expect(view.hasMarkedText() && model.pair.isSample && model.pair.revision == sample)
+        if confirmByUnmarking { view.unmarkText() }
+        else { view.insertText("拼音", replacementRange: view.markedRange()) }
+        #expect(model.pair.original.isEmpty && model.pair.samples.isEmpty)
+        #expect(model.pair.revision == "拼音" && !view.hasMarkedText())
+    }
+    let model = DraftComparison()
+    let original = model.pair.original
+    model.edit(original, side: .original, replacingAll: true)
+    model.edit("New revision", side: .revision, replacingAll: true)
+    #expect(model.pair.original == original && model.pair.samples.isEmpty)
+}

@@ -15,6 +15,9 @@ final class DraftComparison: ObservableObject {
         var original: String
         var revision: String
         var samples = Set<Side>()
+        // Remember only samples that this editor can bring back with native
+        // undo. An imported document that happens to match a demo is user text.
+        var editedSamples = [Side: String]()
         var isSample: Bool { samples.count == 2 }
 
         static var sample: Self {
@@ -29,6 +32,7 @@ final class DraftComparison: ObservableObject {
             get { side == .original ? original : revision }
             set {
                 samples.remove(side)
+                editedSamples.removeValue(forKey: side)
                 if side == .original { original = newValue } else { revision = newValue }
             }
         }
@@ -69,11 +73,22 @@ final class DraftComparison: ObservableObject {
     }
 
     func edit(_ text: String, side: Side, replacingAll: Bool = false) {
-        guard !WorkbenchText.equal(pair[side], text) else { return }
+        // Selecting all and pasting the same text is still an explicit import.
+        guard (replacingAll && pair.samples.contains(side)) || !WorkbenchText.equal(pair[side], text) else { return }
         // Replacing an entire example (including ⌘A, ⌘V) starts a fresh pair.
         // A smaller edit keeps the other example visibly labelled.
+        let origin = pair.samples.contains(side) ? pair[side] : pair.editedSamples[side]
         var value = replacingAll && pair.isSample ? Pair(original: "", revision: "") : pair
         value[side] = text
+        if let origin {
+            if WorkbenchText.equal(text, origin) {
+                let editor = side == .original ? originalEditor : revisionEditor
+                let undo = editor.view?.undoManager
+                if undo?.isUndoing == true || undo?.isRedoing == true { value.samples.insert(side) }
+            } else {
+                value.editedSamples[side] = origin
+            }
+        }
         // Native undo can return to the exact state after a command.
         // Keep its single checkpoint, but hide it while either draft differs.
         started = true
