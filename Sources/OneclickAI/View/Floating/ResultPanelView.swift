@@ -179,15 +179,20 @@ struct ResultPanelView: View {
                 ProgressView()
                     .controlSize(.small)
                     .tint(.accentColor)
+            } else if model.previewField == .display {
+                Image(systemName: "arrow.right.circle")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: model.statusSymbol)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
             }
 
-            Text(model.statusText)
+            Text(model.previewField == .display ? tr("替换与增添使用写回内容") : model.statusText)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(model.previewField == .display ? Color.primary : Color.secondary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 10)
@@ -203,7 +208,8 @@ struct ResultPanelView: View {
     }
 
     private var inlinePromptEditor: some View {
-        HStack(spacing: 0) {
+        let submit = model.command(.submit)
+        return HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "square.and.pencil")
                     .font(.system(size: 11, weight: .semibold))
@@ -219,13 +225,9 @@ struct ResultPanelView: View {
                 .font(.system(size: 12.5))
                 .focused($isInlinePromptFocused)
                 .accessibilityLabel(tr("修改或更正生成结果"))
-                .onSubmit {
-                    model.submitInlinePrompt()
-                }
+                .onSubmit { submit() }
 
-                Button {
-                    model.submitInlinePrompt()
-                } label: {
+                Button(action: submit) {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(
@@ -549,9 +551,7 @@ struct ResultPanelView: View {
             .shadow(color: Color.accentColor.opacity(isFreshlyAdopted ? 0.22 : 0.10), radius: isFreshlyAdopted ? 10 : 5, y: 0)
             .scaleEffect(isFreshlyAdopted && !reduceMotion ? 1.05 : 1)
         } else if canAdopt {
-            Button {
-                model.adoptServiceGroup(id: group.id)
-            } label: {
+            Button(action: model.command(.adopt(group.id))) {
                 Text(tr("采用此结果"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -574,20 +574,22 @@ struct ResultPanelView: View {
 
     private var primaryAction: some View {
         ResultActionButton(title: model.primaryActionTitle, prominent: true, inColumn: usesSideActionColumn,
-                           enabled: model.actionsEnabled, action: model.performPrimaryAction)
+                           enabled: model.actionsEnabled, action: model.command(.primary))
+            .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
     }
 
     @ViewBuilder
     private var secondaryAction: some View {
         if let title = model.secondaryActionTitle, model.onSecondaryAction != nil {
             ResultActionButton(title: title, inColumn: usesSideActionColumn,
-                               enabled: model.actionsEnabled, action: model.performSecondaryAction)
+                               enabled: model.actionsEnabled, action: model.command(.secondary))
+                .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
         }
     }
 
     private var copyAction: some View {
         ResultActionButton(title: model.copyTitle, inColumn: usesSideActionColumn,
-                           enabled: model.canCopy, action: model.copyActiveResult)
+                           enabled: model.canCopy, action: model.command(.copy))
     }
 
     private var actionRail: some View {
@@ -754,11 +756,7 @@ struct ResultPanelView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if model.canCompare {
-                let snapshot = model.snapshotID
-                let group = model.activeServiceGroup?.id
-                Button {
-                    model.compareResult(from: snapshot, group: group)
-                } label: {
+                Button(action: model.command(.compare)) {
                     Label(model.previewField == nil ? tr("对比") : tr("对比回填内容"), systemImage: "rectangle.split.2x1")
                         .font(.caption).fixedSize()
                 }
@@ -766,9 +764,7 @@ struct ResultPanelView: View {
             }
 
             if model.phase == .loading, model.actionsEnabled {
-                Button {
-                    model.onActionExecuted?()
-                } label: {
+                Button(action: model.command(.stop)) {
                     Label(tr("停止"), systemImage: "stop.fill").font(.caption)
                 }
                 .help(tr("停止生成，保留当前结果"))

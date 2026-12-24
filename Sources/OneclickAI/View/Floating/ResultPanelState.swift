@@ -10,7 +10,8 @@ struct ResultPanelServiceGroup: Identifiable, Hashable {
     var id: UUID
     var serviceName: String
     var providerName: String?
-    var contentText: String
+    let contentText: String
+    private let containsText: Bool
     var isPrimary: Bool
     var isError: Bool
     var isStreaming: Bool
@@ -18,7 +19,7 @@ struct ResultPanelServiceGroup: Identifiable, Hashable {
     var keptPartial = false
 
     var hasOutput: Bool {
-        !isError && !isQueued && contentText.contains { !$0.isWhitespace }
+        !isError && !isQueued && containsText
     }
 
     var displayText: String {
@@ -39,6 +40,8 @@ struct ResultPanelServiceGroup: Identifiable, Hashable {
         self.serviceName = serviceName
         self.providerName = providerName
         self.contentText = contentText
+        // Multiple buttons and layout passes consult this immutable response.
+        containsText = contentText.contains { !$0.isWhitespace }
         self.isPrimary = isPrimary
         self.isError = isError
         self.isStreaming = isStreaming
@@ -186,14 +189,16 @@ final class ResultPanelState: ObservableObject {
         self.clipboard = clipboard
     }
 
-    var canCopy: Bool { activeResultText.contains { !$0.isWhitespace } }
+    var canCopy: Bool {
+        serviceGroups.isEmpty ? activeResultText.contains { !$0.isWhitespace } : activeServiceGroup != nil
+    }
 
     private var expandsServiceGroupsByDefault: Bool {
         UserDefaultsStore.shared.bool(for: PreferenceKeys.resultWindowExpandGroupsByDefault, default: true)
     }
 
     var actionsEnabled: Bool {
-        activeActionText.contains { !$0.isWhitespace }
+        serviceGroups.isEmpty ? activeActionText.contains { !$0.isWhitespace } : activeServiceGroup != nil
     }
 
     var showsInlinePromptEditor: Bool {
@@ -214,7 +219,8 @@ final class ResultPanelState: ObservableObject {
     }
 
     var activeResultText: String {
-        if let activeServiceGroup { return activeServiceGroup.contentText }
+        // The standalone text can still contain the input or a status message.
+        if !serviceGroups.isEmpty { return activeServiceGroup?.contentText ?? "" }
         guard phase == .completed else { return "" }
         return previewField == .writeBack ? actionText : text
     }
@@ -231,11 +237,31 @@ final class ResultPanelState: ObservableObject {
         return !group.isStreaming && !group.keptPartial
     }
 
-    /// Compare the proposed write-back, never the workflow's summary. A
-    /// delayed click must not open a different provider's response.
-    func compareResult(from snapshot: UUID, group: UUID?) {
-        guard snapshot == snapshotID, group == activeServiceGroup?.id, canCompare else { return }
-        onCompare?(activeActionText)
+    enum Command {
+        case primary, secondary, copy, compare, submit, stop, adopt(UUID)
+    }
+
+    /// Tie each rendered button to its request, active provider and field.
+    /// New tokens from the same stream are fine. A new result is not.
+    func command(_ command: Command) -> () -> Void {
+        let request = snapshotID, group = activeServiceGroup?.id
+        let field = previewField, state = phase
+        return { [weak self] in
+            guard let self, request == snapshotID, state == phase,
+                  group == activeServiceGroup?.id, field == previewField else { return }
+            switch command {
+            case .primary: performPrimaryAction()
+            case .secondary: performSecondaryAction()
+            case .copy: copyActiveResult()
+            case .compare:
+                if canCompare { onCompare?(activeActionText) }
+            case .submit:
+                if showsInlinePromptEditor { submitInlinePrompt() }
+            case .stop:
+                if phase == .loading && actionsEnabled { onActionExecuted?() }
+            case .adopt(let id): adoptServiceGroup(id: id)
+            }
+        }
     }
 
     /// Copy follows the visible field. Replace and Append always use the
@@ -356,6 +382,7 @@ final class ResultPanelState: ObservableObject {
     }
 
     func clearContent() {
+        snapshotID = UUID()
         clearAdoptionState()
         previewField = nil
         phase = .loading
@@ -390,6 +417,7 @@ final class ResultPanelState: ObservableObject {
         minimumHeight: CGFloat = ResultPanelState.loadingExpandedMinimumHeight,
         startCollapsed: Bool = false
     ) {
+        snapshotID = UUID()
         previewField = nil
         phase = .loading
         isLoadingExpanded = !startCollapsed
@@ -586,19 +614,20 @@ final class ResultPanelState: ObservableObject {
     }
 
     func performPrimaryAction() {
-        guard actionsEnabled else { return }
-        if phase == .loading {
-            onActionExecuted?()
-        }
-        onPrimaryAction?(activeActionText)
+        performWrite(onPrimaryAction)
     }
 
     func performSecondaryAction() {
-        guard actionsEnabled else { return }
-        if phase == .loading {
-            onActionExecuted?()
-        }
-        onSecondaryAction?(activeActionText)
+        performWrite(onSecondaryAction)
+    }
+
+    private func performWrite(_ action: ((String) -> Void)?) {
+        guard actionsEnabled, let action else { return }
+        let request = snapshotID
+        let text = activeActionText
+        if phase == .loading { onActionExecuted?() }
+        guard request == snapshotID else { return }
+        action(text)
     }
 
     func copyActiveResult() {
@@ -620,9 +649,7 @@ final class ResultPanelState: ObservableObject {
 
     func adoptServiceGroup(id: UUID) {
         guard phase == .completed else { return }
-        guard let selectedGroup = serviceGroups.first(where: { $0.id == id }),
-              !selectedGroup.isError,
-              !selectedGroup.contentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard let selectedGroup = serviceGroups.first(where: { $0.id == id }), selectedGroup.hasOutput else {
             return
         }
 

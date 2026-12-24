@@ -3,6 +3,99 @@ import Testing
 @testable import OneclickAI
 
 @MainActor
+@Test func oldPanelCommandsCannotAffectOtherRequestsFieldsOrProviders() throws {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    try #require(board.setString("Unchanged", forType: .string))
+    let panel = ResultPanelState(clipboard: PasteboardManager(pasteboard: board))
+    let first = ResultPanelServiceGroup(serviceName: "A", contentText: "First", isPrimary: true)
+    let other = ResultPanelServiceGroup(serviceName: "B", contentText: "Second")
+    var events: [String] = []
+    var result = ResultPanelModel(
+        title: "Rewrite", subtitle: "A", text: first.contentText, statusText: "Ready", statusSymbol: "sparkles",
+        inlinePromptPlaceholder: "Refine", onInlinePromptSubmit: { events.append($0 + " " + $1) },
+        primaryActionTitle: "Replace", onPrimaryAction: { events.append("Replace " + $0) },
+        secondaryActionTitle: "Append", onSecondaryAction: { events.append("Append " + $0) },
+        onCompare: { events.append("Compare " + $0) }, onClose: {}, serviceGroups: [first, other])
+    panel.apply(snapshot: result)
+    let buttons: [ResultPanelState.Command] = [.primary, .secondary, .copy, .compare, .submit, .adopt(other.id)]
+    let old = buttons.map(panel.command)
+    panel.apply(snapshot: result)
+    panel.inlinePromptText = "Check"
+    for run in old { run() }
+    #expect(events.isEmpty && panel.activeResultText == "First" && panel.inlinePromptText == "Check")
+    let controls = buttons.map(panel.command)
+    panel.command(.adopt(other.id))()
+    for run in controls { run() }
+    #expect(events.isEmpty && panel.activeResultText == "Second" && board.string(forType: .string) == "Unchanged")
+    for run in buttons.prefix(5).map(panel.command) { run() }
+    #expect(events == ["Replace Second", "Append Second", "Compare Second", "Check Second"])
+    #expect(board.string(forType: .string) == "Second")
+
+    result.serviceGroups = []
+    result.actionText = "Write-back"
+    panel.apply(snapshot: result)
+    let previous = buttons.map(panel.command)
+    panel.preview(.writeBack)
+    for run in previous { run() }
+    #expect(events.count == 4 && board.string(forType: .string) == "Second")
+    panel.command(.primary)()
+    #expect(events.last == "Replace Write-back")
+    panel.clearContent()
+}
+
+@MainActor
+@Test func panelButtonsFollowNewTokensButNeverAnotherRequestToTheSameProvider() {
+    let panel = ResultPanelState()
+    let id = UUID()
+    var written = [String](), stops = 0
+    func begin() {
+        panel.configureLoading(title: "A", subtitle: "Test", summaryText: "Example",
+                               statusText: "Waiting", isPinned: false, actionLayout: .bottomBar,
+                               preferredWidth: 480, maxPanelHeight: 520)
+        panel.onPrimaryAction = { written.append($0) }
+        panel.onActionExecuted = { [weak panel] in
+            stops += 1
+            panel?.keepPartialResult()
+        }
+        panel.upsertServiceGroup(id: id, serviceName: "Test", contentText: "Partial", order: 0, isStreaming: true)
+    }
+    begin()
+    let staleWrite = panel.command(.primary), staleStop = panel.command(.stop)
+    begin()
+    staleWrite()
+    staleStop()
+    #expect(stops == 0 && written.isEmpty && panel.phase == .loading)
+    let currentWrite = panel.command(.primary)
+    panel.upsertServiceGroup(id: id, serviceName: "Test", contentText: "Partial text", order: 0, isStreaming: true)
+    currentWrite()
+    currentWrite()
+    #expect(written == ["Partial text"] && stops == 1 && panel.phase == .completed)
+    begin()
+    panel.onActionExecuted = { [weak panel] in panel?.clearContent() }
+    panel.command(.primary)()
+    #expect(written == ["Partial text"])
+}
+
+@MainActor
+@Test func unavailableProviderRowsCannotExposeTheSourceAsAResult() {
+    let panel = ResultPanelState()
+    var pending = ResultPanelServiceGroup(serviceName: "A", contentText: "Queued")
+    pending.isQueued = true
+    let failed = ResultPanelServiceGroup(serviceName: "B", contentText: "Unavailable", isError: true)
+    let blank = ResultPanelServiceGroup(serviceName: "C", contentText: "\t\r\n\u{a0} ")
+    panel.apply(snapshot: .init(
+        title: "Rewrite", subtitle: "A", text: "Input", statusText: "Waiting", statusSymbol: "sparkles",
+        primaryActionTitle: "Replace", onPrimaryAction: { _ in Issue.record("Unexpected output") },
+        secondaryActionTitle: nil, onSecondaryAction: nil, onClose: {}, serviceGroups: [failed, pending, blank]))
+    panel.command(.adopt(pending.id))()
+    panel.command(.primary)()
+    #expect(panel.activeResultText.isEmpty && panel.activeActionText.isEmpty)
+    #expect(!panel.actionsEnabled && !panel.canCopy && panel.recentlyAdoptedGroupID == nil)
+    panel.clearContent()
+}
+
+@MainActor
 @Test func copiedFeedbackTracksOnlyTheCopiedCandidate() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
@@ -106,11 +199,11 @@ import Testing
         onClose: {}, serviceGroups: [first, second])
     panel.apply(snapshot: panelModel)
     #expect(panel.canCompare)
-    let firstSnapshot = panel.snapshotID
+    let compareFirst = panel.command(.compare)
     panel.adoptServiceGroup(id: second.id)
-    panel.compareResult(from: firstSnapshot, group: first.id)
+    compareFirst()
     #expect(exports == 0)
-    panel.compareResult(from: firstSnapshot, group: second.id)
+    panel.command(.compare)()
     #expect(exports == 1 && workbench.mode == .compare)
     #expect(workbench.comparison.pair.original.utf8.elementsEqual(original.utf8))
     #expect(workbench.comparison.pair.revision.utf8.elementsEqual(second.contentText.utf8))
@@ -118,7 +211,7 @@ import Testing
     workbench.comparison.undo()
     #expect(workbench.comparison.pair.original == "A" && workbench.comparison.pair.revision == "B")
     panel.apply(snapshot: panelModel)
-    panel.compareResult(from: firstSnapshot, group: first.id)
+    compareFirst()
     #expect(exports == 1 && board.changeCount == stamp)
     panel.clearContent()
     #expect(!panel.canCompare)
@@ -138,7 +231,7 @@ import Testing
     for field in [ResultPanelState.OutputField.display, .writeBack] {
         panel.preview(field)
         #expect(panel.canCompare)
-        panel.compareResult(from: panel.snapshotID, group: nil)
+        panel.command(.compare)()
     }
     #expect(exported.count == 2 && exported.allSatisfy { $0.utf8.elementsEqual(body.utf8) })
     snapshot.actionText = " "
@@ -155,7 +248,7 @@ import Testing
     panel.upsertServiceGroup(id: id, serviceName: "Preview", contentText: "live", order: 0, isStreaming: true)
     #expect(!panel.canCompare)
     panel.keepPartialResult()
-    panel.compareResult(from: panel.snapshotID, group: id)
+    panel.command(.compare)()
     #expect(!panel.canCompare && exported.count == 2)
 }
 

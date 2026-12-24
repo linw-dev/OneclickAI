@@ -915,4 +915,5 @@
 "在工作台使用此工具，不读取其他应用的选区。" = "Use this tool in the workbench without reading another app’s selection.";
 "在本机处理其他应用的选区，先预览结果。" = "Process the selected text locally and preview the result.";
 "对比回填内容" = "Compare write-back";
+"替换与增添使用写回内容" = "Edits use Write-back";
 "在工作台对比原文和将要回填的内容，不修改原应用。" = "Compare the original and proposed write-back in the workbench. The source stays unchanged.";
