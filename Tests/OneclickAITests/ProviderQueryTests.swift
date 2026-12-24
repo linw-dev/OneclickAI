@@ -203,3 +203,56 @@ func comparisonLimitsConcurrencyAndKeepsPriorityOrder(configured: Int) async thr
     model.run(agent: agent, service: service, session: transport.session)
     #expect(!model.isRunning && transport.calls.isEmpty)
 }
+
+@MainActor
+private final class DelayedProviderPreview {
+    var send: OpenAICompatibleService.Preview?
+    func retain(_ preview: @escaping OpenAICompatibleService.Preview) { send = preview }
+}
+
+@MainActor
+@Test func failedAndCompletedProvidersCannotPublishLatePreviews() async throws {
+    let query = ProviderQuery(agent: AIAgent.defaults[0], services: providers(2), mode: .showFloatingPanel,
+                              compare: false, maximumConcurrent: 1)
+    let delayed = DelayedProviderPreview()
+    var previews = [String]()
+    let bundle = try await query.run("draft", request: { config, _, _, preview in
+        if config.priority == 0 {
+            await delayed.retain(preview)
+            await preview("first preview")
+            throw AIServiceError.emptyResponse
+        }
+        await delayed.send?("failed provider revived during fallback")
+        await delayed.retain(preview)
+        await preview("second preview")
+        return .init(text: "done", service: config, rawText: "done")
+    }, onUpdate: { _, update in
+        if case .preview(let text) = update { previews.append(text) }
+    })
+    delayed.send?("late preview after success")
+    #expect(bundle.primary.applyText == "done")
+    #expect(previews == ["first preview", "second preview"])
+}
+
+@MainActor
+@Test func cancelledProviderCannotSendPreviewsIntoANewPanel() async throws {
+    let query = ProviderQuery(agent: AIAgent.defaults[0], services: providers(1), mode: .showFloatingPanel,
+                              compare: false, maximumConcurrent: 1)
+    let delayed = DelayedProviderPreview()
+    let gate = ReplyGate()
+    var previews = [String]()
+    let task = Task {
+        try await query.run("draft", request: { config, _, _, preview in
+            await delayed.retain(preview)
+            try await gate.wait()
+            return .init(text: "done", service: config, rawText: "done")
+        }, onUpdate: { _, update in
+            if case .preview(let text) = update { previews.append(text) }
+        })
+    }
+    try await waitForAppState { delayed.send != nil }
+    task.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+    delayed.send?("late preview from a different task")
+    #expect(previews.isEmpty)
+}

@@ -61,6 +61,10 @@ struct ProviderQuery: Sendable {
             var ordered = [AIServiceParallelResult?](repeating: nil, count: services.count)
             var finished = 0
             var next = 0
+            // A provider can retain its callback and invoke it from an uncancelled
+            // task. Retire each row before publishing its result or starting a fallback.
+            var previewObservers = [Int: Observer]()
+            defer { previewObservers.removeAll() }
 
             @MainActor func startNext() throws {
                 try Task.checkCancellation()
@@ -68,12 +72,14 @@ struct ProviderQuery: Sendable {
                 next += 1
                 let service = services[index]
                 onUpdate(index, .started)
+                previewObservers[index] = onUpdate
+                let preview: OpenAICompatibleService.Preview = { partial in
+                    if !Task.isCancelled { previewObservers[index]?(index, .preview(partial)) }
+                }
                 group.addTask { [agent] in
                     try Task.checkCancellation()
                     do {
-                        let result = try await request(service, text, agent) { partial in
-                            if !Task.isCancelled { onUpdate(index, .preview(partial)) }
-                        }
+                        let result = try await request(service, text, agent, preview)
                         return Reply(index: index, result: .success(result))
                     } catch {
                         if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
@@ -87,6 +93,7 @@ struct ProviderQuery: Sendable {
             while next < limit { try startNext() }
             while let reply = try await group.next() {
                 try Task.checkCancellation()
+                previewObservers[reply.index] = nil
                 let row: AIServiceParallelResult
                 switch reply.result {
                 case .success(let result):
