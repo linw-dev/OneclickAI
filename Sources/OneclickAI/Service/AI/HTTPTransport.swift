@@ -23,9 +23,35 @@ enum HTTPTransport {
     /// decoded bytes as well, since length can be absent or refer to compressed data.
     static func readBody(
         for request: URLRequest, in session: URLSession, limit: Int = bodyLimit,
-        validate: (HTTPURLResponse) throws -> Void
+        validate: @escaping @Sendable (HTTPURLResponse) throws -> Void
     ) async throws -> Data {
         try Task.checkCancellation()
+        guard limit >= 0 else { throw responseTooLarge }
+        // Task delegates require a foreground session. Only a serial queue
+        // guarantees callback order. Keep the iterator for other sessions.
+        guard session.delegateQueue.maxConcurrentOperationCount == 1, session.delegate != nil,
+              session.configuration.identifier == nil else {
+            return try await readBytes(for: request, in: session, limit: limit, validate: validate)
+        }
+
+        // Buffer chunks in the delegate, never in an unbounded async queue.
+        let (response, result) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let task = session.dataTask(with: request)
+        task.delegate = BodyReceiver(limit: limit, validate: validate, result: result)
+        defer { task.cancel() }
+        try Task.checkCancellation()
+        task.resume()
+        var iterator = response.makeAsyncIterator()
+        let data = try await iterator.next()
+        try Task.checkCancellation()
+        guard let data else { throw AIServiceError.invalidResponse }
+        return data
+    }
+
+    private static func readBytes(
+        for request: URLRequest, in session: URLSession, limit: Int,
+        validate: @Sendable (HTTPURLResponse) throws -> Void
+    ) async throws -> Data {
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
@@ -101,5 +127,61 @@ class EndpointDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
         completionHandler(nil)
+    }
+}
+
+/// Owned by a single URLSession task. Its serial delegate queue is the only
+/// writer. Deliver one complete result, even if cancellation follows a failure.
+private final class BodyReceiver: EndpointDelegate, URLSessionDataDelegate, @unchecked Sendable {
+    private let limit: Int
+    private let validate: @Sendable (HTTPURLResponse) throws -> Void
+    private var result: AsyncThrowingStream<Data, Error>.Continuation?
+    private var buffer: Data?
+
+    init(limit: Int, validate: @escaping @Sendable (HTTPURLResponse) throws -> Void,
+         result: AsyncThrowingStream<Data, Error>.Continuation) {
+        self.limit = limit
+        self.validate = validate
+        self.result = result
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        do {
+            guard result != nil, buffer == nil, let http = response as? HTTPURLResponse else {
+                throw AIServiceError.invalidResponse
+            }
+            try validate(http)
+            guard http.expectedContentLength <= Int64(limit) else { throw HTTPTransport.responseTooLarge }
+            buffer = Data(capacity: max(0, Int(http.expectedContentLength)))
+            completionHandler(.allow)
+        } catch {
+            finish(error)
+            completionHandler(.cancel)
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard let count = buffer?.count else { return }
+        guard data.count <= limit - count else {
+            finish(HTTPTransport.responseTooLarge)
+            dataTask.cancel()
+            return
+        }
+        buffer?.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        finish(error)
+    }
+
+    private func finish(_ error: Error?) {
+        guard let result else { return }
+        self.result = nil
+        defer { buffer = nil }
+        if let error { return result.finish(throwing: error) }
+        guard let buffer else { return result.finish(throwing: AIServiceError.invalidResponse) }
+        result.yield(buffer)
+        result.finish()
     }
 }

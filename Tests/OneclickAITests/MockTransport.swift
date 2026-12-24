@@ -90,7 +90,7 @@ final class MockTransport: @unchecked Sendable {
     var endpoint: String { "https://\(host)/v1" }
     var calls: [Call] { Interceptor.traffic.captured(host) }
 
-    init(_ replies: [Reply]) {
+    init(_ replies: [Reply], delegateQueue: OperationQueue? = nil) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Interceptor.self]
         configuration.urlCache = nil
@@ -100,7 +100,7 @@ final class MockTransport: @unchecked Sendable {
         // delegate. These bounds apply only to the intercepted test session.
         configuration.timeoutIntervalForRequest = 12
         configuration.timeoutIntervalForResource = 20
-        session = URLSession(configuration: configuration, delegate: EndpointDelegate(), delegateQueue: nil)
+        session = URLSession(configuration: configuration, delegate: EndpointDelegate(), delegateQueue: delegateQueue)
         Interceptor.traffic.register(replies, host: host)
     }
 
