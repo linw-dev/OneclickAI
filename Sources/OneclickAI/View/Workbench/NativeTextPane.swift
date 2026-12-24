@@ -218,7 +218,8 @@ struct NativeTextPane: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         let editable = editor != nil
         coordinator?.onEdit = onEdit
-        if view.hasMarkedText(), let rendered = coordinator?.rendered, WorkbenchText.equal(rendered, text) { return }
+        let composing = view.hasMarkedText()
+        if composing, let rendered = coordinator?.rendered, WorkbenchText.equal(rendered, text) { return }
         if view.isEditable != editable { view.isEditable = editable }
         if view.allowsUndo != editable { view.allowsUndo = editable }
         if view.textContainerInset != inset { view.textContainerInset = inset }
@@ -234,6 +235,13 @@ struct NativeTextPane: NSViewRepresentable {
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
         guard !WorkbenchText.equal(previous, text) else { return }
+
+        func attributed(_ value: String) -> NSAttributedString {
+            var attributes = view.typingAttributes
+            attributes[.font] = font
+            attributes[.paragraphStyle] = view.defaultParagraphStyle
+            return NSAttributedString(string: value, attributes: attributes)
+        }
         if !editable, !previous.isEmpty, text.utf8.count > previous.utf8.count,
            WorkbenchText.hasPrefix(text, prefix: previous), let storage = view.textStorage {
             // The new scalar may extend the last grapheme (an accent, emoji
@@ -241,9 +249,7 @@ struct NativeTextPane: NSViewRepresentable {
             let suffix = String(decoding: text.utf8.dropFirst(previous.utf8.count), as: UTF8.self)
             let selection = view.selectedRange()
             // Plain replacement would inherit the last glyph's fallback face.
-            var attributes = view.typingAttributes
-            attributes[.paragraphStyle] = view.defaultParagraphStyle
-            storage.append(NSAttributedString(string: suffix, attributes: attributes))
+            storage.append(attributed(suffix))
             if view.selectedRange() != selection { view.setSelectedRange(selection) }
             return
         }
@@ -253,16 +259,30 @@ struct NativeTextPane: NSViewRepresentable {
             coordinator?.undo.removeAllActions()
             coordinator?.resetReplacementHistory()
         }
-        // Replacing a whole draft can inherit the old first run's fallback.
+        func resetPosition() {
+            view.setSelectedRange(NSRange())
+            // A text navigation command forces layout even when SwiftUI has
+            // not yet given this pane a width. Move only the viewport.
+            if scroll.contentView.bounds.origin != .zero { view.scroll(.zero) }
+        }
+        // Prevent TextKit from laying out a new draft around the old
+        // selection. Replacing the text can move the caret again.
+        if !previous.isEmpty, !composing { resetPosition() }
+
+        // Inheriting the old first run's fallback and then resetting the font
+        // can leave thousands of extra attribute runs on every subsequent edit.
         let replacingFallback = view.font != font
-        view.string = text
-        if replacingFallback { view.font = font }
+        if replacingFallback, !text.isEmpty, !composing, let storage = view.textStorage {
+            storage.setAttributedString(attributed(text))
+        } else {
+            view.string = text
+            if replacingFallback { view.font = font }
+        }
         if let coordinator, let position, WorkbenchText.equal(position.text, text),
            let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
             position.restore(in: view, coordinator: coordinator)
         } else {
-            view.setSelectedRange(NSRange(location: 0, length: 0))
-            view.scrollToBeginningOfDocument(nil)
+            resetPosition()
         }
     }
 }
