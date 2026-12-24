@@ -305,8 +305,32 @@ public struct DraftReview: Sendable {
         text.utf8.withContiguousStorageIfAvailable { bytes in
             // The UTF-8 view is well formed, so 2- and 3-byte leading
             // bytes always have the indicated continuation bytes.
-            var lines = 0
-            for i in bytes.indices {
+            var lines = 0, offset = 0
+            let raw = UnsafeRawBufferPointer(bytes)
+            // The high bit is set in each zero byte. Clearing the high
+            // bits before adding 127 prevents carries into adjacent bytes.
+            func zero(_ x: UInt64) -> UInt64 {
+                let low: UInt64 = 0x7f7f_7f7f_7f7f_7f7f
+                return ~(((x & low) &+ low) | x | low)
+            }
+            let ones: UInt64 = 0x0101_0101_0101_0101
+            // Classify 8 starting bytes with 2 bytes of lookahead, including
+            // CRLF and Unicode separators that span adjacent blocks.
+            while bytes.count - offset >= 10 {
+                let a = raw.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+                let b = raw.loadUnaligned(fromByteOffset: offset + 1, as: UInt64.self)
+                let c = raw.loadUnaligned(fromByteOffset: offset + 2, as: UInt64.self)
+                // Mask the low bit for 10/11 and 12/13. In a CRLF only
+                // the LF contributes one line.
+                let even = a & ~ones
+                let ascii = zero(even ^ (10 * ones)) | zero(even ^ (12 * ones))
+                let crlf = zero((a ^ (13 * ones)) | (b ^ (10 * ones)))
+                let nel = zero((a ^ (0xc2 * ones)) | (b ^ (0x85 * ones)))
+                let separator = zero((a ^ (0xe2 * ones)) | (b ^ (0x80 * ones)) | ((c | ones) ^ (0xa9 * ones)))
+                lines += ((ascii & ~crlf) | nel | separator).nonzeroBitCount
+                offset += 8
+            }
+            for i in offset..<bytes.count {
                 switch bytes[i] {
                 case 10...12: lines += 1
                 case 13: if i + 1 == bytes.count || bytes[i + 1] != 10 { lines += 1 }

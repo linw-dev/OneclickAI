@@ -102,3 +102,24 @@ private func compare(_ original: String, _ proposal: String) async throws -> Dra
         }
     }
 }
+
+@Test func lineNumbersMatchCharacterBoundariesAtAllWordOffsets() async throws {
+    let separators = ["\r\n", "\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"]
+    // Include near misses with the same UTF-8 prefixes and adjacent CRLFs.
+    let noise = "\u{84}\u{86}\u{2027}\u{202a}\u{200d}☕️\r\r\n\n"
+    for i in 0..<8 {
+        for j in 0..<8 {
+            let head = String(repeating: "x", count: i)
+            let tail = String(repeating: "y", count: j)
+            let prefix = separators.map { head + $0 + tail + noise }.joined()
+            let gap = " and " + String(repeating: "\r\n", count: i) + head + separators[j] + tail + " "
+            let value = try await compare(prefix + "old" + gap + "now", prefix + "new" + gap + "then")
+            let first = 1 + prefix.filter(\.isNewline).count
+            #expect(value.edits.map(\.line) == [first, first + gap.filter(\.isNewline).count])
+            #expect(value.preview().ranges == [
+                NSRange(location: prefix.utf16.count, length: 3),
+                NSRange(location: prefix.utf16.count + 3 + gap.utf16.count, length: 4)
+            ])
+        }
+    }
+}
