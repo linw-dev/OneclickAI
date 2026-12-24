@@ -894,3 +894,13 @@
 "此处没有文本" = "No text here";
 "预览" = "Preview";
 "结果未完成。按 ⌘↩ 重试，或选中文字按 ⌘C 复制。" = "Incomplete result. Press ⌘↩ to retry, or select text and press ⌘C to copy.";
+"打开文件…" = "Open file…";
+"打开原稿 (⌘O)" = "Open original (⌘O)";
+"打开修订稿 (⇧⌘O)" = "Open revision (⇧⌘O)";
+"正在读取文件" = "Reading file";
+"未导入文件" = "File not imported";
+"无法读取所选文件。请检查访问权限，或粘贴文件内容。" = "Couldn’t read the selected file. Check access or paste its contents.";
+"文件超过 128 KiB。请分段粘贴需要对比的内容。" = "This file exceeds 128 KiB. Paste smaller sections to compare.";
+"文件是空的。请选择包含文本的文件。" = "This file is empty. Choose a file containing text.";
+"请选择 UTF-8 纯文本文件。" = "Choose a UTF-8 plain text file.";
+"草稿已更改，未覆盖现有内容。请重新打开文件。" = "The drafts changed. Your edits are intact. Open the file again.";

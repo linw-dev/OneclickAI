@@ -1,5 +1,6 @@
 import OneclickReview
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DraftComparisonView: View {
     @ObservedObject var model: DraftComparison
@@ -29,7 +30,7 @@ struct DraftComparisonView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button {
-                    guard model.pair.status == .ready, ready() else { return }
+                    guard model.pair.status == .ready, model.readingFile == nil, ready() else { return }
                     review = Request(id: model.version, pair: model.pair)
                 } label: {
                     Label(tr("审阅改动  ⇧⌘D"), systemImage: "checklist")
@@ -38,7 +39,7 @@ struct DraftComparisonView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(status != .ready)
+                .disabled(status != .ready || model.readingFile != nil)
             }
         }
         .sheet(item: $review) { request in
@@ -175,6 +176,7 @@ private struct ComparisonEditor: View {
                     Label(tr("超出 128 KiB"), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }
+                DraftFileButton(model: model, side: side, ready: ready)
             }
             .font(.callout).foregroundStyle(.secondary)
             .padding(.horizontal, 16)
@@ -182,5 +184,58 @@ private struct ComparisonEditor: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .workbenchPane(highlighted: focused)
+    }
+}
+
+private struct DraftFileButton: View {
+    @ObservedObject var model: DraftComparison
+    let side: DraftComparison.Side
+    let ready: () -> Bool
+    @ViewState private var choosing = false
+    @ViewState private var version = 0
+    @ViewState private var task: Task<Void, Never>?
+    @ViewState private var failure: DraftFile.Failure?
+
+    var body: some View {
+        let title = side == .original ? tr("打开原稿 (⌘O)") : tr("打开修订稿 (⇧⌘O)")
+        Button {
+            guard model.readingFile == nil, ready() else { return }
+            version = model.version
+            choosing = true
+        } label: {
+            if model.readingFile == side {
+                ProgressView().controlSize(.small).accessibilityLabel(tr("正在读取文件"))
+            } else {
+                Label(tr("打开文件…"), systemImage: "folder")
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(model.readingFile != nil)
+        .keyboardShortcut("o", modifiers: side == .original ? [.command] : [.shift, .command])
+        .accessibilityLabel(model.readingFile == side ? tr("正在读取文件") : title)
+        .help(title)
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [
+            .plainText, .sourceCode, .json, .xml, .commaSeparatedText, .tabSeparatedText, .yaml
+        ]) { result in
+            task = Task { @MainActor [version] in
+                do {
+                    try await model.openFile(try result.get(), side: side, at: version)
+                    let editor = side == .original ? model.originalEditor : model.revisionEditor
+                    editor.focus()
+                } catch {
+                    guard !Task.isCancelled, !(error is CancellationError),
+                          (error as? CocoaError)?.code != .userCancelled else { return }
+                    failure = error as? DraftFile.Failure ?? .unreadable
+                }
+            }
+        }
+        .onDisappear { task?.cancel() }
+        .alert(tr("未导入文件"), isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button(tr("好"), role: .cancel) {}
+        } message: {
+            if let failure { Text(failure.message) }
+        }
     }
 }

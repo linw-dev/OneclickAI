@@ -51,6 +51,7 @@ final class DraftComparison: ObservableObject {
     @Published private(set) var pair = Pair.sample {
         didSet { version += 1 }
     }
+    @Published private(set) var readingFile: Side?
     private(set) var version = 0
     private var previous: (before: Pair, after: Pair)?
     private var started = false
@@ -98,11 +99,38 @@ final class DraftComparison: ObservableObject {
 
     @discardableResult
     func paste(from board: NSPasteboard, side: Side) -> Bool {
+        let expectedVersion = version
         guard let text = board.string(forType: .string), !text.isEmpty else { return false }
+        return (try? importText(text, side: side, at: expectedVersion)) != nil
+    }
+
+    /// A picker or a file provider may take time. Even a swap followed by
+    /// undo must invalidate the operation that started on the older pair.
+    func openFile(
+        _ url: URL, side: Side, at expectedVersion: Int,
+        read: (URL) async throws -> String = DraftFile.read
+    ) async throws {
+        try Task.checkCancellation()
+        guard readingFile == nil else { throw DraftFile.Failure.changed }
+        try checkImport(at: expectedVersion)
+        readingFile = side
+        defer { readingFile = nil }
+        let text = try await read(url)
+        try Task.checkCancellation()
+        try importText(text, side: side, at: expectedVersion)
+    }
+
+    private func checkImport(at expectedVersion: Int) throws {
+        guard version == expectedVersion else { throw DraftFile.Failure.changed }
+        guard !originalEditor.isComposing, !revisionEditor.isComposing else { throw DraftFile.Failure.composing }
+    }
+
+    func importText(_ text: String, side: Side, at expectedVersion: Int) throws {
+        try checkImport(at: expectedVersion)
+        guard !text.isEmpty else { throw DraftFile.Failure.empty }
         var value = pair.isSample ? Pair(original: "", revision: "") : pair
         value[side] = WorkbenchText.snapshot(text)
         replace(with: value)
-        return true
     }
 
     func swap() {
