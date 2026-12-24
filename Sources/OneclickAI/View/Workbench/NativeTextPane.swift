@@ -241,13 +241,19 @@ struct NativeTextPane: NSViewRepresentable {
                               : NSFont.systemFont(ofSize: pointSize)
         // NSTextView.font reports the first run, which may use a CJK
         // or emoji fallback. Reapplying the base font restyles every run.
-        if view.typingAttributes[.font] as? NSFont != font { view.font = font }
+        let previous = coordinator?.rendered ?? WorkbenchText.snapshot(view.string)
+        let changed = !WorkbenchText.equal(previous, text)
+        let needsFont = view.typingAttributes[.font] as? NSFont != font
+        // Setting the font can reflow an entire draft around the old caret.
+        // For a large replacement, apply the new font only to incoming text.
+        let deferFont = needsFont && changed && editable && !composing
+            && previous.utf8.count >= Self.largeResultThreshold
+        if needsFont && !deferFont { view.font = font }
         let position = coordinator?.rendered == nil && editor?.view === view ? editor?.position : nil
         if position != nil { editor?.position = nil }
-        let previous = coordinator?.rendered ?? WorkbenchText.snapshot(view.string)
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
-        guard !WorkbenchText.equal(previous, text) else { return }
+        guard changed else { return }
 
         func attributed(_ value: String) -> NSAttributedString {
             var attributes = view.typingAttributes
@@ -284,12 +290,18 @@ struct NativeTextPane: NSViewRepresentable {
 
         // Inheriting the old first run's fallback and then resetting the font
         // can leave thousands of extra attribute runs on every subsequent edit.
-        let replacingFallback = view.font != font
+        let replacingFallback = deferFont || view.font != font
         if replacingFallback, !text.isEmpty, !composing, let storage = view.textStorage {
             storage.setAttributedString(attributed(text))
         } else {
             view.string = text
             if replacingFallback { view.font = font }
+        }
+        // Replacing the storage can leave the previous insertion font behind.
+        if deferFont, view.typingAttributes[.font] as? NSFont != font {
+            var typing = view.typingAttributes
+            typing[.font] = font
+            view.typingAttributes = typing
         }
         if let coordinator, let position, WorkbenchText.equal(position.text, text),
            let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
