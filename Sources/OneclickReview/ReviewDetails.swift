@@ -49,6 +49,30 @@ public struct ReviewDetails: OptionSet, Sendable {
 
     static let currencyCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))
 
+    // Only spaces used inside a value. A tab or a line break can introduce a new field.
+    static func space(_ c: Character?) -> Bool {
+        c == " " || c == "\u{a0}" || c == "\u{202f}"
+    }
+
+    // Substring.dropLast() can traverse a whole draft prefix. Call
+    // only when the last character is already known to exist.
+    static func withoutLast(_ text: Substring) -> Substring {
+        text[..<text.index(before: text.endIndex)]
+    }
+
+    static func dropTrailingSpace(_ text: Substring) -> Substring {
+        space(text.last) ? withoutLast(text) : text
+    }
+
+    static func dropLeadingSpace(_ text: Substring) -> Substring {
+        space(text.first) ? text.dropFirst() : text
+    }
+
+    // Same word boundary as the tokenizer. “SKU2026” is not a year.
+    static func isWord(_ c: Character) -> Bool {
+        (c.unicodeScalars.first?.value ?? 0) < 0x2000 && (c.isLetter || c.isNumber || c == "_")
+    }
+
     static func isDigit(_ scalar: Unicode.Scalar) -> Bool {
         // Avoid a Unicode property lookup for ordinary prose. The first
         // non-ASCII decimal digits are Arabic-Indic digits at U+0660.
