@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.3.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0) · Source preview · 源码预览版 · 2026-12-24
+
+Keep the improved wording and the original meeting time. Open **Compare** with **⌘2**, review with **⇧⌘D** and copy with **⇧⌘C**. You can try the sample without an account, provider or Accessibility permission.
+
+打开**对比**，保留改写后的措辞和原定的 15:00。示例可离线完成，无需账号、模型或辅助功能权限。[Quick start](README.md#start-here) · [中文说明](README_ZH.md) · [Changes since v1.2.0](https://github.com/linw-dev/OneclickAI/compare/v1.2.0...v1.3.0)
+
+### Draft review · 草稿审阅
+
+- Paste two drafts or open two UTF-8 files read-only. Each side accepts up to 128 KiB. Compare completed panel results and saved history against their source. 可分别粘贴或打开两个文件，也可从浮窗或历史进入对比。云盘文件可能由系统下载。
+- Move between changes, inspect them with **⌘I**, keep flagged originals together and undo or redo decisions. The review supports up to 256 choices. Number and HTTP(S) cues can miss changes or include adjacent words. 金额、时段和链接会尽量成组。提示只是辅助，请核对整组内容。
+- Restore the selection and reading position of an unchanged draft. Switching into or out of Compare clears native undo stacks. **⌥⌘Z** still restores the last eligible draft command. 多次整篇替换大稿时会限制原生撤销记录，普通输入不触发此限制。
+- Import [OneclickReview and OneclickCore](docs/CLI.md) independently from Swift 6 on macOS or Linux. Run the [offline example](Examples/OfflineDemo.swift) to try both. 新的审阅库提供修改分组、行号、提示和 UTF-16 选区。
+
+### Performance · 性能
+
+- Skip matching edges in long drafts and keep distant edits separate. Reuse UTF-16 lengths for preview ranges and avoid rebuilding an unchanged draft. 优化长稿局部修改、首屏排版和重复审阅。很长的单行文本仍可能需要明显的排版时间。
+- Locate invalid JSON using byte and UTF-16 offsets. Remove a trailing comma in one undoable edit. Reduce memory for deduplication and speed up mixed-script line joining. [Measurements and limits](docs/PERFORMANCE.md) · [原始数据](docs/benchmarks-v1.3.0.csv)
+
+### Reliability and privacy · 可靠性与隐私
+
+- Incomplete streams remain selectable in the workbench. Whole-result actions require completion. Discard stale previews and recheck destinations around selection capture. 回复中断后仍可选取已收到的文字。配置或选区失效时阻止误用旧结果。
+- Workflow **Copy** follows the visible field. **Compare**, **Append** and **Replace** use the configured write-back field. Preserve exact model IDs, endpoint paths and JSON key spellings. [Workflows · 字段示例](docs/WORKFLOWS.md)
+- History stays off on new installs. Pausing or clearing blocks pending additions. Large histories encode in the background and flush on normal quit. A force quit may lose recent additions. 历史记录仍需主动开启。升级时会保留已有设置。[Privacy and upgrade notes · 隐私与升级](PRIVACY.md)
+
+This preview ships source code and its SHA-256 checksum. The locally built app uses an ad-hoc signature. 本次发布源码及校验文件，未提供经 Apple 公证的安装包。
+
 ## [1.2.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.2.0) · Source preview · 源码预览版 · 2026-12-23
 
 The macOS workbench, a new [CLI and Swift library](docs/CLI.md) now share the same offline tools. Open the workbench, combine two tools and press **⇧⌘D** to keep or reject individual edits. [Build from source](README.md#start-here) · [完整中文说明](README_ZH.md) · [Changes since v1.1.0](https://github.com/linw-dev/OneclickAI/compare/v1.1.0...v1.2.0)

@@ -160,14 +160,16 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 ## Measured on Apple Silicon
 
-| Local operation | v1.1.0 | v1.2.0 | Speedup |
+| Local operation | v1.2.0 | v1.3.0 | Speedup |
 | --- | ---: | ---: | ---: |
-| Decode a 50 KiB structured stream, 2,048 previews | 985.63 ms | 6.88 ms | **143.2×** |
-| Same reply, plain text | 5.06 ms | 5.02 ms | 1.01× |
-| Format 305,001 bytes of JSON | 5.99 ms | 0.86 ms | 6.95× |
-| Clean spacing in 10,000 lines | 13.67 ms | 2.25 ms | 6.08× |
+| Compare 1,200 bilingual notes and preview a time change at the end | 6.091 ms | 0.033 ms | **184.33×** |
+| Same comparison with time changes at both ends | 5.832 ms | 3.506 ms | 1.69× |
+| Diagnose a trailing JSON comma and compute its selection, 1,600,005 bytes | 70.383 ms | 3.598 ms | 19.56× |
+| Join wrapped English and Chinese text, 2,120,000 bytes | 47.057 ms | 8.781 ms | 5.36× |
 
-Three runs on one Mac. Every stream preview and each text fixture was checked for identical output. These numbers exclude model generation, network latency and rendering. [Raw data, limitations and reproduction commands](docs/PERFORMANCE.md)
+Deduplication of 500,000 distinct lines used **79.9 → 28.1 MiB** of peak resident memory in a fresh process.
+
+Each round measured 21 samples after three warmups. The table shows median times and paired speedups across three rounds on one Mac. These measurements exclude window rendering, network latency and model generation. [Raw data, limits and reproduction commands](docs/PERFORMANCE.md)
 
 ## Build and contribute
 
