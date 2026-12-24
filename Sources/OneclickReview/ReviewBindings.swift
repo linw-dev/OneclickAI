@@ -169,13 +169,94 @@ extension ReviewDetails {
             }
             guard day[digits.endIndex...].lowercased() == suffix else { return nil }
         }
-        if let prior = tail.base[..<a.startIndex].last, ".,/+-".contains(prior),
-           withoutLast(tail.base[..<a.startIndex]).last?.isNumber == true { return nil }
+        let head = tail.base[..<a.startIndex]
+        if let prior = head.last, ".,/+-".contains(prior), withoutLast(head).last?.isNumber == true { return nil }
+        // The spelled-out weekday can change separately from the day,
+        // e.g. “Monday, 1st June 2026” → “Friday, 4th June 2027”.
+        if space(head.last) {
+            let prefix = withoutLast(head)
+            if prefix.last == "," {
+                let word = withoutLast(prefix).suffix(10)
+                let gap = word.lastIndex { !isWord($0) }
+                let weekday = gap.map { word[word.index(after: $0)...] } ?? word
+                switch weekday.lowercased() {
+                case "mon", "monday", "tue", "tues", "tuesday", "wed", "wednesday", "thu", "thur", "thurs",
+                     "thursday", "fri", "friday", "sat", "saturday", "sun", "sunday": return weekday.startIndex
+                default: break
+                }
+            }
+        }
+        return a.startIndex
+    }
+
+    // The year may be unchanged and just outside this editing gap.
+    // Look ahead no farther than a full month, ordinal, commas and spaces.
+    private static func namedDate(near start: Substring) -> String.Index? {
+        let bytes = start.utf8.prefix(24)
+        var width = 0
+        for i in bytes.indices {
+            width = (48...57).contains(bytes[i]) ? width + 1 : 0
+            if width == 4 {
+                guard let index = String.Index(bytes.index(i, offsetBy: -3), within: start.base),
+                      let date = dateEndingWithYear(start[index...]), date <= start.startIndex else { return nil }
+                return date
+            }
+        }
+        return nil
+    }
+
+    // Keep 2026 / 04 / 19 together. A slash on its own is often
+    // division, a unit or a column separator. Require all three parts,
+    // the same line, a four-digit year and plausible month/day values.
+    private static func spacedDate(at text: Substring) -> String.Index? {
+        func digits(_ value: Substring) -> Substring {
+            value.prefix(5).prefix { $0.isASCII && $0.isNumber }
+        }
+        func previous(_ value: Substring) -> Substring? {
+            var head = value.base[..<value.startIndex]
+            guard space(head.last) else { return nil }
+            head = withoutLast(head)
+            guard head.last == "/" else { return nil }
+            head = withoutLast(head)
+            guard space(head.last) else { return nil }
+            let part = withoutLast(head).suffix(5)
+            if let index = part.lastIndex(where: { !$0.isASCII || !$0.isNumber }) {
+                return part[part.index(after: index)...]
+            }
+            return part.utf8.count <= 4 ? part : nil
+        }
+        guard let prior = previous(text) else { return nil }
+        let a, b, c: Substring
+        if let first = previous(prior) {
+            (a, b, c) = (first, prior, digits(text))
+        } else {
+            a = prior
+            b = digits(text)
+            var tail = text[b.endIndex...]
+            guard space(tail.first) else { return nil }
+            tail = tail.dropFirst()
+            guard tail.first == "/" else { return nil }
+            tail = tail.dropFirst()
+            guard space(tail.first) else { return nil }
+            c = digits(tail.dropFirst())
+        }
+        func year(_ part: Substring) -> Bool { part.utf8.count == 4 && part.first != "0" }
+        func part(_ value: Substring, _ limit: Int) -> Bool {
+            (1...2).contains(value.utf8.count) && (1...limit).contains(Int(value) ?? 0)
+        }
+        guard year(a) && part(b, 12) && part(c, 31)
+            || year(c) && (part(a, 12) && part(b, 31) || part(a, 31) && part(b, 12)) else { return nil }
+        let head = text.base[..<a.startIndex], tail = text.base[c.endIndex...]
+        if let prior = head.last, isWord(prior) || ".,:/+-".contains(prior) { return nil }
+        if let next = tail.first, isWord(next) || ".,:/+-".contains(next) && tail.dropFirst().first?.isNumber == true {
+            return nil
+        }
         return a.startIndex
     }
 
     private enum Field {
         case date(String.Index)
+        case price(String.Index)
         case clock(String.Index)
     }
 
@@ -213,6 +294,11 @@ extension ReviewDetails {
         let start: String.Index
         let focus = dropLeadingSpace(value.base[value.startIndex...])
         if let time = clockBeforeZone(focus) { return .clock(time) }
+        if let lead = focus.utf8.first, (97...122).contains(lead | 32),
+           let next = focus.utf8.dropFirst().first, (97...122).contains(next | 32),
+           isEnglishMonth(focus.prefix(10).prefix(while: isWord)), let date = namedDate(near: focus) {
+            return .date(date)
+        }
         if focus.first == "+" || focus.first == "-" || focus.first == "−",
            let time = clockBeforeOffset(focus) { return .clock(time) }
         if let c = focus.first, !c.isASCII, "点點时時分秒月日".contains(c) {
@@ -224,10 +310,17 @@ extension ReviewDetails {
             start = index
         }
         let time = value.base[start...]
+        let nearby = time.base.utf8[..<start]
+        if nearby.suffix(4).contains(47), let date = spacedDate(at: time) { return .date(date) }
         let first = time.prefix(3).prefix(while: decimal)
         if first.utf8.count == 3, space(time.base[..<start].last),
            let date = dateEndingWithYear(time) { return .date(date) }
         let rest = time[first.endIndex...]
+        if first.utf8.count == 3, nearby.last == 32,
+           let amount = groupedPrice(first, through: value.endIndex) { return .price(amount) }
+        if first.utf8.count < 3, let c = rest.first, c == "," || space(c) || c.isASCII && c.isLetter,
+           nearby.suffix(16).contains(44),
+           let date = namedDate(near: time) { return .date(date) }
         if rest.first == ":" || rest.first == "：" {
             let minutes = rest.dropFirst().prefix(3).prefix(while: decimal)
             guard minutes.count == 2, valid(first, below: 24), valid(minutes, below: 60) else { return nil }
@@ -259,6 +352,13 @@ extension ReviewDetails {
             }
             return .date(field.startIndex)
         }
+        if marker == "分", valid(field, below: 100),
+           let yuan = previous(field, after: "元圆圓", width: 16), (1...16).contains(yuan.count) {
+            let next = suffix.dropFirst().first
+            if next == nil || next?.isWhitespace == true || next?.isPunctuation == true {
+                return .price(yuan.startIndex)
+            }
+        }
         if marker == "秒" {
             guard valid(field, below: 60), let minutes = previous(field, after: "分") else { return nil }
             field = minutes
@@ -288,6 +388,43 @@ extension ReviewDetails {
             return .clock(firstHour.startIndex)
         }
         return .clock(field.startIndex)
+    }
+
+    // Plain spaces can separate fields as well as thousands. Only
+    // join complete groups of three with an explicit currency prefix.
+    private static func groupedPrice(_ group: Substring, through end: String.Index) -> String.Index? {
+        var tail = group.base[group.endIndex...]
+        if let c = tail.first, c == "." || c == ",", tail.dropFirst().first?.isNumber == true {
+            let fraction = tail.dropFirst().prefix(3).prefix { $0.isASCII && $0.isNumber }
+            guard fraction.utf8.count == 2 else { return nil }
+            tail = tail[fraction.endIndex...]
+        }
+        guard tail.startIndex == end else { return nil }
+        if let c = tail.first, !c.isWhitespace {
+            guard ".,;:!?。，；：！？、)]}）”’—".contains(c), tail.dropFirst().first?.isNumber != true else { return nil }
+        }
+        var head = group.base[..<group.startIndex]
+        for _ in 0..<5 {
+            guard head.last == " " else { return nil }
+            let end = withoutLast(head)
+            let sample = end.suffix(4)
+            let prior = sample.lastIndex { !$0.isASCII || !$0.isNumber }
+            let digits = prior.map { sample[sample.index(after: $0)...] } ?? sample
+            guard (1...3).contains(digits.utf8.count) else { return nil }
+            head = end[..<digits.startIndex]
+            let prefix = dropTrailingSpace(head)
+            if prefix.last?.unicodeScalars.first?.properties.generalCategory == .currencySymbol {
+                return digits.startIndex
+            }
+            if prefix.last?.isUppercase == true {
+                let code = prefix.suffix(3)
+                guard code.utf8.count == 3, currencyCodes.contains(String(code)) else { return nil }
+                if let c = head.base[..<code.startIndex].last, isWord(c) { return nil }
+                return digits.startIndex
+            }
+            guard digits.utf8.count == 3 else { return nil }
+        }
+        return nil
     }
 
     private static func currency(_ name: Substring) -> Bool {
@@ -502,7 +639,7 @@ extension ReviewDetails {
     ) -> (String.Index, String.Index)? {
         guard let a = field(old), let b = field(new) else { return nil }
         switch (a, b) {
-        case let (.date(x), .date(y)):
+        case let (.date(x), .date(y)), let (.price(x), .price(y)):
             guard left.endIndex >= x, right.endIndex >= y else { return nil }
             return (x, y)
         case let (.clock(x), .clock(y)):

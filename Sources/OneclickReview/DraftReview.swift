@@ -170,7 +170,8 @@ public struct DraftReview: Sendable {
             var change: Change = (original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details)
             // A shared 午, $ or ° can separate changes to the same value.
             // Reunite them before a group boundary can split the pair.
-            if !coarse, let prior = ranges.last, details.contains(.number) || prior.2.contains(.number) {
+            if !coarse, let prior = ranges.last,
+               details.contains(.number) || prior.2.contains(.number) || ReviewDetails.isEnglishMonth(original) {
                 let earlier = input[prior.0], later = result[prior.1]
                 if let (a, b) = ReviewDetails.fieldStarts(original, proposed, after: earlier, later) {
                     while let part = ranges.last, part.0.upperBound > a || part.1.upperBound > b {
