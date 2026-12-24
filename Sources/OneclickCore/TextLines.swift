@@ -6,31 +6,81 @@ enum TextLines {
         var text = input
         text.makeContiguousUTF8()
         return try text.withUTF8 { [text] bytes in
-            // Each break becomes one LF and each run of spaces emits at most
-            // one byte. All other input bytes are copied once or discarded.
-            try String(unsafeUninitializedCapacity: bytes.count) { output in
-                try normalizeSpaces(in: text, bytes: bytes, into: output)
+            // Keep an already clean paste in its existing storage. When only a
+            // suffix changes, copy the verified prefix once and resume there.
+            let start = try unchangedPrefix(bytes)
+            if start == bytes.count { return text }
+            return try String(unsafeUninitializedCapacity: bytes.count) { output in
+                if start > 0 {
+                    _ = output.initialize(fromContentsOf: bytes[..<start])
+                }
+                return try normalizeSpaces(in: text, bytes: bytes, startingAt: start, into: output)
             }
         }
     }
 
+    // Stop at the first uncertain space, including one followed by a non-ASCII
+    // scalar that might belong to the same grapheme. No space is pending on return.
+    private static func unchangedPrefix(_ bytes: UnsafeBufferPointer<UInt8>) throws -> Int {
+        var cursor = 0, nextCheck = 0
+        while cursor < bytes.count {
+            if cursor >= nextCheck {
+                try Task.checkCancellation()
+                nextCheck = cursor + 16_384
+            }
+            let run = ordinaryPrefix(bytes, at: cursor, trim: true)
+            cursor += run
+            if run == 8 { continue }
+            if bytes[cursor] == 32 {
+                guard cursor > 0, bytes[cursor - 1] != 10, cursor + 1 < bytes.count,
+                      (33...127).contains(bytes[cursor + 1]) else { return cursor }
+            } else if bytes[cursor] != 10 && (lineBreak(bytes, at: cursor) != nil || space(bytes, at: cursor) != nil) {
+                return cursor
+            }
+            cursor += 1
+        }
+        return cursor
+    }
+
     private static func normalizeSpaces(
-        in text: String, bytes: UnsafeBufferPointer<UInt8>, into output: UnsafeMutableBufferPointer<UInt8>
+        in text: String, bytes: UnsafeBufferPointer<UInt8>, startingAt start: Int,
+        into output: UnsafeMutableBufferPointer<UInt8>
     ) throws -> Int {
-        var length = 0
+        var length = start
         func append(_ byte: UInt8) {
             output[length] = byte
             length += 1
         }
 
-        var cursor = 0
+        var cursor = start
         var pendingSpace = false
-        var hasWord = false
+        var hasWord = start > 0 && bytes[start - 1] != 10
         var nextCheck = 0
         while cursor < bytes.count {
             if cursor >= nextCheck {
                 try Task.checkCancellation()
                 nextCheck = cursor + 16_384
+            }
+            if bytes[cursor] > 32 {
+                let run = ordinaryPrefix(bytes, at: cursor, trim: true)
+                if run > 0 {
+                    if pendingSpace { append(32); pendingSpace = false }
+                    let next = cursor + run
+                    let includesSpace = run < 8 && bytes[next] == 32 && next + 1 < bytes.count &&
+                        (33...127).contains(bytes[next + 1])
+                    let lengthToCopy = includesSpace ? run + 1 : run
+                    _ = output[length...].initialize(fromContentsOf: bytes[cursor..<(cursor + lengthToCopy)])
+                    hasWord = true
+                    cursor += lengthToCopy
+                    length += lengthToCopy
+                    if run == 8 || includesSpace { continue }
+                }
+            }
+            // Keep the final space for the normal grapheme check. A non-ASCII
+            // predecessor may also need to keep the first space attached.
+            if (bytes[cursor] == 32 || bytes[cursor] == 9) && (cursor == 0 || bytes[cursor - 1] < 128) {
+                let end = min(nextCheck, bytes.count - 1)
+                while cursor < end && (bytes[cursor + 1] == 32 || bytes[cursor + 1] == 9) { cursor += 1 }
             }
             let byte = bytes[cursor]
             if byte <= 32 || byte >= 128 {
@@ -44,25 +94,24 @@ enum TextLines {
                 if let width = space(bytes, at: cursor) {
                     // Unicode Prepend marks can bind a space to the preceding
                     // grapheme. A space can itself carry marks or selectors.
-                    let mayJoinLeft = cursor > 0 && bytes[cursor - 1] >= 128
-                    let mayJoinRight = cursor + width < bytes.count && bytes[cursor + width] >= 128
-                    if byte != 9 && (mayJoinLeft || mayJoinRight) {
+                    let next = cursor + width
+                    if byte != 9 && cursor > 0 && bytes[cursor - 1] >= 128 {
+                        var previous = cursor - 1
+                        while bytes[previous] & 0xc0 == 0x80 { previous -= 1 }
+                        if mayAttachToSpace(bytes, at: previous) {
+                            let index = text.utf8.index(text.startIndex, offsetBy: cursor)
+                            if String.Index(index, within: text) == nil {
+                                for i in cursor..<next { append(bytes[i]) }
+                                cursor = next
+                                continue
+                            }
+                        }
+                    }
+                    if byte != 9 && next < bytes.count && mayAttachToSpace(bytes, at: next) {
                         let index = text.utf8.index(text.startIndex, offsetBy: cursor)
-                        let scalars = text.unicodeScalars
-                        if mayJoinLeft, mayAttachToSpace(scalars[scalars.index(before: index)]),
-                           String.Index(index, within: text) == nil {
-                            for i in cursor..<(cursor + width) { append(bytes[i]) }
-                            cursor += width
-                            continue
-                        }
-                        let next = text.utf8.index(index, offsetBy: width)
-                        if mayJoinRight && mayAttachToSpace(scalars[next]) {
-                            cursor += text.utf8.distance(from: index, to: text.index(after: index))
-                        } else {
-                            cursor += width
-                        }
+                        cursor += text.utf8.distance(from: index, to: text.index(after: index))
                     } else {
-                        cursor += width
+                        cursor = next
                     }
                     pendingSpace = hasWord
                     continue
@@ -78,10 +127,14 @@ enum TextLines {
 
     // Skip grapheme lookups around ordinary Latin, punctuation, ideographs and
     // emoji. Leave join controls, skin tones and other scripts to Swift.
-    private static func mayAttachToSpace(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x200c, 0x200d, 0x1f3fb...0x1f3ff: return true
-        case 0...0x2ff, 0x2000...0x203f, 0x3400...0x9fff, 0x1f000...0x1faff: return false
+    private static func mayAttachToSpace(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Bool {
+        switch bytes[i] {
+        case 0...0xcb, 0xe4...0xe9: return false   // U+0000…02FF and U+4000…9FFF
+        case 0xe3: return bytes[i + 1] < 0x90       // U+3400…3FFF
+        case 0xe2 where bytes[i + 1] == 0x80:       // U+2000…203F except ZWNJ and ZWJ
+            return bytes[i + 2] == 0x8c || bytes[i + 2] == 0x8d
+        case 0xf0 where bytes[i + 1] == 0x9f:       // U+1F000…1FAFF except skin tones
+            return bytes[i + 2] > 0xab || (bytes[i + 2] == 0x8f && bytes[i + 3] >= 0xbb)
         default: return true
         }
     }
@@ -192,22 +245,13 @@ enum TextLines {
                     try Task.checkCancellation()
                     nextCheck = cursor + 16_384
                 }
-                if !trim {
-                    // Skip runs between possible breaks, stopping at the next
-                    // cancellation check. NEL starts with C2, LS and PS with E2.
-                    let limit = min(nextCheck, bytes.count)
-                    while cursor < limit {
-                        let byte = bytes[cursor]
-                        if byte < 14 || byte == 0xc2 || byte == 0xe2 { break }
-                        cursor += 1
-                    }
+                let run = ordinaryPrefix(bytes, at: cursor, trim: trim)
+                if run > 0 {
+                    cursor += run
                     end = cursor
-                    if cursor == limit { continue }
+                    if run == 8 { continue }
                 }
-                if trim && bytes[cursor] > 32 && bytes[cursor] < 128 {
-                    cursor += 1
-                    end = cursor
-                } else if let width = lineBreak(bytes, at: cursor) {
+                if let width = lineBreak(bytes, at: cursor) {
                     try emit()
                     cursor += width
                     start = cursor
@@ -237,6 +281,22 @@ enum TextLines {
         case 0xe2 where bytes[i + 1] == 0x80 && (bytes[i + 2] == 0xa8 || bytes[i + 2] == 0xa9): return 3
         default: return nil
         }
+    }
+
+    // Skip up to eight ordinary bytes. Breaks can start with ASCII controls,
+    // C2 or E2. Spaces also need 20, E1 and E3. Including E0 is harmless.
+    // Subtraction marks bytes below the threshold and XOR turns matches into
+    // zeros. A borrow can set later bits, so use only the first marked byte.
+    private static func ordinaryPrefix(_ input: UnsafeBufferPointer<UInt8>, at i: Int, trim: Bool) -> Int {
+        guard input.count - i >= 8, input[i] >= 14 else { return 0 }
+        let raw = UnsafeRawBufferPointer(input).loadUnaligned(fromByteOffset: i, as: UInt64.self)
+        let bytes = UInt64(littleEndian: raw)
+        let ones: UInt64 = 0x0101_0101_0101_0101
+        let c2 = bytes ^ (0xc2 * ones)
+        let e2 = (bytes ^ (0xe2 * ones)) & (trim ? 0xfc * ones : .max)
+        let low = (bytes &- (trim ? 33 : 14) * ones) & ~bytes
+        let match = low | ((c2 &- ones) & ~c2) | ((e2 &- ones) & ~e2)
+        return (match & 0x8080_8080_8080_8080).trailingZeroBitCount / 8
     }
 
     private static func space(
