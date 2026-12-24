@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 extension AIServiceConfig {
     /// Only public, local settings. A keyless local server is a valid choice.
@@ -96,7 +97,24 @@ struct ProviderQuery: Sendable {
         try Task.checkCancellation()
         guard !services.isEmpty else { throw AIServiceError.noEnabledService }
 
-        return try await withThrowingTaskGroup(of: Reply.self) { group in
+        // A retained preview can arrive on an unrelated task while cancelled
+        // requests are still draining. Check the query's own cancellation too.
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        return try await withTaskCancellationHandler {
+            try await runRequests(text, request: request) { index, progress in
+                guard !cancelled.withLock({ $0 }) else { return }
+                onUpdate(index, progress)
+            }
+        } onCancel: {
+            cancelled.withLock { $0 = true }
+        }
+    }
+
+    @MainActor
+    private func runRequests(
+        _ text: String, request: @escaping Request, onUpdate: @escaping Observer
+    ) async throws -> AIServiceExecutionBundle {
+        try await withThrowingTaskGroup(of: Reply.self) { group in
             var primary: AIServiceExecutionResult?
             var failure: Error?
             var ordered = [AIServiceParallelResult?](repeating: nil, count: services.count)

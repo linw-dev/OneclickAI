@@ -252,6 +252,9 @@ private final class DelayedProviderPreview {
     }
     try await waitForAppState { delayed.send != nil }
     task.cancel()
+    // This task is still active. The cancelled query hasn't resumed on
+    // the main actor yet, so it hasn't retired the provider's callback.
+    delayed.send?("preview while cancellation drains")
     await #expect(throws: CancellationError.self) { _ = try await task.value }
     delayed.send?("late preview from a different task")
     #expect(previews.isEmpty)
