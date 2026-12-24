@@ -143,15 +143,16 @@ enum BenchmarkWorkbench {
     }
 
     // Includes the Swift process, input, output and every trial in this process.
+    // Darwin reports bytes and Linux reports KiB. Leave an unavailable peak blank.
     private static func peakKiB() -> Int? {
         #if canImport(Darwin)
         var usage = rusage()
-        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return nil }
-        return usage.ru_maxrss / 1_024
-        #elseif canImport(Glibc)
+        guard getrusage(RUSAGE_SELF, &usage) == 0, usage.ru_maxrss >= 1_024 else { return nil }
+        return Int(exactly: usage.ru_maxrss / 1_024)
+        #elseif os(Linux) && canImport(Glibc)
         var usage = rusage()
-        guard getrusage(Int32(RUSAGE_SELF.rawValue), &usage) == 0 else { return nil }
-        return usage.ru_maxrss
+        guard getrusage(Int32(RUSAGE_SELF.rawValue), &usage) == 0, usage.ru_maxrss > 0 else { return nil }
+        return Int(exactly: usage.ru_maxrss)
         #else
         return nil
         #endif
@@ -181,6 +182,38 @@ enum BenchmarkWorkbench {
         }
     }
 
+    private static func extended() async throws {
+        func brief(_ time: String, _ amount: String, _ host: String,
+                   _ first: String = "", _ second: String = "") -> String {
+            "Call at \(time) CET for the product review.\r\n" + first +
+            "Approved budget \(amount) before local tax.\r\n" + second +
+            "See the plan at https://\(host).example.invalid/specs\r\n"
+        }
+        let original = brief("15:00", "USD1200.00", "draft")
+        let changed = brief("16:00", "USD1450.00", "final")
+        guard let check = try await DraftReview.compare(original, changed), check.edits.count == 3 else {
+            fatalError("Expected independent time, price and link edits")
+        }
+        let mixed = brief("15:00", "USD1450.00", "final")
+        precondition(check.preview(rejecting: [0]).text.utf8.elementsEqual(mixed.utf8))
+        try await review("review_fields", original, changed)
+
+        // Spread the same three fields across two blocks of meeting notes.
+        let notes = (1...1_000).map { "- Item \($0) · 评审记录已归档 · Team \($0 % 7) · status open\r\n" }
+        let first = notes.prefix(500).joined(), second = notes.suffix(500).joined()
+        try await review("review_distant_fields", brief("15:00", "USD1200.00", "draft", first, second),
+                         brief("16:00", "USD1450.00", "final", first, second))
+
+        // Nearby copies of each changed name make local matching ambiguous.
+        let body = " (Alex opened this request).\r\n" + first + second + "Reviewer: "
+        let tail = " (Sam will send the minutes).\r\n"
+        try await review("review_repeated_words", "Owner: Alex" + body + "Sam" + tail,
+                         "Owner: Dana" + body + "Jo" + tail)
+
+        let clean = String(repeating: "设计稿已核对，今天交付。\n", count: 40_000)
+        try transform("clean_cjk_ready", tools: [.cleanSpacing], input: clean, expected: clean)
+    }
+
     static func main() async throws {
         switch CommandLine.arguments.last {
         case "unique":
@@ -189,6 +222,13 @@ enum BenchmarkWorkbench {
             lines.reserveCapacity(4_000_000)
             for index in 1_000_000..<1_500_000 { lines += "\(index)\n" }
             try transform("unique_500k", tools: [.uniqueLines], input: lines, expected: lines, measurePeak: true)
+        case "duplicates":
+            // Same 500,000 numeric lines and 4 MB as the distinct case, in a fresh process.
+            let batch = (1_000_000..<1_001_000).map { "\($0)\n" }.joined()
+            try transform("unique_repeated_500k", tools: [.uniqueLines],
+                          input: String(repeating: batch, count: 500), expected: batch, measurePeak: true)
+        case "extended":
+            try await extended()
         case "editor":
             try await diagnostic("json_short", prefix: "[1", token: ",", suffix: "\r\n]")
             try await diagnostic("json_ascii", prefix: "[" + String(repeating: "\"entry\",", count: 200_000) + "3",
