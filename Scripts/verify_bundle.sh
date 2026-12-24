@@ -23,7 +23,7 @@ case "$IDENTITY" in
   *) echo "Unexpected application identity" >&2; exit 1 ;;
 esac
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$CONTENTS/Info.plist")" = "$VERSION"
-# The preview builds use 110, 120, 130 for 1.1.0, 1.2.0 and 1.3.0.
+# Preview builds use the version without dots, e.g. 131 for 1.3.1.
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$CONTENTS/Info.plist")" = "${VERSION//./}"
 if LC_ALL=C grep -aFq "$PWD/" "$BINARY"; then
   echo "Local build paths found in the packaged executable" >&2

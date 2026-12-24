@@ -12,7 +12,7 @@ import Glibc
 @main
 struct Oneclick {
     // Kept in sync with VERSION by check_cli.py. The executable runs on its own.
-    static let version = "1.3.0"
+    static let version = "1.3.1"
     static let usage = """
     Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
     Read up to 64 MiB of UTF-8 from standard input and write to standard output.
