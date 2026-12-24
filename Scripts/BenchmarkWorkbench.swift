@@ -58,22 +58,64 @@ enum BenchmarkWorkbench {
         report(name + "_total", input.count, combined)
     }
 
-    private static func review(_ name: String, _ original: String, _ revision: String) async throws {
-        var durations = [UInt64]()
+    private static func review(_ name: String, _ original: String, _ revision: String,
+                               measurePreview: Bool = false) async throws {
+        var durations = [UInt64](), ready = [UInt64]()
+        let originalBytes = Array(original.utf8), revisionBytes = Array(revision.utf8)
         var count: Int?
         for _ in 0..<(warmups + trials) {
+            // Each review starts with independent buffers and fresh UTF-16 indices.
+            var source = String(decoding: originalBytes, as: UTF8.self)
+            var target = String(decoding: revisionBytes, as: UTF8.self)
+            if name == "review_equal_copy" {
+                let separate = source.withUTF8 { left in
+                    target.withUTF8 { right in left.baseAddress != right.baseAddress }
+                }
+                precondition(separate)
+            }
             let start = now()
-            let result = try await DraftReview.compare(original, revision)
+            let result = try await DraftReview.compare(source, target)
             let end = now()
             guard let result else { fatalError("Review skipped") }
+            let proposal = result.preview(rejecting: [])
+            let finished = now()
             if let count { precondition(result.edits.count == count) }
             count = result.edits.count
             let none = Set(result.edits.indices)
-            precondition(result.preview(rejecting: []).text.utf8.elementsEqual(revision.utf8))
-            precondition(result.preview(rejecting: none).text.utf8.elementsEqual(original.utf8))
+            let rejected = result.preview(rejecting: none)
+            precondition(proposal.text.utf8.elementsEqual(revision.utf8))
+            precondition(rejected.text.utf8.elementsEqual(original.utf8))
+            precondition(proposal.ranges.count == result.edits.count && rejected.ranges.count == result.edits.count)
+            for edit in result.edits {
+                let accepted = Range(proposal.ranges[edit.id], in: proposal.text)!
+                let kept = Range(rejected.ranges[edit.id], in: rejected.text)!
+                precondition(proposal.text[accepted].utf8.elementsEqual(edit.proposed.utf8))
+                precondition(rejected.text[kept].utf8.elementsEqual(edit.original.utf8))
+            }
             durations.append(end - start)
+            ready.append(finished - start)
         }
         report(name, original.utf8.count, durations, edits: count)
+        // Include the proposed text and all UTF-16 ranges needed by a client.
+        // No window, layout or drawing is involved in this measurement.
+        if measurePreview { report(name + "_preview", original.utf8.count, ready, edits: count) }
+    }
+
+    private static func compareNotes() async throws {
+        // Vary line contents and place the same change at different positions.
+        // Editing both ends controls for the cost of comparing the full document.
+        let areas = ["Design", "Research", "Support", "QA", "Release"]
+        let updates = ["已完成校对", "等待反馈", "修改会议记录", "准备下一版"]
+        let notes = (1...1_200).map { i in
+            "- #\(i) \(areas[i % areas.count]) · \(updates[i % updates.count]) · \(i % 23):30 👋\r\n"
+        }
+        let before = "Share the draft at 15:00.\r\n", after = "Share the draft at 16:00.\r\n"
+        for (name, position) in [("head", 0), ("middle", notes.count / 2), ("tail", notes.count)] {
+            let prefix = notes.prefix(position).joined(), suffix = notes.dropFirst(position).joined()
+            try await review("notes_" + name, prefix + before + suffix, prefix + after + suffix, measurePreview: true)
+        }
+        let body = notes.joined()
+        try await review("notes_both_ends", before + body + before, after + body + after, measurePreview: true)
     }
 
     private static func compareCopies() async throws {
@@ -81,14 +123,9 @@ enum BenchmarkWorkbench {
         // identical storage short-circuit the byte comparison. Change one
         // detail at the end as a control for the equality fast path.
         let body = String(repeating: "Please review the draft.\n今天交付草稿。\n", count: 2_500)
-        var original = body + "Start at 15:00."
-        var copy = String(decoding: Array(original.utf8), as: UTF8.self)
-        let separate = original.withUTF8 { left in
-            copy.withUTF8 { right in left.baseAddress != right.baseAddress }
-        }
-        precondition(separate)
-        try await review("review_equal_copy", original, copy)
-        try await review("review_changed_tail", original, body + "Start at 16:00.")
+        let original = body + "Start at 15:00."
+        try await review("review_equal_copy", original, original)
+        try await review("review_changed_tail", original, body + "Start at 16:00.", measurePreview: true)
     }
 
     private static func transform(_ name: String, tools: [TextTool], input: String, expected: String,
@@ -167,6 +204,7 @@ enum BenchmarkWorkbench {
             let body = String(repeating: "单", count: 40_000)
             try await review("review_cjk", "甲\(body)乙", "丙\(body)丁")
             try await compareCopies()
+            try await compareNotes()
             try offline()
         default:
             fatalError("Use make benchmark-workbench")
