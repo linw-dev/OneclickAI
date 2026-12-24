@@ -153,3 +153,31 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
         #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(a.utf8))
     }
 }
+
+@Test func aRepeatedSeparatorCannotHideTheEndOfALinkOrNumber() async throws {
+    for separator in ["; ", " | ", "\n", "\t", "\r\n"] {
+        let old = ["A", "https://x.invalid/B"], new = ["B", "https://x.invalid/A"]
+        let review = try await checkFields(old, new, separatedBy: separator)
+        #expect(review.edits.map(\.details) == [[], .link])
+        #expect(review.edits.last?.original == "https://x.invalid/B")
+        #expect(review.preview(rejecting: [1]).text == "B" + separator + old[1])
+        let numbers = try await checkFields(["1", "12"], ["2", "11"], separatedBy: separator)
+        #expect(numbers.edits.map(\.original) == ["1", "12"])
+    }
+}
+
+@Test func embeddedSeparatorsStayInsideAddressTokens() async throws {
+    for separator in [";", "|"] {
+        let root = "https://x.invalid/"
+        let before = "A \(root)a\(separator)B \(root)b", after = "B \(root)b\(separator)A \(root)a"
+        let value = try await DraftReview.compare(before, after)
+        let review = try #require(value)
+        try #require(review.edits.count < 8)
+        let links = Set((before + " " + after).split(separator: " ").filter { $0.hasPrefix(root) })
+        for mask in 0..<(1 << review.edits.count) {
+            let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
+            let words = review.preview(rejecting: keep).text.split(separator: " ").dropFirst()
+            #expect(words.count == 2 && words.allSatisfy(links.contains))
+        }
+    }
+}

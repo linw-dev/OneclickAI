@@ -30,7 +30,15 @@ enum ReviewFields {
            a.utf8.count <= 1_024 || matches.contains(where: { $0.0 != $0.1 }) {
             let x = a[before[i].range.lowerBound..<before[j].range.upperBound]
             let y = b[after[i].range.lowerBound..<after[j].range.upperBound]
-            if let pair = exchangedPair(x, y) {
+            // Text before or after a repeated separator can be part of
+            // a URL, amount or code. Never cut inside either token.
+            func wholeTokens(_ gap: Range<String.Index>, _ tokens: [Token]) -> Bool {
+                let span = tokens[i...j]
+                return span.contains { $0.range.upperBound == gap.lowerBound }
+                    && span.contains { $0.range.lowerBound == gap.upperBound }
+            }
+            if let pair = exchangedPair(x, y),
+               wholeTokens(pair.0, before), wholeTokens(pair.1, after) {
                 matches.removeAll { (i...j).contains($0.0) }
                 return [pair]
             }
