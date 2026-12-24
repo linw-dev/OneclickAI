@@ -1,3 +1,4 @@
+import Foundation
 import OneclickCore
 import OneclickReview
 
@@ -28,4 +29,12 @@ let keep = Set(review.edits.filter { $0.details.contains(.number) }.map(\.id))
 let accepted = review.preview(rejecting: keep)
 precondition(accepted.text == "Share the draft at 15:00.")
 precondition(accepted.ranges.count == review.edits.count)
+// Each range uses UTF-16 offsets in this preview. Recompute it after a decision.
+for edit in review.edits {
+    guard let range = Range(accepted.ranges[edit.id], in: accepted.text) else {
+        preconditionFailure("Invalid preview range")
+    }
+    let expected = keep.contains(edit.id) ? edit.original : edit.proposed
+    precondition(accepted.text[range].utf8.elementsEqual(expected.utf8))
+}
 print(accepted.text)

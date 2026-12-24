@@ -111,9 +111,9 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 - `compare` returns `nil` above 128 KiB of UTF-8 per draft. Identical bytes give a review with no edits. Cancellation throws `CancellationError`.
 - Pass IDs from this comparison to `preview(rejecting:)` to keep the original for those **whole edits**. It accepts the rest. Up to 256 changes are selectable. A `grouped` review combines some changes to bound the work.
 - A `.number` or `.link` flag signals decimal digits or an HTTP(S) prefix in a changed slice. Inspect both sides. A flagged edit can include words too. Links are never opened.
-- Each edit has a one-based original line. Use `preview.ranges[edit.id]` for its UTF-16 range in that **preview**. Empty ranges mark an insertion point. Recompute ranges after changing a decision.
+- Each edit has a one-based original line. Use `preview.ranges[edit.id]` for its UTF-16 range in that **preview**. Empty ranges mark an insertion point. Recompute ranges after changing a decision. For Swift slicing, `import Foundation` and convert with `Range(preview.ranges[edit.id], in: preview.text)`.
 
-`OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动，取消会抛出 `CancellationError`。传给 `preview(rejecting:)` 的 ID 仅对本轮有效，保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。数字与 HTTP(S) 标记只起提示作用，附近文字也可能属于同一处。行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。
+`OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动，取消会抛出 `CancellationError`。传给 `preview(rejecting:)` 的 ID 仅对本轮有效，保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。数字与 HTTP(S) 标记只起提示作用，附近文字也可能属于同一处。行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
 
 ### Format and locate JSON errors · 格式化并定位 JSON 错误
 
@@ -131,10 +131,10 @@ do {
 }
 ```
 
-Core transformations are synchronous and check for cancellation during long scans. Run large transformations away from the main actor. An empty `TextPipeline` returns its input. Keep JSON formatting separate from text cleanup.
+Core transformations are synchronous and check for cancellation during long scans. Run large transformations away from the main actor. An empty `TextPipeline` returns its input. Keep JSON formatting separate from text cleanup. If you run another step first, error offsets refer to the text that step produced.
 
 `JSONIssue` reports a one-based line and grapheme column, plus zero-based UTF-8 and UTF-16 offsets in the input. These point to where parsing failed. For `[1,]`, that is the closing bracket. The workbench can locate and remove the preceding comma. The CLI reports the error without printing an input excerpt.
 
-`OneclickCore` 为同步接口，长任务可响应取消，建议在主线程之外处理大文本。请单独格式化 JSON。错误行号和字素列号从 1 开始，输入中的 UTF-8 字节与 UTF-16 码元偏移从 0 开始。以 `[1,]` 为例，解析器读到右方括号才发现错误，工作台会向前定位到多余的逗号。命令行的报错不包含原文片段。
+`OneclickCore` 为同步接口，长任务可响应取消，建议在主线程之外处理大文本。请单独格式化 JSON。若先执行其他步骤，错误偏移以传给格式化器的中间文本为准。错误行号和字素列号从 1 开始，输入中的 UTF-8 字节与 UTF-16 码元偏移从 0 开始。以 `[1,]` 为例，解析器读到右方括号才发现错误，工作台会向前定位到多余的逗号。命令行的报错不包含原文片段。
 
 [CLI checks](../Scripts/check_cli.py) · [Core tests](../Tests/OneclickCoreTests) · [Review tests](../Tests/OneclickReviewTests) · [Benchmarks · 性能](PERFORMANCE.md)
