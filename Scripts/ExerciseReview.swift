@@ -37,6 +37,14 @@ struct ExerciseReview {
                 return ("Send · 20\t°C · 3 千米 · https://a.invalid/手册（旧）/1" + suffix,
                         "Share · 68\t°F · 4 千码 · https://b.invalid/说明（新）/2" + suffix)
             }
+            if step % 160 == 70 {
+                return ("Send · PO-36-AC · £85 per hour · 09:45 UTC+03:00" + suffix,
+                        "Share · SO-47-MK · $650 per day · 12:30 UTC-04:30" + suffix)
+            }
+            if step % 240 == 100 {
+                return ("Send · Mon, 1st June 2026 · £1 050 325.75 · v1.3.0" + suffix,
+                        "Share · Fri, 4th June 2027 · £2 050 333.75 · v2.0.1" + suffix)
+            }
             if (step / 10).isMultiple(of: 2) {
                 let period = (step / 10).isMultiple(of: 4) ? ("上午 09:00", "下午 01:00") : ("a.m. 9:00", "p.m. 1:00")
                 return ("Send the draft · \(period.0) · €10.25 · https://a.invalid/one" + suffix,
@@ -66,6 +74,10 @@ struct ExerciseReview {
             return (String(repeating: "Old " + word + " text" + line, count: count),
                     String(repeating: "New " + word + " text" + line, count: count))
         case 6:
+            if step % 100 == 26 {
+                return ("Join at https://room.invalid/live and use PIN 5128.",
+                        "Use PIN 5128 to join at https://room.invalid/live")
+            }
             if step % 20 == 16 {
                 let edge = step % 40 == 16
                     ? String(repeating: "请按原计划发送草稿", count: 60)
@@ -81,6 +93,10 @@ struct ExerciseReview {
                 let notes = " " + String(repeating: "Record " + word + " 草稿" + line, count: 180)
                 return ("Send" + notes + "15:00" + notes + "today",
                         "Share" + notes + "16:30" + notes + "soon")
+            }
+            if step % 80 == 67 {
+                return ("09:00 Review" + line + "13:00 Ship final proposal today",
+                        "09:00 Ship final proposal today" + line + "13:00 Review")
             }
             if step % 40 == 27 {
                 return ("1. Check delivery status" + line + "2. Ship today",
@@ -144,7 +160,15 @@ struct ExerciseReview {
                   review.edits.map(\.proposed) == ["Share", "16:30", "soon"]
             else { throw Failure.details(step) }
         }
-        if step % 40 == 27 {
+        if step % 100 == 26 {
+            guard review.edits.map(\.details) == [[.number, .link]] else { throw Failure.details(step) }
+        }
+        if step % 80 == 67 {
+            guard review.edits.map(\.line) == [1, 2], review.edits.allSatisfy({ $0.details.isEmpty }),
+                  review.edits.map(\.original) == ["Review", "Ship final proposal today"],
+                  review.edits.map(\.proposed) == ["Ship final proposal today", "Review"]
+            else { throw Failure.details(step) }
+        } else if step % 40 == 27 {
             guard review.edits.map(\.line) == [1, 2], review.edits.allSatisfy({ $0.details.isEmpty }),
                   review.edits.map(\.original) == ["Check delivery status", "Ship today"],
                   review.edits.map(\.proposed) == ["Ship today", "Check delivery status"]
