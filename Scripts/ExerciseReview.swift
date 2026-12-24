@@ -36,10 +36,21 @@ struct ExerciseReview {
             return (String(repeating: "Old " + word + " text" + line, count: count),
                     String(repeating: "New " + word + " text" + line, count: count))
         case 6:
+            if step % 20 == 16 {
+                let edge = step % 40 == 16
+                    ? String(repeating: "请按原计划发送草稿", count: 60)
+                    : String(repeating: word + line, count: 350)
+                return (edge + "上午09:00" + edge, edge + "下午01:00" + edge)
+            }
             let length = step % 100 == 6 ? DraftReview.byteLimit - 1 : 1 + step % 512
             let prefix = String(repeating: "x", count: length)
             return (prefix + "!", prefix + "?")
-        case 7: return ("A\t" + word + " B", "A " + word + "\u{A0}B")
+        case 7:
+            if step % 40 == 17 {
+                let echo = String(repeating: "echo ", count: 180)
+                return ("start " + echo, "start  echo " + echo)
+            }
+            return ("A\t" + word + " B", "A " + word + "\u{A0}B")
         case 8: return ("　" + word + line + "旧稿", "新稿" + line + word)
         default: return ("Last line" + line + word, "First line" + line + word + line + "End")
         }
@@ -75,6 +86,17 @@ struct ExerciseReview {
         }
         expected.append(contentsOf: units[cursor...])
         guard expected.elementsEqual(mixed.text.utf16) else { throw Failure.range(step) }
+        if step % 20 == 16 {
+            let changes = review.edits
+            guard changes.count == 1, changes[0].details == .number, changes[0].original == "上午09:00",
+                  changes[0].proposed == "下午01:00", changes[0].line == (step % 40 == 16 ? 1 : 351)
+            else { throw Failure.details(step) }
+        }
+        if step % 40 == 17 {
+            guard review.edits.map(\.proposed) == ["  ", "echo "],
+                  review.preview().ranges.last == NSRange(location: after.utf16.count - 5, length: 5)
+            else { throw Failure.range(step) }
+        }
         if step.isMultiple(of: 10) {
             let flagged = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
             let accepted = review.preview(rejecting: flagged)
