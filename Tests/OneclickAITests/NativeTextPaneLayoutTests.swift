@@ -84,6 +84,14 @@ private final class FocusedTextWindow: NSWindow {
     }
 }
 
+@MainActor
+private func glyphs(in manager: NSLayoutManager, for characters: NSRange) -> [CGGlyph] {
+    let range = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+    var ids = [CGGlyph](repeating: 0, count: range.length)
+    let actual = manager.getGlyphs(in: range, glyphs: &ids, properties: nil, characterIndexes: nil, bidiLevels: nil)
+    return actual == ids.count ? ids : []
+}
+
 enum TextPaneMount: CaseIterable, Sendable { case detached, mounted, focused }
 
 @MainActor
@@ -116,13 +124,9 @@ func openingLongJSONShapesRepeatedEmojiConsistently(mount: TextPaneMount, editab
     scroll.frame = area
     scroll.layoutSubtreeIfNeeded()
 
-    func glyphs(_ index: Int) -> [CGGlyph] {
+    func signature(_ index: Int) -> [CGGlyph] {
         let length = unit.utf16.count
-        let characters = NSRange(location: prefix.utf16.count + index * length, length: length)
-        let range = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
-        var ids = [CGGlyph](repeating: 0, count: range.length)
-        let actual = manager.getGlyphs(in: range, glyphs: &ids, properties: nil, characterIndexes: nil, bidiLevels: nil)
-        return actual == ids.count ? ids : []
+        return glyphs(in: manager, for: NSRange(location: prefix.utf16.count + index * length, length: length))
     }
     let equalLength = String(repeating: "x", count: text.utf16.count)
     let lines = String(repeating: "line\r\n", count: 600)
@@ -135,12 +139,103 @@ func openingLongJSONShapesRepeatedEmojiConsistently(mount: TextPaneMount, editab
         #expect(manager.allowsNonContiguousLayout)
         #expect(view.isEditable == editable)
         manager.ensureLayout(for: container)
-        let reference = glyphs(0)
+        let reference = signature(0)
         try #require(!reference.isEmpty)
-        let mismatch = (1..<count).first { glyphs($0) != reference }
-        let actual = mismatch.map(glyphs) ?? reference
+        let mismatch = (1..<count).first { signature($0) != reference }
+        let actual = mismatch.map(signature) ?? reference
         #expect(mismatch == nil, "Replaced \(prior.utf16.count) UTF-16 units with \(next.utf16.count), glyphs \(actual) vs \(reference)")
         #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), next))
         #expect((window?.firstResponder === view) == (mount == .focused))
     }
+}
+
+@MainActor
+@Test(arguments: [true, false])
+func lazyGlyphBatchesKeepJoinedEmojiAfterEditsAndUndo(monospaced: Bool) throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let manager = try #require(view.layoutManager)
+    let container = try #require(view.textContainer)
+    let coordinator = NativeTextPane.Coordinator()
+    let editor = NativeTextPane.Editor()
+    editor.view = view
+    coordinator.editor = editor
+    view.delegate = coordinator
+    coordinator.undo.groupsByEvent = false
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    scroll.frame = NSRect(x: 0, y: 0, width: 340, height: 320)
+    scroll.layoutSubtreeIfNeeded()
+
+    let prefix = monospaced ? "Draft comparison " : "First\r\nparagraph "
+    let unit = "👨🏾‍💻🇨🇳👨🏽‍🔧e\u{301}a"
+    let draft = prefix + String(repeating: unit, count: 800)
+    NativeTextPane(text: monospaced ? draft : "", monospaced: monospaced, editor: editor)
+        .apply(to: scroll, coordinator: coordinator)
+    if !monospaced {
+        coordinator.undo.beginUndoGrouping()
+        view.insertText(draft, replacementRange: NSRange())
+        view.breakUndoCoalescing()
+        coordinator.undo.endUndoGrouping()
+    }
+
+    func check(_ insertion: String) throws {
+        let expected = insertion + draft
+        let all = NSRange(location: 0, length: expected.utf16.count)
+        // A small request can split a surrogate pair at the edge of the
+        // initial batch. Repeat after the edit shifts every following index.
+        manager.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil)
+        manager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+        manager.ensureGlyphs(forCharacterRange: NSRange(location: 0, length: 1))
+        manager.ensureLayout(for: container)
+        func signature(_ index: Int) -> [CGGlyph] {
+            let start = insertion.utf16.count + prefix.utf16.count + index * unit.utf16.count
+            let characters = NSRange(location: start, length: unit.utf16.count)
+            return glyphs(in: manager, for: characters)
+        }
+        let reference = signature(0)
+        try #require(!reference.isEmpty)
+        let mismatch = (1..<800).first { signature($0) != reference }
+        #expect(mismatch == nil, "Inserted \(insertion.utf16.count) UTF-16 units")
+        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), expected))
+    }
+    try check("")
+    view.setSelectedRange(NSRange())
+    coordinator.undo.beginUndoGrouping()
+    view.insertText("ab", replacementRange: NSRange())
+    coordinator.undo.endUndoGrouping()
+    try check("ab")
+    coordinator.undo.undo()
+    try check("")
+    coordinator.undo.redo()
+    try check("ab")
+}
+
+@MainActor
+@Test func appendingToAReadOnlyResultPreservesSupplementaryCharacters() throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let manager = try #require(view.layoutManager)
+    let container = try #require(view.textContainer)
+    let coordinator = NativeTextPane.Coordinator()
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    scroll.frame = NSRect(x: 0, y: 0, width: 340, height: 320)
+    scroll.layoutSubtreeIfNeeded()
+    let prefix = "Result "
+    let unit = "👩🏽‍💻 "
+    let first = prefix + String(repeating: unit, count: 30)
+    NativeTextPane(text: first, monospaced: false).apply(to: scroll, coordinator: coordinator)
+    let selection = NSRange(location: prefix.utf16.count, length: unit.utf16.count)
+    view.setSelectedRange(selection)
+    let result = first + String(repeating: unit, count: 2_000)
+    NativeTextPane(text: result, monospaced: false).apply(to: scroll, coordinator: coordinator)
+    manager.ensureLayout(for: container)
+    let reference = glyphs(in: manager, for: selection)
+    try #require(!reference.isEmpty)
+    let mismatch = (1..<2_030).first { index in
+        let location = selection.location + index * selection.length
+        return glyphs(in: manager, for: NSRange(location: location, length: selection.length)) != reference
+    }
+    #expect(mismatch == nil)
+    #expect(view.selectedRange() == selection && !view.isEditable)
+    #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), result))
 }

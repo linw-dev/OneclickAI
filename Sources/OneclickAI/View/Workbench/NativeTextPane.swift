@@ -184,18 +184,6 @@ struct NativeTextPane: NSViewRepresentable {
         return scroll
     }
 
-    // TextKit can split joined emoji at a lazy glyph batch boundary. Only
-    // handle long monospaced paragraphs with supplementary scalars (F0+).
-    // A single trailing line ending still belongs to the same paragraph.
-    private var paragraphToShape: NSRange? {
-        let threshold = 8_192
-        guard monospaced, text.utf8.count > threshold, !text.utf8.dropLast().contains(10),
-              text.utf8.contains(where: { $0 >= 0xf0 }) else { return nil }
-        let source = text as NSString
-        let paragraph = source.paragraphRange(for: NSRange())
-        return paragraph.length > threshold && paragraph.length == source.length ? paragraph : nil
-    }
-
     static func makeScrollView() -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
@@ -215,7 +203,10 @@ struct NativeTextPane: NSViewRepresentable {
         view.isGrammarCheckingEnabled = false
         view.isAutomaticLinkDetectionEnabled = false
         view.textContainer?.widthTracksTextView = true
-        view.layoutManager?.allowsNonContiguousLayout = true
+        if let manager = view.layoutManager {
+            manager.allowsNonContiguousLayout = true
+            if manager.delegate == nil { manager.delegate = TextPaneGlyphs.shared }
+        }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 5
         view.defaultParagraphStyle = paragraph
@@ -291,35 +282,14 @@ struct NativeTextPane: NSViewRepresentable {
         // selection. Replacing the text can move the caret again.
         if !previous.isEmpty, !composing { resetPosition() }
 
-        func replaceDraft() {
-            // Inheriting the old first run's fallback and then resetting the font
-            // can leave thousands of extra attribute runs on every subsequent edit.
-            let replacingFallback = view.font != font
-            if replacingFallback, !text.isEmpty, !composing, let storage = view.textStorage {
-                storage.setAttributedString(attributed(text))
-            } else {
-                view.string = text
-                if replacingFallback { view.font = font }
-            }
-        }
-        if !composing, let range = paragraphToShape, let manager = view.layoutManager {
-            // A mounted pane can lay out the first batch while fonts are
-            // still changing, even for a read-only result without focus.
-            // Detached panes must wait for their actual width.
-            let mounted = view.window != nil && scroll.contentView.bounds.width > 0
-            let pauseIncremental = mounted && manager.allowsNonContiguousLayout
-            if pauseIncremental { manager.allowsNonContiguousLayout = false }
-            defer { if pauseIncremental { manager.allowsNonContiguousLayout = true } }
-            replaceDraft()
-            if view.textStorage?.length == range.length {
-                if mounted {
-                    manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
-                    manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
-                }
-                manager.ensureGlyphs(forCharacterRange: range)
-            }
+        // Inheriting the old first run's fallback and then resetting the font
+        // can leave thousands of extra attribute runs on every subsequent edit.
+        let replacingFallback = view.font != font
+        if replacingFallback, !text.isEmpty, !composing, let storage = view.textStorage {
+            storage.setAttributedString(attributed(text))
         } else {
-            replaceDraft()
+            view.string = text
+            if replacingFallback { view.font = font }
         }
         if let coordinator, let position, WorkbenchText.equal(position.text, text),
            let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
@@ -327,5 +297,54 @@ struct NativeTextPane: NSViewRepresentable {
         } else {
             resetPosition()
         }
+    }
+}
+
+/// On a lazy layout pass, TextKit can split a UTF-16 surrogate pair across
+/// glyph batches. Recover the two canonical inputs with TextKit's chosen font.
+/// The typesetter still owns joining, line breaks and character positions.
+@MainActor
+private final class TextPaneGlyphs: NSObject, @preconcurrency NSLayoutManagerDelegate {
+    static let shared = TextPaneGlyphs()
+
+    func layoutManager(
+        _ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+        properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
+        font: NSFont, forGlyphRange range: NSRange
+    ) -> Int {
+        guard range.length > 0, let source = manager.textStorage?.mutableString else { return 0 }
+        let last = range.length - 1
+
+        // A batch can start on the second unit or end on the first. Only
+        // inspect those edges, even when the document is several MiB long.
+        func recover(_ index: Int, unit: Int) -> CGGlyph? {
+            let start = characterIndexes[index] - unit
+            guard start >= 0, start < source.length - 1 else { return nil }
+            let lead = source.character(at: start)
+            guard UTF16.isLeadSurrogate(lead) else { return nil }
+            let trail = source.character(at: start + 1)
+            guard UTF16.isTrailSurrogate(trail) else { return nil }
+            var pair = [lead, trail]
+            var mapped = [CGGlyph](repeating: 0, count: 2)
+            guard CTFontGetGlyphsForCharacters(font, &pair, &mapped, 2), mapped[0] != 0 else { return nil }
+            return mapped[unit]
+        }
+
+        let firstGlyph = recover(0, unit: 1)
+        let lastGlyph = recover(last, unit: 0)
+        guard firstGlyph != nil || lastGlyph != nil else { return 0 }
+
+        var ids = Array(UnsafeBufferPointer(start: glyphs, count: range.length))
+        var flags = Array(UnsafeBufferPointer(start: properties, count: range.length))
+        if let firstGlyph {
+            ids[0] = firstGlyph
+            flags[0].remove(.null)
+        }
+        if let lastGlyph {
+            ids[last] = lastGlyph
+            flags[last].remove(.null)
+        }
+        manager.setGlyphs(&ids, properties: &flags, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        return range.length
     }
 }
