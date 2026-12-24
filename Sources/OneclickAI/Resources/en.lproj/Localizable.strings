@@ -255,6 +255,8 @@
 "CSS 属性选择器中的引号未闭合" = "Unclosed quote in the CSS attribute selector.";
 "请检查 HTTP 或 HTTPS 地址和端口。地址不能包含账号、密码、空格或 URL 片段。" = "Check the HTTP or HTTPS address and port. Remove any credentials, spaces or URL fragments.";
 "请求头无效，请检查 Header 名称、值和换行符。" = "Invalid header. Check the name and value, and remove any line breaks.";
+"Host、Content-Length 和 Transfer-Encoding 由系统管理。请改用其他请求头名称。" = "Choose a different header name. The system manages Host, Content-Length and Transfer-Encoding.";
+"默认参数冲突。%@" = "Conflicting provider defaults. %@";
 "正在检查本机模型…" = "Checking the on-device model…";
 "使用 Apple 本机模型，工作台不记录历史" = "Apple’s on-device model. No history is saved.";
 "本机模型需要 macOS 26 或更高版本。仍可使用本地工具。" = "On-device AI requires macOS 26 or later. The offline tools are still available.";
@@ -401,14 +403,15 @@
 " 已保留旧配置，迁移成功前暂停使用。" = " The old settings are preserved. Finish migration to use them again.";
 "重新迁移" = "Retry migration";
 "未设置" = "Not set";
-"已保存，输入新值可更新" = "Saved. Enter a new value to update.";
+"输入新值" = "New value";
 "保存到钥匙串" = "Save to Keychain";
 "移除" = "Remove";
 "从钥匙串移除%@？" = "Remove %@ from Keychain?";
 "不会撤销供应商端的凭据。" = "This won’t revoke the credential at the provider.";
 "尚未保存，离开此配置会丢弃输入。" = "Unsaved value. Leaving this configuration will discard it.";
 "保存成功" = "Saved";
-"已存入本机钥匙串" = "Saved to your Mac’s Keychain";
+"待迁移至钥匙串" = "Waiting to migrate to Keychain";
+"已关联本机钥匙串" = "Linked to this Mac’s Keychain";
 "明文 HTTP 连接。仅建议用于可信的本机服务。" = "Plain HTTP. Use only with trusted local services.";
 "URL 会保存在本机偏好设置。请将密钥放在专用密钥栏或请求头中。" = "URLs are saved in preferences. Keep credentials in dedicated key fields or headers.";
 "请检查地址、协议和端口。" = "Check the address, protocol and port.";
@@ -697,7 +700,7 @@
 "未填写" = "Not set";
 "CLIProxyAPI 建议 Base URL 填 http://127.0.0.1:8317/v1，并把 Model 设置为 /v1/models 返回的真实模型名；若遇到 400，可先关闭 Structured Output。" = "For CLIProxyAPI, try http://127.0.0.1:8317/v1 with a model ID returned by /v1/models. If the server returns 400, try disabling Structured Output.";
 "参数 key" = "Parameter key";
-"类型" = "Default on";
+"类型" = "Type";
 "默认启用" = "Enabled by default";
 "默认值" = "Default value";
 "该参数 key 会覆盖系统保留字段，当前不会写入请求体。建议改成 temperature、max_tokens、top_p 等实际模型参数名。" = "This key is reserved and will be omitted. Use a model parameter such as temperature, max_tokens or top_p.";
@@ -722,7 +725,8 @@
 "解绑此供应商" = "Exclude provider";
 "重新启用" = "Include again";
 "仅保留此供应商" = "Only this provider";
-"参与请求" = "Include in requests";
+"参与请求" = "Included";
+"需修正" = "Needs attention";
 "数值" = "Value";
 "添加" = "Add";
 

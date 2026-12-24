@@ -45,6 +45,7 @@ struct CredentialEditor: View {
     let title: String
     let reference: CredentialReference?
     let endpoint: String
+    let isPendingMigration: Bool
     let save: (String?) async throws -> Bool
     @ViewState private var draft = ""
     @ViewState private var issue: String?
@@ -53,9 +54,19 @@ struct CredentialEditor: View {
     @ViewState private var didSave = false
 
     var body: some View {
+        if isPendingMigration {
+            LabeledContent(title) {
+                Label(tr("待迁移至钥匙串"), systemImage: "clock")
+            }
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                SecureField(title, text: $draft, prompt: Text(reference == nil ? tr("未设置") : tr("已保存，输入新值可更新")))
+                SecureField(title, text: $draft, prompt: Text(reference == nil ? tr("未设置") : tr("输入新值")))
                     .textContentType(.password)
                     .onChange(of: draft) { value in
                         issue = nil
@@ -79,7 +90,7 @@ struct CredentialEditor: View {
             } else if !draft.isEmpty {
                 Text(tr("尚未保存，离开此配置会丢弃输入。")).font(.caption).foregroundStyle(.orange)
             } else if reference != nil {
-                Label(didSave ? tr("保存成功") : tr("已存入本机钥匙串"), systemImage: "key.fill")
+                Label(didSave ? tr("保存成功") : tr("已关联本机钥匙串"), systemImage: "key.fill")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

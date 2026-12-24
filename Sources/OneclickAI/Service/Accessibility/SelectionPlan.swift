@@ -75,13 +75,21 @@ extension CustomWorkflow {
         if references.contains(where: { !$0.matches(endpoint) }) {
             return CredentialError.changedDestination.localizedDescription
         }
-        for header in customHeaders where !header.trimmedName.isEmpty {
-            guard header.credential != nil || !header.trimmedValue.isEmpty else {
-                return tr("请先保存自定义请求头的值，或移除该请求头。")
-            }
-            do { try HTTPTransport.validateHeader(name: header.trimmedName, value: header.trimmedValue) }
-            catch { return error.localizedDescription }
+        for header in customHeaders {
+            if let issue = header.setupIssue { return issue }
         }
+        return nil
+    }
+}
+
+extension CustomWorkflowHeader {
+    var setupIssue: String? {
+        guard !trimmedName.isEmpty else { return nil }
+        guard credential != nil || !trimmedValue.isEmpty else {
+            return tr("请先保存自定义请求头的值，或移除该请求头。")
+        }
+        do { try HTTPTransport.validateHeader(name: trimmedName, value: trimmedValue) }
+        catch { return error.localizedDescription }
         return nil
     }
 }

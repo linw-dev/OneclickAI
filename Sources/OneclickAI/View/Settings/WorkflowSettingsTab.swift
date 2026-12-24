@@ -541,8 +541,14 @@ private struct WorkflowHeaderRow: View {
                         Button(tr("取消"), role: .cancel) {}
                     }
                 }
-                CredentialEditor(title: tr("Header 值"), reference: header.credential, endpoint: endpoint) { value in
+                CredentialEditor(
+                    title: tr("Header 值"), reference: header.credential, endpoint: endpoint,
+                    isPendingMigration: manager.isPendingMigration(header.credential)
+                ) { value in
                     try await manager.setHeaderValue(value, headerID: header.id, workflowID: workflowID)
+                }
+                if let issue = header.setupIssue {
+                    SettingsRequestWarning(message: issue)
                 }
                 if header.trimmedName.lowercased() == "authorization" {
                     Text(tr("请输入完整值，含所需前缀，如 Bearer 和一个空格。"))

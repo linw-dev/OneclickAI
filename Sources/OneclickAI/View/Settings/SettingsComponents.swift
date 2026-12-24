@@ -87,6 +87,19 @@ struct SettingsSidebarSearchField: View {
     }
 }
 
+struct SettingsRequestWarning: View {
+    let message: String
+
+    var body: some View {
+        Label {
+            Text(message).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        .font(.caption)
+    }
+}
+
 struct SettingsRuleCard<Content: View>: View {
     var isError = false
     @ViewBuilder let content: () -> Content

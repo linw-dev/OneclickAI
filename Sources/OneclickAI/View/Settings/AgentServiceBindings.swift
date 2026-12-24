@@ -90,6 +90,7 @@ struct AgentServiceBindingsSplitView: View {
                 AgentServiceDetailView(
                     service: selectedService,
                     binding: bindingForService(selectedService),
+                    setupIssue: selectedService.setupIssue(for: agent),
                     isIncluded: agent.isServiceIncluded(selectedService.id),
                     isOnlySelection: agent.allowedServiceIDs == [selectedService.id],
                     restricted: agent.allowedServiceIDs != nil,
@@ -282,6 +283,7 @@ private struct AgentServiceSidebarItem: Identifiable {
 private struct AgentServiceDetailView: View {
     let service: AIServiceConfig
     @Binding var binding: AgentServiceBinding
+    let setupIssue: String?
     let isIncluded: Bool
     let isOnlySelection: Bool
     let restricted: Bool
@@ -299,10 +301,14 @@ private struct AgentServiceDetailView: View {
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            Text(statusDescription)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if isIncluded, let setupIssue {
+                                SettingsRequestWarning(message: setupIssue)
+                            } else {
+                                Text(statusDescription)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
 
                             ViewThatFits(in: .horizontal) {
                                 HStack(alignment: .center, spacing: 8) {
@@ -390,7 +396,10 @@ private struct AgentServiceDetailView: View {
     }
 
     private var participationBadge: some View {
-        statusBadge(
+        if isIncluded, setupIssue != nil {
+            return statusBadge(text: tr("需修正"), tint: .orange)
+        }
+        return statusBadge(
             text: isIncluded ? tr("参与请求") : tr("已解绑"),
             tint: isIncluded ? .accentColor : .secondary
         )
@@ -418,6 +427,15 @@ private struct AgentServiceParameterOverrideRow: View {
     @Binding var override: AgentServiceParameterOverride
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            fields
+            if override.isEnabled, let issue = definition.requestPath.warning {
+                SettingsRequestWarning(message: issue)
+            }
+        }
+    }
+
+    private var fields: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 10) {
                 titleToggle

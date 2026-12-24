@@ -9,6 +9,12 @@ extension AIServiceConfig {
         try HTTPTransport.validateHeader(name: apiKeyHeaderName, value: apiKeyPrefix + apiKey)
     }
 
+    var authorizationHeaderIssue: String? {
+        do { try validateAuthorizationHeader() }
+        catch { return error.localizedDescription }
+        return nil
+    }
+
     /// Only public, local settings. A keyless local server is a valid choice.
     var setupIssue: String? {
         let endpoint = endpointURLString
@@ -17,9 +23,7 @@ extension AIServiceConfig {
             return tr("请先在供应商设置中填写模型名称。")
         }
         if credential?.matches(endpoint) == false { return CredentialError.changedDestination.localizedDescription }
-        do { try validateAuthorizationHeader() }
-        catch { return error.localizedDescription }
-        return nil
+        return authorizationHeaderIssue
     }
 
     func setupIssue(for agent: AIAgent) -> String? {

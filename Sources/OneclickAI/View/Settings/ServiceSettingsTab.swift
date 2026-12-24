@@ -280,7 +280,10 @@ private struct ServiceConfigurationDetailView: View {
             Section(tr("基础配置")) {
                 TextField(tr("显示名称"), text: $service.displayName)
                 TextField("Base URL", text: $service.baseURL)
-                CredentialEditor(title: "API Key", reference: service.credential, endpoint: service.endpointURLString) { value in
+                CredentialEditor(
+                    title: "API Key", reference: service.credential, endpoint: service.endpointURLString,
+                    isPendingMigration: serviceRegistry.isPendingMigration(service.credential)
+                ) { value in
                     try await serviceRegistry.setAPIKey(value, for: service.id)
                 }
                 ModelPicker(service: $service)
@@ -290,6 +293,9 @@ private struct ServiceConfigurationDetailView: View {
             Section(tr("请求头与能力")) {
                 TextField(tr("Header 名称"), text: $service.apiKeyHeaderName)
                 TextField(tr("Header 前缀"), text: $service.apiKeyPrefix)
+                if let issue = service.authorizationHeaderIssue {
+                    SettingsRequestWarning(message: issue)
+                }
                 Toggle("Structured Output", isOn: $service.supportsStructuredOutput)
                 Toggle(tr("流式输出"), isOn: $service.streamResponses)
             }
@@ -301,6 +307,9 @@ private struct ServiceConfigurationDetailView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
+                        if let issue = service.parameterIssue(for: nil) {
+                            SettingsRequestWarning(message: tr("默认参数冲突。\(issue)"))
+                        }
                         ForEach(service.modelParameters) { parameter in
                             ServiceModelParameterDefinitionRow(parameter: $service.modelParameters.element(parameter)) {
                                 service.modelParameters.removeAll { $0.id == parameter.id }
@@ -387,6 +396,7 @@ private struct ServiceModelParameterDefinitionRow: View {
 
                 LabeledContent(tr("默认值")) {
                     parameterValueEditor
+                        .labelsHidden()
                 }
 
                 if let warning = parameter.requestPath.warning {

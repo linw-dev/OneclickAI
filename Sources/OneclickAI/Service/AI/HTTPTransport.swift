@@ -109,9 +109,11 @@ enum HTTPTransport {
 
     static func validateHeader(name: String, value: String) throws {
         let punctuation = "!#$%&'*+-.^_\u{60}|~"
+        guard !["host", "content-length", "transfer-encoding"].contains(name.lowercased()) else {
+            throw AIServiceError.message(tr("Host、Content-Length 和 Transfer-Encoding 由系统管理。请改用其他请求头名称。"))
+        }
         guard !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || punctuation.contains($0)) }),
-              !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
-              !["host", "content-length", "transfer-encoding"].contains(name.lowercased()) else {
+              !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
             throw AIServiceError.message(tr("请求头无效，请检查 Header 名称、值和换行符。"))
         }
     }

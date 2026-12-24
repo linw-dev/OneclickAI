@@ -301,7 +301,8 @@ final class OpenAICompatibleService: Sendable {
 }
 
 extension AIServiceConfig {
-    func parameterIssue(for agent: AIAgent) -> String? {
+    /// The provider editor checks template defaults before any Agent applies overrides.
+    func parameterIssue(for agent: AIAgent?) -> String? {
         // Flat ASCII keys cannot have a Unicode or parent/child conflict.
         guard modelParameters.count > 1,
               modelParameters.contains(where: { $0.key.utf8.contains(where: { $0 == 46 || $0 >= 128 }) }) else { return nil }
@@ -310,8 +311,8 @@ extension AIServiceConfig {
         return nil
     }
 
-    fileprivate func requestParameters(for agent: AIAgent) throws -> [String: Any] {
-        let overrides = agent.binding(for: id)?.parameterOverrides ?? []
+    fileprivate func requestParameters(for agent: AIAgent?) throws -> [String: Any] {
+        let overrides = agent?.binding(for: id)?.parameterOverrides ?? []
         let byID = Dictionary(overrides.map { ($0.parameterID, $0) }, uniquingKeysWith: { _, last in last })
         var parameters = [String: Any]()
         for definition in modelParameters {
@@ -320,7 +321,7 @@ extension AIServiceConfig {
             if let override = byID[definition.id] {
                 guard override.isEnabled else { continue }
                 value = override.payloadValue(for: definition.valueType)
-            } else if path.count == 1, !definition.key.contains("."),
+            } else if let agent, path.count == 1, !definition.key.contains("."),
                       let legacy = legacyParameterFallback(for: path[0], agent: agent) {
                 value = legacy
             } else {

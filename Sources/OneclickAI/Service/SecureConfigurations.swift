@@ -78,6 +78,12 @@ class SecureConfigurations<Item: SecuredConfiguration>: ObservableObject {
     private let category: CredentialVault.Category
     private var pending: [CredentialReference: String] = [:]
 
+    // Legacy rows receive references before the Keychain write is verified.
+    func isPendingMigration(_ reference: CredentialReference?) -> Bool {
+        guard let reference else { return false }
+        return pending.keys.contains(reference)
+    }
+
     private static func hasValidIDs(_ items: [Item]) -> Bool {
         var ids = Set<UUID>()
         return items.allSatisfy { ids.insert($0.id).inserted } && Item.hasValidCredentialIDs(in: items)
