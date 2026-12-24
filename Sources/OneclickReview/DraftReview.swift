@@ -84,7 +84,8 @@ public struct DraftReview: Sendable {
         let before = try tokens(input, identifiers: &identifiers)
         let after = try tokens(result, identifiers: &identifiers)
         let alignment = try anchors(before, after)
-        var ranges = [(Range<String.Index>, Range<String.Index>, ReviewDetails)]()
+        typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
+        var ranges = [Change]()
         var left = input.startIndex, right = result.startIndex
         func visit(_ end: String.Index, _ next: String.Index) {
             guard left != end || right != next else { return }
@@ -117,6 +118,26 @@ public struct DraftReview: Sendable {
         visit(input.endIndex, result.endIndex)
         try Task.checkCancellation()
 
+        // A shared 午 or .m. can separate the changed day period from
+        // its clock. Join only existing decisions, without moving the
+        // boundaries of a large, already grouped review.
+        if !alignment.coarse, (2...groupLimit).contains(ranges.count) {
+            var decisions = [Change]()
+            for (old, new, details) in ranges {
+                var change = (old, new, details)
+                if details.contains(.number), !decisions.isEmpty,
+                   let a = dayPeriodStart(input[old]), let b = dayPeriodStart(result[new]) {
+                    while let prior = decisions.last, prior.0.upperBound > a || prior.1.upperBound > b {
+                        decisions.removeLast()
+                        change = (prior.0.lowerBound..<old.upperBound, prior.1.lowerBound..<new.upperBound,
+                                  change.2.union(prior.2))
+                    }
+                }
+                decisions.append(change)
+            }
+            ranges = decisions
+        }
+
         // Bound UI work even if every line in a paste has a spacing change.
         let size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
         var edits = [Edit]()
@@ -142,6 +163,48 @@ public struct DraftReview: Sendable {
         try Task.checkCancellation()
         shared.append(input[cursor...])
         return DraftReview(edits: edits, grouped: alignment.coarse || size > 1, unchanged: shared)
+    }
+
+    /// Look just before an H:mm or HH:mm change for a day period
+    /// whose own spelling was split across one or more earlier edits.
+    private static func dayPeriodStart(_ value: Substring) -> String.Index? {
+        func valid(_ digits: Substring, below limit: Int) -> Bool {
+            var number = 0
+            for character in digits {
+                guard let digit = character.wholeNumberValue, digit < 10 else { return false }
+                number = number * 10 + digit
+            }
+            return !digits.isEmpty && number < limit
+        }
+        guard let start = value.prefix(8).firstIndex(where: \.isNumber) else { return nil }
+        let time = value[start...]
+        let hour = time.prefix(2).prefix(while: \.isNumber)
+        let rest = time[hour.endIndex...]
+        guard rest.first == ":" || rest.first == "：" else { return nil }
+        let minutes = rest.dropFirst().prefix(3).prefix(while: \.isNumber)
+        guard minutes.count == 2, valid(hour, below: 24), valid(minutes, below: 60) else { return nil }
+        let head = value.base[..<time.startIndex].suffix(12)
+        guard let end = head.lastIndex(where: { !$0.isWhitespace || $0.isNewline }) else { return nil }
+        let label = head[...end]
+        let marker: Substring
+        switch label.suffix(2) {
+        case "上午", "中午", "下午", "早上", "晚上", "凌晨", "清晨", "早晨":
+            marker = label.suffix(2)
+        default:
+            guard label.last == "." || label.last == "m" || label.last == "M" else { return nil }
+            marker = label.suffix(label.last == "." ? 4 : 3)
+            guard value.base[..<marker.startIndex].last?.isWhitespace != false else { return nil }
+            switch marker.lowercased() {
+            case "a.m.", "p.m.", "a.m", "p.m": break
+            default: return nil
+            }
+        }
+        // In "9:00 a.m. 11:00", the period belongs to the first clock.
+        let prefix = value.base[..<marker.startIndex].suffix(12)
+        if let end = prefix.lastIndex(where: { !$0.isWhitespace || $0.isNewline }),
+           let colon = prefix[...end].suffix(3).first, colon == ":" || colon == "：",
+           prefix[...end].suffix(2).allSatisfy(\.isNumber) { return nil }
+        return marker.startIndex
     }
 
     // Canonically equivalent spellings can have different UTF-8 bytes.
