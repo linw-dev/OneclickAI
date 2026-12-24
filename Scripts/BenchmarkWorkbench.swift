@@ -1,0 +1,150 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+/// Compile this harness twice against the real sources. Fixture construction,
+/// process startup and output checks are outside each measurement.
+@main
+enum BenchmarkWorkbench {
+    private static let warmups = 3
+    private static let trials = 21
+
+    private static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
+
+    private static func report(_ name: String, _ bytes: Int, _ samples: [UInt64],
+                               edits: Int? = nil, peak: Int? = nil) {
+        let times = samples.dropFirst(warmups).sorted()
+        precondition(times.count == trials)
+        // Nearest-rank p95 and the median, without rounding to milliseconds.
+        let values = [name, String(bytes), String(times.count), String(times[10]), String(times[19]),
+                      edits.map(String.init) ?? "", peak.map(String.init) ?? ""]
+        print(values.joined(separator: ","))
+    }
+
+    private static func diagnose(_ source: String) async throws -> JSONIssue {
+        do {
+            _ = try TextTool.formatJSON.apply(to: source)
+            fatalError("Invalid fixture accepted")
+        } catch let issue as JSONIssue {
+            return issue
+        }
+    }
+
+    // Model the workbench's two separate requests from the main actor.
+    // It diagnoses during editing and asks for a range on "Go to error".
+    @MainActor
+    private static func diagnostic(_ name: String, prefix: String, token: String, suffix: String) async throws {
+        let input = Array((prefix + token + suffix).utf8)
+        let expected = NSRange(location: prefix.utf16.count, length: token.utf16.count)
+        var parse = [UInt64](), locate = [UInt64](), combined = [UInt64]()
+        for _ in 0..<(warmups + trials) {
+            // Avoid reusing a String's cached UTF-16 index between trials.
+            let source = String(decoding: input, as: UTF8.self)
+            let start = now()
+            let issue = try await diagnose(source)
+            let middle = now()
+            let selection = await issue.selection(in: source)
+            let end = now()
+            precondition(selection == expected && issue.reason == (token == "," ? .trailingComma : .value))
+            parse.append(middle - start)
+            locate.append(end - middle)
+            combined.append(end - start)
+        }
+        report(name + "_diagnose", input.count, parse)
+        report(name + "_locate", input.count, locate)
+        report(name + "_total", input.count, combined)
+    }
+
+    private static func review(_ name: String, _ original: String, _ revision: String) async throws {
+        var durations = [UInt64]()
+        var count: Int?
+        for _ in 0..<(warmups + trials) {
+            let start = now()
+            let result = try await DraftReview.compare(original, revision)
+            let end = now()
+            guard let result else { fatalError("Review skipped") }
+            if let count { precondition(result.edits.count == count) }
+            count = result.edits.count
+            let none = Set(result.edits.indices)
+            precondition(result.preview(rejecting: []).text.utf8.elementsEqual(revision.utf8))
+            precondition(result.preview(rejecting: none).text.utf8.elementsEqual(original.utf8))
+            durations.append(end - start)
+        }
+        report(name, original.utf8.count, durations, edits: count)
+    }
+
+    private static func transform(_ name: String, tools: [TextTool], input: String, expected: String,
+                                  measurePeak: Bool = false) throws {
+        var durations = [UInt64]()
+        let pipeline = TextPipeline(tools)
+        for _ in 0..<(warmups + trials) {
+            let start = now()
+            let result = try pipeline.apply(to: input)
+            let end = now()
+            precondition(result.utf8.elementsEqual(expected.utf8))
+            durations.append(end - start)
+        }
+        report(name, input.utf8.count, durations, peak: measurePeak ? peakKiB() : nil)
+    }
+
+    // Includes the Swift process, input, output and every trial in this process.
+    private static func peakKiB() -> Int? {
+        #if canImport(Darwin)
+        var usage = rusage()
+        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return nil }
+        return usage.ru_maxrss / 1_024
+        #elseif canImport(Glibc)
+        var usage = rusage()
+        guard getrusage(Int32(RUSAGE_SELF.rawValue), &usage) == 0 else { return nil }
+        return usage.ru_maxrss
+        #else
+        return nil
+        #endif
+    }
+
+    private static func offline() throws {
+        let lines = String(repeating: "今天交付\n设计文稿。\n\n", count: 50_000)
+        let paragraphs = String(repeating: "今天交付设计文稿。\n\n", count: 49_999) + "今天交付设计文稿。"
+        try transform("join_cjk", tools: [.joinLines], input: lines, expected: paragraphs)
+
+        let mixed = String(repeating: "Please send\nthe draft.\n今天交付\n设计文稿。\n\n", count: 40_000)
+        let merged = String(repeating: "Please send the draft.今天交付设计文稿。\n\n", count: 39_999)
+        try transform("join_mixed", tools: [.joinLines], input: mixed,
+                      expected: merged + "Please send the draft.今天交付设计文稿。")
+
+        let notes = String(repeating: "\tDaily   note\r\n  新稿   👋  \r\n", count: 40_000)
+        try transform("clean_unique", tools: [.cleanSpacing, .uniqueLines], input: notes,
+                      expected: "Daily note\n新稿 👋\n")
+    }
+
+    static func main() async throws {
+        switch CommandLine.arguments.last {
+        case "unique":
+            // Keep this one case in a fresh process for comparable peak RSS.
+            var lines = ""
+            lines.reserveCapacity(4_000_000)
+            for index in 1_000_000..<1_500_000 { lines += "\(index)\n" }
+            try transform("unique_500k", tools: [.uniqueLines], input: lines, expected: lines, measurePeak: true)
+        case "editor":
+            try await diagnostic("json_short", prefix: "[1", token: ",", suffix: "\r\n]")
+            try await diagnostic("json_ascii", prefix: "[" + String(repeating: "\"entry\",", count: 200_000) + "3",
+                                 token: ",", suffix: "\n]")
+            try await diagnostic("json_cjk", prefix: "[" + String(repeating: "\"測試預覽\",\n", count: 100_000) + "4",
+                                 token: ",", suffix: " \t\r\n]")
+            try await diagnostic("json_mixed", prefix: "[" + String(repeating: "\"工位 👩🏽‍💻 cafe\u{301}\",\n", count: 30_000),
+                                 token: "truX", suffix: "]")
+            try await review("sentence", "Send the draft by Friday.", "Share the prototype by Monday.")
+            let gap = String(repeating: "word ", count: 100) + "\n"
+            try await review("review_sparse", String(repeating: "old " + gap, count: 256),
+                             String(repeating: "new " + gap, count: 256))
+            let body = String(repeating: "单", count: 40_000)
+            try await review("review_cjk", "甲\(body)乙", "丙\(body)丁")
+            try offline()
+        default:
+            fatalError("Use make benchmark-workbench")
+        }
+    }
+}

@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream exercise-text device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream benchmark-workbench exercise-text device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -37,6 +37,9 @@ benchmark-text:
 
 benchmark-stream:
 	bash Scripts/benchmark_stream.sh
+
+benchmark-workbench:
+	@python3 Scripts/benchmark_workbench.py
 
 EXERCISE_SECONDS ?= 10
 exercise-text:
