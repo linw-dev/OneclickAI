@@ -15,6 +15,7 @@ body:
       label: Where did it happen? · 出现位置
       options:
         - Workbench or review · 工作台或审阅
+        - Browser demo · 网页演示
         - Local tools or JSON · 本地工具或 JSON
         - Menu, Services or shortcuts · 菜单、系统服务或快捷键
         - Selection, panel or write-back · 选区、浮窗或写回
@@ -40,7 +41,7 @@ body:
     id: platform
     attributes:
       label: OS and architecture · 系统及芯片
-      description: Include the Swift version for build issues. 构建问题请附 Swift 版本。
+      description: Include the browser for demo issues or the Swift version for build issues. 网页问题请附浏览器版本，构建问题请附 Swift 版本。
       placeholder: "macOS 15 arm64 / Ubuntu 24.04 x86_64"
     validations:
       required: true

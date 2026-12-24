@@ -10,6 +10,7 @@ English and Chinese are both welcome. A small reproducible example often makes a
 | --- | --- | --- |
 | Fix how selected prose joins · 断行与空白 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
 | Change how edits are grouped · 草稿分组 | [OneclickReview](Sources/OneclickReview) | [Review tests](Tests/OneclickReviewTests), `make check-replays` |
+| Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price and link in both languages |
 | Improve a shell pipe · 命令行 | [oneclick](Sources/OneclickCLI) | [CLI integration](Scripts/check_cli.py) |
 | Polish draft review · 审阅与编辑 | [Workbench](Sources/OneclickAI/View/Workbench) | [Comparison](Tests/OneclickAITests/DraftComparisonTests.swift), [files](Tests/OneclickAITests/DraftFileTests.swift), [review](Tests/OneclickAITests/ReviewInteractionTests.swift), [TextKit](Tests/OneclickAITests/TextPaneTests.swift) |
 | Handle a provider response · 供应商 | [AI services](Sources/OneclickAI/Service/AI) | [Mock transport](Tests/OneclickAITests/MockTransport.swift), `make integration` |
@@ -35,7 +36,7 @@ make verify integration
 - `make test-release` runs the same tests in Release. On macOS, `make verify` runs both configurations and checks the packaged app, resource bundles and CLI.
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
-- `make check-package` builds a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. Include new public files in [the archive manifest](Scripts/source_archive.py).
+- `make check-package` builds the browser demo and a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. Include new public files in [the archive manifest](Scripts/source_archive.py).
 - On a Mac with a desktop session, `--verify` launches a temporary menu bar process in the background, checks that it stays up for two seconds and stops it. This checks startup only. It leaves the ordinary app and the interactive preview in place.
 - Use `--preview` for hands-on checks. It restarts the preview from this checkout, so save your drafts first. The preview has its own persistent preferences and credentials and no macOS Services registration. Shortcuts remain system-wide. Avoid assigning the same shortcut in both apps. Use synthetic text and keep live requests disabled.
 - `make clean` removes generated build products and caches. Existing source release archives stay in `Build`.

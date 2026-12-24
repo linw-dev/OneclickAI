@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+@@LICENSE@@
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-@@STYLE_HASH@@'; script-src 'sha256-@@SCRIPT_HASH@@'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#eaf3fc">
+  <title>OneclickAI · Try draft review</title>
+  <meta name="description" content="Try OneclickAI with a meeting invitation, a quote and a link. Choose each edit and see the result in your browser.">
+  <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
+  <link rel="icon" href="data:,">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://linw-dev.github.io/OneclickAI/">
+  <meta property="og:title" content="Try OneclickAI · 试用草稿审阅">
+  <meta property="og:description" content="Keep the new wording and the original 15:00 start. 采用新措辞，保留原时间。">
+  <meta property="og:image" content="https://linw-dev.github.io/OneclickAI/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="OneclickAI review with the meeting time kept at 15:00.">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>@@STYLE@@</style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M8 4 2.5 9.5 8 15M3 9.5h11.25a5.25 5.25 0 0 1 0 10.5H12"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 8.5a9 9 0 1 1-.45 5.5"/></symbol>
+    <symbol id="paper" viewBox="0 0 24 24">
+      <rect x="3.7" y="2.2" width="16.6" height="19.6" rx="2.6"/><path d="M8 7h8m-8 4.7h8"/>
+    </symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 1.5c3.4 2 6.5 2.8 9 3v6c0 5.5-3.5 9-9 12-5.5-3-9-6.5-9-12v-6c2.5-.2 5.6-1 9-3Z"/><path d="m8 11.5 3 3 5-5.5"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+    <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3c6-4 10 4 16 0v12c-6 4-10-4-16 0"/></symbol>
+  </svg>
+
+  <header>
+    <div class="brand"><img id="logo" src="data:image/png;base64,@@ICON@@" alt="" width="80" height="80">OneclickAI</div>
+    <nav>
+      <a id="language" href="#zh" lang="zh-Hans" hidden>中文</a>
+      <a href="https://github.com/linw-dev/OneclickAI" target="_blank" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a class="build" id="guide" href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#start-here" target="_blank" rel="noreferrer">
+        <span class="long" data-label="build">Build the Mac app</span><span class="short" data-label="shortBuild">Build</span>
+        <svg aria-hidden="true"><use href="#arrow"/></svg>
+      </a>
+    </nav>
+  </header>
+
+  <main>
+    <noscript>
+      <section class="intro">
+        <h1>Keep the wording. <span>Keep the time.</span></h1>
+        <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#start-here">try the Mac app</a>.</p>
+        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README_ZH.md#快速开始">在 Mac 上离线审阅</a>。</p>
+      </section>
+    </noscript>
+    <div id="tour" hidden>
+      <div class="intro">
+        <h1><span id="action"></span> <span id="goal"></span></h1>
+        <p id="hint"><span></span></p>
+      </div>
+      <div class="review">
+        <div class="toolbar">
+          <div role="tablist" id="topics">
+            <button role="tab" id="meeting" aria-controls="panel" data-label="meeting"></button>
+            <button role="tab" id="price" aria-controls="panel" data-label="price"></button>
+            <button role="tab" id="link" aria-controls="panel" data-label="link"></button>
+          </div>
+          <div class="history">
+            <button id="undo" aria-keyshortcuts="Control+Z Meta+Z"><svg aria-hidden="true"><use href="#back"/></svg></button>
+            <button id="redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"><svg aria-hidden="true"><use href="#back"/></svg></button>
+            <span class="divider"></span>
+            <button id="reset"><svg aria-hidden="true"><use href="#restart"/></svg><span data-label="reset"></span></button>
+          </div>
+        </div>
+        <div role="tabpanel" id="panel">
+          <section class="choices" aria-labelledby="suggestions">
+            <div class="heading">
+              <h2 id="suggestions" data-label="suggestions"></h2>
+              <span id="count"></span>
+            </div>
+            <div id="edits"></div>
+          </section>
+          <section class="preview" aria-labelledby="reviewed">
+            <h2 id="reviewed"><svg aria-hidden="true"><use href="#paper"/></svg><span data-label="reviewed"></span></h2>
+            <p id="result" aria-live="polite" aria-atomic="true"></p>
+          </section>
+        </div>
+        <div class="privacy">
+          <p><svg aria-hidden="true"><use href="#shield"/></svg><span data-label="privacy"></span></p>
+          <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/CLI.md#review-two-drafts--对比两份草稿" target="_blank" rel="noreferrer">
+            <span data-label="explain"></span><svg aria-hidden="true"><use href="#external"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>OneclickAI v@@VERSION@@</span>
+    <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v@@VERSION@@" target="_blank" rel="noreferrer">
+      <span data-label="source">Source preview</span><svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+    <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/PERFORMANCE.md" target="_blank" rel="noreferrer">
+      <span data-label="benchmarks">Benchmarks</span><svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+  </footer>
+  <template id="choice">
+    <label class="choice">
+      <span class="box"><input type="checkbox" autocomplete="off"><svg aria-hidden="true"><use href="#tick"/></svg></span>
+      <span class="diff" aria-hidden="true">
+        <span class="old"></span><svg><use href="#arrow"/></svg><span class="new"></span>
+      </span>
+      <span class="flag" aria-hidden="true"><svg><use href="#flag"/></svg><span></span></span>
+    </label>
+  </template>
+  <script type="application/json" id="examples">@@SAMPLES@@</script>
+  <script>@@SCRIPT@@</script>
+</body>
+</html>

@@ -34,8 +34,17 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 - [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.
 - [ ] Format `{"items":[1,2,]}`, select and remove the extra comma, then undo. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
 - [ ] With fixtures, stop a provider midstream. Check that unfinished workbench output cannot replace the input. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied, compared and applied. Check that new destinations cannot receive a request from an old selection.
+- [ ] Confirm the panel distinguishes an edit that was never sent from one that was sent but unconfirmed. Switch answers and back before a queued action starts. Check that the old action stays cancelled.
+- [ ] With fictional history, change the search while results are pending. Check that the details and Delete command apply only to a current match.
 
 分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查 JSON 修复、输入法和窄窗口。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
+
+## Try the browser demo · 网页演示
+
+- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. The demo should make no further requests while reviewing samples.
+- [ ] Publish only `index.html`, `.nojekyll` and `social-preview.png` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
+
+检查六组中英文示例和所有选择。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
 
 ## Test the source archive · 源码复核
 

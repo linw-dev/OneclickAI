@@ -14,6 +14,8 @@
 
 A rewrite improves the wording but moves your meeting from **15:00** to **16:00**. Uncheck that edit. The right pane shows what you’ll copy, with the original time intact.
 
+**[Try the sample in your browser](https://linw-dev.github.io/OneclickAI/#en)** · Check a meeting time, a price or a link. No installation or personal text needed.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
   <img src="docs/images/review.png" width="100%" alt="Two wording changes accepted. The proposed 16:00 is crossed out and the reviewed text still says 15:00.">

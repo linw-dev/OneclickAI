@@ -14,6 +14,8 @@
 
 润色后的通知读起来更顺，却把开会时间从 **15:00** 改成了 **16:00**。取消勾选这一处，右侧就能看到要复制的全文。措辞更新了，会议仍在三点开始。
 
+**[免安装试用示例](https://linw-dev.github.io/OneclickAI/#zh)** · 在浏览器里核对时间、金额和链接，无需输入自己的文字。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/review-dark.png">
   <img src="docs/images/zh/review.png" width="100%" alt="采用“分享给团队”的新措辞，划掉修订稿的 16:00，右侧仍显示原定的 15:00。">

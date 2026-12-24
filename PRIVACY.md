@@ -6,6 +6,7 @@ OneclickAI runs on your Mac. This source tree contains no project-operated accou
 
 | Action | Data and recipient |
 | --- | --- |
+| [Browser demo](Demo/README.md) | GitHub Pages receives a normal web request when you open the hosted page. The demo uses only fictional drafts, keeps choices in page memory and has no analytics or text input. Review needs no further requests. Documentation links open GitHub. The locally built HTML works offline. |
 | Local tools, Compare drafts, review, CLI and Swift libraries | In-memory text processing. No external request or history entry. Number and link flags use local rules. Links are never opened by the scanner. A shell or app using a library controls its own files and logs. |
 | Open original or revision | The app reads a copy of the chosen UTF-8 text file, up to 128 KiB per side. It keeps no bookmark and never writes to the source file. The system file picker or a cloud file provider may remember your choice or download a cloud file. |
 | Services → Open in OneclickAI | macOS passes the selected text to the local workbench. Import does not submit it or write it back. |
@@ -25,7 +26,7 @@ Provider parameters use dot-separated paths such as `options.size`. OneclickAI t
 
 Cross-app actions check for a usable destination before attempting to read your selection. If the chosen workflow, eligible providers, selection mode or write-back mode changes during activation or capture, start again. These checks use local settings. A valid address does not guarantee a working credential or a trustworthy server. Once started, a request uses the settings captured for it.
 
-Closing the panel before a follow-up or Agent change starts discards the queued request. Cancellation stops pending work where possible. It cannot recall a request already received by a server. Network sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
+Closing the panel or choosing another answer before a follow-up or Agent change starts discards the queued request. Cancellation stops pending work where possible. It cannot recall a request already received by a server. Network sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
 
 ## What is stored
 
@@ -63,6 +64,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 | 操作 | 接收方与内容 |
 | --- | --- |
+| [网页演示](Demo/README.md) | 打开在线页面时，GitHub Pages 会收到常规网页请求。演示只用虚构草稿，不接收用户文本，不做统计，选择仅保留在页面内存中。审阅无需继续联网。点击文档链接会打开 GitHub。本地生成的 HTML 可离线使用 |
 | 本地工具、双稿对比、逐处审阅、命令行和 Swift 库 | 在内存中处理，不发送请求，不写历史。数字和链接由本地规则标记，扫描时不会打开链接。外部程序或 Shell 自行决定文件与日志的处理方式 |
 | 打开原稿或修订稿 | 每侧读取一份自选 UTF-8 纯文本副本，最多 128 KiB。应用不保留文件访问书签，不改源文件。系统文件选择器或云盘提供商可能记录选择或下载云端文件 |
 | 服务 → 用 OneclickAI 打开选中文本 | macOS 将选区带入本地工作台，导入动作不会发送或回写内容 |
@@ -82,7 +84,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 跨应用处理会先检查目标配置，再尝试读取选区。恢复焦点或读取选区时，如果工作流、可用供应商、选区方式或写回方式发生变化，本次操作会停止，需要重新触发。检查只用本地配置，地址有效并不代表凭据可用或服务可信。请求开始后使用本次确定的配置。
 
-追问或切换 Agent 的请求开始前关闭浮窗，会丢弃排队中的请求。取消无法收回服务器已收到的请求。网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
+追问或切换 Agent 的请求开始前，关闭浮窗或选用另一份结果都会丢弃排队中的请求。取消无法收回服务器已收到的请求。网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
 
 ## 哪些数据保存在本机
 
