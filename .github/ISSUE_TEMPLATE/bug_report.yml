@@ -23,7 +23,8 @@ body:
         - HTTP workflow · HTTP 工作流
         - History or settings · 历史或设置
         - oneclick CLI · 命令行
-        - OneclickCore · Swift 库
+        - OneclickCore · Swift 文本工具库
+        - OneclickReview · Swift 草稿对比库
         - Build, packaging or documentation · 构建、打包或文档
         - Other · 其他
     validations:
