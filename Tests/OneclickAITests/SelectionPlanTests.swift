@@ -92,16 +92,24 @@ private func plan(
     let a = service(), b = service("https://b.invalid")
     var otherPath = a
     otherPath.baseURL = "https://a.invalid/e\u{301}"
-    #expect(a == otherPath)
+    #expect(a.baseURL == otherPath.baseURL && a != otherPath)
+    var model = a
+    model.model = "café"
+    var otherModel = model
+    otherModel.model = "cafe\u{301}"
     let original = plan([a, b])
     var workflow = CustomWorkflow(name: "Test", endpointURL: a.baseURL)
     let before = SelectionPlan(action: .workflow(workflow, .showFloatingPanel), autoSelection: .currentLine)
+    var otherWorkflow = workflow
+    otherWorkflow.endpointURL = otherPath.baseURL
+    let rewritten = SelectionPlan(action: .workflow(otherWorkflow, .showFloatingPanel), autoSelection: .currentLine)
     workflow.requestBodyTemplate = "{{selection.fullText}}"
     let expanded = SelectionPlan(action: .workflow(workflow, .showFloatingPanel), autoSelection: .currentLine)
     workflow.endpointURL = b.baseURL
     let redirected = SelectionPlan(action: .workflow(workflow, .showFloatingPanel), autoSelection: .currentLine)
     let changes: [(SelectionPlan, SelectionPlan?)] = [
         (original, nil), (original, plan([a])), (original, plan([b, a])), (original, plan([otherPath, b])),
+        (plan([model]), plan([otherModel])), (before, rewritten),
         (original, plan([a, b], mode: .replaceSelection)), (original, plan([a, b], compare: true)),
         (original, .init(action: original.action, autoSelection: .currentParagraph)),
         (before, expanded), (expanded, redirected), (expanded, nil)

@@ -137,10 +137,10 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var providerKind: AIProviderKind
     var displayName: String
-    var baseURL: String
+    @RequestString var baseURL: String
     var apiKey: String
     var credential: CredentialReference?
-    var model: String
+    @RequestString var model: String
     var isEnabled: Bool
     var priority: Int
     var supportsStructuredOutput: Bool

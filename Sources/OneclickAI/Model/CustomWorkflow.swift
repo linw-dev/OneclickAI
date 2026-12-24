@@ -1,17 +1,6 @@
 import Foundation
 
 struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
-    /// The settings store and the preview compare entire workflows for changes.
-    /// Two canonically equivalent spellings can address different JSON fields.
-    @propertyWrapper
-    struct Expression: Hashable, Sendable {
-        var wrappedValue: String
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.wrappedValue.utf8.elementsEqual(rhs.wrappedValue.utf8)
-        }
-    }
-
     static let defaultBodyTemplate = """
     {
       "text": {{selection.processed.text}}
@@ -20,17 +9,17 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
 
     var id: UUID
     var name: String
-    var endpointURL: String
+    @RequestString var endpointURL: String
     var httpMethod: CustomWorkflowHTTPMethod
     var requestBodyMode: CustomWorkflowRequestBodyMode
     var responseBodyMode: CustomWorkflowResponseBodyMode
     var responseTextExtractionMode: CustomWorkflowTextExtractionMode
     var allowsInsecureTLS: Bool
     var customHeaders: [CustomWorkflowHeader]
-    @Expression var requestBodyTemplate: String
-    @Expression var responseDisplayPath: String
-    @Expression var responseApplyPath: String
-    @Expression var responseErrorPath: String
+    @RequestString var requestBodyTemplate: String
+    @RequestString var responseDisplayPath: String
+    @RequestString var responseApplyPath: String
+    @RequestString var responseErrorPath: String
 
     enum CodingKeys: String, CodingKey {
         case id

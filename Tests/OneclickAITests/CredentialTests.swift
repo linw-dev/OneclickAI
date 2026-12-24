@@ -55,6 +55,38 @@ struct PreferenceFixture {
 }
 
 @MainActor
+@Test func requestTargetsKeepTheExactEditedSpellingAcrossRestart() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let before = "https://example.invalid/café", after = "https://example.invalid/cafe\u{301}"
+    #expect(before == after && !before.utf8.elementsEqual(after.utf8))
+
+    let registry = fixture.registry()
+    var service = try #require(registry.services.first)
+    service.baseURL = before
+    service.model = "café"
+    registry.update(service)
+    service.baseURL = after
+    registry.update(service)
+    let changed = try #require(registry.services.first)
+    #expect(changed.baseURL.utf8.elementsEqual(after.utf8))
+    service.model = "cafe\u{301}"
+    registry.update(service)
+    let saved = try #require(fixture.registry().services.first)
+    #expect(saved.baseURL.utf8.elementsEqual(after.utf8))
+    #expect(saved.model.utf8.elementsEqual(service.model.utf8))
+
+    let manager = fixture.manager()
+    var workflow = CustomWorkflow(name: "Example", endpointURL: before)
+    manager.upsert(workflow)
+    workflow.endpointURL = after
+    manager.update(workflow)
+    let restored = try #require(fixture.manager().workflows.first)
+    #expect(restored.endpointURL.utf8.elementsEqual(after.utf8))
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
 @Test func firstLaunchChoicesAndServiceIDsSurviveRestart() throws {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }

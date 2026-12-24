@@ -43,19 +43,6 @@ struct SelectionPlan: Equatable, Sendable {
         return false
     }
 
-    private func matches(_ other: Self?) -> Bool {
-        guard let other, self == other else { return false }
-        // Swift strings compare canonically. URL paths can distinguish those bytes.
-        switch (action, other.action) {
-        case let (.agent(a), .agent(b)):
-            return zip(a.eligible, b.eligible).allSatisfy { $0.baseURL.utf8.elementsEqual($1.baseURL.utf8) }
-        case let (.workflow(a, _), .workflow(b, _)):
-            return a.endpointURL.utf8.elementsEqual(b.endpointURL.utf8)
-        default:
-            return true
-        }
-    }
-
     @MainActor
     static func capture(
         resolve: () throws(Failure) -> Self,
@@ -67,9 +54,9 @@ struct SelectionPlan: Equatable, Sendable {
         let changed = Failure(tr("选区处理设置已更改，未发送文本。请重新操作。"))
         let unavailable = Failure(tr("未获取到选区，请选中文本后重试"))
         guard !Task.isCancelled, await activate() else { throw unavailable }
-        guard !Task.isCancelled, plan.matches(try? resolve()) else { throw changed }
+        guard !Task.isCancelled, plan == (try? resolve()) else { throw changed }
         guard let selection = await read(plan.autoSelection, plan.includeFullText) else { throw unavailable }
-        guard !Task.isCancelled, plan.matches(try? resolve()) else { throw changed }
+        guard !Task.isCancelled, plan == (try? resolve()) else { throw changed }
         return (plan.action, selection)
     }
 }
