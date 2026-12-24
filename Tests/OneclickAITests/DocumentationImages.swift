@@ -11,6 +11,7 @@ import Testing
 func renderDocumentationImages() async throws {
     if let language = ProcessInfo.processInfo.environment["ONECLICK_DOC_LANGUAGE"] {
         UserDefaults.standard.register(defaults: [InterfaceLanguage.preferenceKey: language])
+        try #require(InterfaceLanguage.current.rawValue == language)
     }
     let app = NSApplication.shared
     guard !["com.oneclickai.menubar", "com.oneclickai.preview"].contains(Bundle.main.bundleIdentifier ?? "") else {
@@ -43,11 +44,16 @@ func renderDocumentationImages() async throws {
             .defaultAppStorage(fixture.defaults)
     }
 
-    func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool) async throws {
+    func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool,
+                          prepare: (@MainActor (NSWindow) async throws -> Void)? = nil) async throws {
         let size = NSSize(width: width, height: height)
         let frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = view.frame(width: width, height: height)
             .background(Color(nsColor: .windowBackgroundColor))
@@ -58,8 +64,15 @@ func renderDocumentationImages() async throws {
         window.setContentSize(size)
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
-        try await Task.sleep(for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(250))
+        // Workbench refreshes permission status on appearance. Illustrate
+        // a fresh installation without showing the rendering Mac's state.
+        state.hasAccessibilityPermission = false
+        state.inputMonitoringPermissionStatus = .unknown
+        try await prepare?(window)
+        try await Task.sleep(for: .milliseconds(150))
         host.layoutSubtreeIfNeeded()
+        try #require(!window.isVisible && !state.hasAccessibilityPermission)
         let image = try #require(host.bitmapImageRepForCachingDisplay(in: frame))
         host.cacheDisplay(in: frame, to: image)
         // Use the standard sRGB profile instead of embedding the Mac's
@@ -69,8 +82,6 @@ func renderDocumentationImages() async throws {
         let file = folder.appendingPathComponent(name + ".png")
         try data.write(to: file, options: .atomic)
         #expect(data.count > 10_000)
-        window.contentView = nil
-        window.close()
     }
 
     try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench", width: 935, height: 490, dark: false)
@@ -91,9 +102,33 @@ func renderDocumentationImages() async throws {
     try await capture(compareView, name: "drafts-empty", width: 790, height: 435, dark: true)
     compare.comparison.edit(String(repeating: "Example 🌿\n", count: 14_000), side: .original)
     try await capture(compareView, name: "drafts-large", width: 790, height: 435, dark: false)
+    // Use the same controls as a reader following the walkthrough. These
+    // in-memory events go only to the hidden sheet, never to the system.
+    let edits = try await DraftReview.compare(draft, proposal)
+    let sampleReview = try #require(edits)
+    let time = try #require(sampleReview.edits.first { $0.original == "15:00" && $0.proposed == "16:00" })
+    let expected = proposal.replacingOccurrences(of: "16:00", with: "15:00")
     for dark in [true, false] {
         let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false) { _ in }
-        try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark)
+        try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark) { window in
+            @MainActor func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) async throws {
+                let key = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+                let event = try #require(key)
+                try #require(window.performKeyEquivalent(with: event))
+                try await Task.sleep(for: .milliseconds(125))
+            }
+            for _ in 0..<time.id { try await press(125, "\u{F701}", [.command, .option, .function, .numericPad]) }
+            try await press(40, "k", .command)
+            func containsReviewedText(_ view: NSView) -> Bool {
+                if let editor = view as? NSTextView { return !editor.isEditable && editor.string.utf8.elementsEqual(expected.utf8) }
+                return view.subviews.contains { containsReviewedText($0) }
+            }
+            let root = try #require(window.contentView)
+            try #require(containsReviewedText(root))
+        }
     }
     let many = DraftReviewSheet(input: String(repeating: "15:00 start\n", count: DraftReview.groupLimit),
                                 result: String(repeating: "16:00 start\n", count: DraftReview.groupLimit),
