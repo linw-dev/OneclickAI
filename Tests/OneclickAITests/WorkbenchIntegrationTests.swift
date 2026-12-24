@@ -185,6 +185,26 @@ func deviceModelHardwareCheck() async throws {
 }
 
 @MainActor
+@Test func settingsCommandsWaitForAnActiveWorkbenchAndAllowReturningToIt() async throws {
+    let model = WorkbenchModel(deviceModel: TestDeviceModel())
+    defer { model.stop() }
+    #expect(SettingsWindowController.canNavigate(hasSheet: false, leaving: model))
+    #expect(!SettingsWindowController.canNavigate(hasSheet: true, leaving: model))
+    #expect(!SettingsWindowController.canNavigate(hasSheet: true, leaving: nil))
+
+    model.select(.onDevice)
+    await model.checkDeviceModel()
+    model.edit("Keep this draft.")
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try #require(model.isRunning)
+    #expect(!SettingsWindowController.canNavigate(hasSheet: false, leaving: model))
+    #expect(SettingsWindowController.canNavigate(hasSheet: false, leaving: nil))
+    try await waitForAppState { !model.isRunning }
+    #expect(model.result == "Something new" && model.input == "Keep this draft.")
+    #expect(SettingsWindowController.canNavigate(hasSheet: false, leaving: model))
+}
+
+@MainActor
 @Test func comparingDuringGenerationDoesNotPresentAnIncompleteDraft() async throws {
     let device = TestDeviceModel(delay: .seconds(5))
     let workbench = WorkbenchModel(deviceModel: device)

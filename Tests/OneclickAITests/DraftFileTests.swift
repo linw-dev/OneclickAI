@@ -82,6 +82,7 @@ private func fixtureDirectory() throws -> URL {
         try await drafts.openFile(url, side: .original, at: version) { _ in
             await MainActor.run {
                 #expect(drafts.readingFile == .original)
+                #expect(!SettingsWindowController.canNavigate(hasSheet: false, leaving: model))
                 #expect(!model.openOffline(.tool(.formatJSON)))
                 #expect(!model.openOffline(.drafts(original: "X", revision: "Y")))
                 #expect(!model.receiveSelection("Late selection"))

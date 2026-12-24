@@ -32,10 +32,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         )
     }
 
-    func show(preparing navigate: () -> Void = {}) {
+    // A menu command can switch tabs and trigger WorkbenchView.onDisappear.
+    // Keep the active editor in front until the user finishes or cancels.
+    static func canNavigate(hasSheet: Bool, leaving workbench: WorkbenchModel?) -> Bool {
+        guard !hasSheet else { return false }
+        guard let workbench else { return true }
+        return !workbench.isRunning && workbench.comparison.readingFile == nil && workbench.readyForAction()
+    }
+
+    @discardableResult
+    func show(leavingWorkbench: Bool = false, preparing navigate: () -> Void = {}) -> Bool {
         // Menu bar actions remain reachable while the window has a sheet.
         // Bring the dialog forward without changing its tab or selection.
-        if windowController?.window?.attachedSheet == nil { navigate() }
+        let allowed = Self.canNavigate(hasSheet: windowController?.window?.attachedSheet != nil,
+                                       leaving: leavingWorkbench ? workbench : nil)
+        if allowed { navigate() }
         if windowController == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 1_036, height: 700),
@@ -71,6 +82,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         windowController?.showWindow(nil)
         windowController?.window?.makeKeyAndOrderFront(nil)
+        return allowed
     }
 
     var isVisible: Bool {

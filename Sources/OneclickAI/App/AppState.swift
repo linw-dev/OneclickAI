@@ -289,8 +289,7 @@ final class AppState: ObservableObject {
     @discardableResult
     func openWorkbench(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
         guard SettingsWindowController.shared.openOffline(destination) else {
-            lastStatusMessage = tr("请先完成工作台中的操作，再重试。")
-            floatingPanel.showHint(text: lastStatusMessage)
+            reportBusyWorkbench()
             return false
         }
         selectedSettingsTab = .workbench
@@ -612,11 +611,18 @@ final class AppState: ObservableObject {
                            preserveCurrentWindowPosition: true)
     }
 
+    private func reportBusyWorkbench() {
+        lastStatusMessage = tr("请先完成工作台中的操作，再重试。")
+        floatingPanel.showHint(text: lastStatusMessage)
+    }
+
     func openSettings(_ tab: SettingsTab, prepare: () -> Void = {}) {
-        SettingsWindowController.shared.show {
+        let leaving = selectedSettingsTab == .workbench && tab != .workbench
+        let opened = SettingsWindowController.shared.show(leavingWorkbench: leaving) {
             prepare()
             selectedSettingsTab = tab
         }
+        if !opened && leaving && !isProcessing { reportBusyWorkbench() }
     }
 
     func openWorkflowSettings(focusing workflowID: UUID? = nil) {
