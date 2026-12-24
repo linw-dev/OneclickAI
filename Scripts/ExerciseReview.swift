@@ -18,6 +18,11 @@ struct ExerciseReview {
         switch step % 10 {
         case 0:
             let suffix = line + word + " \(step)"
+            if (step / 10).isMultiple(of: 2) {
+                let period = (step / 10).isMultiple(of: 4) ? ("上午 09:00", "下午 01:00") : ("a.m. 9:00", "p.m. 1:00")
+                return ("Send the draft · \(period.0) · €10.25 · https://a.invalid/one" + suffix,
+                        "Share the draft · \(period.1) · €12.50 · https://b.invalid/two" + suffix)
+            }
             return ("Send the draft at 15:00 for €10.25 via https://a.invalid/one." + suffix,
                     "Share the draft at 16:00 for €12.50 via https://b.invalid/two." + suffix)
         case 1:
