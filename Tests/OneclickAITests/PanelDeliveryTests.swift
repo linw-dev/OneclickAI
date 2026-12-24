@@ -28,6 +28,58 @@ import Testing
 }
 
 @MainActor
+@Test func workflowLetsTheReaderInspectAndCopyEitherFieldWithoutChangingTheWriteBack() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let panel = ResultPanelState(clipboard: PasteboardManager(pasteboard: board))
+    let id = UUID()
+    var written = [String]()
+    panel.configureLoading(title: "Review", subtitle: "Local", summaryText: "Input",
+                           statusText: "Working", isPinned: false, actionLayout: .bottomBar,
+                           preferredWidth: 460, maxPanelHeight: 540)
+    panel.upsertServiceGroup(id: id, serviceName: "Local", contentText: "", order: 0, isStreaming: true)
+    panel.updateLoading(statusText: "Done")
+    panel.preview(.writeBack)
+    #expect(!panel.canCopy && !panel.actionsEnabled && panel.previewField == nil)
+
+    let explanation = "Résumé"
+    let body = "  Re\u{301}sume\u{301}\r\n☕️\n"
+    var result = ResultPanelModel(title: "Review", subtitle: "Local", text: explanation, actionText: body,
+                                  statusText: "Ready", statusSymbol: "sparkles", primaryActionTitle: "Replace",
+                                  onPrimaryAction: { written.append($0) }, secondaryActionTitle: "Append",
+                                  onSecondaryAction: { written.append($0) }, onClose: {})
+    panel.apply(snapshot: result)
+    #expect(panel.previewField == .display && panel.activeResultText == explanation)
+    panel.performPrimaryAction()
+    panel.copyActiveResult()
+    #expect(board.string(forType: .string) == explanation && panel.copyTitle == tr("已复制"))
+    panel.preview(.writeBack)
+    #expect(panel.activeResultText.utf8.elementsEqual(body.utf8) && panel.copyTitle == tr("复制"))
+    #expect(written.count == 1 && board.string(forType: .string) == explanation)
+    panel.copyActiveResult()
+    #expect(board.string(forType: .string)?.utf8.elementsEqual(body.utf8) == true)
+    panel.performSecondaryAction()
+    panel.preview(.display)
+    #expect(written.count == 2 && written.allSatisfy { $0.utf8.elementsEqual(body.utf8) })
+    #expect(panel.activeResultText == explanation && panel.activeActionText.utf8.elementsEqual(body.utf8))
+
+    result.actionText = "Re\u{301}sume\u{301}"
+    panel.apply(snapshot: result)
+    #expect(panel.previewField == .display)
+    panel.preview(.writeBack)
+    result.actionText = explanation
+    panel.apply(snapshot: result)
+    panel.preview(.writeBack)
+    #expect(panel.previewField == nil && panel.activeResultText.utf8.elementsEqual(explanation.utf8))
+    result.actionText = body
+    result.serviceGroups = [.init(serviceName: "A", contentText: "Group")]
+    panel.apply(snapshot: result)
+    #expect(panel.previewField == nil && panel.activeActionText == "Group")
+    panel.clearContent()
+    #expect(panel.previewField == nil && !panel.canCopy)
+}
+
+@MainActor
 @Test func stoppingRetainsTheChosenProviderAndAnyExplicitlyKeptDrafts() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }

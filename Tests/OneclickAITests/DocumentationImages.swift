@@ -196,6 +196,25 @@ func renderDocumentationImages() async throws {
     panel.preferredWidth = 566
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison", width: 566, height: 262, dark: true)
 
+    let mapped = try #require(tester.response)
+    let workflowPanel = ResultPanelState()
+    workflowPanel.preferredWidth = 460
+    workflowPanel.apply(snapshot: .init(
+        title: example.resolvedName, subtitle: example.resolvedName, providerName: tr("工作流调用"),
+        text: mapped.displayText, actionText: mapped.applyText,
+        statusText: tr("仅浮窗显示，尚未写回原文"), statusSymbol: "sparkles",
+        primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in },
+        secondaryActionTitle: tr("增添"), onSecondaryAction: { _ in }, onClose: {}))
+    try #require(workflowPanel.previewField == .display)
+    try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-display",
+                      width: 460, height: workflowPanel.preferredHeight(), dark: false)
+    workflowPanel.preview(.writeBack)
+    try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-write",
+                      width: 460, height: workflowPanel.preferredHeight(), dark: true)
+    workflowPanel.setActionLayout(.leadingRail)
+    try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-rail",
+                      width: 460, height: workflowPanel.preferredHeight(), dark: false)
+
     let comparison = try #require(NSImage(contentsOf: folder.appendingPathComponent("comparison.png")))
     let cover = RepositoryPreview(icon: app.applicationIconImage, comparison: comparison, english: english)
     let renderer = ImageRenderer(content: cover)

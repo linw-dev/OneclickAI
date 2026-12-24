@@ -92,6 +92,8 @@ enum ResultPanelActionRailEdge: Sendable {
 
 @MainActor
 final class ResultPanelState: ObservableObject {
+    enum OutputField { case display, writeBack }
+
     static let compactLoadingHeight: CGFloat = 62
     static let loadingExpandedMinimumHeight: CGFloat = 132
     static let completedMinimumHeight: CGFloat = 154
@@ -151,6 +153,7 @@ final class ResultPanelState: ObservableObject {
     @Published var selectedAgentID: UUID?
     @Published var text = ""
     @Published var actionText = ""
+    @Published private(set) var previewField: OutputField?
     @Published var statusText = ""
     @Published var statusSymbol = "sparkles"
     @Published var inlinePromptText = ""
@@ -205,12 +208,22 @@ final class ResultPanelState: ObservableObject {
     }
 
     var activeResultText: String {
-        activeServiceGroup?.contentText ?? (phase == .completed ? text : "")
+        if let activeServiceGroup { return activeServiceGroup.contentText }
+        guard phase == .completed else { return "" }
+        return previewField == .writeBack ? actionText : text
     }
 
     var activeActionText: String {
         if serviceGroups.isEmpty, phase == .completed { return actionText }
         return activeResultText
+    }
+
+    /// Copy follows the visible field. Replace and Append always use the
+    /// workflow's write-back mapping, even when the display field is visible.
+    func preview(_ field: OutputField) {
+        guard let previewField, previewField != field else { return }
+        resetCopyFeedback()
+        self.previewField = field
     }
 
     var actionTitles: [String] {
@@ -336,6 +349,7 @@ final class ResultPanelState: ObservableObject {
 
     func clearContent() {
         clearAdoptionState()
+        previewField = nil
         phase = .loading
         text = ""
         actionText = ""
@@ -367,6 +381,7 @@ final class ResultPanelState: ObservableObject {
         minimumHeight: CGFloat = ResultPanelState.loadingExpandedMinimumHeight,
         startCollapsed: Bool = false
     ) {
+        previewField = nil
         phase = .loading
         isLoadingExpanded = !startCollapsed
         self.actionLayout = actionLayout
@@ -473,6 +488,8 @@ final class ResultPanelState: ObservableObject {
         selectedAgentID = snapshot.selectedAgentID
         text = snapshot.text
         actionText = snapshot.actionText ?? snapshot.text
+        previewField = snapshot.serviceGroups.isEmpty && !actionText.isEmpty && !WorkbenchText.equal(text, actionText)
+            ? .display : nil
         statusText = snapshot.statusText
         statusSymbol = snapshot.statusSymbol
         onAgentSelected = snapshot.onAgentSelected
@@ -721,7 +738,7 @@ final class ResultPanelState: ObservableObject {
         let contentHeight: CGFloat
         if serviceGroups.isEmpty {
             contentHeight = estimatedTextBlockHeight(
-                text,
+                previewField == .writeBack ? actionText : text,
                 minimum: phase == .loading ? 54 : Self.completedStandaloneTextMinimumHeight,
                 preferredTextWidth: textMeasureWidth
             )

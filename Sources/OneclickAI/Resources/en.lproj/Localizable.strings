@@ -136,11 +136,11 @@
 "未选择服务" = "No provider selected";
 "并发查询" = "Compare";
 "%lld 个供应商" = "%lld providers";
-"已自动回填原文" = "Selection replaced automatically";
-"仅浮窗显示，尚未写回原文" = "Preview only. The original is unchanged.";
+"已自动回填原文" = "Replaced automatically";
+"仅浮窗显示，尚未写回原文" = "Original unchanged";
 "再次回填" = "Replace again";
 "请先确认原文，再输入修改要求…" = "Check the original before requesting changes…";
-"已自动增添结果" = "Result appended automatically";
+"已自动增添结果" = "Appended automatically";
 "再次增添" = "Append again";
 "继续调整%@…" = "Refine %@…";
 "原 Agent 已删除，请重新选择 Agent" = "This Agent was removed. Select another Agent.";
@@ -222,6 +222,10 @@
 "请检查工作流地址、请求格式和鉴权配置。" = "Check the workflow URL, request format and authentication.";
 "显示字段" = "Display field";
 "写回字段" = "Write-back field";
+"预览字段" = "Preview field";
+"展示内容" = "Display";
+"写回内容" = "Write-back";
+"复制当前显示的字段。替换和增添始终使用写回字段。" = "Copy uses the visible field. Replace and Append always use the write-back field.";
 "当前工作流尚未填写请求 URL" = "Enter a request URL for this workflow.";
 "GET 请求不能携带请求体，请清空模板或改用 POST。" = "A GET request cannot include a body. Clear the template or use POST.";
 "请先保存自定义请求头的值，或移除该请求头。" = "Save the custom header value or remove the header first.";

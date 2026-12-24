@@ -321,7 +321,16 @@ struct ResultPanelView: View {
 
     @ViewBuilder
     private var contentView: some View {
-        if model.serviceGroups.isEmpty {
+        if let field = model.previewField {
+            NativeTextPane(text: model.activeResultText, monospaced: false,
+                           label: field == .writeBack ? tr("写回字段") : tr("显示字段"),
+                           pointSize: 13, inset: NSSize(width: 5, height: 10))
+                .id(field)
+                .background(
+                    RoundedRectangle(cornerRadius: ResultPanelState.contentContainerCornerRadius, style: .continuous)
+                        .fill(Color.black.opacity(0.12))
+                )
+        } else if model.serviceGroups.isEmpty {
             textBlock(model.text, emptyFallback: model.phase == .loading ? tr("正在等待首个服务响应…") : tr("暂无结果"))
         } else {
             ScrollViewReader { proxy in
@@ -652,6 +661,27 @@ struct ResultPanelView: View {
             Group {
                 if model.showsInlinePromptEditor {
                     inlinePromptEditor
+                } else if model.previewField != nil {
+                    HStack(spacing: 6) {
+                        statusBadge.help(model.statusText)
+                        Spacer(minLength: 0)
+                        Picker(tr("预览字段"), selection: Binding(
+                            get: { model.previewField ?? .display },
+                            set: {
+                                model.preview($0)
+                                FloatingPanel.shared.refreshResultLayout(animated: !reduceMotion)
+                            }
+                        )) {
+                            Text(tr("展示内容")).tag(ResultPanelState.OutputField.display)
+                            Text(tr("写回内容")).tag(ResultPanelState.OutputField.writeBack)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .controlSize(.small)
+                        .fixedSize()
+                        .help(tr("复制当前显示的字段。替换和增添始终使用写回字段。"))
+                        .accessibilityHint(tr("复制当前显示的字段。替换和增添始终使用写回字段。"))
+                    }
                 } else {
                     statusBadge
                 }

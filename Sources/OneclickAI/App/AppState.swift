@@ -471,17 +471,14 @@ final class AppState: ObservableObject {
         currentProcessingCancellationRequested = false
 
         if usesLargeWindowDuringProcessing {
-            let loadingActions = loadingActionTitles(for: resultHandlingMode)
+            // A workflow can map different values for display and write-back.
+            // Wait for the completed snapshot to install both actions.
             floatingPanel.beginLiveResult(
                 title: workflow.resolvedName,
                 subtitle: placeholderService.displayName,
                 providerName: tr("工作流调用"),
                 summaryText: String(selection.processed.text.prefix(180)),
                 statusText: tr("正在执行工作流…"),
-                primaryActionTitle: loadingActions.primary,
-                secondaryActionTitle: loadingActions.secondary,
-                onPrimaryAction: writeAction(resultHandlingMode.manualActions.primary, selection: selection),
-                onSecondaryAction: writeAction(resultHandlingMode.manualActions.secondary, selection: selection),
                 anchorRect: selection.preferredResultWindowAnchorBounds,
                 preserveCurrentWindowPosition: preserveCurrentWindowPosition
             )
@@ -519,16 +516,6 @@ final class AppState: ObservableObject {
 
                 if usesLargeWindowDuringProcessing {
                     self.floatingPanel.updateLiveResult(statusText: tr("\(placeholderService.displayName) 已完成"))
-                    self.floatingPanel.upsertLiveServiceGroup(
-                        id: placeholderService.id,
-                        serviceName: placeholderService.displayName,
-                        providerName: tr("工作流调用"),
-                        contentText: result.displayText,
-                        order: 0,
-                        isPrimary: true,
-                        isError: false,
-                        isStreaming: false
-                    )
                 } else {
                     self.floatingPanel.showProgress(text: tr("\(placeholderService.displayName) 已完成"))
                 }
