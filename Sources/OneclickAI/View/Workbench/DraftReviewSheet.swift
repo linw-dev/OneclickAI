@@ -13,7 +13,7 @@ struct DraftReviewSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @ViewState private var session: DraftReviewSession?
-    @ViewState private var copied = false
+    @ViewState private var copyFeedback = ResultCopyFeedback<Set<Int>>()
     @ViewState private var copyFailed = false
     @ViewState private var showingDetails = false
 
@@ -38,12 +38,7 @@ struct DraftReviewSheet: View {
             guard !Task.isCancelled else { return }
             if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
         }
-        .onChange(of: session?.excluded) { _ in copied = false }
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { copied = false }
-        }
+        .resultCopyFeedback($copyFeedback, revision: session?.excluded)
         .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $copyFailed) {
             Button(tr("好"), role: .cancel) {}
         }
@@ -351,6 +346,7 @@ struct DraftReviewSheet: View {
 
     private func footer(_ state: DraftReviewSession) -> some View {
         let text = state.preview.text
+        let copied = copyFeedback.confirmed == state.excluded
         return HStack {
             Button(tr("关闭"), action: close).keyboardShortcut(.cancelAction)
             if let focus = state.focus {
@@ -382,9 +378,10 @@ struct DraftReviewSheet: View {
             .help(tr("用作原文 (⌥⌘↩)"))
             .disabled(!canUseAsInput(text))
             Button {
-                guard isCurrent(), let text = session?.preview.text, !text.isEmpty else { return }
-                copied = PasteboardManager.shared.copy(text)
-                copyFailed = !copied
+                guard isCurrent(), let session, !session.preview.text.isEmpty else { return }
+                let success = PasteboardManager.shared.copy(session.preview.text)
+                copyFeedback.record(session.excluded, succeeded: success)
+                copyFailed = !success
             } label: {
                 Label(copied ? tr("已复制") : tr("复制结果"), systemImage: copied ? "checkmark" : "doc.on.doc")
             }

@@ -11,7 +11,7 @@ struct WorkbenchView: View {
     @ViewState private var agentID: UUID?
     @ViewState private var deviceAgentID: UUID? = AIAgent.summaryID
     @ViewState private var serviceID: UUID?
-    @ViewState private var copied = false
+    @ViewState private var copyFeedback = ResultCopyFeedback<Int>()
     @ViewState private var confirmExample = false
     @ViewState private var review: WorkbenchModel.ResultReview?
     @ViewState private var noClipboardText = false
@@ -103,15 +103,8 @@ struct WorkbenchView: View {
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { model.dismissCompositionHint() }
         }
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { copied = false }
-        }
-        .onChange(of: model.generation) { _ in
-            copied = false
-            review = nil
-        }
+        .resultCopyFeedback($copyFeedback, revision: model.generation)
+        .onChange(of: model.generation) { _ in review = nil }
         .sheet(item: $review) { request in
             DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced,
                              isCurrent: { review?.id == request.id && model.generation == request.id }) {
@@ -355,6 +348,7 @@ struct WorkbenchView: View {
     }
 
     private var output: some View {
+        let copied = copyFeedback.confirmed == model.generation
         let title = !model.result.isEmpty && !model.hasCompletedResult ? tr("预览") : tr("结果")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -425,8 +419,10 @@ struct WorkbenchView: View {
                 }
                 Button {
                     guard let text = model.resultForCopy() else { return }
-                    copied = PasteboardManager.shared.copy(text)
-                    copyFailed = !copied
+                    let generation = model.generation
+                    let success = PasteboardManager.shared.copy(text)
+                    copyFeedback.record(generation, succeeded: success)
+                    copyFailed = !success
                 } label: {
                     Label(copied ? tr("已复制") : tr("复制结果"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
