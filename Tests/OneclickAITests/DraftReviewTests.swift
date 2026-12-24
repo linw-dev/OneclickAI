@@ -161,3 +161,22 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
     session.undo()
     #expect(session.preview.text.utf8.elementsEqual(result.utf8))
 }
+
+@Test func keepMarkedRestoresWholeValuesWithoutLosingTheNewHeading() async throws {
+    let rows = ["Draft", "上午9点30分", "20°C", "US$ 12.45", "12 km/h", "https://one.invalid/文档"]
+    let input = rows.joined(separator: "\r\n")
+    let result = ["Ready", "下午2点45分", "68°F", "CA$ 23.56", "3.3 m/s", "https://two.invalid/新的"]
+        .joined(separator: "\r\n")
+    var session = DraftReviewSession(try await review(input, result))
+    try #require(session.marked == [1, 2, 3, 4, 5])
+    session.choose(false, at: 2)
+    let partial = session.preview.text
+    #expect(partial.contains("\r\n20°C\r\n"))
+    session.keepMarked()
+    let expected = "Ready\r\n" + rows.dropFirst().joined(separator: "\r\n")
+    #expect(session.preview.text.utf8.elementsEqual(expected.utf8))
+    session.undo()
+    #expect(session.excluded == [2] && session.preview.text.utf8.elementsEqual(partial.utf8))
+    session.redo()
+    #expect(session.preview.text.utf8.elementsEqual(expected.utf8))
+}

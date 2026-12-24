@@ -172,7 +172,15 @@ extension ReviewDetails {
         guard prior.last?.isNumber == true else { return false }
         if gap == "千" || gap == "千英" {
             // Keep the entire unit contiguous and exclude longer words such as 码头.
-            guard gap.endIndex == value.startIndex, numberEnd(prior) == prior.endIndex else { return false }
+            // A single edit can include the previous table cell or a
+            // rewritten verb. Only the final word has to be the reading.
+            let reading: Substring
+            if let separator = prior.lastIndex(where: \.isWhitespace) {
+                reading = prior[prior.index(after: separator)...]
+            } else {
+                reading = prior
+            }
+            guard gap.endIndex == value.startIndex, numberEnd(reading) == reading.endIndex else { return false }
             let start = gap == "千英" ? gap.index(before: gap.endIndex) : value.startIndex
             let unit = value.base[start...]
             let length: Int

@@ -185,12 +185,24 @@ public struct DraftReview: Sendable {
             let alignment = try anchors(before, after)
             coarse = alignment.coarse
             var left = old.startIndex, right = new.startIndex
+            func anchor(_ x: Range<String.Index>, _ y: Range<String.Index>) {
+                visit(left..<x.lowerBound, right..<y.lowerBound)
+                left = x.upperBound
+                right = y.upperBound
+            }
+            var cuts = (coarse ? [] : try boundaries(old, new, before, after))[...]
             for (offset, (i, j)) in alignment.matches.enumerated() {
                 if offset.isMultiple(of: 1_024) { try Task.checkCancellation() }
-                visit(left..<before[i].range.lowerBound, right..<after[j].range.lowerBound)
-                left = before[i].range.upperBound
-                right = after[j].range.upperBound
+                let x = before[i].range, y = after[j].range
+                while let (a, b) = cuts.first, a.upperBound <= x.lowerBound, b.upperBound <= y.lowerBound {
+                    anchor(a, b)
+                    cuts.removeFirst()
+                }
+                // Skip a token that would pair two different rows or columns.
+                if let (a, b) = cuts.first, a.lowerBound < x.upperBound || b.lowerBound < y.upperBound { continue }
+                anchor(x, y)
             }
+            for (a, b) in cuts { anchor(a, b) }
             visit(left..<old.endIndex, right..<new.endIndex)
         }
         try Task.checkCancellation()
@@ -313,7 +325,7 @@ public struct DraftReview: Sendable {
         }
         // In "9:00 a.m. 11:00", the period belongs to the first clock.
         let prefix = text[..<marker.startIndex].suffix(12)
-        if let end = prefix.lastIndex(where: { !$0.isWhitespace || $0.isNewline }),
+        if let end = prefix.lastIndex(where: { !$0.isWhitespace || $0.isNewline || $0 == "\t" }),
            let colon = prefix[...end].suffix(3).first, colon == ":" || colon == "：",
            prefix[...end].suffix(2).allSatisfy(\.isNumber) { return nil }
         return marker.startIndex
@@ -452,6 +464,51 @@ public struct DraftReview: Sendable {
             result.append(Token(id: id, range: range))
         }
         return result
+    }
+
+    /// Two equal columns can otherwise align with their neighbors when the
+    /// values trade places. A reflow moves the separator to a different
+    /// token index, so it retains the ordinary alignment.
+    private static func boundaries(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
+    ) throws -> [(Range<String.Index>, Range<String.Index>)] {
+        guard before.count == after.count, before.count > 1 else { return [] }
+        func delimiter(_ c: Character) -> Bool { c.isNewline || c == "\t" }
+        // A tab may occur inside a value such as "AM\t9:00" or "12\tkg".
+        // Look a short distance into the two neighboring fields.
+        func betweenValues(_ gap: Range<String.Index>, in text: String) -> Bool {
+            let left = text[..<gap.lowerBound].suffix(32)
+            let field = left.lastIndex(where: delimiter).map { left[left.index(after: $0)...] } ?? left
+            let next = text[gap.upperBound...].prefix(32).prefix { !delimiter($0) }
+            let first = ReviewDetails.inChange(field), second = ReviewDetails.inChange(next)
+            return first.contains(.link) || second.contains(.link) || first.isEmpty == second.isEmpty
+        }
+        func isLink(_ text: Substring, _ token: Token) -> Bool {
+            let start = text.utf8[token.range.lowerBound]
+            return (start == 104 || start == 72) && ReviewDetails.linkEnd(text[token.range]) == token.range.upperBound
+        }
+
+        var cuts = [(Range<String.Index>, Range<String.Index>)]()
+        for i in 1..<before.count {
+            if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
+            if before[i - 1].id == after[i - 1].id && before[i].id == after[i].id { continue }
+            let left = before[i - 1].range.upperBound..<before[i].range.lowerBound
+            let right = after[i - 1].range.upperBound..<after[i].range.lowerBound
+            guard !left.isEmpty, !right.isEmpty else { continue }
+            let gap = a[left]
+            guard gap.utf8.elementsEqual(b[right].utf8) else { continue }
+            if !gap.contains(where: \.isNewline) {
+                if gap.contains("\t") {
+                    guard betweenValues(left, in: a.base), betweenValues(right, in: b.base) else { continue }
+                } else {
+                    // Ordinary spaces are a boundary only between complete URLs.
+                    guard isLink(a, before[i - 1]), isLink(a, before[i]),
+                          isLink(b, after[i - 1]), isLink(b, after[i]) else { continue }
+                }
+            }
+            cuts.append((left, right))
+        }
+        return cuts
     }
 
     /// If k single-token substitutions explain both drafts, no optimal
