@@ -126,6 +126,20 @@ public struct DraftReview: Sendable {
             guard !oldRange.isEmpty || !newRange.isEmpty else { return }
             var original = input[oldRange], proposed = result[newRange]
             guard !original.utf8.elementsEqual(proposed.utf8) else { return }
+            // Keep a changed order suffix with the serial, but let the
+            // following description or price remain a separate decision.
+            if !coarse, let prior = ranges.last, prior.2.contains(.number),
+               let x = ReviewDetails.codeEnd(original, after: input[prior.0]),
+               let y = ReviewDetails.codeEnd(proposed, after: result[prior.1]),
+               ReviewDetails.inChange(original).isEmpty, ReviewDetails.inChange(proposed).isEmpty {
+                ranges[ranges.count - 1] = (prior.0.lowerBound..<x, prior.1.lowerBound..<y, prior.2)
+                original = original[x...]
+                proposed = proposed[y...]
+                if original.utf8.elementsEqual(proposed.utf8) {
+                    rawCount += 1
+                    return
+                }
+            }
             // A shared newline belongs to the preceding text. Including it
             // in the change would report the previous line and highlight it.
             // For spacing edits keep the full run of dots or tabs visible.

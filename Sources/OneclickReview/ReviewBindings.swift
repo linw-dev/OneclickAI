@@ -330,6 +330,41 @@ extension ReviewDetails {
         return numberEnd(amount) == amount.endIndex
     }
 
+    // A shared hyphen can leave a new suffix on an old item or order
+    // number. Check both boundaries and stop before surrounding prose.
+    static func codeEnd(_ change: Substring, after prior: Substring) -> String.Index? {
+        let text = change.base, bytes = text.utf8, hyphen = UInt8(ascii: "-")
+        guard prior.endIndex < change.startIndex, bytes[prior.endIndex] == hyphen,
+              bytes.index(after: prior.endIndex) == change.startIndex else { return nil }
+        // At most SKU, one hyphen and eight decimal digits.
+        let head = bytes[..<prior.endIndex].suffix(12)
+        guard let dash = head.lastIndex(of: hyphen) else { return nil }
+        let serial = head[head.index(after: dash)...]
+        guard serial.startIndex >= prior.startIndex, (2...8).contains(serial.count),
+              serial.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        let item = head[..<dash].suffix(3), order = head[..<dash].suffix(2)
+        let label: String.Index
+        if item.elementsEqual("SKU".utf8) { label = item.startIndex }
+        else if order.elementsEqual("PO".utf8) || order.elementsEqual("SO".utf8) { label = order.startIndex }
+        else { return nil }
+        guard let start = String.Index(label, within: text) else { return nil }
+        let suffix = change.prefix(3).prefix { $0.isASCII && $0.isUppercase }
+        guard (1...2).contains(suffix.utf8.count), suffix != "AM", suffix != "PM" else { return nil }
+        let left = text[..<start].last, tail = text[suffix.endIndex...]
+        // Keep currency symbols, operators and longer codes out. A
+        // compact ID can sit right next to Han text or Markdown emphasis.
+        func boundary(_ c: Character?) -> Bool {
+            guard let c else { return true }
+            if c == "*" { return left == "*" && tail.first == "*" }
+            if c.isWhitespace || c == "|" || c == "`" { return true }
+            if c.isPunctuation { return !"-_/%\\".contains(c) }
+            return (0x3400...0x9fff).contains(c.unicodeScalars.first?.value ?? 0)
+        }
+        guard boundary(left), boundary(tail.first), left != "." else { return nil }
+        if tail.first == ".", let next = tail.dropFirst().first, isWord(next) { return nil }
+        return suffix.endIndex
+    }
+
     // A shared °, scale or slash can leave half of a changed unit outside
     // the number decision. Match the notation in both drafts, never arbitrary words.
     static func bindsUnit(_ current: Substring, to previous: Substring) -> Bool {
