@@ -240,7 +240,7 @@ func renderDocumentationImages() async throws {
     workflowPanel.apply(snapshot: .init(
         title: example.resolvedName, subtitle: example.resolvedName, providerName: tr("工作流调用"),
         text: mapped.displayText, actionText: mapped.applyText,
-        statusText: tr("仅浮窗显示，尚未写回原文"), statusSymbol: "sparkles",
+        statusText: tr("仅浮窗显示"), statusSymbol: "sparkles",
         primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in },
         secondaryActionTitle: tr("增添"), onSecondaryAction: { _ in }, onCompare: { _ in }, onClose: {}))
     try #require(workflowPanel.previewField == .display)
@@ -255,13 +255,15 @@ func renderDocumentationImages() async throws {
     workflowPanel.setActionLayout(.followMouse, resolvedEdge: .trailing)
     workflowPanel.primaryActionTitle = tr("增添到原文后")
     workflowPanel.secondaryActionTitle = tr("回填替换")
-    workflowPanel.statusText = tr("已自动增添结果")
+    workflowPanel.reportWriteBack(.unconfirmed)
     try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-trailing",
                       width: 460, height: workflowPanel.preferredHeight(), dark: true)
     panel.preferredWidth = 460
     panel.setActionLayout(.leadingRail)
+    panel.reportWriteBack(.notSent)
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison-column",
                       width: 460, height: panel.preferredHeight(), dark: false)
+    panel.reportWriteBack(.confirmed)
     panel.agentOptions = (0..<20).map { .init(id: UUID(), name: "Agent \($0)") } + [
         .init(id: AIAgent.translateID, name: english ? "Translate the product newsletter into English" : "把每周产品更新邮件翻译为简体中文")
     ]

@@ -139,12 +139,6 @@
 "未选择服务" = "No provider selected";
 "并发查询" = "Compare";
 "%lld 个供应商" = "%lld providers";
-"已自动回填原文" = "Replaced automatically";
-"仅浮窗显示，尚未写回原文" = "Original unchanged";
-"再次回填" = "Replace again";
-"请先确认原文，再输入修改要求…" = "Check the original before requesting changes…";
-"已自动增添结果" = "Appended automatically";
-"再次增添" = "Append again";
 "继续调整%@…" = "Refine %@…";
 "原 Agent 已删除，请重新选择 Agent" = "This Agent was removed. Select another Agent.";
 "根据你的补充说明重新生成…" = "Updating the result using your instructions…";
