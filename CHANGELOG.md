@@ -23,6 +23,8 @@ Keep the improved wording and the original meeting time. Open **Compare** with *
 
 - Incomplete streams remain selectable in the workbench. Whole-result actions require completion. Discard stale previews and recheck destinations around selection capture. 回复中断后仍可选取已收到的文字。配置或选区失效时阻止误用旧结果。
 - Workflow **Copy** follows the visible field. **Compare**, **Append** and **Replace** use the configured write-back field. Preserve exact model IDs, endpoint paths and JSON key spellings. [Workflows · 字段示例](docs/WORKFLOWS.md)
+- Keep unreadable provider or workflow settings intact. Preserve Agent overrides while providers are unavailable. Verify credential updates byte for byte. 遇到配置损坏或凭据归属不明时保留原存档。供应商和工作流可分别恢复。
+- Check request headers and conflicting model parameters before reading saved provider credentials. Other eligible providers may still run. 请求头无效或参数路径冲突时暂停该供应商。请检查 Agent 的覆盖设置与候补范围。
 - History stays off on new installs. Pausing or clearing blocks pending additions. Large histories encode in the background and flush on normal quit. A force quit may lose recent additions. 历史记录仍需主动开启。升级时会保留已有设置。[Privacy and upgrade notes · 隐私与升级](PRIVACY.md)
 
 This preview ships source code and its SHA-256 checksum. The locally built app uses an ad-hoc signature. 本次发布源码及校验文件，未提供经 Apple 公证的安装包。

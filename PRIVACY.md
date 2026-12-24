@@ -21,6 +21,8 @@ OneclickAI runs on your Mac. This source tree contains no project-operated accou
 
 New Agents allow all enabled providers by default. **Only this provider** restricts an Agent to the selected configuration, including after more providers are enabled. Check saved settings when upgrading, especially if you previously excluded individual providers. Unreadable Agent settings pause Agent calls. Workbench runs use only the selected mode.
 
+Provider parameters use dot-separated paths such as `options.size`. OneclickAI trims each field and skips empty segments. It omits empty paths, paths over 12 fields and paths starting with `model`, `messages`, `stream` or `response_format` in any letter case. The last enabled value wins for the same exact path. A conflict such as `options` and `options.size`, or two canonically equivalent Unicode spellings of a field at the same level, blocks that provider before a credential lookup. Other eligible providers can still receive the input. Rename or disable the conflicting parameter and check any Agent overrides.
+
 Cross-app actions check for a usable destination before attempting to read your selection. If the chosen workflow, eligible providers, selection mode or write-back mode changes during activation or capture, start again. These checks use local settings. A valid address does not guarantee a working credential or a trustworthy server. Once started, a request uses the settings captured for it.
 
 Cancellation stops pending work where possible. It cannot recall a request already received by a server. Network sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
@@ -28,7 +30,8 @@ Cancellation stops pending work where possible. It cannot recall a request alrea
 ## What is stored
 
 - **Keychain.** Provider API keys and all workflow header values saved through their dedicated controls use non-synchronizing generic password items in the login Keychain. The app keeps separate provider and workflow collections. It records a credential reference and verifies the saved scheme, host and effective port before sending. Check changes to paths, queries, headers and trusted gateways yourself. Changing the origin requires saving the value again.
-- **Migration.** Existing plain-text values from older versions are migrated on launch. The app verifies the Keychain write before replacing the old preferences. If migration fails, those preferences still contain the old values. Related editing and execution are blocked until a successful retry. Previously copied files and backups are unaffected. Ad-hoc rebuilds can prompt macOS to ask for Keychain access again.
+- **Migration.** On launch the app tries to move legacy plain-text credentials to the Keychain. It reads the saved values back and checks their UTF-8 bytes before replacing the old preferences. If the write or verification fails, the old preferences still contain plain text. Unlock the Keychain or allow access, then choose **Retry migration** in the affected settings tab. Editing and execution for that category pause until migration succeeds. Previous copies and backups remain unchanged. Ad-hoc rebuilds can prompt macOS to ask for access again.
+- **Unreadable settings.** A broken provider or workflow archive stays on disk. Duplicate credential owners or a legacy value alongside a saved reference can also cause this pause. The app leaves the affected category read-only and keeps local tools and the other category available. Check your app version and restore the affected settings from a trusted backup before reopening. Never post preferences, Keychain data or personal text in an issue.
 - **Preferences.** Interface language, favorite tool sequence (tool names only), app configuration, provider URLs and header prefixes, parameters, Agent prompts/icons, workflow URLs, header names, templates, mappings, accessibility-related choices, shortcut rules and managed app paths use `UserDefaults`. These fields have no application-level encryption. Keep secrets in the dedicated credential controls. Removing saved credentials locally does not revoke them with the issuing service. Removing the app alone may leave preferences and Keychain items behind.
 - **History** starts off on a new installation. Upgrades keep the existing setting. When enabled, the latest 100 successful cross-app Agent or workflow operations can include source and result, time, application and bundle ID, Agent or workflow, provider, language, automatic write-back status and notes. New follow-up notes omit the instruction. Older records may contain part of it.
 - **Recording starts with the action.** Turning on history during a request leaves that request out. Pausing or clearing history prevents pending requests from adding records, even after recording resumes. Pausing retains existing records. Deleting a record does not remove a copy already opened in the workbench.
@@ -72,6 +75,8 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 新 Agent 默认包含所有已启用的供应商。“仅保留此供应商”会锁定所选配置，以后新启用的供应商仍默认排除。升级后请复核原有的排除规则。Agent 配置读取异常时暂停调用。工作台仅按所选方式运行。
 
+模型参数可用 `options.size` 这样的点分路径。应用会去掉每段两端的空白，跳过空段。空路径、超过 12 层的路径、首层为 `model`、`messages`、`stream` 或 `response_format` 的路径（不区分大小写）不会写入请求。路径完全相同时，最后一个启用的值生效。若同时使用 `options` 和 `options.size`，或同一层的字段名存在规范等价但编码不同的 Unicode 写法，该供应商会在读取凭据前停止。其他可用供应商仍可能收到输入。请重命名或停用冲突参数，并检查 Agent 的覆盖设置。
+
 跨应用处理会先检查目标配置，再尝试读取选区。恢复焦点或读取选区时，如果工作流、可用供应商、选区方式或写回方式发生变化，本次操作会停止，需要重新触发。检查只用本地配置，地址有效并不代表凭据可用或服务可信。请求开始后使用本次确定的配置。
 
 取消无法收回服务器已收到的请求。网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
@@ -79,7 +84,8 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 ## 哪些数据保存在本机
 
 - **钥匙串**。通过专用控件保存的 API Key 和工作流请求头值，分别保存在登录钥匙串的两个不参与同步的通用密码项目中。应用保存凭据引用，发送前会核对协议、主机及实际端口。改变这些信息后需重新保存凭据。路径、查询参数、请求头和网关仍需自行核对。
-- **旧配置迁移**。启动时尝试迁移旧版明文凭据，写入并回读验证成功后才会更新偏好设置。失败时旧数据仍含原有明文，相关配置暂停编辑和执行，可在设置中重试。旧备份不受影响。临时签名的应用重新构建后，系统可能再次询问钥匙串访问权限。
+- **旧配置迁移**。启动时尝试将旧版明文凭据移入钥匙串，写入并回读核对 UTF-8 字节后才会更新偏好设置。写入或校验失败时，旧数据仍含明文，该类配置暂停编辑和执行。请解锁钥匙串或允许访问，再到对应设置页点击**重新迁移**。旧副本和备份不受影响。临时签名的应用重新构建后，系统可能再次询问钥匙串访问权限。
+- **配置读取失败**。供应商或工作流存档损坏、凭据归属重复、同一行同时有旧明文和已保存凭据引用时，应用会保留原存档，暂停使用和编辑受影响的那类配置。本地工具和另一类配置仍可用。请核对应用版本，从可信备份恢复受影响的配置后重新打开。请勿在公开反馈中附上偏好设置、钥匙串数据或个人原文。
 - **偏好设置**。界面语言、收藏的工具组合（仅含工具名称）、URL、鉴权前缀、模型参数、Agent 提示词和图标、工作流请求头名称、模板和映射、权限相关偏好、快捷键、应用规则及受管理应用路径均保存在 `UserDefaults`。这些字段没有应用层加密，请勿放入密钥。本机移除凭据不会使服务端密钥失效。仅删除应用也可能留下偏好设置和钥匙串项目。
 - **历史记录**在新安装时默认关闭，升级沿用已有设置。开启后最多保存最近 100 次跨应用 Agent 或工作流成功记录，可能包含原文、结果、时间、应用和 Bundle ID、Agent 或工作流、供应商、语言、自动写回状态和备注。新版追问备注不再保存指令片段，旧记录可能含有。
 - **记录时机由触发操作时的开关决定。** 请求途中开启历史不会补记当前操作。暂停或清空会阻止已有请求再写入，即使随后恢复记录也一样。暂停后旧记录仍在，删除记录也不会清除已经打开到工作台的副本。
