@@ -18,12 +18,11 @@ struct HistorySettingsTab: View {
 
     private var selected: HistoryRecord? {
         guard let selectedHistoryID else { return nil }
-        return historyStore.items.first { $0.id == selectedHistoryID }
+        return visible.first { $0.id == selectedHistoryID }
     }
 
     private var visible: [HistoryRecord] {
-        guard !query.text.isEmpty, let matches else { return historyStore.items }
-        return matches.rows(in: historyStore.items)
+        query.visibleRows(in: historyStore.items, matching: matches)
     }
 
     var body: some View {
@@ -55,6 +54,9 @@ struct HistorySettingsTab: View {
                     SettingsEmptyStateView(title: tr("无法读取本机历史，已暂停记录。"),
                                            systemImage: "exclamationmark.triangle",
                                            message: tr("原数据仍在本机。请先检查备份和版本。清空全部会永久删除原记录。"))
+                } else if searching {
+                    ProgressView(tr("正在搜索历史记录…"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let selected {
                     HistoryRecordDetailView(item: selected, open: { text in
                         appState.openWorkbench(.input(text))
@@ -62,7 +64,6 @@ struct HistorySettingsTab: View {
                         appState.openWorkbench(.drafts(original: selected.sourceText, revision: selected.outputText))
                     }, onDelete: removeSelectedHistory)
                     .id(selected.id)
-                    .disabled(searching)
                 } else if historyStore.items.isEmpty {
                     SettingsEmptyStateView(
                         title: tr("暂无历史记录"), systemImage: "clock.arrow.circlepath",
@@ -97,7 +98,6 @@ struct HistorySettingsTab: View {
                         Button(tr("取消"), role: .cancel) {}
                     }
                 Spacer()
-                if searching { ProgressView().controlSize(.small) }
                 Button(role: .destructive, action: removeSelectedHistory) {
                     Label(tr("删除"), systemImage: "trash")
                 }
@@ -124,6 +124,7 @@ struct HistorySettingsTab: View {
     }
 
     private func filter(_ requested: HistorySearch.Query) async {
+        guard !Task.isCancelled, requested == query else { return }
         if requested.text.isEmpty {
             matches = nil
         } else if matches?.query != requested {
@@ -137,11 +138,15 @@ struct HistorySettingsTab: View {
         if !rows.contains(where: { $0.id == selectedHistoryID }) { selectedHistoryID = rows.first?.id }
     }
 
-    private func removeSelectedHistory() {
-        guard let selected, !searching else { return }
-        historyStore.delete(selected)
-        selectedHistoryID = visible.first?.id
-        if historyStore.items.isEmpty { searchText = "" }
+    // A delayed click must never delete a newly selected or hidden entry.
+    private var removeSelectedHistory: () -> Void {
+        let id = selectedHistoryID
+        return { [self] in
+            guard let selected, selected.id == id else { return }
+            historyStore.delete(selected)
+            selectedHistoryID = visible.first?.id
+            if historyStore.items.isEmpty { searchText = "" }
+        }
     }
 }
 

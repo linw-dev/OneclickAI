@@ -11,6 +11,14 @@ struct HistorySearch: Sendable {
             self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
             self.revision = revision
         }
+
+        /// Until the new search finishes, older IDs cannot establish that the
+        /// current text matches. An empty query needs no background work.
+        func visibleRows(in items: [HistoryRecord], matching result: HistorySearch?) -> [HistoryRecord] {
+            guard !text.isEmpty else { return items }
+            guard let result, result.query == self else { return [] }
+            return result.rows(in: items)
+        }
     }
 
     let query: Query

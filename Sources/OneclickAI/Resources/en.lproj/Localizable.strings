@@ -737,6 +737,7 @@
 "保存最近 100 条原文与结果。工作台不记录。" = "Keep the last 100 inputs and results. The workbench never records history.";
 "不保存新记录。已有内容会保留，直至你手动删除。" = "New runs won’t be saved. Existing records remain until you delete them.";
 "搜索应用、Agent、原文或结果" = "Search apps, Agents, inputs and results";
+"正在搜索历史记录…" = "Searching history…";
 "暂无历史记录" = "No history yet";
 "没有匹配的历史记录" = "No matching runs";
 "通过其他应用选区成功运行的 Agent 和工作流会记录在这里。" = "Successful Agent and workflow runs on selections in other apps will appear here.";
