@@ -864,6 +864,7 @@
 "重做选择 (⇧⌘Z)" = "Redo choice (⇧⌘Z)";
 "采用第 %lld 处改动，修改前 %@，修改后 %@" = "Accept edit %lld, before %@, after %@";
 "空格数 %lld" = "Space count %lld";
+"不换行空格数 %lld" = "Nonbreaking space count %lld";
 "制表符数 %lld" = "Tab count %lld";
 "%@ 换行数 %lld" = "%@ line break count %lld";
 "%@（示例）" = "%@ (sample)";

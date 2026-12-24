@@ -146,22 +146,29 @@ struct DraftReviewSheet: View {
 
     private static let fragmentLimit = 48
 
+    /// The full count matters when two different runs would both truncate to
+    /// the same row of dots. Keep this description out of the selectable text.
+    static func whitespaceRun(_ value: Substring) -> String? {
+        guard let first = value.first, first.isWhitespace,
+              value.allSatisfy({ $0 == first }) else { return nil }
+        let count = value.count
+        switch first {
+        case " ": return tr("空格数 \(count)")
+        case "\t": return tr("制表符数 \(count)")
+        case "\u{a0}": return tr("不换行空格数 \(count)")
+        case "\r\n", "\n", "\r":
+            let kind = first == "\r\n" ? "CRLF" : (first == "\n" ? "LF" : "CR")
+            return tr("\(kind) 换行数 \(count)")
+        default: return "\(whitespaceMark(first)) × \(count)"
+        }
+    }
+
     /// A checkbox reached on its own should identify the edit without
     /// requiring a second stop on the adjacent navigation button.
     static func choiceLabel(_ edit: DraftReview.Edit) -> String {
         func phrase(_ value: Substring) -> String {
-            guard let first = value.first else { return tr("此处没有文本") }
-            guard first.isWhitespace else { return visible(value) }
-            let sample = value.prefix(fragmentLimit)
-            guard sample.endIndex == value.endIndex, sample.allSatisfy({ $0 == first }) else { return visible(value) }
-            switch first {
-            case " ": return tr("空格数 \(sample.count)")
-            case "\t": return tr("制表符数 \(sample.count)")
-            case "\r\n", "\n", "\r":
-                let kind = first == "\r\n" ? "CRLF" : (first == "\n" ? "LF" : "CR")
-                return tr("\(kind) 换行数 \(sample.count)")
-            default: return visible(value)
-            }
+            if value.isEmpty { return tr("此处没有文本") }
+            return whitespaceRun(value) ?? visible(value)
         }
         let before = phrase(edit.original), after = phrase(edit.proposed)
         return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
@@ -228,17 +235,28 @@ struct DraftReviewSheet: View {
         return leading ? "…" + part : part + "…"
     }
 
+    private static func whitespaceMark(_ character: Character) -> String {
+        switch character {
+        case " ": return "·"
+        case "\t": return "⇥"
+        case "\r\n": return "␍↵"
+        case "\r": return "⟨CR⟩"
+        case "\n": return "↵"
+        case "\u{a0}": return "⟨NBSP⟩"
+        default: return character.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
+        }
+    }
+
     /// Whitespace markers are presentation only. The clipboard always receives
     /// the exact accepted slices, including tabs and original line endings.
     static func visible(_ value: Substring) -> String {
         if value.isEmpty { return "∅" }
         let sample = value.prefix(fragmentLimit)
         let spaces = sample.allSatisfy(\.isWhitespace)
+        if spaces, sample.count > 8, let summary = whitespaceRun(value) { return summary }
         var text = ""
         for character in sample {
-            if character == "\t" { text += "⇥" }
-            else if character.isNewline { text += character == "\r\n" ? "␍↵" : "↵" }
-            else if spaces && character.isWhitespace { text += "·" }
+            if character.isWhitespace && (spaces || character != " ") { text += whitespaceMark(character) }
             else { text.append(character) }
         }
         if sample.endIndex != value.endIndex { text += "…" }
@@ -356,7 +374,13 @@ struct ReviewDetailView: View {
 
     private func part(_ title: String, _ value: Substring) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline).accessibilityHeading(.h2)
+            HStack {
+                Text(title).font(.headline).accessibilityHeading(.h2)
+                if !value.isEmpty, value.allSatisfy(\.isWhitespace) {
+                    Text(verbatim: DraftReviewSheet.whitespaceRun(value) ?? DraftReviewSheet.visible(value))
+                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
             if value.isEmpty {
                 Text(tr("此处没有文本")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
