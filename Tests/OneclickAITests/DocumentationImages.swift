@@ -227,7 +227,7 @@ func renderDocumentationImages() async throws {
         statusText: english ? "Done · 2 results" : "已完成 · 2 个结果", statusSymbol: "checkmark.circle.fill",
         onAgentSelected: { _ in }, inlinePromptPlaceholder: english ? "Refine the translation…" : "继续调整翻译…", onInlinePromptSubmit: { _, _ in },
         primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in }, secondaryActionTitle: tr("增添"),
-        onSecondaryAction: { _ in }, onClose: {}, serviceGroups: [first, second]))
+        onSecondaryAction: { _ in }, onCompare: { _ in }, onClose: {}, serviceGroups: [first, second]))
     panel.preferredWidth = 566
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison", width: 566, height: 262, dark: true)
 
@@ -239,7 +239,7 @@ func renderDocumentationImages() async throws {
         text: mapped.displayText, actionText: mapped.applyText,
         statusText: tr("仅浮窗显示，尚未写回原文"), statusSymbol: "sparkles",
         primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in },
-        secondaryActionTitle: tr("增添"), onSecondaryAction: { _ in }, onClose: {}))
+        secondaryActionTitle: tr("增添"), onSecondaryAction: { _ in }, onCompare: { _ in }, onClose: {}))
     try #require(workflowPanel.previewField == .display)
     try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-display",
                       width: 460, height: workflowPanel.preferredHeight(), dark: false)

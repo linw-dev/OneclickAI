@@ -217,6 +217,7 @@ final class AppState: ObservableObject {
                     statusText: tr("本地处理 · 未发送到网络"), statusSymbol: "lock.fill",
                     primaryActionTitle: tr("回填替换"), onPrimaryAction: writeAction(.replaceSelection, selection: selection),
                     secondaryActionTitle: tr("增添"), onSecondaryAction: writeAction(.appendAfterSelection, selection: selection),
+                    onCompare: compareAction(original: selection.rawText),
                     onClose: { [weak self] in self?.floatingPanel.hideResult() }
                 ),
                 anchorRect: selection.preferredResultWindowAnchorBounds
@@ -233,6 +234,21 @@ final class AppState: ObservableObject {
         } else {
             floatingPanel.hideResult()
         }
+    }
+
+    private func compareAction(original: String) -> (String) -> Void {
+        { [weak self] revision in self?.compareInWorkbench(original: original, revision: revision) }
+    }
+
+    func compareInWorkbench(original: String, revision: String) {
+        let settings = SettingsWindowController.shared
+        settings.show()
+        guard settings.receiveComparison(original: original, revision: revision) else {
+            lastStatusMessage = tr("请先完成工作台中的操作，再对比文本。")
+            floatingPanel.showHint(text: lastStatusMessage)
+            return
+        }
+        selectedSettingsTab = .workbench
     }
 
     private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> (String) -> Void {
@@ -887,6 +903,7 @@ final class AppState: ObservableObject {
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
             secondaryActionTitle: secondaryTitle,
             onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
+            onCompare: compareAction(original: selection.rawText),
             onClose: { [weak self] in
                 self?.floatingPanel.hideResult()
             },
@@ -942,6 +959,7 @@ final class AppState: ObservableObject {
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
             secondaryActionTitle: secondaryTitle,
             onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
+            onCompare: compareAction(original: selection.rawText),
             onClose: { [weak self] in
                 self?.floatingPanel.hideResult()
             },

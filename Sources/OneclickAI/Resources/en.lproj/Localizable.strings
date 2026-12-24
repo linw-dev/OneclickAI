@@ -369,6 +369,7 @@
 "已采用 %@ 的结果" = "Selected result from %@";
 "采用 %@ 的结果" = "Use result from %@";
 "换个 Agent 运行" = "Run another Agent";
+"换用…" = "Run with…";
 "用原选区发起新请求，并将此 Agent 设为该应用的首选。" = "Send a new request with the original selection and make this Agent the default for that app.";
 "取消并关闭 (Esc)" = "Cancel and close (Esc)";
 "关闭 (Esc)" = "Close (Esc)";
@@ -905,3 +906,6 @@
 "文件是空的。请选择包含文本的文件。" = "This file is empty. Choose a file containing text.";
 "请选择 UTF-8 纯文本文件。" = "Choose a UTF-8 plain text file.";
 "草稿已更改，未覆盖现有内容。请重新打开文件。" = "The drafts changed. Your edits are intact. Open the file again.";
+"请先完成工作台中的操作，再对比文本。" = "Finish the current workbench action before comparing.";
+"对比回填内容" = "Compare write-back";
+"在工作台对比原文和将要回填的内容，不修改原应用。" = "Compare the original and proposed write-back in the workbench. The source stays unchanged.";

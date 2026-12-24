@@ -13,8 +13,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         workbench?.receiveSelection(text) ?? false
     }
 
-    func compareHistory(_ record: HistoryRecord) {
-        workbench?.compareHistory(original: record.sourceText, revision: record.outputText)
+    func receiveComparison(original: String, revision: String) -> Bool {
+        // An open review or file picker owns its drafts until dismissed.
+        guard windowController?.window?.attachedSheet == nil, let workbench else { return false }
+        return workbench.receiveComparison(original: original, revision: revision)
     }
 
     private override init() {

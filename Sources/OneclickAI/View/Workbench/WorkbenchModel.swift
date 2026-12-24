@@ -82,10 +82,15 @@ final class WorkbenchModel: ObservableObject {
         refresh()
     }
 
-    func compareHistory(original: String, revision: String) {
-        guard !original.isEmpty, !revision.isEmpty, readyForAction() else { return }
+    /// History and floating results import in-memory drafts. Never cancel a
+    /// workbench request, overwrite marked text or race a pending file read.
+    @discardableResult
+    func receiveComparison(original: String, revision: String) -> Bool {
+        guard !isRunning, comparison.readingFile == nil,
+              !original.isEmpty, !revision.isEmpty, readyForAction() else { return false }
         comparison.replace(with: .init(original: original, revision: revision))
         select(.compare)
+        return true
     }
 
     /// Keep the exact source and generation together for the lifetime of

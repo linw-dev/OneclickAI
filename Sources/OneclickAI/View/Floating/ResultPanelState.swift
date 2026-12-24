@@ -77,6 +77,7 @@ struct ResultPanelModel {
     var onPrimaryAction: ((String) -> Void)? = nil
     var secondaryActionTitle: String?
     var onSecondaryAction: ((String) -> Void)?
+    var onCompare: ((String) -> Void)? = nil
     var isPinned: Bool = false
     var onPinnedChange: ((Bool) -> Void)? = nil
     var onClose: () -> Void
@@ -163,9 +164,10 @@ final class ResultPanelState: ObservableObject {
 
     var onInlinePromptSubmit: ((String, String) -> Void)?
     var onAgentSelected: ((UUID) -> Void)?
-    private(set) var agentMenuID = UUID()
+    private(set) var snapshotID = UUID()
     var onPrimaryAction: ((String) -> Void)?
     var onSecondaryAction: ((String) -> Void)?
+    private var onCompare: ((String) -> Void)?
     var onPinnedChange: ((Bool) -> Void)?
     var onClose: () -> Void = {}
     var onActionExecuted: (() -> Void)?  // 当用户执行操作时调用，用于取消正在进行的请求
@@ -201,7 +203,7 @@ final class ResultPanelState: ObservableObject {
     /// A native menu can outlive the result for which it was opened. Never
     /// run its command against a newer selection, even for the same Agent.
     func runAgent(_ id: UUID, from menuID: UUID) {
-        guard phase == .completed, menuID == agentMenuID, selectedAgentID != nil,
+        guard phase == .completed, menuID == snapshotID, selectedAgentID != nil,
               selectedAgentID != id, agentOptions.contains(where: { $0.id == id }) else { return }
         onAgentSelected?(id)
     }
@@ -220,6 +222,20 @@ final class ResultPanelState: ObservableObject {
     var activeActionText: String {
         if serviceGroups.isEmpty, phase == .completed { return actionText }
         return activeResultText
+    }
+
+    var canCompare: Bool {
+        guard phase == .completed, onCompare != nil, actionsEnabled else { return false }
+        if serviceGroups.isEmpty { return true }
+        guard let group = activeServiceGroup else { return false }
+        return !group.isStreaming && !group.keptPartial
+    }
+
+    /// Compare the proposed write-back, never the workflow's summary. A
+    /// delayed click must not open a different provider's response.
+    func compareResult(from snapshot: UUID, group: UUID?) {
+        guard snapshot == snapshotID, group == activeServiceGroup?.id, canCompare else { return }
+        onCompare?(activeActionText)
     }
 
     /// Copy follows the visible field. Replace and Append always use the
@@ -351,6 +367,7 @@ final class ResultPanelState: ObservableObject {
         serviceOrder = [:]
         onPrimaryAction = nil
         onSecondaryAction = nil
+        onCompare = nil
         resetCopyFeedback()
         onInlinePromptSubmit = nil
         onAgentSelected = nil
@@ -402,6 +419,7 @@ final class ResultPanelState: ObservableObject {
         onInlinePromptSubmit = nil
         onPrimaryAction = nil
         onSecondaryAction = nil
+        onCompare = nil
         resetCopyFeedback()
     }
 
@@ -471,7 +489,7 @@ final class ResultPanelState: ObservableObject {
     }
 
     func apply(snapshot: ResultPanelModel) {
-        agentMenuID = UUID()
+        snapshotID = UUID()
         phase = .completed
         isLoadingExpanded = true
         title = snapshot.title
@@ -493,6 +511,7 @@ final class ResultPanelState: ObservableObject {
         secondaryActionTitle = snapshot.secondaryActionTitle
         onPrimaryAction = snapshot.onPrimaryAction
         onSecondaryAction = snapshot.onSecondaryAction
+        onCompare = snapshot.onCompare
         resetCopyFeedback()
         onPinnedChange = snapshot.onPinnedChange
         onClose = snapshot.onClose

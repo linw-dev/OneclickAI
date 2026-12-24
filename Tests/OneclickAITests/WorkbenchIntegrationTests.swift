@@ -169,6 +169,8 @@ func deviceModelHardwareCheck() async throws {
     workbench.runOnDevice(agent: AIAgent.defaults[0])
     try await waitForAppState { workbench.result == "Some" }
     #expect(workbench.reviewResult() == nil)
+    #expect(!workbench.receiveComparison(original: "Other", revision: "Pending"))
+    #expect(workbench.mode == .onDevice && workbench.isRunning && workbench.input == "Original")
     workbench.select(.compare)
     #expect(!workbench.isRunning && workbench.comparison.pair.revision.isEmpty)
     #expect(workbench.comparison.pair.original == "Original")

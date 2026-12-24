@@ -753,6 +753,18 @@ struct ResultPanelView: View {
             headerAgentSwitcher
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if model.canCompare {
+                let snapshot = model.snapshotID
+                let group = model.activeServiceGroup?.id
+                Button {
+                    model.compareResult(from: snapshot, group: group)
+                } label: {
+                    Label(model.previewField == nil ? tr("对比") : tr("对比回填内容"), systemImage: "rectangle.split.2x1")
+                        .font(.caption).fixedSize()
+                }
+                .help(tr("在工作台对比原文和将要回填的内容，不修改原应用。"))
+            }
+
             if model.phase == .loading, model.actionsEnabled {
                 Button {
                     model.onActionExecuted?()
@@ -799,7 +811,7 @@ struct ResultPanelView: View {
            model.agentOptions.count > 1,
            let selectedAgentID = model.selectedAgentID,
            model.onAgentSelected != nil {
-            let menuID = model.agentMenuID
+            let menuID = model.snapshotID
             let hint = tr("用原选区发起新请求，并将此 Agent 设为该应用的首选。")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
@@ -833,7 +845,7 @@ struct ResultPanelView: View {
                         .lineLimit(1)
                         .help(headerAgentDisplayName)
                         .accessibilityAddTraits(.isSelected)
-                    Menu(tr("换个 Agent 运行")) {
+                    Menu(usesSideActionColumn && model.canCompare ? tr("换用…") : tr("换个 Agent 运行")) {
                         ForEach(model.agentOptions) { option in
                             if option.id != selectedAgentID {
                                 Button(option.name) { model.runAgent(option.id, from: menuID) }
@@ -844,6 +856,7 @@ struct ResultPanelView: View {
                     .controlSize(.small)
                     .fixedSize()
                     .help(hint)
+                    .accessibilityLabel(tr("换个 Agent 运行"))
                     .accessibilityHint(hint)
                 }
                 .padding(.leading, 6)

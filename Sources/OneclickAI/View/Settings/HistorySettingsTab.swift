@@ -60,8 +60,7 @@ struct HistorySettingsTab: View {
                         appState.openSettings(.workbench)
                         SettingsWindowController.shared.receiveSelection(text)
                     }, compare: {
-                        appState.openSettings(.workbench)
-                        SettingsWindowController.shared.compareHistory(selected)
+                        appState.compareInWorkbench(original: selected.sourceText, revision: selected.outputText)
                     }, onDelete: removeSelectedHistory)
                     .id(selected.id)
                     .disabled(searching)
