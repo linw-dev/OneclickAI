@@ -75,19 +75,25 @@ struct ExerciseText {
         }
     }
 
-    enum ReplayError: Error { case mismatch(Int), invalidDuration }
+    enum ReplayError: Error { case mismatch(Int) }
 
     static func main() async throws {
         let start = ContinuousClock.now
         var replay = Replay()
-        if CommandLine.arguments.dropFirst() == ["--check"] {
+        let arguments = CommandLine.arguments.dropFirst()
+        if arguments == ["--check"] {
             // A fixed number of edits makes CI coverage independent of speed.
             for _ in 0..<210 { try await replay.edit() }
             replay.report(Int(start.duration(to: .now).components.seconds), final: true)
             return
         }
-        guard CommandLine.arguments.count == 2, let seconds = Int(CommandLine.arguments[1]),
-              (1...86_400).contains(seconds) else { throw ReplayError.invalidDuration }
+        guard arguments.count == 1, let value = arguments.first, let seconds = Int(value),
+              (1...86_400).contains(seconds) else {
+            let help = arguments == ["--help"] || arguments == ["-h"]
+            let stream = help ? FileHandle.standardOutput : FileHandle.standardError
+            stream.write(Data("Usage: exercise-text --check | SECONDS (1...86400)\n".utf8))
+            exit(help ? 0 : 64)
+        }
         let stop = start + .seconds(seconds)
         var nextReport = start
         while ContinuousClock.now < stop {

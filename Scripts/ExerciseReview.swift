@@ -10,7 +10,7 @@ import Glibc
 /// changed slices so drift in the highlighted locations fails the run.
 @main
 struct ExerciseReview {
-    enum Failure: Error { case duration, comparison(Int), range(Int), details(Int), cancellation(Int) }
+    enum Failure: Error { case comparison(Int), range(Int), details(Int), cancellation(Int) }
 
     private static func drafts(_ step: Int) -> (String, String) {
         let line = ["\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\u{2029}"][step % 6]
@@ -148,15 +148,21 @@ struct ExerciseReview {
 
     static func main() async throws {
         let start = ContinuousClock.now
-        if CommandLine.arguments.dropFirst() == ["--check"] {
+        let arguments = CommandLine.arguments.dropFirst()
+        if arguments == ["--check"] {
             // One full cycle of 6 separators, 7 scripts and 10 edit patterns.
             var edits = 0
             for step in 0..<210 { edits += try await check(step) }
             report("PASS", since: start, pairs: 210, edits: edits)
             return
         }
-        guard CommandLine.arguments.count == 2, let seconds = Int(CommandLine.arguments[1]),
-              (1...86_400).contains(seconds) else { throw Failure.duration }
+        guard arguments.count == 1, let value = arguments.first, let seconds = Int(value),
+              (1...86_400).contains(seconds) else {
+            let help = arguments == ["--help"] || arguments == ["-h"]
+            let stream = help ? FileHandle.standardOutput : FileHandle.standardError
+            stream.write(Data("Usage: exercise-review --check | SECONDS (1...86400)\n".utf8))
+            exit(help ? 0 : 64)
+        }
         let stop = start + .seconds(seconds)
         var next = start
         var pairs = 0, edits = 0
