@@ -311,7 +311,7 @@ final class WorkbenchModel: ObservableObject {
             }
             do {
                 let response = try await operation(prepared.text) { [weak self] preview in
-                    guard let self, self.generation == generation else { return }
+                    guard let self, self.generation == generation, self.isRunning else { return }
                     self.result = preview
                     // Counting all graphemes on every update grows quadratically.
                     // Use byte progress during long streams and count the final text once.

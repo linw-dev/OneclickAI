@@ -2,6 +2,45 @@ import Foundation
 import Testing
 @testable import OneclickAI
 
+/// A producer can retain the preview closure after returning a final answer.
+/// Its last callback must never turn a completed result back into a preview.
+private actor LatePreviewDevice: DeviceTextModel {
+    let fail: Bool
+    private var send: (@MainActor @Sendable (String) -> Void)?
+
+    init(fail: Bool) { self.fail = fail }
+
+    func status() async -> DeviceModelStatus { .available }
+
+    func generate(text: String, agent: AIAgent,
+                  onPreview: @escaping @MainActor @Sendable (String) -> Void) async throws -> String {
+        send = onPreview
+        await onPreview("Draft")
+        if fail { throw CocoaError(.fileReadUnknown) }
+        return "Complete answer"
+    }
+
+    func deliverLatePreview() async { await send?("Late draft") }
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func finishedRequestsIgnoreLatePreviews(fail: Bool) async throws {
+    let device = LatePreviewDevice(fail: fail)
+    let model = WorkbenchModel(deviceModel: device)
+    model.select(.onDevice)
+    await model.checkDeviceModel()
+    model.edit("Original input")
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForAppState { !model.isRunning }
+    await device.deliverLatePreview()
+    let expected = fail ? "Draft" : "Complete answer"
+    #expect(model.result == expected && model.resultCount == expected.count)
+    #expect(model.resultForCopy() == (fail ? nil : expected))
+    #expect(model.reviewResult()?.result == (fail ? nil : expected))
+    #expect(model.input == "Original input")
+}
+
 @MainActor
 @Test(arguments: [
     nil, // Keep the stream open until the user stops it.
