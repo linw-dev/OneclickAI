@@ -63,9 +63,15 @@ extension ReviewDetails {
         var change = Clock(rest: offset)
         guard clock.time(short: true), clock.rest.isEmpty, change.offset(short: true) else { return nil }
         if let next = change.rest.first, next.isNumber || next.isLetter || next == ":" { return nil }
-        // In "GMT +2 kg" the following number can be a separate quantity.
-        if space(head.last), !offset[..<change.rest.startIndex].contains(":"),
-           dropLeadingSpace(change.rest).first?.isLowercase == true { return nil }
+        // A separated “GMT +2 kg” may be a new quantity. Do not use
+        // capitalization to decide whether the following word is a unit.
+        if space(head.last), !offset[..<change.rest.startIndex].contains(":") {
+            let unit = dropLeadingSpace(change.rest).prefix(4).prefix(while: \.isLetter)
+            switch unit.lowercased() {
+            case "kg", "g", "mg", "lb", "oz", "ml", "l", "km", "m", "cm", "mm": return nil
+            default: break
+            }
+        }
         return start
     }
 
@@ -100,8 +106,19 @@ extension ReviewDetails {
         guard let b = previous(year.startIndex), let a = previous(b.startIndex) else { return nil }
         let day = a.first?.isNumber == true ? a : b
         let month = a.first?.isNumber == true ? b : a
-        guard (1...2).contains(day.utf8.count), let n = Int(day), (1...31).contains(n),
-              isEnglishMonth(month) else { return nil }
+        guard isEnglishMonth(month) else { return nil }
+        let digits = day.prefix(while: \.isNumber)
+        guard (1...2).contains(digits.utf8.count), let n = Int(digits), (1...31).contains(n) else { return nil }
+        if digits.endIndex < day.endIndex {
+            let suffix: String
+            switch n {
+            case 1, 21, 31: suffix = "st"
+            case 2, 22: suffix = "nd"
+            case 3, 23: suffix = "rd"
+            default: suffix = "th"
+            }
+            guard day[digits.endIndex...].lowercased() == suffix else { return nil }
+        }
         if let prior = tail.base[..<a.startIndex].last, ".,/+-".contains(prior),
            withoutLast(tail.base[..<a.startIndex]).last?.isNumber == true { return nil }
         return a.startIndex
@@ -157,7 +174,8 @@ extension ReviewDetails {
         }
         let time = value.base[start...]
         let first = time.prefix(3).prefix(while: decimal)
-        if first.utf8.count == 3, let date = dateEndingWithYear(time) { return .date(date) }
+        if first.utf8.count == 3, space(time.base[..<start].last),
+           let date = dateEndingWithYear(time) { return .date(date) }
         let rest = time[first.endIndex...]
         if rest.first == ":" || rest.first == "：" {
             let minutes = rest.dropFirst().prefix(3).prefix(while: decimal)
@@ -247,15 +265,22 @@ extension ReviewDetails {
             let numerator = head[head.index(after: end)...]
             var digits = head[...end]
             while let c = digits.last, c == "\t" || space(c) { digits = withoutLast(digits) }
-            let degrees = (numerator == "C" || numerator == "F") && digits.last == "°"
-            if degrees { digits = dropTrailingSpace(withoutLast(digits)) }
+            let degrees = ((numerator == "C" || numerator == "F") && digits.last == "°")
+                || (numerator.isEmpty && (digits.last == "℃" || digits.last == "℉"))
+            if degrees {
+                digits = withoutLast(digits)
+                while let c = digits.last, c == "\t" || space(c) { digits = withoutLast(digits) }
+            }
             guard digits.endIndex > prior.startIndex, digits.endIndex <= prior.endIndex,
                   digits.last?.isNumber == true else { return false }
             if head[digits.endIndex...].contains("\t"), !quantity(prior[..<digits.endIndex]) { return false }
-            switch symbol() {
+            let unit = symbol()
+            let mass = ["ng", "µg", "μg", "mg", "g", "kg"].contains(numerator)
+            switch unit {
             case "s", "min", "h", "s²", "h²":
                 return degrees || ["mm", "cm", "m", "km", "ft", "mi"].contains(numerator)
-            case "mL", "dL", "L", "kg": return ["ng", "µg", "μg", "mg", "g", "kg"].contains(numerator)
+                    || (mass && unit.last != "²")
+            case "mL", "dL", "L", "kg": return mass
             default: return false
             }
         }

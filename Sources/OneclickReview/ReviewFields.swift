@@ -16,12 +16,16 @@ enum ReviewFields {
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
         coarse: Bool, matches: inout [(Int, Int)]
     ) throws -> [Pair] {
-        if coarse || before.count != after.count {
-            guard let rows = try readingRows(a, b, before, after) else { return [] }
+        if !coarse, min(before.count, after.count) >= 4,
+           let rows = try numberedRows(a, b, before, after) {
             matches.removeAll()
             return rows
         }
-        guard before.count > 1 else { return [] }
+        if let rows = try readingRows(a, b, before, after, coarse: coarse) {
+            matches.removeAll()
+            return rows
+        }
+        guard !coarse, before.count == after.count, before.count > 1 else { return [] }
         if matches.contains(where: { $0.0 != $0.1 }), try fixedValues(a, b, before, after) {
             matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
         }
@@ -86,17 +90,121 @@ enum ReviewFields {
         return cuts
     }
 
+    /// Keep unchanged list markers in place when a task moves, including
+    /// rotations and task names containing their own punctuation.
+    private static func numberedRows(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
+    ) throws -> [Pair]? {
+        typealias Item = (header: Range<String.Index>, body: Substring)
+        let limit = min(before.count, after.count)
+        guard let first = (0..<limit).first(where: { before[$0].id != after[$0].id }) else { return nil }
+        var shared = 0
+        while shared + first + 1 < limit && before[before.count - shared - 1].id == after[after.count - shared - 1].id {
+            shared += 1
+        }
+        func items(_ text: Substring, _ tokens: [Token]) throws -> [Item]? {
+            // A trimmed common prefix can end just after the first "1.".
+            let head = text.base[..<tokens[first].range.lowerBound].suffix(48)
+            var line = head.lastIndex(where: \.isNewline).map { head.index(after: $0) } ?? text.base.startIndex
+            guard line >= head.startIndex,
+                  text.base[line...].prefix(12).first(where: { $0 != " " && $0 != "\t" })?.isNumber == true
+            else { return nil }
+            let end = tokens[tokens.count - shared - 1].range.upperBound
+            let stop = text[end...].firstIndex(where: \.isNewline) ?? text.endIndex
+            var result = [Item]()
+            var start = text.startIndex, previous: Int?
+            while line < stop {
+                if result.count.isMultiple(of: 256) { try Task.checkCancellation() }
+                let rest = text.base[line..<stop].drop { $0 == " " || $0 == "\t" }
+                let label = rest.prefix(5).prefix(while: \.isNumber)
+                guard (1...4).contains(label.count), label.endIndex < rest.endIndex,
+                      ".)、．）".contains(rest[label.endIndex]) else { return nil }
+                var n = 0
+                for c in label {
+                    guard let digit = c.wholeNumberValue, digit < 10 else { return nil }
+                    n = 10 * n + digit
+                }
+                if let previous, previous >= n { return nil }
+                previous = n
+                let tail = rest[label.endIndex...].dropFirst()
+                let mark = rest[label.endIndex]
+                if mark == "." && tail.first?.isWhitespace != true { return nil }
+                if mark == "．" && tail.first?.isNumber == true { return nil }
+                let body = tail.drop { $0 == " " || $0 == "\t" }.prefix { !$0.isNewline }
+                guard !body.isEmpty, body.endIndex > start else { return nil }
+                result.append((start..<max(start, body.startIndex), body))
+                start = body.endIndex
+                if start == stop { break }
+                line = text.index(after: start)
+            }
+            return result.count > 1 ? result : nil
+        }
+        guard let old = try items(a, before), let new = try items(b, after),
+              let x = old.last, let y = new.last else { return nil }
+        let tail = (x.body.endIndex..<a.endIndex, y.body.endIndex..<b.endIndex)
+        guard a[tail.0].utf8.elementsEqual(b[tail.1].utf8) else { return nil }
+        let common = min(old.count, new.count)
+        guard (0..<common).allSatisfy({ a[old[$0].header].utf8.elementsEqual(b[new[$0].header].utf8) })
+        else { return nil }
+        func changed(_ i: Int) -> Bool { i >= common || !old[i].body.utf8.elementsEqual(new[i].body.utf8) }
+        // Group only if the same task would move across marked and
+        // unmarked decisions. An unrelated price change stays independent.
+        func marked(_ i: Int) -> Bool {
+            i < common && (!ReviewDetails.inChange(old[i].body).isEmpty || !ReviewDetails.inChange(new[i].body).isEmpty)
+        }
+        var sources = [[UInt8]: Set<Bool>]()
+        for i in old.indices where changed(i) {
+            sources[Array(old[i].body.utf8), default: []].insert(marked(i))
+        }
+        var moved = false, group = old.count != new.count
+        for i in new.indices where changed(i) {
+            guard let prior = sources[Array(new[i].body.utf8)] else { continue }
+            moved = true
+            if prior.contains(!marked(i)) { group = true }
+        }
+        guard moved else { return nil }
+        // Keep the usual fine-grained alignment when every row
+        // still starts at the same token index.
+        if !group && before.count == after.count {
+            var row = 1
+            for i in before.indices where before[i].range.lowerBound == old[row].body.startIndex {
+                if after[i].range.lowerBound != new[row].body.startIndex { break }
+                row += 1
+                if row == old.count { return nil }
+            }
+        }
+        var cuts: [Pair]
+        if group {
+            guard let i = (0..<common).first(where: changed) else { return nil }
+            let left = a.startIndex..<old[i].header.upperBound, right = b.startIndex..<new[i].header.upperBound
+            guard a[left].utf8.elementsEqual(b[right].utf8) else { return nil }
+            cuts = [(left, right)]
+        } else {
+            cuts = old.indices.map { (old[$0].header, new[$0].header) }
+        }
+        if !tail.0.isEmpty { cuts.append(tail) }
+        return cuts
+    }
+
+    // The tokenizer has already consumed a complete number here.
+    // A bare sign is a separate punctuation token.
+    private static func number(_ text: Substring, _ token: Token) -> Bool {
+        switch text.unicodeScalars[token.range.lowerBound] {
+        case "+", "-", "−": return !text[token.range].dropFirst().isEmpty
+        case let scalar: return ReviewDetails.isDigit(scalar)
+        }
+    }
+
     /// With a column of measurements, “100 毫升” and “0.1 公升”
     /// need not have the same token count as the following row.
     /// A shared unit must not pull a number into an adjacent reading.
     private static func readingRows(
-        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], coarse: Bool
     ) throws -> [Pair]? {
-        func rows(_ text: Substring, _ tokens: [Token]) throws -> [Range<String.Index>]? {
-            guard tokens.count > 1, let first = tokens.first,
-                  ReviewDetails.isDigit(text.unicodeScalars[first.range.lowerBound])
-            else { return nil }
-            var separators = [Range<String.Index>]()
+        typealias Separator = (index: Int, gap: Range<String.Index>)
+        func rows(_ text: Substring, _ tokens: [Token]) throws -> [Separator]? {
+            guard tokens.count > 1, let first = tokens.first, number(text, first) else { return nil }
+            var separators = [Separator]()
             var start = 0
             for i in 1...tokens.count {
                 if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
@@ -104,20 +212,26 @@ enum ReviewFields {
                 let end = tokens[i - 1].range.upperBound
                 if i < tokens.count {
                     let gap = end..<tokens[i].range.lowerBound
-                    if !text[gap].contains(where: \.isNewline) { continue }
-                    separators.append(gap)
+                    if !text[gap].contains(where: delimiter) { continue }
+                    separators.append((i, gap))
                 }
-                let value = text[tokens[start].range.lowerBound..<end]
-                guard let number = ReviewDetails.numberEnd(value) else { return nil }
-                let unit = ReviewDetails.dropLeadingSpace(value[number...])
+                guard number(text, tokens[start]) else { return nil }
+                let unit = ReviewDetails.dropLeadingSpace(text[tokens[start].range.upperBound..<end])
                 guard unit.utf8.count <= 12, unit.allSatisfy({ $0.isLetter || $0 == "°" || $0 == "/" }) else { return nil }
                 start = i
             }
             return separators.isEmpty ? nil : separators
         }
-        guard let old = try rows(a, before), let new = try rows(b, after), old.count == new.count else { return nil }
-        let pairs = Array(zip(old, new))
-        return pairs.allSatisfy { a[$0].utf8.elementsEqual(b[$1].utf8) } ? pairs : nil
+        guard let old = try rows(a, before) else { return nil }
+        // If every separator is already at the same token index, keep
+        // any finer edits the ordinary alignment can express.
+        if !coarse, before.count == after.count, old.allSatisfy({ i, _ in
+            b[after[i - 1].range.upperBound..<after[i].range.lowerBound].contains(where: delimiter)
+        }) { return nil }
+        guard let new = try rows(b, after), old.count == new.count else { return nil }
+        let pairs = zip(old, new)
+        guard pairs.allSatisfy({ a[$0.gap].utf8.elementsEqual(b[$1.gap].utf8) }) else { return nil }
+        return pairs.map { ($0.gap, $1.gap) }
     }
 
     /// In "10, 20, 30" → "20, 30, 40", following a shared value
@@ -126,10 +240,6 @@ enum ReviewFields {
     private static func fixedValues(
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
     ) throws -> Bool {
-        func number(_ text: Substring, _ token: Token) -> Bool {
-            let part = text[token.range]
-            return ReviewDetails.numberEnd(part) == part.endIndex
-        }
         var x = a.startIndex, y = b.startIndex
         var hasValue = false
         for i in before.indices {
