@@ -163,41 +163,87 @@ final class AppState: ObservableObject {
             floatingPanel.showHint(text: tr("正在处理，请等待或先取消本次请求"))
             return
         }
-        // Avoid touching the selection if the Agent's routing cannot be read.
-        let usesAgent = if case .workflow = triggerTarget { false } else { localAction == nil }
-        if usesAgent && agentManager.isDamaged {
-            lastStatusMessage = tr("无法读取 Agent 配置，已暂停调用。")
-            floatingPanel.showHint(text: lastStatusMessage)
-            openSettings(.agents)
-            return
-        }
         isSelectionProcessingInFlight = true
         defer { isSelectionProcessingInFlight = false }
-        refreshAccessibilityPermission(prompt: false)
-        guard hasAccessibilityPermission else {
-            presentPermissionGuideIfNeeded()
-            return
-        }
-        let includeFullText: Bool
-        if case .workflow(let id) = triggerTarget {
-            includeFullText = customWorkflowManager.workflows.first { $0.id == id }?.requiresFullText == true
-        } else {
-            includeFullText = false
-        }
         let position = UserDefaults.standard.string(forKey: PreferenceKeys.resultWindowPositionMode)
-        guard await FrontmostApplication.ensureActive(application),
-              let selection = await accessibilityHelper.captureSelection(
-                in: application, autoSelectionMode: autoSelectionManager.mode(for: application),
-                includeFullText: includeFullText, needsAnchor: position == ResultWindowPositionMode.inputCursorRight.rawValue
-              ) else {
-            lastStatusMessage = tr("未获取到选区，请选中文本后重试")
-            floatingPanel.showHint(text: lastStatusMessage)
-            return
+        do {
+            let (action, selection) = try await SelectionPlan.capture(
+                resolve: { () throws(SelectionPlan.Failure) -> SelectionPlan in
+                    try self.selectionPlan(in: application, trigger: triggerTarget, localAction: localAction)
+                },
+                activate: {
+                    self.refreshAccessibilityPermission(prompt: false)
+                    guard self.hasAccessibilityPermission else { return false }
+                    return await FrontmostApplication.ensureActive(application)
+                },
+                read: { mode, fullText in
+                    await self.accessibilityHelper.captureSelection(
+                        in: application, autoSelectionMode: mode, includeFullText: fullText,
+                        needsAnchor: position == ResultWindowPositionMode.inputCursorRight.rawValue
+                    )
+                }
+            )
+            switch action {
+            case .local(let action):
+                await runLocalAction(action, selection: selection)
+            case .workflow(let workflow, let mode):
+                await executeCustomWorkflowProcessing(
+                    selection: selection, workflow: workflow, recorder: recorder, resultHandlingMode: mode
+                )
+            case .agent(let configuration):
+                await executeAgent(selection: selection, configuration: configuration, recorder: recorder)
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if error.settings == nil && !hasAccessibilityPermission {
+                presentPermissionGuideIfNeeded()
+            } else {
+                showSelectionFailure(error, in: application)
+            }
         }
-        if let localAction {
-            await runLocalAction(localAction, selection: selection)
+    }
+
+    private func selectionPlan(
+        in application: FrontmostApplicationInfo, trigger: ExecutionTriggerTarget?, localAction: LocalTextAction?
+    ) throws(SelectionPlan.Failure) -> SelectionPlan {
+        let autoSelection = autoSelectionManager.mode(for: application)
+        if let localAction { return .init(action: .local(localAction), autoSelection: autoSelection) }
+        let mode = resultHandlingManager.mode(for: application)
+        if case .workflow(let id) = trigger {
+            if customWorkflowManager.needsMigration {
+                throw .init(CredentialError.migrationRequired.localizedDescription, settings: .workflows)
+            }
+            guard let workflow = customWorkflowManager.workflows.first(where: { $0.id == id }) else {
+                throw .init(tr("指定的工作流不存在，请前往工作流页检查配置"), settings: .workflows)
+            }
+            return .init(action: .workflow(workflow, mode), autoSelection: autoSelection)
+        }
+        if agentManager.isDamaged {
+            throw .init(tr("无法读取 Agent 配置，已暂停调用。"), settings: .agents)
+        }
+        // Explicit menu choices don't require a shortcut. Never fall back to
+        // a different Agent if the selected one was removed.
+        let agent = if case .agent(let id) = trigger {
+            agentManager.agents.first { $0.id == id }
         } else {
-            await executeSelectionProcessing(selection: selection, triggerTarget: triggerTarget, recorder: recorder)
+            agentManager.agent(for: application)
+        }
+        guard let agent else {
+            if trigger != nil { throw .init(tr("原 Agent 已删除，请重新选择 Agent"), settings: .agents) }
+            throw .init(tr("请先在 Agent 页启用全局快捷键，或在当前应用里新增快捷键规则"), settings: .applications)
+        }
+        let configuration = try providerConfiguration(for: agent, mode: mode)
+        return .init(action: .agent(configuration), autoSelection: autoSelection)
+    }
+
+    private func showSelectionFailure(_ failure: SelectionPlan.Failure, in application: FrontmostApplicationInfo) {
+        lastStatusMessage = failure.message
+        floatingPanel.showHint(text: failure.message)
+        switch failure.settings {
+        case .applications: openApplicationSettings(for: applicationPreset(for: application))
+        case .workflows: openWorkflowSettings(focusing: failure.workflowID)
+        case let tab?: openSettings(tab)
+        case nil: break
         }
     }
 
@@ -285,75 +331,22 @@ final class AppState: ObservableObject {
         floatingPanel.hideProgress()
     }
 
-    private func executeSelectionProcessing(
-        selection: SelectionSnapshot,
-        triggerTarget: ExecutionTriggerTarget?,
-        recorder: HistoryStore.Recorder?,
-        preserveCurrentWindowPosition: Bool = false,
-        forceLargeWindowDuringProcessing: Bool = false,
-        handlingModeOverride: AIResultHandlingMode? = nil
+    private func executeAgent(
+        selection: SelectionSnapshot, configuration: ProviderQuery.Configuration,
+        recorder: HistoryStore.Recorder?, preserveCurrentWindowPosition: Bool = false
     ) async {
-        let isWorkflowTrigger = {
-            if case .workflow = triggerTarget {
-                return true
-            }
-            return false
-        }()
-
-        if selection.processed.shouldIgnore && !isWorkflowTrigger {
+        if selection.processed.shouldIgnore {
             lastStatusMessage = selection.processed.ignoreReason ?? tr("该选中文本已被忽略")
             floatingPanel.showHint(text: lastStatusMessage)
             return
         }
 
-        if case .workflow(let workflowID)? = triggerTarget {
-            guard !customWorkflowManager.needsMigration else {
-                lastStatusMessage = CredentialError.migrationRequired.localizedDescription
-                floatingPanel.showHint(text: lastStatusMessage)
-                openSettings(.workflows)
-                return
-            }
-            guard let workflow = customWorkflowManager.workflows.first(where: { $0.id == workflowID }) else {
-                lastStatusMessage = tr("指定的工作流不存在，请前往工作流页检查配置")
-                floatingPanel.showHint(text: lastStatusMessage)
-                openSettings(.workflows)
-                return
-            }
-            await executeCustomWorkflowProcessing(
-                selection: selection,
-                workflow: workflow,
-                recorder: recorder,
-                preserveCurrentWindowPosition: preserveCurrentWindowPosition,
-                forceLargeWindowDuringProcessing: forceLargeWindowDuringProcessing,
-                handlingModeOverride: handlingModeOverride
-            )
-            return
-        }
-
-        let preferredAgentID: UUID?
-        if case .agent(let agentID)? = triggerTarget {
-            preferredAgentID = agentID
-        } else {
-            preferredAgentID = nil
-        }
-
-        // An explicitly chosen Agent can run from the menu even without a shortcut.
-        let resolvedAgent = if let preferredAgentID {
-            agentManager.agents.first { $0.id == preferredAgentID }
-        } else {
-            agentManager.agent(for: selection.application)
-        }
-        guard let agent = resolvedAgent else {
-            lastStatusMessage = tr("请先在 Agent 页启用全局快捷键，或在当前应用里新增快捷键规则")
-            floatingPanel.showHint(text: lastStatusMessage)
-            openApplicationSettings(for: applicationPreset(for: selection.application))
-            return
-        }
-        let resultHandlingMode = handlingModeOverride ?? resultHandlingManager.mode(for: selection.application)
-        guard let query = providerQuery(for: agent, mode: resultHandlingMode) else { return }
+        let query = ProviderQuery(configuration)
+        let agent = query.agent
+        let resultHandlingMode = configuration.mode
         isProcessing = true
         currentProcessingCancellationRequested = false
-        let usesLargeWindowDuringProcessing = forceLargeWindowDuringProcessing || resultHandlingMode == .showFloatingPanel
+        let usesLargeWindowDuringProcessing = preserveCurrentWindowPosition || resultHandlingMode == .showFloatingPanel
         if usesLargeWindowDuringProcessing {
             let loadingActions = loadingActionTitles(for: resultHandlingMode)
             let loadingHeader = loadingHeaderMetadata(for: query.services, useParallelQuery: query.compares)
@@ -461,31 +454,12 @@ final class AppState: ObservableObject {
     }
 
     private func executeCustomWorkflowProcessing(
-        selection: SelectionSnapshot,
-        workflow: CustomWorkflow,
-        recorder: HistoryStore.Recorder?,
-        preserveCurrentWindowPosition: Bool = false,
-        forceLargeWindowDuringProcessing: Bool = false,
-        handlingModeOverride: AIResultHandlingMode? = nil
+        selection: SelectionSnapshot, workflow: CustomWorkflow,
+        recorder: HistoryStore.Recorder?, resultHandlingMode: AIResultHandlingMode
     ) async {
-        guard !workflow.trimmedEndpointURL.isEmpty else {
-            lastStatusMessage = tr("当前工作流尚未填写请求 URL，请先在工作流页完成配置")
-            floatingPanel.showHint(text: lastStatusMessage)
-            openWorkflowSettings(focusing: workflow.id)
-            return
-        }
-
-        guard (try? HTTPTransport.endpoint(workflow.trimmedEndpointURL)) != nil else {
-            lastStatusMessage = tr("当前工作流的请求 URL 无效，请先在工作流页修正")
-            floatingPanel.showHint(text: lastStatusMessage)
-            openWorkflowSettings(focusing: workflow.id)
-            return
-        }
-
         let workflowService = CustomWorkflowService(workflow: workflow)
         let placeholderService = AIServiceConfig.workflowPlaceholder(for: workflow)
-        let resultHandlingMode = handlingModeOverride ?? resultHandlingManager.mode(for: selection.application)
-        let usesLargeWindowDuringProcessing = forceLargeWindowDuringProcessing || resultHandlingMode == .showFloatingPanel
+        let usesLargeWindowDuringProcessing = resultHandlingMode == .showFloatingPanel
         isProcessing = true
         currentProcessingCancellationRequested = false
 
@@ -498,8 +472,7 @@ final class AppState: ObservableObject {
                 providerName: tr("工作流调用"),
                 summaryText: String(selection.processed.text.prefix(180)),
                 statusText: tr("正在执行工作流…"),
-                anchorRect: selection.preferredResultWindowAnchorBounds,
-                preserveCurrentWindowPosition: preserveCurrentWindowPosition
+                anchorRect: selection.preferredResultWindowAnchorBounds
             )
             floatingPanel.upsertLiveServiceGroup(
                 id: placeholderService.id,
@@ -582,8 +555,7 @@ final class AppState: ObservableObject {
                         autoApplied: autoApplied,
                         selection: selection
                     ),
-                    anchorRect: selection.preferredResultWindowAnchorBounds,
-                    preserveCurrentWindowPosition: preserveCurrentWindowPosition
+                    anchorRect: selection.preferredResultWindowAnchorBounds
                 )
             } else {
                 floatingPanel.hideResult()
@@ -613,8 +585,7 @@ final class AppState: ObservableObject {
                     },
                     serviceGroups: []
                 ),
-                anchorRect: selection.preferredResultWindowAnchorBounds,
-                preserveCurrentWindowPosition: preserveCurrentWindowPosition
+                anchorRect: selection.preferredResultWindowAnchorBounds
             )
         }
     }
@@ -629,15 +600,14 @@ final class AppState: ObservableObject {
         isSelectionProcessingInFlight = true
         defer { isSelectionProcessingInFlight = false }
 
+        guard let agent = agentManager.agents.first(where: { $0.id == agentID }) else {
+            floatingPanel.showHint(text: tr("原 Agent 已删除，请重新选择 Agent"))
+            return
+        }
+        guard let configuration = panelConfiguration(for: agent, mode: handlingMode, in: selection.application) else { return }
         hotkeyManager.setPreferredAgent(agentID, for: applicationPreset(for: selection.application))
-        await executeSelectionProcessing(
-            selection: selection,
-            triggerTarget: .agent(agentID),
-            recorder: recorder,
-            preserveCurrentWindowPosition: true,
-            forceLargeWindowDuringProcessing: true,
-            handlingModeOverride: handlingMode
-        )
+        await executeAgent(selection: selection, configuration: configuration, recorder: recorder,
+                           preserveCurrentWindowPosition: true)
     }
 
     func openSettings(_ tab: SettingsTab) {
@@ -680,27 +650,35 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func providerQuery(for agent: AIAgent, mode: AIResultHandlingMode) -> ProviderQuery? {
-        let defaults = UserDefaultsStore.shared
+    private func providerConfiguration(
+        for agent: AIAgent, mode: AIResultHandlingMode
+    ) throws(SelectionPlan.Failure) -> ProviderQuery.Configuration {
         let services = serviceRegistry.enabledServices
-        let query = ProviderQuery(
+        guard !services.isEmpty else {
+            let message = serviceRegistry.needsMigration
+                ? CredentialError.migrationRequired.localizedDescription
+                : tr("请先在设置中启用至少一个 AI 服务")
+            throw .init(message, settings: .services)
+        }
+        let defaults = UserDefaultsStore.shared
+        return .init(
             agent: agent, services: services, mode: mode,
             compare: defaults.bool(for: PreferenceKeys.useParallelServiceRace, default: false),
             maximumConcurrent: defaults.integer(for: PreferenceKeys.parallelServiceMaxConcurrency, default: 2)
         )
-        guard !query.services.isEmpty else {
-            if serviceRegistry.needsMigration {
-                lastStatusMessage = CredentialError.migrationRequired.localizedDescription
-            } else if services.isEmpty {
-                lastStatusMessage = tr("请先在设置中启用至少一个 AI 服务")
-            } else {
-                lastStatusMessage = tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置")
-            }
-            floatingPanel.showHint(text: lastStatusMessage)
-            openSettings(services.isEmpty ? .services : .agents)
+    }
+
+    private func panelConfiguration(
+        for agent: AIAgent, mode: AIResultHandlingMode, in application: FrontmostApplicationInfo
+    ) -> ProviderQuery.Configuration? {
+        do {
+            let configuration = try providerConfiguration(for: agent, mode: mode)
+            try SelectionPlan.Action.agent(configuration).validate()
+            return configuration
+        } catch {
+            showSelectionFailure(error, in: application)
             return nil
         }
-        return query
     }
 
     private func processingStatusText(for query: ProviderQuery) -> String {
@@ -983,7 +961,8 @@ final class AppState: ObservableObject {
             floatingPanel.showHint(text: tr("原 Agent 已删除，请重新选择 Agent"))
             return
         }
-        guard let query = providerQuery(for: agent, mode: handlingMode) else { return }
+        guard let configuration = panelConfiguration(for: agent, mode: handlingMode, in: selection.application) else { return }
+        let query = ProviderQuery(configuration)
         let revisionInput = revisedPromptInput(
             originalText: selection.processed.text,
             currentResultText: currentResultText,

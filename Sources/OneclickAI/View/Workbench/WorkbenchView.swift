@@ -52,17 +52,7 @@ struct WorkbenchView: View {
             if registry.enabledServices.isEmpty { return (tr("配置供应商后即可在这里试用 Agent"), .services) }
             return (tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置"), .agents)
         }
-        return Self.providerSetupIssue(service).map { ($0, .services) }
-    }
-
-    static func providerSetupIssue(_ service: AIServiceConfig) -> String? {
-        guard HTTPTransport.displayOrigin(service.endpointURLString) != nil else {
-            return tr("请检查地址、协议和端口。")
-        }
-        guard !service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return tr("请先在供应商设置中填写模型名称。")
-        }
-        return nil
+        return service.setupIssue.map { ($0, .services) }
     }
 
     private var isJSON: Bool { isLocal && model.tool == .formatJSON }

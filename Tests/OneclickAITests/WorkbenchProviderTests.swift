@@ -22,7 +22,7 @@ import Testing
     ] {
         provider.baseURL = address
         provider.model = model
-        #expect(WorkbenchView.providerSetupIssue(provider) == issue)
+        #expect(provider.setupIssue == issue)
         let client = OpenAICompatibleService(config: provider)
         if issue == nil {
             _ = try client.requestIdentity(for: agent)

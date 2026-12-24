@@ -1,8 +1,46 @@
 import Foundation
 
+extension AIServiceConfig {
+    /// Only public, local settings. A keyless local server is a valid choice.
+    var setupIssue: String? {
+        let endpoint = endpointURLString
+        guard HTTPTransport.displayOrigin(endpoint) != nil else { return tr("请检查地址、协议和端口。") }
+        guard !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return tr("请先在供应商设置中填写模型名称。")
+        }
+        if credential?.matches(endpoint) == false { return CredentialError.changedDestination.localizedDescription }
+        return nil
+    }
+}
+
 /// A snapshot of who can receive this input. New submissions and follow-ups
 /// build a fresh plan so changes to the provider list take effect immediately.
 struct ProviderQuery: Sendable {
+    /// Cheap to recheck while focus changes. Construct request identities once,
+    /// after the selection is ready and the destination is still current.
+    struct Configuration: Equatable, Sendable {
+        let agent: AIAgent
+        let eligible: [AIServiceConfig]
+        let mode: AIResultHandlingMode
+        let concurrent: Int
+
+        init(agent: AIAgent, services: [AIServiceConfig], mode: AIResultHandlingMode,
+             compare: Bool, maximumConcurrent: Int) {
+            self.agent = agent
+            eligible = services.filter { $0.isEnabled && agent.isServiceIncluded($0.id) }
+            self.mode = mode
+            // Auto-write modes must never turn into a race between providers.
+            concurrent = mode == .showFloatingPanel && compare ? min(max(2, maximumConcurrent), 4) : 1
+        }
+
+        // Allow a usable fallback to run even if the first service is incomplete.
+        var setupIssue: String? {
+            guard let first = eligible.first else { return tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置") }
+            guard let issue = first.setupIssue else { return nil }
+            return eligible.dropFirst().contains(where: { $0.setupIssue == nil }) ? nil : issue
+        }
+    }
+
     enum Progress: Sendable {
         case started
         case preview(String)
@@ -27,8 +65,13 @@ struct ProviderQuery: Sendable {
 
     init(agent: AIAgent, services: [AIServiceConfig], mode: AIResultHandlingMode,
          compare: Bool, maximumConcurrent: Int) {
+        self.init(.init(agent: agent, services: services, mode: mode, compare: compare, maximumConcurrent: maximumConcurrent))
+    }
+
+    init(_ configuration: Configuration) {
+        let agent = configuration.agent
         self.agent = agent
-        let eligible = services.filter { $0.isEnabled && agent.isServiceIncluded($0.id) }
+        let eligible = configuration.eligible
         var seen = Set<OpenAICompatibleService.RequestIdentity>()
         let distinct = eligible.count <= 1 ? eligible : eligible.filter { service in
             // Invalid configurations still deserve a visible error at execution.
@@ -38,9 +81,7 @@ struct ProviderQuery: Sendable {
         }
         self.services = distinct
         duplicateCount = eligible.count - distinct.count
-        // Auto-write modes must never turn into a race between providers.
-        let concurrent = mode == .showFloatingPanel && compare ? min(max(2, maximumConcurrent), 4) : 1
-        limit = min(concurrent, distinct.count)
+        limit = min(configuration.concurrent, distinct.count)
     }
 
     @MainActor

@@ -90,6 +90,7 @@
 "请先授予辅助功能权限" = "Allow Accessibility to continue.";
 "正在处理，请等待或先取消本次请求" = "Wait for the current request to finish or cancel it first.";
 "未获取到选区，请选中文本后重试" = "Couldn’t read a selection. Select some text and try again.";
+"选区处理设置已更改，未发送文本。请重新操作。" = "Selection settings changed. No text was sent. Try again.";
 "未生成有效文本" = "No text to apply";
 "本地处理 · 未发送到网络" = "Processed on this Mac · Offline";
 "回填替换" = "Replace";
