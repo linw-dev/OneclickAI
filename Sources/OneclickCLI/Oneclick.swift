@@ -35,13 +35,25 @@ struct Oneclick {
     """
 
     static func main() {
+        // Report closed pipes as I/O errors for every command, including --help.
+        signal(SIGPIPE, SIG_IGN)
+        do {
+            try run()
+        } catch let issue as JSONIssue {
+            fail("Invalid JSON. \(issue)", code: 65)
+        } catch {
+            fail("Could not read or write the text stream.", code: 74)
+        }
+    }
+
+    static func run() throws {
         var args = CommandLine.arguments.dropFirst()
         if args == ["--version"] {
-            print("oneclick \(version)")
+            try write("oneclick \(version)\n")
             return
         }
         if args == ["--help"] || args == ["-h"] {
-            print(usage)
+            try write(usage + "\n")
             return
         }
         let check = args.first == "--check"
@@ -56,42 +68,70 @@ struct Oneclick {
         guard isatty(STDIN_FILENO) == 0 else {
             fail("Pipe UTF-8 text into oneclick, or use < input.txt. Run oneclick --help for examples.", code: 64)
         }
-        // Propagate a closed downstream pipe as an I/O error, even on Linux.
-        signal(SIGPIPE, SIG_IGN)
-        do {
-            let input = try readInput()
-            let output = try TextPipeline(tools).apply(to: input)
-            if check {
-                // String equality accepts canonically equivalent Unicode spellings.
-                // Build hooks need byte equality, including the exact line endings.
-                if !output.utf8.elementsEqual(input.utf8) { exit(1) }
-                return
+        var input = try readInput()
+        var output = try TextPipeline(tools).apply(to: input)
+        if check {
+            // Check exact UTF-8, including final newlines and equivalent spellings.
+            let unchanged = input.withUTF8 { source in
+                output.withUTF8 { result in
+                    equalBytes(UnsafeRawBufferPointer(source), UnsafeRawBufferPointer(result))
+                }
             }
-            // Do not add a trailing newline or emit partial JSON on failure.
-            try FileHandle.standardOutput.write(contentsOf: Data(output.utf8))
-        } catch let issue as JSONIssue {
-            fail("Invalid JSON. \(issue)", code: 65)
-        } catch {
-            fail("Could not read or write the text stream.", code: 74)
+            if !unchanged { exit(1) }
+            return
+        }
+        // Only write a complete, successfully transformed document.
+        try write(output)
+    }
+
+    static func write(_ text: String) throws {
+        var output = text
+        try output.withUTF8 { bytes in
+            try FileHandle.standardOutput.write(contentsOf: UnsafeRawBufferPointer(bytes))
         }
     }
 
+    static func equalBytes(_ lhs: UnsafeRawBufferPointer, _ rhs: UnsafeRawBufferPointer) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        guard let left = lhs.baseAddress, let right = rhs.baseAddress else { return lhs.isEmpty }
+        return left == right || memcmp(left, right, lhs.count) == 0
+    }
+
     static func readInput() throws -> String {
-        var data = Data()
+        let handle = FileHandle.standardInput
         let limit = 64 * 1_024 * 1_024
-        while let chunk = try FileHandle.standardInput.read(upToCount: 64 * 1_024), !chunk.isEmpty {
+        let chunkSize = 64 * 1_024
+        func readChunk() throws -> Data? {
+            #if canImport(ObjectiveC)
+            // Release Foundation's temporary read buffers on each iteration.
+            return try autoreleasepool { try handle.read(upToCount: chunkSize) }
+            #else
+            return try handle.read(upToCount: chunkSize)
+            #endif
+        }
+
+        var data = Data()
+        while let chunk = try readChunk(), !chunk.isEmpty {
             guard data.count <= limit - chunk.count else {
                 fail("Input exceeds 64 MiB. Split the input before running oneclick.", code: 65)
             }
             data.append(chunk)
         }
-        // Foundation's Data decoder may silently strip a UTF-8 BOM on macOS.
-        // Round-trip validation also works with the macOS 13 Swift runtime.
-        let input = String(decoding: data, as: UTF8.self)
-        guard input.utf8.elementsEqual(data) else {
+        guard let input = data.withUnsafeBytes(validUTF8) else {
             fail("Expected UTF-8 text on standard input.", code: 65)
         }
         return input
+    }
+
+    static func validUTF8(_ bytes: UnsafeRawBufferPointer) -> String? {
+        // Swift's length-aware decoders keep the BOM and embedded NUL bytes.
+        if #available(macOS 15, *) {
+            return String(validating: bytes, as: UTF8.self)
+        }
+        // The macOS 13/14 fallback repairs invalid sequences. Verify its bytes.
+        var input = String(decoding: bytes, as: UTF8.self)
+        let exact = input.withUTF8 { equalBytes(UnsafeRawBufferPointer($0), bytes) }
+        return exact ? input : nil
     }
 
     static func fail(_ message: String, code: Int32) -> Never {

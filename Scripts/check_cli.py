@@ -3,12 +3,14 @@ from pathlib import Path
 import os
 import subprocess
 import sys
+import tempfile
 
 
 def check(binary, tools, data, code=0, expected=b"", message=b""):
+    stream = {"input": data} if isinstance(data, bytes) else {"stdin": data}
     run = subprocess.run(
-        [binary, *tools], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        timeout=15, check=False,
+        [binary, *tools], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=15, check=False, **stream,
     )
     if run.returncode != code:
         raise SystemExit(f"{tools} returned {run.returncode}, expected {code}")
@@ -20,6 +22,33 @@ def check(binary, tools, data, code=0, expected=b"", message=b""):
         raise SystemExit("Diagnostic echoed private input")
 
 
+def check_stream_limits(binary):
+    # Generate a sparse NUL stream without holding 64 MiB in the test runner.
+    limit = 64 * 1_024 * 1_024
+    with tempfile.TemporaryFile() as source:
+        source.truncate(limit)
+        source.seek(0)
+        check(binary, ["--check", "unique-lines"], source)
+        source.truncate(limit + 1)
+        source.seek(0)
+        check(binary, ["--check", "unique-lines"], source, code=65, message=b"64 MiB")
+
+
+def check_pipe_errors(binary):
+    # The write end is unreadable and has no downstream reader.
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as pipe:
+        check(binary, ["clean-spacing"], pipe, code=74, message=b"text stream")
+        for tool in ("clean-spacing", "--help", "--version"):
+            run = subprocess.run(
+                [binary, tool], input=b"private sample", stdout=pipe,
+                stderr=subprocess.PIPE, timeout=15, check=False,
+            )
+            if run.returncode != 74 or b"private sample" in run.stderr:
+                raise SystemExit(f"Unexpected closed pipe behavior for {tool} ({run.returncode})")
+
+
 def main():
     binary = str(Path(sys.argv[1]).resolve(strict=True))
     version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
@@ -29,13 +58,25 @@ def main():
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--help"], b"", expected=None)
     check(binary, ["unknown"], b"private sample", code=64, message=b"Usage")
-    check(binary, ["clean-spacing"], b"\xff", code=65, message=b"UTF-8")
+    boundary = b"x" * (64 * 1_024 - 1)
+    valid = boundary + "🍵\x00e\u0301\ufffd".encode()
+    check(binary, ["clean-spacing"], valid, expected=valid)
+    check(binary, ["--check", "clean-spacing"], valid)
+    check(binary, ["--check", "clean-spacing"], boundary + b"\tX", code=1)
+    marker = b"private sample\x00"
+    truncated = boundary[len(marker):] + b"\xf0\x90"
+    for invalid in (b"\xff", b"\xc0\xaf", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", truncated):
+        check(binary, ["clean-spacing"], marker + invalid, code=65, message=b"UTF-8")
     check(binary, ["clean-spacing"], b"\xef\xbb\xbfabc", expected=b"\xef\xbb\xbfabc")
+    check(binary, ["--check", "clean-spacing"], b"\xef\xbb\xbfabc")
+    check(binary, ["format-json"], b"\xef\xbb\xbfnull", expected=b"null")
     check(binary, ["--check", "format-json"], b"\xef\xbb\xbf\xef\xbb\xbfnull", code=65, message=b"Invalid JSON")
     check(binary, ["clean-spacing", "unique-lines"], b"red    tea\r\nred tea\r\n", expected=b"red tea\n")
     check(binary, ["join-lines"], "甲\n乙\n\nNext\nline".encode(), expected="甲乙\n\nNext line".encode())
     check(binary, ["format-json"], b'{"a":1e9000,"a":-0}', expected=b'{\n  "a": 1e9000,\n  "a": -0\n}')
     check(binary, ["format-json"], b"", code=65, message=b"Invalid JSON")
+    late_error = b'["private sample",' + b"0," * 65_536 + b"]"
+    check(binary, ["format-json"], late_error, code=65, message=b"Invalid JSON")
     for tools in (["clean-spacing", "format-json"], ["format-json", "unique-lines"]):
         check(binary, tools, b'["private    sample"]', code=64, message=b"on its own")
     check(binary, ["--check", "format-json"], b'["private sample",]', code=65, message=b"line 1")
@@ -48,17 +89,9 @@ def main():
     check(binary, ["--check", "clean-spacing"], b"")
     long_value = ("提案  🌍  demo\n" * 5_000).encode()
     check(binary, ["clean-spacing"], long_value, expected=("提案 🌍 demo\n" * 5_000).encode())
-    # Close the read end before starting the child to avoid a timing race.
-    reader, writer = os.pipe()
-    os.close(reader)
-    with os.fdopen(writer, "wb") as closed_pipe:
-        run = subprocess.run(
-            [binary, "clean-spacing"], input=b"private sample", stdout=closed_pipe,
-            stderr=subprocess.PIPE, timeout=15, check=False,
-        )
-        if run.returncode != 74 or b"private sample" in run.stderr:
-            raise SystemExit(f"Unexpected closed pipe behavior ({run.returncode})")
-    print("Verified CLI version, UTF-8, pipelines, --check, diagnostics, closed pipes and exit statuses.")
+    check_stream_limits(binary)
+    check_pipe_errors(binary)
+    print("Verified CLI version, UTF-8, size limits, pipelines, --check, diagnostics, pipes and exit statuses.")
 
 
 if __name__ == "__main__":
