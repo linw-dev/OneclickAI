@@ -278,6 +278,15 @@ struct NativeTextPane: NSViewRepresentable {
             view.string = text
             if replacingFallback { view.font = font }
         }
+        // When lazily generating a long line in chunks, TextKit can split
+        // joined emoji around 8,192 UTF-16 units. Shape a single paragraph
+        // with supplementary scalars once, without forcing line layout.
+        if monospaced, !composing, let storage = view.textStorage, storage.length > 8_192 {
+            let paragraph = (storage.string as NSString).paragraphRange(for: NSRange())
+            if paragraph.length == storage.length, text.utf8.contains(where: { $0 >= 0xf0 }) {
+                view.layoutManager?.ensureGlyphs(forCharacterRange: paragraph)
+            }
+        }
         if let coordinator, let position, WorkbenchText.equal(position.text, text),
            let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
             position.restore(in: view, coordinator: coordinator)

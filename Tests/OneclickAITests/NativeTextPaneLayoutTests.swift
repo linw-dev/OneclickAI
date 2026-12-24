@@ -70,3 +70,40 @@ import Testing
         #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), text))
     }
 }
+
+@MainActor
+@Test func openingLongJSONShapesRepeatedEmojiConsistently() throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let manager = try #require(view.layoutManager)
+    let container = try #require(view.textContainer)
+    let coordinator = NativeTextPane.Coordinator()
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+
+    let prefix = "{\"draft\":\"OPENING"
+    let unit = "👨🏾‍💻🇨🇳👨🏽‍🔧e\u{301}a"
+    let count = 800
+    let text = prefix + String(repeating: unit, count: count) + "\"}"
+    let pane = NativeTextPane(text: text, monospaced: true, inset: .zero)
+    scroll.frame = NSRect(x: 0, y: 0, width: 540, height: 320)
+    scroll.layoutSubtreeIfNeeded()
+
+    func glyphs(_ index: Int) -> [CGGlyph] {
+        let length = unit.utf16.count
+        let characters = NSRange(location: prefix.utf16.count + index * length, length: length)
+        let range = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        var ids = [CGGlyph](repeating: 0, count: range.length)
+        let actual = manager.getGlyphs(in: range, glyphs: &ids, properties: nil, characterIndexes: nil, bidiLevels: nil)
+        return actual == ids.count ? ids : []
+    }
+    for prior in ["", "中文 🧑🏾‍💻"] {
+        NativeTextPane(text: prior, monospaced: true, inset: .zero).apply(to: scroll, coordinator: coordinator)
+        pane.apply(to: scroll, coordinator: coordinator)
+        manager.ensureLayout(for: container)
+        let reference = glyphs(0)
+        try #require(!reference.isEmpty)
+        let same = (1..<count).allSatisfy { glyphs($0) == reference }
+        #expect(same)
+        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), text))
+    }
+}
