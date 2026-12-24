@@ -214,6 +214,16 @@ func renderDocumentationImages() async throws {
     workflowPanel.setActionLayout(.leadingRail)
     try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-rail",
                       width: 460, height: workflowPanel.preferredHeight(), dark: false)
+    workflowPanel.setActionLayout(.followMouse, resolvedEdge: .trailing)
+    workflowPanel.primaryActionTitle = tr("增添到原文后")
+    workflowPanel.secondaryActionTitle = tr("回填替换")
+    workflowPanel.statusText = tr("已自动增添结果")
+    try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-trailing",
+                      width: 460, height: workflowPanel.preferredHeight(), dark: true)
+    panel.preferredWidth = 460
+    panel.setActionLayout(.leadingRail)
+    try await capture(environment(ResultPanelView(model: panel)), name: "comparison-column",
+                      width: 460, height: panel.preferredHeight(), dark: false)
 
     let comparison = try #require(NSImage(contentsOf: folder.appendingPathComponent("comparison.png")))
     let cover = RepositoryPreview(icon: app.applicationIconImage, comparison: comparison, english: english)

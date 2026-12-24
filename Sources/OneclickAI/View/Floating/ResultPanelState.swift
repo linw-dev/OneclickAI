@@ -116,16 +116,12 @@ final class ResultPanelState: ObservableObject {
     static let contentContainerCornerRadius: CGFloat = 14
     static let groupCardCornerRadius: CGFloat = 12
     static let groupContentCornerRadius: CGFloat = 11
-    static let actionButtonCornerRadius: CGFloat = 11
     static let completedStandaloneTextMinimumHeight: CGFloat = 48
     static let completedSummaryMinimumHeight: CGFloat = 36
     static let completedGroupMinimumTextHeight: CGFloat = 30
     static let completedStreamingGroupMinimumTextHeight: CGFloat = 34
-    static let actionRailMinButtonWidth: CGFloat = 18
-    static let actionRailMaxButtonWidth: CGFloat = 30
-    static let actionRailButtonLineHeight: CGFloat = 12
-    static let actionRailButtonVerticalInset: CGFloat = 8
-    static let actionRailButtonMinHeight: CGFloat = 34
+    static let actionRailButtonWidth: CGFloat = 80
+    static let actionRailButtonHeight: CGFloat = 34
     static let actionRailButtonSpacing: CGFloat = 4
     static let actionRailVerticalPadding: CGFloat = actionRailTopInset + actionRailBottomInset
     static let horizontalActionBarHeight: CGFloat = 26
@@ -134,7 +130,6 @@ final class ResultPanelState: ObservableObject {
     static let horizontalActionBarHorizontalPadding: CGFloat = 3
     static let horizontalActionBarSpacing: CGFloat = 5
     static let horizontalActionButtonHeight: CGFloat = 26
-    static let horizontalActionButtonCornerRadius: CGFloat = 9
     static let loadingActionRailVisualSafetyInset: CGFloat = 2
     static let completedActionRailVisualSafetyInset: CGFloat = 6
     static let actionRailDynamicAlignmentStartThreshold: CGFloat = 14
@@ -226,29 +221,17 @@ final class ResultPanelState: ObservableObject {
         self.previewField = field
     }
 
-    var actionTitles: [String] {
-        [primaryActionTitle, secondaryActionTitle, copyTitle]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-
-    var actionRailButtonWidth: CGFloat {
-        let widths = actionTitles.map(estimatedVerticalActionButtonWidth(for:))
-        return min(max(widths.max() ?? Self.actionRailMinButtonWidth, Self.actionRailMinButtonWidth), Self.actionRailMaxButtonWidth)
-    }
-
-    var actionRailSidebarWidth: CGFloat {
-        actionRailButtonWidth + 2
-    }
+    var actionRailSidebarWidth: CGFloat { Self.actionRailButtonWidth + 8 }
 
     var actionRailHeight: CGFloat {
-        estimatedActionRailHeight()
+        let count: CGFloat = secondaryActionTitle != nil && onSecondaryAction != nil ? 3 : 2
+        return count * Self.actionRailButtonHeight + (count - 1) * Self.actionRailButtonSpacing
     }
 
     var horizontalActionBarContentWidth: CGFloat {
         let items: [(String, NSFont.Weight)] = [
-            (copyTitle, .regular),
-            (secondaryActionTitle, .regular),
+            (copyTitle, .medium),
+            (secondaryActionTitle, .medium),
             (primaryActionTitle, .semibold),
         ]
         .compactMap { title, weight in
@@ -311,7 +294,7 @@ final class ResultPanelState: ObservableObject {
         if phase == .loading {
             let loadingBaseMinimumHeight = usesCompletedChromeMetrics ? Self.completedMinimumHeight : loadingMinimumHeight
             let actionRailMinimumHeight = usesSideRailLayout
-                ? estimatedActionRailHeight() + actionRailRequiredVerticalPadding
+                ? actionRailHeight + actionRailRequiredVerticalPadding
                 : 0
             let horizontalActionBarMinimumHeight = usesHorizontalActionBarLayout
                 ? Self.horizontalActionBarHeight + Self.horizontalActionBarVerticalInset * 2 + Self.horizontalActionBarEdgeInset * 2
@@ -322,7 +305,7 @@ final class ResultPanelState: ObservableObject {
         }
 
         let actionRailMinimumHeight = usesSideRailLayout
-            ? estimatedActionRailHeight() + actionRailRequiredVerticalPadding
+            ? actionRailHeight + actionRailRequiredVerticalPadding
             : 0
         let horizontalActionBarMinimumHeight = usesHorizontalActionBarLayout
             ? Self.horizontalActionBarHeight + Self.horizontalActionBarVerticalInset * 2 + Self.horizontalActionBarEdgeInset * 2
@@ -837,42 +820,10 @@ final class ResultPanelState: ObservableObject {
         return max(minimum, ceil(measuredRect.height) + 10)
     }
 
-    private func estimatedActionRailHeight() -> CGFloat {
-        let titles = [primaryActionTitle, secondaryActionTitle, tr("复制")].compactMap { $0 }
-        let totalHeight = titles.reduce(CGFloat.zero) { partial, title in
-            partial + estimatedActionButtonHeight(for: title)
-        }
-        let spacing = CGFloat(max(titles.count - 1, 0)) * Self.actionRailButtonSpacing
-        return totalHeight + spacing
-    }
-
-    private func estimatedActionButtonHeight(for title: String) -> CGFloat {
-        let count = max(verticalCharacters(for: title).count, 2)
-        return max(
-            CGFloat(count) * Self.actionRailButtonLineHeight + Self.actionRailButtonVerticalInset,
-            Self.actionRailButtonMinHeight
-        )
-    }
-
-    private func estimatedVerticalActionButtonWidth(for title: String) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        let widestCharacter = verticalCharacters(for: title).reduce(CGFloat.zero) { partial, character in
-            let width = (character as NSString).size(withAttributes: [.font: font]).width
-            return max(partial, ceil(width))
-        }
-        return widestCharacter + 10
-    }
-
     private func estimatedHorizontalActionButtonWidth(for title: String, weight: NSFont.Weight) -> CGFloat {
         let font = NSFont.systemFont(ofSize: 12, weight: weight)
         let width = (title as NSString).size(withAttributes: [.font: font]).width
         return ceil(width) + 18
-    }
-
-    func verticalCharacters(for title: String) -> [String] {
-        title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .map { String($0) }
     }
 
     private func sanitizeExpandedServiceGroups() {

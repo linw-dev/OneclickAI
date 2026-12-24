@@ -80,6 +80,33 @@ import Testing
 }
 
 @MainActor
+@Test func actionColumnHeightStaysFixedWhenCopyFeedbackAndLanguageChange() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let panel = ResultPanelState(clipboard: PasteboardManager(pasteboard: board))
+    panel.preferredWidth = 460
+    for (replace, append) in [("Replace", "Append to original"), ("再次回填", "增添到原文后")] {
+        panel.apply(snapshot: .init(title: "Review", subtitle: "A", text: "Text", statusText: "Ready",
+                                   statusSymbol: "sparkles", primaryActionTitle: replace,
+                                   onPrimaryAction: { _ in }, secondaryActionTitle: append,
+                                   onSecondaryAction: { _ in }, onClose: {}))
+        for edge in [ResultPanelActionRailEdge.leading, .trailing] {
+            panel.setActionLayout(.followMouse, resolvedEdge: edge)
+            let height = panel.preferredHeight()
+            let rail = panel.actionRailHeight
+            let offset = panel.preferredActionRailTopOffset(for: height)
+            #expect(panel.usesSideRailLayout && rail + offset + ResultPanelState.actionRailBottomInset <= height)
+            #expect(panel.actionRailSidebarWidth < panel.preferredWidth / 5)
+            panel.copyActiveResult()
+            #expect(panel.actionRailHeight == rail && panel.preferredHeight() == height)
+            panel.setActionLayout(.followMouse, resolvedEdge: .top)
+            #expect(panel.usesTopActionBarLayout && panel.horizontalActionBarContentWidth < panel.preferredWidth)
+        }
+        panel.clearContent()
+    }
+}
+
+@MainActor
 @Test func stoppingRetainsTheChosenProviderAndAnyExplicitlyKeptDrafts() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }

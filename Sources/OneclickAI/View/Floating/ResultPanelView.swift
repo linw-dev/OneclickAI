@@ -8,10 +8,7 @@ struct ResultPanelView: View {
     @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.bottomBar.rawValue
     @AppStorage(PreferenceKeys.resultWindowExpandGroupsByDefault) private var resultWindowExpandGroupsByDefault = true
     @FocusState private var isInlinePromptFocused: Bool
-    @ViewState private var hoveredActionRailButtonID: String?
-    @ViewState private var hoveredHorizontalActionButtonID: String?
     @ViewState private var hoveredHeaderAgentID: UUID?
-    @Namespace private var actionRailSelectionNamespace
     @Namespace private var adoptedBadgeNamespace
     @Namespace private var headerAgentSelectionNamespace
 
@@ -570,63 +567,30 @@ struct ResultPanelView: View {
         }
     }
 
-    private var actionRail: some View {
-        VStack(spacing: ResultPanelState.actionRailButtonSpacing) {
-            actionRailButton(
-                id: "primary",
-                title: model.primaryActionTitle,
-                prominentByDefault: true,
-                action: model.performPrimaryAction
-            )
-
-            if let secondaryActionTitle = model.secondaryActionTitle,
-               model.onSecondaryAction != nil {
-                actionRailButton(
-                    id: "secondary",
-                    title: secondaryActionTitle,
-                    prominentByDefault: false,
-                    action: model.performSecondaryAction
-                )
-            }
-
-            actionRailButton(
-                id: "copy",
-                title: model.copyTitle,
-                prominentByDefault: false,
-                action: model.copyActiveResult
-            )
-        }
-        .frame(width: model.actionRailButtonWidth, alignment: .top)
+    private var primaryAction: some View {
+        ResultActionButton(title: model.primaryActionTitle, prominent: true, inColumn: usesSideActionColumn,
+                           enabled: model.actionsEnabled, action: model.performPrimaryAction)
     }
 
-    private func actionRailButton(
-        id: String,
-        title: String,
-        prominentByDefault: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        let characters = model.verticalCharacters(for: title)
-        let isAccented = hoveredActionRailButtonID == id || (hoveredActionRailButtonID == nil && prominentByDefault)
+    @ViewBuilder
+    private var secondaryAction: some View {
+        if let title = model.secondaryActionTitle, model.onSecondaryAction != nil {
+            ResultActionButton(title: title, inColumn: usesSideActionColumn,
+                               enabled: model.actionsEnabled, action: model.performSecondaryAction)
+        }
+    }
 
-        return ActionRailButtonView(
-            characters: characters,
-            width: model.actionRailButtonWidth,
-            accented: isAccented,
-            enabled: id == "copy" ? model.canCopy : model.actionsEnabled,
-            action: action,
-            selectionNamespace: actionRailSelectionNamespace,
-            onHoverChanged: { hovered in
-                if hovered {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                        hoveredActionRailButtonID = id
-                    }
-                } else if hoveredActionRailButtonID == id {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                        hoveredActionRailButtonID = nil
-                    }
-                }
-            }
-        )
+    private var copyAction: some View {
+        ResultActionButton(title: model.copyTitle, inColumn: usesSideActionColumn,
+                           enabled: model.canCopy, action: model.copyActiveResult)
+    }
+
+    private var actionRail: some View {
+        VStack(spacing: ResultPanelState.actionRailButtonSpacing) {
+            primaryAction
+            secondaryAction
+            copyAction
+        }
     }
 
     private var actionSidebar: some View {
@@ -702,59 +666,11 @@ struct ResultPanelView: View {
 
     private var horizontalActionButtons: some View {
         HStack(spacing: ResultPanelState.horizontalActionBarSpacing) {
-            horizontalActionButton(
-                id: "copy",
-                title: model.copyTitle,
-                prominentByDefault: false,
-                action: model.copyActiveResult
-            )
-
-            if let secondaryActionTitle = model.secondaryActionTitle,
-               model.onSecondaryAction != nil {
-                horizontalActionButton(
-                    id: "secondary",
-                    title: secondaryActionTitle,
-                    prominentByDefault: false,
-                    action: model.performSecondaryAction
-                )
-            }
-
-            horizontalActionButton(
-                id: "primary",
-                title: model.primaryActionTitle,
-                prominentByDefault: true,
-                action: model.performPrimaryAction
-            )
+            copyAction
+            secondaryAction
+            primaryAction
         }
         .frame(height: ResultPanelState.horizontalActionButtonHeight)
-    }
-
-    private func horizontalActionButton(
-        id: String,
-        title: String,
-        prominentByDefault: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        let isAccented = hoveredHorizontalActionButtonID == id || (hoveredHorizontalActionButtonID == nil && prominentByDefault)
-
-        return HorizontalActionButtonView(
-            title: title,
-            accented: isAccented,
-            enabled: id == "copy" ? model.canCopy : model.actionsEnabled,
-            action: action,
-            selectionNamespace: actionRailSelectionNamespace,
-            onHoverChanged: { hovered in
-                if hovered {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                        hoveredHorizontalActionButtonID = id
-                    }
-                } else if hoveredHorizontalActionButtonID == id {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                        hoveredHorizontalActionButtonID = nil
-                    }
-                }
-            }
-        )
     }
 
     private func horizontalActionBar(edge: ResultPanelActionRailEdge) -> some View {
