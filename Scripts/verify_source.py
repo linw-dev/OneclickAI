@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 from io import BytesIO
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,11 +11,15 @@ from source_archive import ROOT, write_archive
 
 
 def git(*args, data=None):
-    return subprocess.run(["git", *args], cwd=ROOT, input=data,
-                          stdout=subprocess.PIPE, check=True).stdout
+    # Stay in this checkout and never fetch missing objects from a partial clone.
+    env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
+    return subprocess.run(["git", "--no-replace-objects", "--git-dir=.git", *args], cwd=ROOT,
+                          input=data, stdout=subprocess.PIPE, check=True, env=env).stdout
 
 
 def tree(ref):
+    if not (ROOT / ".git").exists():
+        raise SystemExit("Run verification in a trusted Git checkout. An extracted ZIP can use make source-archive.")
     commit = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
     entries = {}
     for item in git("ls-tree", "-rz", commit).split(b"\0"):
@@ -29,9 +34,11 @@ def tree(ref):
     objects = BytesIO(git("cat-file", "--batch", data=b"".join(oid + b"\n" for _, oid in entries.values())))
     files = {}
     for name, (mode, oid) in entries.items():
-        actual, kind, size = objects.readline().split()
-        payload = objects.read(int(size))
-        if kind != b"blob" or actual != oid or objects.read(1) != b"\n":
+        header = objects.readline().split()
+        if len(header) != 3 or header[:2] != [oid, b"blob"]:
+            raise SystemExit(f"Missing local Git object for {name}")
+        payload = objects.read(int(header[2]))
+        if objects.read(1) != b"\n":
             raise SystemExit(f"Cannot read Git object for {name}")
         files[name] = (mode, payload)
     return commit, files
@@ -57,6 +64,8 @@ def main():
     parser.add_argument("--ref", default="HEAD", help="Trusted local tag or commit (default HEAD)")
     args = parser.parse_args()
     commit, files = tree(args.ref)
+    if "VERSION" not in files:
+        raise SystemExit("The selected commit has no VERSION file")
     version = files["VERSION"][1].decode().strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise SystemExit("Invalid VERSION")
@@ -70,4 +79,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError:
+        raise SystemExit("Check the local Git reference and required objects.") from None
+    except OSError as error:
+        raise SystemExit(f"Cannot verify source archive. {error}") from None

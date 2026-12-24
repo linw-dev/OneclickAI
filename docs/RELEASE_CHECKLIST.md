@@ -9,7 +9,7 @@ v1.3.0 is a source preview. The [verification workflow](../.github/workflows/ver
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
-- [ ] Commit the final files locally. `make verify-source` compares the packaged bytes with **HEAD** and must fail for a changed or extra archive entry. It requires a Git checkout. Inspect untracked files separately.
+- [ ] Commit the final files locally. In a trusted checkout, `make verify-source` **rebuilds the ZIP and checksum** and compares the new archive with **HEAD**. To check an existing pair in `Build` without overwriting it, use `python3 Scripts/verify_source.py`. Inspect untracked files separately.
 
 ```sh
 git status --short --untracked-files=all
@@ -49,6 +49,8 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 ## Test the source archive · 源码复核
 
 The versioned ZIP and its checksum are distinct from GitHub's auto-generated source links. Check that a clean extraction builds and can independently reproduce the release bytes.
+
+`make verify-source` 会重新生成归档和校验文件。核对已有文件时，请在可信的 Git 仓库中运行 `python3 Scripts/verify_source.py`，下载到其他目录的文件可按下方示例指定路径。
 
 ```sh
 version="$(cat VERSION)"
