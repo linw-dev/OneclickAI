@@ -103,9 +103,16 @@ struct ExerciseReview {
     }
 
     static func main() async throws {
+        let start = ContinuousClock.now
+        if CommandLine.arguments.dropFirst() == ["--check"] {
+            // One full cycle of 6 separators, 7 scripts and 10 edit patterns.
+            var edits = 0
+            for step in 0..<210 { edits += try await check(step) }
+            report("PASS", since: start, pairs: 210, edits: edits)
+            return
+        }
         guard CommandLine.arguments.count == 2, let seconds = Int(CommandLine.arguments[1]),
               (1...86_400).contains(seconds) else { throw Failure.duration }
-        let start = ContinuousClock.now
         let stop = start + .seconds(seconds)
         var next = start
         var pairs = 0, edits = 0

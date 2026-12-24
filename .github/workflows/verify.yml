@@ -27,10 +27,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Test the public library and release filter
+      - name: Test the public libraries and release filter
         run: |
           swift --version
-          make test check-cli check-package verify-source
+          make test check-cli check-replays check-package verify-source
 
   macos:
     name: macOS • app, library and CLI
@@ -45,7 +45,7 @@ jobs:
           uname -m
           swift --version
       - name: Run offline tests and verify the signed app
-        run: make verify
+        run: make verify check-replays
       - name: Verify HTTP requests over loopback
         run: make integration
       - name: Verify the source archive, links and an external SwiftPM client

@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -42,15 +42,23 @@ benchmark-workbench:
 	@python3 Scripts/benchmark_workbench.py
 
 EXERCISE_SECONDS ?= 10
-exercise-text:
+.build/exercise-text: $(wildcard Sources/OneclickCore/*.swift) Scripts/ExerciseText.swift Makefile
 	mkdir -p .build
-	swiftc -swift-version 6 -O -whole-module-optimization Sources/OneclickCore/*.swift Scripts/ExerciseText.swift -o .build/exercise-text
-	.build/exercise-text $(EXERCISE_SECONDS)
+	swiftc -swift-version 6 -O -whole-module-optimization $(filter %.swift,$^) -o $@
 
-exercise-review:
+.build/exercise-review: $(wildcard Sources/OneclickReview/*.swift) Scripts/ExerciseReview.swift Makefile
 	mkdir -p .build
-	swiftc -swift-version 6 -O -whole-module-optimization Sources/OneclickReview/*.swift Scripts/ExerciseReview.swift -o .build/exercise-review
-	.build/exercise-review $(EXERCISE_SECONDS)
+	swiftc -swift-version 6 -O -whole-module-optimization $(filter %.swift,$^) -o $@
+
+exercise-text: .build/exercise-text
+	$< $(EXERCISE_SECONDS)
+
+exercise-review: .build/exercise-review
+	$< $(EXERCISE_SECONDS)
+
+check-replays: .build/exercise-text .build/exercise-review
+	.build/exercise-text --check
+	.build/exercise-review --check
 
 device-check:
 	ONECLICK_DEVICE_CHECK=1 swift test --disable-xctest --no-parallel --filter deviceModelHardwareCheck

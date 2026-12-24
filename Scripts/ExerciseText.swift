@@ -36,10 +36,12 @@ struct ExerciseText {
             } catch is JSONIssue {}
             if step.isMultiple(of: 10) {
                 let pending = Task {
-                    try await Task.sleep(for: .milliseconds(100))
-                    return try TextTool.joinLines.apply(to: input)
+                    // The cancellation must reach the tool, not a suspension
+                    // before it. Cycle through every public entry point.
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    let tools = TextTool.allCases
+                    return try tools[(step / 10) % tools.count].apply(to: json)
                 }
-                pending.cancel()
                 do { _ = try await pending.value; throw ReplayError.mismatch(step) }
                 catch is CancellationError { cancelled += 1 }
             }
@@ -67,11 +69,17 @@ struct ExerciseText {
     enum ReplayError: Error { case mismatch(Int), invalidDuration }
 
     static func main() async throws {
+        let start = ContinuousClock.now
+        var replay = Replay()
+        if CommandLine.arguments.dropFirst() == ["--check"] {
+            // A fixed number of edits makes CI coverage independent of speed.
+            for _ in 0..<210 { try await replay.edit() }
+            replay.report(Int(start.duration(to: .now).components.seconds), final: true)
+            return
+        }
         guard CommandLine.arguments.count == 2, let seconds = Int(CommandLine.arguments[1]),
               (1...86_400).contains(seconds) else { throw ReplayError.invalidDuration }
-        let start = ContinuousClock.now
         let stop = start + .seconds(seconds)
-        var replay = Replay()
         var nextReport = start
         while ContinuousClock.now < stop {
             try await replay.edit()
