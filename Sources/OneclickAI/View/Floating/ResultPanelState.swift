@@ -15,6 +15,7 @@ struct ResultPanelServiceGroup: Identifiable, Hashable {
     var isError: Bool
     var isStreaming: Bool
     var isQueued = false
+    var keptPartial = false
 
     var hasOutput: Bool {
         !isError && !isQueued && contentText.contains { !$0.isWhitespace }
@@ -425,6 +426,7 @@ final class ResultPanelState: ObservableObject {
             contentText: contentText, isPrimary: isPrimary, isError: isError, isStreaming: isStreaming
         )
         next.isQueued = isQueued
+        let copiedID = copyTask == nil ? nil : activeServiceGroup?.id
         let previousOrder = serviceOrder.updateValue(order, forKey: id)
         if let index = serviceGroups.firstIndex(where: { $0.id == id }) {
             let previous = serviceGroups[index]
@@ -437,6 +439,11 @@ final class ResultPanelState: ObservableObject {
             expandedServiceGroupIDs.insert(id)
             if needsSort { sortGroups() }
         }
+        // Only acknowledge the snapshot actually copied. Another provider may
+        // finish first and become the new target while the stream is still open.
+        if let copiedID, copiedID == id || copiedID != activeServiceGroup?.id {
+            resetCopyFeedback()
+        }
     }
 
     func keepPartialResult() {
@@ -444,11 +451,12 @@ final class ResultPanelState: ObservableObject {
         phase = .completed
         serviceGroups = serviceGroups.filter(\.hasOutput).map {
             var group = $0
+            group.keptPartial = group.isStreaming
             group.isStreaming = false
             group.isPrimary = group.id == active.id
             return group
         }
-        text = active.contentText
+        syncPrimaryMetadataFromActiveGroup()
         actionText = active.contentText
         statusText = tr("已停止，保留当前结果")
         statusSymbol = "stop.circle"

@@ -80,15 +80,23 @@ struct PanelTests {
         let state = panel()
         let first = ResultPanelServiceGroup(serviceName: "Slow", contentText: "One")
         let second = ResultPanelServiceGroup(serviceName: "Fast", contentText: "Two", isPrimary: true)
+        let failed = ResultPanelServiceGroup(serviceName: "Failed", contentText: "error", isError: true)
+        var submitted = [String]()
         state.apply(snapshot: .init(
             title: "Compare", subtitle: "Two", text: "Two", statusText: "Ready",
-            statusSymbol: "checkmark", primaryActionTitle: "Apply", secondaryActionTitle: nil,
-            onSecondaryAction: nil, onClose: {}, serviceGroups: [first, second]
+            statusSymbol: "checkmark", inlinePromptPlaceholder: "Revise",
+            onInlinePromptSubmit: { submitted = [$0, $1] },
+            primaryActionTitle: "Apply", secondaryActionTitle: nil, onSecondaryAction: nil,
+            onClose: {}, serviceGroups: [first, second, failed]
         ))
         #expect(state.activeActionText == "Two")
         state.adoptServiceGroup(id: first.id)
         #expect(state.activeActionText == "One")
         #expect(state.serviceGroups.first?.id == first.id)
+        state.adoptServiceGroup(id: failed.id)
+        state.inlinePromptText = "  revise  "
+        state.submitInlinePrompt()
+        #expect(submitted == ["revise", "One"] && state.inlinePromptText.isEmpty)
         state.updateLoading(statusText: "late preview")
         #expect(state.phase == .completed)
         #expect(state.statusText == "Ready")

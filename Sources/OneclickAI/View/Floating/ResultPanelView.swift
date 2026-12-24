@@ -436,7 +436,10 @@ struct ResultPanelView: View {
                         }
 
                         if group.isStreaming && !group.isQueued {
-                            streamingBadge
+                            streamingBadge(active: model.activeServiceGroup?.id == group.id)
+                        } else if group.keptPartial {
+                            resultBadge(tr("未完成"), tint: .orange)
+                                .help(tr("复制、替换或增添时，只会使用已收到的文字。"))
                         }
 
                         if group.isError {
@@ -764,15 +767,16 @@ struct ResultPanelView: View {
         .transition(actionChromeTransition(for: edge))
     }
 
-    private var streamingBadge: some View {
+    private func streamingBadge(active: Bool) -> some View {
         HStack(spacing: 4) {
             ProgressView()
                 .controlSize(.mini)
                 .scaleEffect(0.8)
-            Text(tr("响应中"))
+            Text(active ? tr("当前预览") : tr("响应中"))
                 .font(.system(size: 10, weight: .medium))
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(active ? Color.accentColor : Color.secondary)
+        .help(active ? tr("复制、替换或增添时，只会使用已收到的文字。") : tr("响应中"))
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .background(
