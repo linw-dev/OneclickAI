@@ -526,6 +526,7 @@ struct StatusBarMenu: View {
                     .statusMenuSmallButtonSurface()
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(tr("打开设置"))
             .help(tr("打开设置"))
 
             Spacer()
@@ -540,6 +541,7 @@ struct StatusBarMenu: View {
                     .statusMenuSmallButtonSurface()
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(tr("打开历史记录"))
             .help(tr("打开历史记录"))
 
             Spacer().frame(width: 2)
