@@ -246,6 +246,73 @@ struct PreferenceFixture {
 }
 
 @MainActor
+@Test func ambiguousCredentialOwnersKeepTheArchiveReadOnly() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let endpoint = "https://workflow.invalid"
+    let first = CustomWorkflowHeader(name: "X-First")
+    var saved = first
+    saved.credential = CredentialReference(id: saved.id, endpoint: endpoint)
+    let other = CustomWorkflowHeader()
+    var mismatch = saved
+    mismatch.credential = CredentialReference(id: other.id, endpoint: endpoint)
+    let key = PreferenceKeys.customWorkflows
+    for (left, right) in [([saved, first], []), ([saved], [first]), ([first], [first]), ([mismatch, other], [])] {
+        let workflows = [CustomWorkflow(name: "One", endpointURL: endpoint, customHeaders: left),
+                         CustomWorkflow(name: "Two", endpointURL: endpoint, customHeaders: right)]
+        let data = try JSONEncoder().encode(workflows)
+        fixture.defaults.set(data, forKey: key)
+        let manager = fixture.manager()
+        #expect(manager.isDamaged && !manager.canEdit && manager.workflows.isEmpty)
+        manager.upsert(workflows[0])
+        await manager.migrateIfNeeded()
+        #expect(fixture.defaults.data(forKey: key) == data)
+    }
+
+    var provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    let second = AIServiceConfig.preset(kind: .openAI, priority: 1)
+    provider.credential = CredentialReference(id: second.id, endpoint: provider.endpointURLString)
+    let data = try JSONEncoder().encode([provider, second])
+    fixture.defaults.set(data, forKey: PreferenceKeys.serviceConfigs)
+    let registry = fixture.registry()
+    #expect(registry.isDamaged && registry.enabledServices.isEmpty)
+    registry.setEnabled(true, for: provider.id)
+    #expect(fixture.defaults.data(forKey: PreferenceKeys.serviceConfigs) == data)
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
+@Test func emptyHeaderRowsReserveIDsOnlyWithinTheirCredentialCategory() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let registry = fixture.registry()
+    let service = try #require(registry.services.first)
+    let endpoint = "https://workflow.invalid"
+    let header = CustomWorkflowHeader(id: service.id, name: "X-Example")
+    let workflow = CustomWorkflow(name: "One", endpointURL: endpoint, customHeaders: [header])
+    let manager = fixture.manager()
+    manager.upsert(workflow)
+    let providerSaved = try await registry.setAPIKey("provider-value", for: service.id)
+    let headerSaved = try await manager.setHeaderValue("header-value", headerID: header.id, workflowID: workflow.id)
+    #expect(providerSaved && headerSaved)
+    let calls = fixture.backend.accessCount
+    let duplicate = CustomWorkflow(name: "Two", endpointURL: endpoint, customHeaders: [header])
+    manager.upsert(duplicate)
+    #expect(manager.workflows.count == 1)
+    let current = try #require(manager.workflows.first)
+    let reference = try #require(current.references.first)
+    let accepted = await manager.changeCredentials(to: [current, duplicate], saving: [reference: "ignored"])
+    #expect(!accepted)
+    let restored = try #require(fixture.manager().workflows.first)
+    let saved = try #require(fixture.registry().services.first)
+    #expect(restored == current && fixture.backend.accessCount == calls)
+    let workflowValues = try await fixture.vault.values(restored.references, for: endpoint, in: .workflows)
+    let providerValues = try await fixture.vault.values(saved.references, for: saved.endpointURLString, in: .providers)
+    #expect(workflowValues[header.id] == "header-value")
+    #expect(providerValues[service.id] == "provider-value")
+}
+
+@MainActor
 @Test func unreadablePreferencesArePreserved() async {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }

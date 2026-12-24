@@ -3,11 +3,16 @@ import SwiftUI
 
 protocol SecuredConfiguration: Identifiable, Codable, Equatable where ID == UUID {
     var references: [CredentialReference] { get }
+    static func hasValidCredentialIDs(in items: [Self]) -> Bool
     mutating func takeLegacySecrets(into pending: inout [CredentialReference: String])
 }
 
 extension AIServiceConfig: SecuredConfiguration {
     var references: [CredentialReference] { credential.map { [$0] } ?? [] }
+
+    static func hasValidCredentialIDs(in items: [Self]) -> Bool {
+        items.allSatisfy { $0.credential == nil || $0.credential?.id == $0.id }
+    }
 
     mutating func takeLegacySecrets(into pending: inout [CredentialReference: String]) {
         guard !apiKey.isEmpty else { return }
@@ -20,6 +25,19 @@ extension AIServiceConfig: SecuredConfiguration {
 
 extension CustomWorkflow: SecuredConfiguration {
     var references: [CredentialReference] { customHeaders.compactMap(\.credential) }
+
+    static func hasValidCredentialIDs(in items: [Self]) -> Bool {
+        // All workflows share one credential category. Even an empty row
+        // reserves its ID for a future save, including legacy migrations.
+        var ids = Set<UUID>()
+        for workflow in items {
+            for header in workflow.customHeaders {
+                guard ids.insert(header.id).inserted else { return false }
+                if let reference = header.credential, reference.id != header.id { return false }
+            }
+        }
+        return true
+    }
 
     mutating func takeLegacySecrets(into pending: inout [CredentialReference: String]) {
         for i in customHeaders.indices where !customHeaders[i].value.isEmpty {
@@ -54,6 +72,11 @@ class SecureConfigurations<Item: SecuredConfiguration>: ObservableObject {
     private let category: CredentialVault.Category
     private var pending: [CredentialReference: String] = [:]
 
+    private static func hasValidIDs(_ items: [Item]) -> Bool {
+        var ids = Set<UUID>()
+        return items.allSatisfy { ids.insert($0.id).inserted } && Item.hasValidCredentialIDs(in: items)
+    }
+
     init(store: UserDefaultsStore, key: String, vault: CredentialVault, category: CredentialVault.Category,
          defaults: @autoclosure () -> [Item], prepare: ([Item]) -> [Item] = { $0 }) {
         self.store = store
@@ -63,10 +86,8 @@ class SecureConfigurations<Item: SecuredConfiguration>: ObservableObject {
         do {
             let saved = try store.readConfiguration([Item].self, forKey: key)
             var initial = prepare(saved ?? defaults())
-            guard Set(initial.map(\.id)).count == initial.count else { throw CredentialError.damagedPreferences }
+            guard Self.hasValidIDs(initial) else { throw CredentialError.damagedPreferences }
             for i in initial.indices { initial[i].takeLegacySecrets(into: &pending) }
-            let references = initial.flatMap(\.references)
-            guard Set(references.map(\.id)).count == references.count else { throw CredentialError.damagedPreferences }
             needsMigration = !pending.isEmpty
             items = initial
             if !needsMigration, initial != saved { store.saveCodable(initial, forKey: key) }
@@ -96,13 +117,15 @@ class SecureConfigurations<Item: SecuredConfiguration>: ObservableObject {
         var updated = items
         change(&updated)
         // An ordinary edit cannot implicitly replace or discard credentials.
-        guard Set(updated.flatMap(\.references)) == Set(items.flatMap(\.references)) else { return }
+        guard Self.hasValidIDs(updated),
+              Set(updated.flatMap(\.references)) == Set(items.flatMap(\.references)) else { return }
         commit(updated)
     }
 
     func changeCredentials(to updated: [Item], saving: [CredentialReference: String] = [:]) async -> Bool {
-        guard canEdit else { return false }
+        guard canEdit, Self.hasValidIDs(updated) else { return false }
         let kept = Set(updated.flatMap(\.references))
+        guard saving.keys.allSatisfy(kept.contains) else { return false }
         let removed = items.flatMap(\.references).filter { !kept.contains($0) }
         isSaving = true
         defer { isSaving = false }
