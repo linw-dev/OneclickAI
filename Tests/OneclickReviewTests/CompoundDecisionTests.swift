@@ -138,3 +138,43 @@ private func expectOneValue(_ a: String, _ b: String) async throws {
         #expect(review.preview(rejecting: [1]).text == b + "\t°C")
     }
 }
+
+@Test func changingClockOffsetsAndDatesStayWithTheirTimestamps() async throws {
+    for (a, b) in [
+        ("09:30 UTC+03:00", "16:00 UTC-05:30"), ("7:00 GMT+1", "18:30 GMT-5"),
+        ("09:30:01\u{a0}utc+0230", "14:34:30\u{a0}utc+0545"),
+        ("AM09:15", "PM02:45"), ("11:40 a.m. Pacific", "3:05 p.m. Eastern"),
+        ("2026-10-13T10:00:00.250+01:00", "2027-10-03T10:00:00.250-02:00"),
+        ("2026-05-07T11:15Z", "2027-02-04T11:15+02:00"),
+        ("下午三点半（15:30）", "上午十点整（10:00）"), ("上午9点至11点", "下午2点至4点"),
+        ("09:00–11:30", "14:15–16:45")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func namedMonthsWeekdaysAndSpacedDatesStayIntact() async throws {
+    for (a, b) in [
+        ("December 24, 2026", "March 24, 2027"), ("14 May 2026", "23 May 2028"),
+        ("Dec. 31, 2026", "Oct. 18, 2027"), ("24th September 2026", "26th November 2026"),
+        ("Mon, 1st June 2026", "Fri, 4th June 2027"),
+        ("Tuesday, 12th May 2026", "Friday, 24th September 2027"),
+        ("2026 / 12 / 24", "2027 / 11 / 23"), ("24 / 12 / 2026", "16 / 10 / 2027"),
+        ("12\u{202f}/\u{202f}24 / 2026", "11\u{202f}/\u{202f}23 / 2027")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func changingRatesStayWithTheirAmounts() async throws {
+    for (a, b) in [
+        ("£85 per hour", "$650 per day"), ("¥3/km", "$2/mi"), ("USD12.40 / hour", "EUR51.67 / day"),
+        ("8.2 万元", "14.6 万美元"), ("12 億元", "30 億新臺幣"), ("8.2万元", "14.6万人民币"),
+        ("10 MB/s", "64 KB/min"), ("120 KiB / s", "64 MiB / h"), ("−10.4 °C/h", "+20.1 °F/min"),
+        ("£1 050 325.75", "£2 050 333.75"), ("CHF 23 050 300,40", "CHF 99 050 203,40"),
+        ("200 元 38 分", "280 元 65 分")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func aChangedNumberDoesNotInheritAnotherVersionOrOrderSuffix() async throws {
+    for (a, b) in [
+        ("v1.3.0", "v2.0.1"), ("V12.0", "V14.4"), ("SKU-122-A", "SKU-516-D"),
+        ("PO-36-AC", "SO-47-MK"), ("SKU-12345678-AB", "SKU-98765432-YZ")
+    ] { try await expectOneValue(a, b) }
+}

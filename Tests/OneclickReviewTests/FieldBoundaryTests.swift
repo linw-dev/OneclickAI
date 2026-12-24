@@ -6,7 +6,7 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
     let before = old.joined(separator: separator), after = new.joined(separator: separator)
     let comparison = try await DraftReview.compare(before, after)
     let review = try #require(comparison)
-    try #require(review.edits.count == old.count)
+    try #require(review.edits.count == old.count, "\(before) → \(after)")
     for mask in 0..<(1 << old.count) {
         let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
         let preview = review.preview(rejecting: keep)
@@ -178,6 +178,68 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
             let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
             let words = review.preview(rejecting: keep).text.split(separator: " ").dropFirst()
             #expect(words.count == 2 && words.allSatisfy(links.contains))
+        }
+    }
+}
+
+@Test func reusedValuesStaySelectableInTheirOriginalPositions() async throws {
+    let a = "https://one.invalid/a", b = "https://two.invalid/b"
+    let c = "https://three.invalid/c", d = "https://four.invalid/d"
+    for gap in [" | ", ", ", "；", "\n"] {
+        _ = try await checkFields(["10", "20", "30"], ["20", "30", "40"], separatedBy: gap)
+    }
+    let links = try await checkFields([a, b, c], [b, c, d], separatedBy: " | ")
+    #expect(links.edits.map(\.details) == [.link, .link, .link])
+    let builds = try await checkFields(["v2.3.0", "v5.4.1"], ["v5.4.1", "v2.3.0"], separatedBy: " → ")
+    #expect(builds.edits.map(\.details) == [.number, .number])
+    for gap in [" to ", " through ", " – ", "\n"] {
+        let clocks = try await checkFields(["10:00 am", "12:20 pm"], ["3:45 pm", "9:10 am"], separatedBy: gap)
+        #expect(clocks.edits.map(\.details) == [.number, .number])
+    }
+}
+
+@Test func aRepeatedReadingDoesNotPullItsNewUnitsIntoAnotherColumn() async throws {
+    let old = ["+10.4°C/h", "-12.0°C/h", "+14.1°C/h"]
+    let new = ["-12.0°F/min", "+14.1°F/min", "+20.1°F/min"]
+    for gap in ["\t", "\r\n", "\u{2028}"] {
+        let values = try await checkFields(old, new, separatedBy: gap)
+        #expect(values.edits.map(\.details) == [.number, .number, .number])
+        #expect(values.edits.map(\.line) == (gap == "\t" ? [1, 1, 1] : [1, 2, 3]))
+    }
+}
+
+@Test func dateTimeAndPriceChecksLeaveUnrelatedChoicesAlone() async throws {
+    for (a, b, gap, c, d) in [
+        ("2026 / 10 / 20", "2027 / 11 / 16", " at ", "08:30", "12:16"),
+        ("2026", "2027", " / 45 / ", "12", "23"), ("2026", "2027", " / 03 /\t", "12", "23"),
+        ("13", "15", " UTC", "+03", "+04"), ("11:30", "12:30", " GMT ", "+2 kg", "+5 kg"),
+        ("12:30", "13:45", "\nUTC", "+03:00", "+09:30"),
+        ("Mar", "Aug", " 34, ", "2025", "2027"), ("04", "09", " May ", "09:00", "10:30"),
+        ("12", "13", " / ", "hour", "day"), ("£12", "£13", " / ", "file", "unit"),
+        ("€1", "€2", " 050 ", "305%", "620%"), ("2", "3", " 元 ", "15分钟", "25分钟"),
+        ("SKU-123", "SKU-456", "-", "US$100", "CA$500"),
+        ("SKU-123-A", "SKU-456-B", " ", "draft", "checked")
+    ] {
+        _ = try await checkFields([a, c], [b, d], separatedBy: gap)
+    }
+}
+
+@Test func aStandaloneLinkCanBeKeptWithoutLosingEitherDescription() async throws {
+    for separator in [" ", "\u{202f}", "\t", "\n"] {
+        let old = ["Earlier notes", "https://draft.invalid/a", "readme"]
+        let new = ["New agenda", "https://ready.invalid/b", "version"]
+        let result = try await checkFields(old, new, separatedBy: separator)
+        #expect(result.edits.map(\.details) == [[], .link, []])
+    }
+}
+
+@Test func rotatingThreeValuesPreservesAllThreeSlots() async throws {
+    for separator in ["\n", "\r\n", "\u{2028}", "\t"] {
+        for old in [["10", "11", "12"], ["10:00", "11:00", "12:00"], ["10°C", "11°C", "12°C"]] {
+            for new in [[old[1], old[2], old[0]], [old[2], old[0], old[1]]] {
+                let review = try await checkFields(old, new, separatedBy: separator)
+                #expect(review.edits.map(\.details) == [.number, .number, .number])
+            }
         }
     }
 }

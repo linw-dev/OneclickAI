@@ -180,3 +180,25 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
     session.redo()
     #expect(session.preview.text.utf8.elementsEqual(expected.utf8))
 }
+
+@Test func keepMarkedCanRestoreAnOrderRateOffsetAndLinkTogether() async throws {
+    let old = ["Draft", "PO-36-AC", "£85 per hour", "09:45 UTC+03:00", "https://old.invalid/a"]
+    let new = ["Ready", "SO-47-MK", "$650 per day", "12:30 UTC-04:30", "https://new.invalid/b"]
+    let prefix = "👩🏽‍💻 Cafe\u{301}\r\n"
+    let input = prefix + old.joined(separator: " · ")
+    let proposed = prefix + new.joined(separator: " · ")
+    var session = DraftReviewSession(try await review(input, proposed))
+    try #require(session.marked == [1, 2, 3, 4])
+    session.keepMarked()
+    let expected = prefix + "Ready · " + old.dropFirst().joined(separator: " · ")
+    #expect(session.preview.text.utf8.elementsEqual(expected.utf8))
+    #expect(!session.canKeepMarked)
+    for index in session.marked {
+        let slice = (session.preview.text as NSString).substring(with: session.preview.ranges[index])
+        #expect(slice.utf8.elementsEqual(old[index].utf8))
+    }
+    session.undo()
+    #expect(!session.canUndo && session.canRedo && session.preview.text.utf8.elementsEqual(proposed.utf8))
+    session.redo()
+    #expect(session.preview.text.utf8.elementsEqual(expected.utf8))
+}
