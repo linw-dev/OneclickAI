@@ -126,7 +126,7 @@ struct DraftReviewSheet: View {
             .labelsHidden()
             Button { session?.select(edit.id) } label: {
                 if let context = state.review.context(for: edit.id) {
-                    change(edit, context: context)
+                    change(edit, context: context, keptOriginal: state.excluded.contains(edit.id))
                 }
             }
             .buttonStyle(.plain)
@@ -167,7 +167,7 @@ struct DraftReviewSheet: View {
         return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
     }
 
-    private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring)) -> some View {
+    private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring), keptOriginal: Bool) -> some View {
         let left = context.left.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? ""
         let right = context.right.prefix(while: { !$0.isNewline })
         return VStack(alignment: .leading, spacing: 4) {
@@ -175,30 +175,37 @@ struct DraftReviewSheet: View {
                 Text(tr("第 \(edit.line) 行")).foregroundStyle(.secondary)
                 if edit.details.contains(.number) { Label(tr("数字"), systemImage: "number") }
                 if edit.details.contains(.link) { Label(tr("链接"), systemImage: "link") }
+                if keptOriginal {
+                    Spacer(minLength: 0)
+                    Text(tr("已保留原文")).fontWeight(.medium)
+                }
             }
-            .font(.caption.monospacedDigit())
-            fragment(edit.original, left: left, right: right, added: false)
-            fragment(edit.proposed, left: left, right: right, added: true)
+            .font(.caption.monospacedDigit()).lineLimit(1)
+            fragment(edit.original, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
+            fragment(edit.proposed, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private func fragment(_ value: Substring, left: Substring, right: Substring, added: Bool) -> some View {
-        let color: Color = added ? .green : .red
+    private func fragment(_ value: Substring, left: Substring, right: Substring,
+                          proposed: Bool, keptOriginal: Bool) -> some View {
+        let used = proposed != keptOriginal
+        let color: Color = keptOriginal ? (used ? .primary : .secondary) : (proposed ? .green : .red)
+        let icon = keptOriginal ? (used ? "checkmark" : "xmark") : (proposed ? "plus" : "minus")
         let visible = Self.visible(value)
         let padding = max(0, (32 - visible.count) / 2)
         let prefix = Self.snippet(left, length: padding, leading: true)
         let suffix = Self.snippet(right, length: padding, leading: false)
         return HStack(spacing: 6) {
-            Image(systemName: added ? "plus" : "minus").font(.caption.weight(.bold)).foregroundStyle(color)
+            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(color)
                 .frame(width: 11)
-                .accessibilityLabel(added ? tr("修改后") : tr("修改前"))
+                .accessibilityLabel(proposed ? tr("修改后") : tr("修改前"))
             Group {
                 Text(verbatim: prefix).foregroundColor(.secondary)
                 + Text(verbatim: visible).fontWeight(.semibold)
-                    .underline(added && !value.isEmpty, color: color)
-                    .strikethrough(!added && !value.isEmpty, color: color)
+                    .underline(used && !value.isEmpty, color: color)
+                    .strikethrough(!used && !value.isEmpty, color: color)
                 + Text(verbatim: suffix).foregroundColor(.secondary)
             }
             .lineLimit(1)

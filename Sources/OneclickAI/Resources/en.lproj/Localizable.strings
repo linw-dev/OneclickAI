@@ -781,6 +781,7 @@
 "已采用 %lld / %lld" = "%lld of %lld selected";
 "采用全部" = "Accept all";
 "保留原文" = "Keep original";
+"已保留原文" = "Original kept";
 "改动已分组，取消勾选可保留原文" = "Edits grouped. Uncheck to keep the original.";
 "取消勾选可保留该处原文" = "Uncheck an edit to keep the original.";
 "第 %lld 行" = "Line %lld";
