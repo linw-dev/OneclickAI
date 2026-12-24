@@ -16,11 +16,20 @@ struct ExerciseText {
 
         mutating func edit() async throws {
             let step = samples
-            let count = step.isMultiple(of: 60) ? 4_000 : (step % 127 + 1)
-            let newline = ["\n", "\r\n", "\r", "\u{2028}", "\u{85}"][step % 5]
+            let count = step % 60 < 3 ? 4_000 : (step % 127 + 1)
+            let newline = ["\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\u{b}", "\u{c}", "\u{2029}"][step % 8]
             let word = ["👩🏽‍💻", "测试", "déjà", "cafe\u{301}", "العربية", "नमस्ते", "한글"][step % 7]
-            let label = "Draft \(step) \(word)"
-            let input = String(repeating: "\tDraft  \(step)   \(word)  " + newline, count: count)
+            // Rotate between cleaning from the start, reusing an unchanged
+            // paste and resuming at a dirty suffix after many clean lines.
+            let mode = step % 3
+            let label = mode == 0 ? "Draft \(step) \(word)" : "Draft \(step)-\(word)"
+            let input: String
+            if mode == 0 {
+                input = String(repeating: "\tDraft  \(step)   \(word)  " + newline, count: count)
+            } else {
+                let clean = String(repeating: label + "\n", count: count)
+                input = mode == 1 ? clean : clean + "\u{3000}" + label + "\t \u{a0}" + newline
+            }
             let json = #"{"value":"\#(word)","n":\#(step),"n":-0.12000000000000000000001,"empty":[]}"#
             let start = DispatchTime.now().uptimeNanoseconds
             let result = try TextPipeline([.cleanSpacing, .uniqueLines]).apply(to: input)
