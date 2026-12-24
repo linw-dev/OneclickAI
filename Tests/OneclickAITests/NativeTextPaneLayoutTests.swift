@@ -129,11 +129,13 @@ func openingLongJSONShapesRepeatedEmojiConsistently(focused: Bool) throws {
         if let window { try #require(window.makeFirstResponder(view)) }
         NativeTextPane(text: next, monospaced: true, inset: .zero, editor: editor)
             .apply(to: scroll, coordinator: coordinator)
+        #expect(manager.allowsNonContiguousLayout)
         manager.ensureLayout(for: container)
         let reference = glyphs(0)
         try #require(!reference.isEmpty)
         let mismatch = (1..<count).first { glyphs($0) != reference }
-        #expect(mismatch == nil, "Replaced \(prior.utf16.count) UTF-16 units with \(next.utf16.count)")
+        let actual = mismatch.map(glyphs) ?? reference
+        #expect(mismatch == nil, "Replaced \(prior.utf16.count) UTF-16 units with \(next.utf16.count), glyphs \(actual) vs \(reference)")
         #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), next))
         if focused { #expect(window?.firstResponder === view) }
     }

@@ -174,45 +174,20 @@ struct NativeTextPane: NSViewRepresentable {
         return scroll
     }
 
-    // A focused editor can lay out the caret synchronously inside a whole
-    // document replacement. Shape the new paragraph before TextKit splits a
-    // joined emoji across its lazy glyph batches. Ordinary typing never arms this.
-    private final class PaneTextView: NSTextView {
-        var pendingParagraph: NSRange?
-
-        func prepareForReplacement(_ text: String) {
-            // Observed chunk boundary on long JSON lines. A UTF-8 lead byte
-            // of F0 or higher signals a supplementary scalar. Skip ordinary
-            // paragraphs and allow a single trailing line ending.
-            let threshold = 8_192
-            guard text.utf8.count > threshold, !text.utf8.dropLast().contains(10),
-                  text.utf8.contains(where: { $0 >= 0xf0 }) else { return }
-            let source = text as NSString
-            let paragraph = source.paragraphRange(for: NSRange())
-            if paragraph.length > threshold, paragraph.length == source.length {
-                pendingParagraph = paragraph
-            }
-        }
-
-        func shapeIfReady() {
-            guard let range = pendingParagraph, textStorage?.length == range.length,
-                  let manager = layoutManager else { return }
-            pendingParagraph = nil
-            // On some AppKit releases the caret already generated the first
-            // batch before this callback. ensureGlyphs alone would retain it.
-            manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
-            manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
-            manager.ensureGlyphs(forCharacterRange: range)
-        }
-
-        override func updateInsertionPointStateAndRestartTimer(_ restart: Bool) {
-            shapeIfReady()
-            super.updateInsertionPointStateAndRestartTimer(restart)
-        }
+    // TextKit can split joined emoji at a lazy glyph batch boundary. Only
+    // handle long monospaced paragraphs with supplementary scalars (F0+).
+    // A single trailing line ending still belongs to the same paragraph.
+    private var paragraphToShape: NSRange? {
+        let threshold = 8_192
+        guard monospaced, text.utf8.count > threshold, !text.utf8.dropLast().contains(10),
+              text.utf8.contains(where: { $0 >= 0xf0 }) else { return nil }
+        let source = text as NSString
+        let paragraph = source.paragraphRange(for: NSRange())
+        return paragraph.length > threshold && paragraph.length == source.length ? paragraph : nil
     }
 
     static func makeScrollView() -> NSScrollView {
-        let scroll = PaneTextView.scrollableTextView()
+        let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
@@ -306,21 +281,33 @@ struct NativeTextPane: NSViewRepresentable {
         // selection. Replacing the text can move the caret again.
         if !previous.isEmpty, !composing { resetPosition() }
 
-        let pane = view as? PaneTextView
-        if monospaced, !composing { pane?.prepareForReplacement(text) }
-
-        // Inheriting the old first run's fallback and then resetting the font
-        // can leave thousands of extra attribute runs on every subsequent edit.
-        let replacingFallback = view.font != font
-        if replacingFallback, !text.isEmpty, !composing, let storage = view.textStorage {
-            storage.setAttributedString(attributed(text))
-        } else {
-            view.string = text
-            if replacingFallback { view.font = font }
+        func replaceDraft() {
+            // Inheriting the old first run's fallback and then resetting the font
+            // can leave thousands of extra attribute runs on every subsequent edit.
+            let replacingFallback = view.font != font
+            if replacingFallback, !text.isEmpty, !composing, let storage = view.textStorage {
+                storage.setAttributedString(attributed(text))
+            } else {
+                view.string = text
+                if replacingFallback { view.font = font }
+            }
         }
-        // A detached or read-only pane may never have updated its caret.
-        pane?.shapeIfReady()
-        pane?.pendingParagraph = nil
+        if !composing, let range = paragraphToShape, let manager = view.layoutManager {
+            // The caret can request partial layout *during* a replacement.
+            // Keep this paragraph contiguous until its final fonts are set,
+            // then discard early batches before restoring incremental layout.
+            let incremental = manager.allowsNonContiguousLayout
+            manager.allowsNonContiguousLayout = false
+            defer { manager.allowsNonContiguousLayout = incremental }
+            replaceDraft()
+            if view.textStorage?.length == range.length {
+                manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+                manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+                manager.ensureGlyphs(forCharacterRange: range)
+            }
+        } else {
+            replaceDraft()
+        }
         if let coordinator, let position, WorkbenchText.equal(position.text, text),
            let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
             position.restore(in: view, coordinator: coordinator)
