@@ -8,6 +8,7 @@ v1.3.0 is a source preview. The [verification workflow](../.github/workflows/ver
 - [ ] Match `VERSION`, the CLI version, `CFBundleVersion`, both READMEs, changelog and the intended tag. Review the MIT license, [third-party notices](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
+- [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
 - [ ] Commit the final files locally. `make verify-source` compares the packaged bytes with **HEAD** and must fail for a changed or extra archive entry. It requires a Git checkout. Inspect untracked files separately.
 
 ```sh

@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -85,10 +85,14 @@ run: build
 test:
 	swift test --disable-xctest --no-parallel
 
+# Resource lookup and optimizer behavior can differ in the packaged configuration.
+test-release:
+	swift test --disable-xctest -c release --no-parallel
+
 benchmark:
 	ONECLICK_BENCHMARK=1 swift test --disable-xctest -c release --no-parallel --filter benchmark
 
-verify: test build
+verify: test build test-release
 	python3 Scripts/check_cli.py "$(CLI)"
 	bash Scripts/verify_bundle.sh $(APP_BUNDLE)
 

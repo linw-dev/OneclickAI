@@ -32,6 +32,7 @@ make verify integration
 ```
 
 - `make test` uses synthetic inputs, mock HTTP transports, isolated preferences and in-memory credentials. Keep the general clipboard, real Keychain, remote services and other users' windows out of automated tests.
+- `make test-release` runs the same tests in Release. On macOS, `make verify` runs both configurations and checks the packaged app, resource bundles and CLI.
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
 - `make check-package` builds a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. Include new public files in [the archive manifest](Scripts/source_archive.py).
@@ -41,7 +42,7 @@ make verify integration
 
 本地开发请使用 Swift 6、Python 3、Git 和 Make。两个库和命令行均可在 macOS 和 Linux 上开发。示例最后一行应为 `Share the draft at 15:00.`。调整审阅分组时，请检查全部采用、全部保留和部分采用的 UTF-8 字节与 UTF-16 高亮范围。可用 `make check-replays` 复核两套固定样例。
 
-应用测试建议使用 macOS 14+。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，请先保存草稿。预览版独立保存偏好和凭据，不注册系统服务。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时同步更新源码归档清单。
+应用测试建议使用 macOS 14+。`make verify` 会运行 Debug 和 Release 两套测试，单独复测 Release 可以用 `make test-release`。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，请先保存草稿。预览版独立保存偏好和凭据，不注册系统服务。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时同步更新源码归档清单。
 
 ## Before a pull request · 提交前
 

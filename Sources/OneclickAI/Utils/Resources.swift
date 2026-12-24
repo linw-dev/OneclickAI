@@ -1,16 +1,24 @@
 import Foundation
 
+private final class OneclickResourceAnchor {}
+
 extension Bundle {
-    // SwiftPM 6.0 looks next to the binary. A packaged macOS app keeps bundles in Resources.
     static let oneclick: Bundle = {
-        if let url = Bundle.main.url(forResource: "OneclickAI_OneclickAI", withExtension: "bundle"),
+        let name = "OneclickAI_OneclickAI"
+        if let url = Bundle.main.url(forResource: name, withExtension: "bundle"),
            let packaged = Bundle(url: url) { return packaged }
         #if DEBUG
         return .module
         #else
-        // Older SwiftPM accessors embed absolute build directories.
-        let sibling = Bundle.main.bundleURL.appendingPathComponent("OneclickAI_OneclickAI.bundle")
-        return Bundle(url: sibling) ?? .main
+        // A SwiftPM test runner can host this code in a separate test bundle.
+        // Check its resources before looking beside the built product. Older
+        // generated .module accessors embed absolute build paths in Release.
+        let host = Bundle(for: OneclickResourceAnchor.self)
+        if let url = host.url(forResource: name, withExtension: "bundle"),
+           let embedded = Bundle(url: url) { return embedded }
+        let products = host.bundleURL.pathExtension == "xctest"
+            ? host.bundleURL.deletingLastPathComponent() : Bundle.main.bundleURL
+        return Bundle(url: products.appendingPathComponent(name + ".bundle")) ?? .main
         #endif
     }()
 }
