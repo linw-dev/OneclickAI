@@ -93,3 +93,63 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
         }
     }
 }
+
+@Test func rowNumbersStayOutOfReorderedTasks() async throws {
+    for separator in ["\n", "\t", "\r\n", "\u{2029}"] {
+        for tasks in [
+            ["Draft API integration", "Final budget review"], ["Check delivery status", "Ship today"],
+            ["编写接口文档", "复核费用清单"], ["Réviser les dépenses", "Préparer les factures"]
+        ] {
+            let review = try await checkFields(["1. " + tasks[0], "2. " + tasks[1]],
+                                               ["1. " + tasks[1], "2. " + tasks[0]], separatedBy: separator)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty })
+        }
+    }
+}
+
+@Test func reflowingAValueAcrossTheSameGapKeepsEveryCopy() async throws {
+    for (before, after, fact) in [
+        ("Please send\n12 parcels", "Send 12\nparcels today", "12"),
+        ("Call Alice\n9:00 today", "Call 9:00\ntoday please", "9:00"),
+        ("The owner is\nJamie", "Please contact Jamie\ntoday", "Jamie"),
+        ("请留出\n15分钟", "留出15\n分钟吧", "15")
+    ] {
+        let value = try await DraftReview.compare(before, after)
+        let review = try #require(value)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty })
+        try #require(review.edits.count < 8)
+        for mask in 0..<(1 << review.edits.count) {
+            let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
+            let result = review.preview(rejecting: keep)
+            #expect(result.text.components(separatedBy: fact).count == 2)
+        }
+    }
+}
+
+@Test func displacedValuesAndChangedUnitsStayInTheirOwnCells() async throws {
+    for separator in ["\n", "\r\n", "\u{85}", "\u{2028}"] {
+        let values = try await checkFields(["100 毫升", "30 公里"], ["0.1 公升", "30000 米"], separatedBy: separator)
+        #expect(values.edits.map(\.details) == [.number, .number])
+        let shifted = try await checkFields(["10", "20", "30"], ["20", "30", "40"], separatedBy: separator)
+        #expect(shifted.edits.map(\.line) == [1, 2, 3])
+    }
+    let clocks = try await checkFields(["March", "9:00", "April", "11:00"], ["May", "11:00", "June", "9:00"],
+                                       separatedBy: "\t")
+    #expect(clocks.edits.map(\.details) == [[], .number, [], .number])
+    for gap in [" 至 ", "，", " | "] {
+        _ = try await checkFields(["3 千米", "4 千码"], ["4 千码", "3 千米"], separatedBy: gap)
+    }
+}
+
+@Test func tabSpacingWithinAValueSurvivesLabelsAndAnnotations() async throws {
+    for (a, b) in [
+        ("1. AM\t09:00", "1. PM\t03:00"), ("Invoice #4 USD\t12.40", "Invoice #4 EUR\t24.90"),
+        ("1. 12\tkg (2 boxes)", "1. 24\tlb (2 boxes)"), ("6. 20\t°C (ref 3)", "6. 68\t°F (ref 3)"),
+        ("Set 36\tkm/h on route 3", "Set 10\tm/s on route 3"), ("3. 美元\t12", "3. 欧元\t24")
+    ] {
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.edits.map(\.details) == [.number])
+        #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(a.utf8))
+    }
+}

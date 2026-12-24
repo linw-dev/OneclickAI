@@ -144,44 +144,62 @@ extension ReviewDetails {
         return valid(field, below: 24) ? .clock(field.startIndex) : nil
     }
 
+    private static func currency(_ name: Substring) -> Bool {
+        switch name {
+        case "美元", "美金", "欧元", "歐元", "英镑", "英鎊", "日元", "港元",
+             "港币", "港幣", "澳元", "加元", "韩元", "韓元", "新元": return true
+        default: return false
+        }
+    }
+
+    static func endsInCurrency(_ value: Substring) -> Bool {
+        currency(value.suffix(2)) || value.hasSuffix("人民币") || value.hasSuffix("人民幣")
+    }
+
     // A shared °, scale or slash can leave half of a changed unit outside
     // the number decision. Match the notation in both drafts, never arbitrary words.
     static func bindsUnit(_ current: Substring, to previous: Substring) -> Bool {
         let value = dropLeadingSpace(current), prior = dropTrailingSpace(previous)
         guard let first = value.first, prior.endIndex < value.startIndex else { return false }
+        // Don't mistake a neighboring label, date or clock for a
+        // quantity in a tab-separated row. Inspect only the last word.
+        func quantity(_ part: Substring) -> Bool {
+            let start = part.lastIndex(where: \.isWhitespace).map { part.index(after: $0) } ?? part.startIndex
+            let word = part[start...]
+            return numberEnd(word) == word.endIndex && !word.dropFirst().contains { ":：-/年月".contains($0) }
+        }
         let gap = dropTrailingSpace(dropLeadingSpace(value.base[prior.endIndex..<value.startIndex]))
         guard gap.utf8.count <= 12 else { return false }
+        let scale = gap.first == "\t" ? gap.drop(while: { $0 == "\t" || space($0) }) : gap
+        if scale.startIndex != gap.startIndex && !quantity(prior) { return false }
         let tail = value.base[value.startIndex...]
         func symbol() -> Substring { tail.prefix(4).prefix(while: isWord) }
         if first == "C" || first == "F" {
-            return gap == "°" && symbol().count == 1 && prior.last?.isNumber == true
+            return scale == "°" && symbol().count == 1 && prior.last?.isNumber == true
         }
         if gap.last == "/" {
             let head = dropTrailingSpace(withoutLast(value.base[..<gap.endIndex])).suffix(8)
             guard let end = head.lastIndex(where: { !$0.isLetter }) else { return false }
-            let digits = dropTrailingSpace(head[...end])
+            let numerator = head[head.index(after: end)...]
+            var digits = head[...end]
+            while let c = digits.last, c == "\t" || space(c) { digits = withoutLast(digits) }
+            let degrees = (numerator == "C" || numerator == "F") && digits.last == "°"
+            if degrees { digits = dropTrailingSpace(withoutLast(digits)) }
             guard digits.endIndex > prior.startIndex, digits.endIndex <= prior.endIndex,
                   digits.last?.isNumber == true else { return false }
-            let numerator = head[head.index(after: end)...]
+            if head[digits.endIndex...].contains("\t"), !quantity(prior[..<digits.endIndex]) { return false }
             switch symbol() {
-            case "s", "min", "h", "s²", "h²": return ["mm", "cm", "m", "km", "ft", "mi"].contains(numerator)
+            case "s", "min", "h", "s²", "h²":
+                return degrees || ["mm", "cm", "m", "km", "ft", "mi"].contains(numerator)
             case "mL", "dL", "L", "kg": return ["ng", "µg", "μg", "mg", "g", "kg"].contains(numerator)
             default: return false
             }
         }
         guard prior.last?.isNumber == true else { return false }
-        if gap == "千" || gap == "千英" {
+        if scale == "千" || scale == "千英" {
             // Keep the entire unit contiguous and exclude longer words such as 码头.
-            // A single edit can include the previous table cell or a
-            // rewritten verb. Only the final word has to be the reading.
-            let reading: Substring
-            if let separator = prior.lastIndex(where: \.isWhitespace) {
-                reading = prior[prior.index(after: separator)...]
-            } else {
-                reading = prior
-            }
-            guard gap.endIndex == value.startIndex, numberEnd(reading) == reading.endIndex else { return false }
-            let start = gap == "千英" ? gap.index(before: gap.endIndex) : value.startIndex
+            guard gap.endIndex == value.startIndex, quantity(prior) else { return false }
+            let start = scale == "千英" ? gap.index(before: gap.endIndex) : value.startIndex
             let unit = value.base[start...]
             let length: Int
             if let c = unit.first, "米码碼".contains(c) { length = 1 }
@@ -191,10 +209,6 @@ extension ReviewDetails {
             return after.isWhitespace || after.isPunctuation || after == "|" || after == "｜"
         }
         guard ["万", "萬", "亿", "億"].contains(gap) else { return false }
-        switch tail.prefix(2) {
-        case "美元", "美金", "欧元", "歐元", "英镑", "英鎊", "日元", "港元",
-             "港币", "港幣", "澳元", "加元", "韩元", "韓元", "新元": return true
-        default: return tail.hasPrefix("人民币") || tail.hasPrefix("人民幣")
-        }
+        return currency(tail.prefix(2)) || tail.hasPrefix("人民币") || tail.hasPrefix("人民幣")
     }
 }

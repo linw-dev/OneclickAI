@@ -114,3 +114,27 @@ private func expectOneValue(_ a: String, _ b: String) async throws {
         #expect(review.preview(rejecting: ids).text.utf8.elementsEqual(expected.utf8))
     }
 }
+
+@Test func prefixCurrenciesAndRatesStayWithTheirDigits() async throws {
+    for gap in ["", " ", "\t", "\t\t", "\u{a0}", " \t "] {
+        for (a, b) in [("美元", "欧元"), ("加元", "港元"), ("歐元", "韓元"), ("人民幣", "港幣"), ("US$", "CA$")] {
+            try await expectOneValue(a + gap + "12.30", b + gap + "29.45")
+        }
+        try await expectOneValue("20" + gap + "°C", "68" + gap + "°F")
+        try await expectOneValue("25" + gap + "千英里", "35" + gap + "千英尺")
+        try await expectOneValue("20" + gap + "mg/mL", "25" + gap + "g/L")
+    }
+    for (a, b) in [("5°C/h", "25°F/min"), ("5 ° C / h", "25 ° F / min"), ("5°C/h", "25°C/s")] {
+        try await expectOneValue(a, b)
+    }
+}
+
+@Test func aClockDateOrCodeBeforeATabIsNotAQuantity() async throws {
+    for (a, b) in [("09:00", "10:15"), ("2027-01-01", "2027-02-01"), ("SKU20", "SKU24")] {
+        let value = try await DraftReview.compare(a + "\t°C", b + "\t°F")
+        let review = try #require(value)
+        #expect(review.edits.map(\.details) == [.number, []])
+        #expect(review.preview(rejecting: [0]).text == a + "\t°F")
+        #expect(review.preview(rejecting: [1]).text == b + "\t°C")
+    }
+}
