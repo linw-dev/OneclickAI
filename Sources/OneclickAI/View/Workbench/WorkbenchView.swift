@@ -63,7 +63,7 @@ struct WorkbenchView: View {
         VStack(alignment: .leading, spacing: 18) {
             header
             if model.mode == .compare {
-                DraftComparisonView(model: model.comparison, ready: model.readyForAction) { text, version in
+                DraftComparisonView(model: model.comparison, ready: model.readyForAction, workbenchInput: model.input) { text, version in
                     if model.acceptReview(text, from: version) { focusAfterReview = model.generation }
                 }
             } else {

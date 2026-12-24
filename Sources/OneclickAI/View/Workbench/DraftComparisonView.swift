@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct DraftComparisonView: View {
     @ObservedObject var model: DraftComparison
     let ready: () -> Bool
+    var workbenchInput: String? = nil
     let accept: (String, Int) -> Void
     @ViewState private var review: Request?
     @ViewState private var confirmExample = false
@@ -44,6 +45,7 @@ struct DraftComparisonView: View {
         }
         .sheet(item: $review) { request in
             DraftReviewSheet(input: request.pair.original, result: request.pair.revision, monospaced: false,
+                             workbenchInput: workbenchInput,
                              isCurrent: { review?.id == request.id && model.version == request.id }) {
                 accept($0, request.id)
             }

@@ -5,6 +5,9 @@ struct DraftReviewSheet: View {
     let input: String
     let result: String
     let monospaced: Bool
+    // Compare owns two independent drafts. Its original can differ from
+    // the working text that “Use as input” would replace.
+    var workbenchInput: String? = nil
     var isCurrent: () -> Bool = { true }
     let useAsInput: (String) -> Void
 
@@ -327,6 +330,10 @@ struct DraftReviewSheet: View {
         dismiss()
     }
 
+    func canUseAsInput(_ text: String) -> Bool {
+        !text.isEmpty && !WorkbenchText.equal(text, workbenchInput ?? input)
+    }
+
     private func footer(_ state: DraftReviewSession) -> some View {
         let text = state.preview.text
         return HStack {
@@ -343,7 +350,7 @@ struct DraftReviewSheet: View {
             }
             Spacer()
             Button {
-                guard isCurrent(), let text = session?.preview.text, !text.isEmpty, !WorkbenchText.equal(text, input) else { return }
+                guard isCurrent(), let text = session?.preview.text, canUseAsInput(text) else { return }
                 close()
                 useAsInput(text)
             } label: {
@@ -355,7 +362,7 @@ struct DraftReviewSheet: View {
             .accessibilityLabel(tr("用作原文"))
             .keyboardShortcut(.return, modifiers: [.option, .command])
             .help(tr("用作原文 (⌥⌘↩)"))
-            .disabled(WorkbenchText.equal(text, input) || text.isEmpty)
+            .disabled(!canUseAsInput(text))
             Button {
                 guard isCurrent(), let text = session?.preview.text, !text.isEmpty else { return }
                 copied = PasteboardManager.shared.copy(text)

@@ -162,7 +162,7 @@ final class WorkbenchModel: ObservableObject {
 
     @discardableResult
     func acceptReview(_ text: String, from version: Int) -> Bool {
-        guard mode == .compare, version == comparison.version else { return false }
+        guard mode == .compare, version == comparison.version, !WorkbenchText.equal(text, input) else { return false }
         return receiveSelection(text)
     }
 
