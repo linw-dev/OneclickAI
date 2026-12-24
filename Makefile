@@ -101,5 +101,5 @@ install-cli: cli
 
 # Keep release archives and other user files under Build intact.
 clean:
-	rm -rf .build Build/OneclickAI.iconset Build/OneclickAI.icns $(APP_BUNDLE) Build/Universal/$(APP_NAME).app Build/Preview/$(APP_NAME).app
+	rm -rf .build Examples/.build Build/OneclickAI.iconset Build/OneclickAI.icns $(APP_BUNDLE) Build/Universal/$(APP_NAME).app Build/Preview/$(APP_NAME).app
 	rm -f "$(CLI)"

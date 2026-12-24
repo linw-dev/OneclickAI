@@ -1,8 +1,8 @@
-# oneclick and OneclickCore · 离线命令行与 Swift 库
+# oneclick, OneclickCore & OneclickReview · 命令行与 Swift 库
 
-The app, the `oneclick` filter and the `OneclickCore` library share four deterministic Swift tools. The CLI and library build on macOS and Linux with Swift 6. They have no UI, credential, network or model dependency.
+The `oneclick` filter uses the same four tools as the Mac app. They live in `OneclickCore`. To compare drafts in your own code, add `OneclickReview`. Both libraries and the CLI run offline on macOS 13+ and Linux with Swift 6.
 
-应用、命令行和 Swift 库共用同一套本地文本工具。命令行与库使用 Swift 6，支持 macOS 和 Linux，运行时无需界面、凭据、联网或模型。
+命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具。要在自己的 Swift 项目中对比两份草稿，可单独引入 `OneclickReview`。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
 
 ## Try a pipe · 管道示例
 
@@ -58,15 +58,63 @@ Build/bin/oneclick --check format-json < formatted.json
 
 ## Use Swift Package Manager · 接入 Swift 项目
 
-Add the package to `dependencies` and the product to the target that uses it.
+Run the [complete example](../Examples/OfflineDemo.swift) from the repository or extracted source ZIP. Its [local manifest](../Examples/Package.swift) uses the adjacent sources. The last line should read `Share the draft at 15:00.`
 
-```swift
-.package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.2.0")
+```sh
+swift run --package-path Examples OfflineDemo
 ```
 
+To use a release, put [OfflineDemo.swift](../Examples/OfflineDemo.swift) beside the following `Package.swift` in a new directory and run `swift run OfflineDemo`. SwiftPM will fetch the package from GitHub. Keep the macOS deployment target at 13 or later. In an existing app, include only the products you use. The demo uses both.
+
+在项目根目录或源码包解压目录运行上面的命令即可离线体验，最后一行会保留原来的 15:00。要验证发布版本，在空目录放入 [OfflineDemo.swift](../Examples/OfflineDemo.swift) 和下面的 `Package.swift`，运行 `swift run OfflineDemo`。SwiftPM 会从 GitHub 拉取依赖。请显式声明 macOS 13 或更高版本。示例依赖两个产品，自己的项目可按需选择。
+
+**Upgrading from 1.2?** Raise the minimum to `from: "1.3.0"` when adding `OneclickReview`. This lets SwiftPM update an older pin in `Package.resolved`. If you have an exact pin, update it too.
+
+**从 1.2 升级时**，引入 `OneclickReview` 请将最低版本改为 `from: "1.3.0"`，让 SwiftPM 更新原有的版本锁定。若指定了精确版本，也请同步更新。
+
 ```swift
-.product(name: "OneclickCore", package: "OneclickAI")
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "OfflineDemo",
+    platforms: [.macOS(.v13)],
+    dependencies: [
+        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.3.0")
+    ],
+    targets: [
+        .executableTarget(
+            name: "OfflineDemo",
+            dependencies: [
+                .product(name: "OneclickCore", package: "OneclickAI"),
+                .product(name: "OneclickReview", package: "OneclickAI")
+            ],
+            path: ".",
+            sources: ["OfflineDemo.swift"]
+        )
+    ]
+)
 ```
+
+### Review two drafts · 对比两份草稿
+
+```swift
+import OneclickReview
+
+if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share the draft at 16:00.") {
+    let keep = Set(review.edits.filter { $0.details.contains(.number) }.map(\.id))
+    print(review.preview(rejecting: keep).text)  // Share the draft at 15:00.
+}
+```
+
+- `compare` returns `nil` above 128 KiB of UTF-8 per draft. Identical bytes give a review with no edits. Cancellation throws `CancellationError`.
+- Pass IDs from this comparison to `preview(rejecting:)` to keep the original for those **whole edits**. It accepts the rest. Up to 256 changes are selectable. A `grouped` review combines some changes to bound the work.
+- A `.number` or `.link` flag signals decimal digits or an HTTP(S) prefix in a changed slice. Inspect both sides. A flagged edit can include words too. Links are never opened.
+- Each edit has a one-based original line. Use `preview.ranges[edit.id]` for its UTF-16 range in that **preview**. Empty ranges mark an insertion point. Recompute ranges after changing a decision.
+
+`OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动，取消会抛出 `CancellationError`。传给 `preview(rejecting:)` 的 ID 仅对本轮有效，保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。数字与 HTTP(S) 标记只起提示作用，附近文字也可能属于同一处。行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。
+
+### Format and locate JSON errors · 格式化并定位 JSON 错误
 
 ```swift
 import OneclickCore
@@ -78,12 +126,14 @@ print(result)
 do {
     print(try TextTool.formatJSON.apply(to: "[1,]"))
 } catch let issue as JSONIssue {
-    print(issue.reason, issue.line, issue.column)
+    print(issue.reason, issue.line, issue.column, issue.utf8Offset, issue.utf16Offset)
 }
 ```
 
-The public API is synchronous and checks cooperative cancellation during long scans. Run large transformations away from the main actor. An empty `TextPipeline` returns its input. Swift callers choose the order themselves, so keep JSON formatting separate when data integrity matters. `JSONIssue` carries a reason and one-based line and grapheme column, with no input excerpt.
+Core transformations are synchronous and check for cancellation during long scans. Run large transformations away from the main actor. An empty `TextPipeline` returns its input. Keep JSON formatting separate from text cleanup.
 
-把包加入 `dependencies`，将 `OneclickCore` 加入目标依赖。库为同步接口，长任务可响应取消。建议把大文本处理放在主线程之外。Swift 调用者可以自行排列步骤，请单独格式化 JSON。错误位置按行与字素列计算，从 1 开始，不包含原文。
+`JSONIssue` reports a one-based line and grapheme column, plus zero-based UTF-8 and UTF-16 offsets in the input. These point to where parsing failed. For `[1,]`, that is the closing bracket. The workbench can locate and remove the preceding comma. The CLI reports the error without printing an input excerpt.
 
-[Runnable example · 示例源码](../Examples/OfflineDemo.swift) · [CLI checks](../Scripts/check_cli.py) · [Swift tests](../Tests/OneclickCoreTests) · [Benchmarks · 性能](PERFORMANCE.md)
+`OneclickCore` 为同步接口，长任务可响应取消，建议在主线程之外处理大文本。请单独格式化 JSON。错误行号和字素列号从 1 开始，输入中的 UTF-8 字节与 UTF-16 码元偏移从 0 开始。以 `[1,]` 为例，解析器读到右方括号才发现错误，工作台会向前定位到多余的逗号。命令行的报错不包含原文片段。
+
+[CLI checks](../Scripts/check_cli.py) · [Core tests](../Tests/OneclickCoreTests) · [Review tests](../Tests/OneclickReviewTests) · [Benchmarks · 性能](PERFORMANCE.md)

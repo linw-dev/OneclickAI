@@ -10,10 +10,22 @@ let json = try TextTool.formatJSON.apply(to: #"{"n":1e9000,"n":-0}"#)
 precondition(json == "{\n  \"n\": 1e9000,\n  \"n\": -0\n}")
 print(json)
 
+// The parser finds the trailing comma when it reaches the closing bracket.
+// The tea emoji occupies four UTF-8 bytes and two UTF-16 code units.
+do {
+    _ = try TextTool.formatJSON.apply(to: #"["🍵",]"#)
+    preconditionFailure("Expected a trailing comma")
+} catch let issue as JSONIssue {
+    precondition(issue.reason == .trailingComma)
+    precondition(issue.utf8Offset == 8 && issue.utf16Offset == 6)
+    print(issue)
+}
+
 // Accept the wording change but keep the original time.
 let review = try await DraftReview.compare("Send the draft at 15:00.", "Share the draft at 16:00.")
 guard let review else { fatalError("A draft exceeded the review limit") }
 let keep = Set(review.edits.filter { $0.details.contains(.number) }.map(\.id))
 let accepted = review.preview(rejecting: keep)
 precondition(accepted.text == "Share the draft at 15:00.")
+precondition(accepted.ranges.count == review.edits.count)
 print(accepted.text)

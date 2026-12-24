@@ -26,22 +26,28 @@ def main():
                      ["tag", "v" + version]):
             subprocess.run(["git", *args], cwd=library, check=True, env=env)
         client = workspace / "Consumer"
-        sources = client / "Sources" / "OfflineDemo"
-        sources.mkdir(parents=True)
-        (sources / "main.swift").write_bytes((library / "Examples" / "OfflineDemo.swift").read_bytes())
-        (client / "Package.swift").write_text(f"""// swift-tools-version: 6.0
-import PackageDescription
-let package = Package(
-    name: "Consumer",
-    platforms: [.macOS(.v13)],
-    dependencies: [.package(url: {json.dumps(library.as_uri())}, exact: "{version}")],
-    targets: [.executableTarget(name: "OfflineDemo", dependencies: [
-        .product(name: "OneclickCore", package: "OneclickAI"),
-        .product(name: "OneclickReview", package: "OneclickAI")
-    ])]
-)
-""")
-        subprocess.run(["swift", "run", "OfflineDemo"], cwd=client, env=env, check=True, timeout=300)
+        examples = library / "Examples"
+        manifest = (examples / "Package.swift").read_text()
+        local = '.package(name: "OneclickAI", path: "..")'
+        repository = '"https://github.com/linw-dev/OneclickAI.git"'
+        published = f'.package(url: {repository}, from: "{version}")'
+        documented = manifest.replace(local, published)
+        guide = (library / "docs" / "CLI.md").read_text()
+        if manifest.count(local) != 1 or f"```swift\n{documented}```" not in guide:
+            raise SystemExit("Update the complete SwiftPM example in docs/CLI.md")
+        client.mkdir()
+        (client / "Package.swift").write_text(documented.replace(repository, json.dumps(library.as_uri())))
+        (client / "OfflineDemo.swift").write_bytes((examples / "OfflineDemo.swift").read_bytes())
+
+        def run_demo(folder):
+            return subprocess.run(["swift", "run", "OfflineDemo"], cwd=folder, env=env, check=True,
+                                  stdout=subprocess.PIPE, timeout=300).stdout
+
+        # Also exercise the documented, offline checkout path. No GitHub fetch.
+        result = run_demo(client)
+        if run_demo(examples) != result:
+            raise SystemExit("Different results from local and versioned Swift packages")
+        print(result.decode("utf-8"), end="")
         print(f"Verified a standalone SwiftPM client against the v{version} source archive.")
 
 
