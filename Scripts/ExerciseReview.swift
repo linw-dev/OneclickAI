@@ -18,6 +18,10 @@ struct ExerciseReview {
         switch step % 10 {
         case 0:
             let suffix = line + word + " \(step)"
+            if step.isMultiple(of: 80) {
+                return ("Send the draft (a.m. 09:00) · -$12.34 · https://a.invalid/one" + suffix,
+                        "Share the draft (p.m. 01:00) · +$56.78 · https://b.invalid/two" + suffix)
+            }
             if (step / 10).isMultiple(of: 2) {
                 let period = (step / 10).isMultiple(of: 4) ? ("上午 09:00", "下午 01:00") : ("a.m. 9:00", "p.m. 1:00")
                 return ("Send the draft · \(period.0) · €10.25 · https://a.invalid/one" + suffix,
@@ -32,6 +36,13 @@ struct ExerciseReview {
         case 3: return (word + line, "")
         case 4: return ("café" + line + word, "cafe\u{301}" + line + word + "\n")
         case 5:
+            if step % 400 == 25 {
+                // A shared title token separates the leading change. Without
+                // period handling, grouping would split each clock in two.
+                let count = DraftReview.groupLimit / 2
+                return ("Send title" + line + String(repeating: "上午 09:00 end" + line, count: count),
+                        "Edit title" + line + String(repeating: "下午 01:00 end" + line, count: count))
+            }
             let count = step % 100 == 5 ? 640 : 1 + step % 32
             return (String(repeating: "Old " + word + " text" + line, count: count),
                     String(repeating: "New " + word + " text" + line, count: count))
@@ -86,6 +97,12 @@ struct ExerciseReview {
         }
         expected.append(contentsOf: units[cursor...])
         guard expected.elementsEqual(mixed.text.utf16) else { throw Failure.range(step) }
+        if step % 400 == 25 {
+            guard review.grouped, review.edits.count == 1 + DraftReview.groupLimit / 2,
+                  review.edits.dropFirst().allSatisfy({
+                      $0.original == "上午 09:00" && $0.proposed == "下午 01:00" && $0.details == .number
+                  }) else { throw Failure.details(step) }
+        }
         if step % 20 == 16 {
             let changes = review.edits
             guard changes.count == 1, changes[0].details == .number, changes[0].original == "上午09:00",

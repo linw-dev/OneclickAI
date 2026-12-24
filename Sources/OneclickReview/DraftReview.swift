@@ -132,6 +132,8 @@ public struct DraftReview: Sendable {
         let alignment = try anchors(before, after)
         typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
         var ranges = [Change]()
+        // Retain the original budget signal even when nearby edits coalesce.
+        var rawCount = 0
         var left = old.startIndex, right = new.startIndex
         func visit(_ end: String.Index, _ next: String.Index) {
             guard left != end || right != next else { return }
@@ -153,7 +155,24 @@ public struct DraftReview: Sendable {
             }
             let details: ReviewDetails = spacing ? [] :
                 ReviewDetails.inChange(original).union(ReviewDetails.inChange(proposed))
-            ranges.append((original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details))
+            rawCount += 1
+            var change: Change = (original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details)
+            // A shared 午 or .m. can separate a changed day period from its
+            // clock. Reunite them before a group boundary can split the pair.
+            if !alignment.coarse, details.contains(.number), let prior = ranges.last {
+                if let a = dayPeriodStart(original), let b = dayPeriodStart(proposed) {
+                    while let part = ranges.last, part.0.upperBound > a || part.1.upperBound > b {
+                        ranges.removeLast()
+                        change = (part.0.lowerBound..<original.endIndex, part.1.lowerBound..<proposed.endIndex,
+                                  change.2.union(part.2))
+                    }
+                } else if joinsPrice(original, proposed, after: input[prior.0], result[prior.1]) {
+                    ranges.removeLast()
+                    change = (prior.0.lowerBound..<original.endIndex, prior.1.lowerBound..<proposed.endIndex,
+                              change.2.union(prior.2))
+                }
+            }
+            ranges.append(change)
         }
         for (offset, (i, j)) in alignment.matches.enumerated() {
             if offset.isMultiple(of: 1_024) { try Task.checkCancellation() }
@@ -163,26 +182,6 @@ public struct DraftReview: Sendable {
         }
         visit(old.endIndex, new.endIndex)
         try Task.checkCancellation()
-
-        // A shared 午 or .m. can separate the changed day period from
-        // its clock. Join only existing decisions, without moving the
-        // boundaries of a large, already grouped review.
-        if !alignment.coarse, (2...groupLimit).contains(ranges.count) {
-            var decisions = [Change]()
-            for (old, new, details) in ranges {
-                var change = (old, new, details)
-                if details.contains(.number), !decisions.isEmpty,
-                   let a = dayPeriodStart(input[old]), let b = dayPeriodStart(result[new]) {
-                    while let prior = decisions.last, prior.0.upperBound > a || prior.1.upperBound > b {
-                        decisions.removeLast()
-                        change = (prior.0.lowerBound..<old.upperBound, prior.1.lowerBound..<new.upperBound,
-                                  change.2.union(prior.2))
-                    }
-                }
-                decisions.append(change)
-            }
-            ranges = decisions
-        }
 
         // Bound UI work even if every line in a paste has a spacing change.
         let size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
@@ -210,7 +209,38 @@ public struct DraftReview: Sendable {
         }
         try Task.checkCancellation()
         shared.append(input[cursor...])
-        return DraftReview(edits: edits, grouped: alignment.coarse || size > 1, unchanged: shared)
+        return DraftReview(edits: edits, grouped: alignment.coarse || rawCount > groupLimit, unchanged: shared)
+    }
+
+    // The same currency symbol or code can anchor two otherwise separate
+    // edits to the sign and the digits. Join only existing decisions.
+    private static func joinsPrice(
+        _ old: Substring, _ new: Substring, after left: Substring, _ right: Substring
+    ) -> Bool {
+        func endsInSign(_ slice: Substring) -> Bool {
+            guard let sign = slice.last, sign == "+" || sign == "-" || sign == "−" else { return false }
+            let index = slice.index(before: slice.endIndex)
+            guard let prior = slice.base[..<index].last else { return true }
+            // Exclude operators after an identifier, a number or a closing bracket.
+            if prior.isNumber || prior == ")" || prior == "]" || prior == "_" { return false }
+            return !prior.isLetter || (prior.unicodeScalars.first?.value ?? 0) >= 0x2000
+        }
+        guard endsInSign(left) || endsInSign(right),
+              let a = old.unicodeScalars.first, let b = new.unicodeScalars.first,
+              ReviewDetails.isDigit(a), ReviewDetails.isDigit(b) else { return false }
+
+        // Unchanged text between decisions is identical in both drafts.
+        var unit = old.base[left.endIndex..<old.startIndex]
+        // At most three letters, a dollar sign and a narrow no-break space.
+        guard unit.utf8.count <= 7 else { return false }
+        if unit.last == " " || unit.last == "\u{a0}" || unit.last == "\u{202f}" { unit.removeLast() }
+        if unit.unicodeScalars.count == 1, unit.unicodeScalars.first?.properties.generalCategory == .currencySymbol {
+            return true
+        }
+        let dollars = unit.last == "$"
+        if dollars { unit.removeLast() }
+        guard (1...3).contains(unit.utf8.count), unit.utf8.allSatisfy({ (65...90).contains($0) }) else { return false }
+        return dollars || (unit.utf8.count == 3 && ReviewDetails.currencyCodes.contains(String(unit)))
     }
 
     /// Look just before an H:mm or HH:mm change for a day period
@@ -241,7 +271,11 @@ public struct DraftReview: Sendable {
         default:
             guard label.last == "." || label.last == "m" || label.last == "M" else { return nil }
             marker = label.suffix(label.last == "." ? 4 : 3)
-            guard value.base[..<marker.startIndex].last?.isWhitespace != false else { return nil }
+            // Opening brackets and quotation marks can introduce a day period.
+            if let prior = value.base[..<marker.startIndex].last, !prior.isWhitespace, prior != "\"", prior != "'" {
+                guard prior.unicodeScalars.count == 1, let category = prior.unicodeScalars.first?.properties.generalCategory,
+                      category == .openPunctuation || category == .initialPunctuation else { return nil }
+            }
             switch marker.lowercased() {
             case "a.m.", "p.m.", "a.m", "p.m": break
             default: return nil
