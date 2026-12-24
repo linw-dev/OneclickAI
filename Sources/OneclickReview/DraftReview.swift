@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#endif
 
 /// An in-memory review of a completed draft. Shared text stays byte-for-byte
 /// intact. Every edit can independently keep the input or take the proposal.
@@ -76,17 +73,26 @@ public struct DraftReview: Sendable {
     public static func compare(_ input: String, _ result: String) async throws -> DraftReview? {
         guard supported(input, result) else { return nil }
         try Task.checkCancellation()
-        if identical(input, result) {
+        guard var (old, new) = ReviewRegion.changed(input, result) else {
             try Task.checkCancellation()
             return DraftReview(edits: [], grouped: false, unchanged: [input[...]])
         }
         var identifiers = [[UInt8]: Int]()
-        let before = try tokens(input, identifiers: &identifiers)
-        let after = try tokens(result, identifiers: &identifiers)
+        var before = try tokens(old, identifiers: &identifiers)
+        var after = try tokens(new, identifiers: &identifiers)
+        // Matching always favors the prefix. A repeated token in a shared
+        // suffix could still extend that prefix on just one side.
+        if old.endIndex < input.endIndex, before.count != after.count,
+           zip(before, after).allSatisfy({ $0.id == $1.id }) {
+            before += try tokens(input[old.endIndex...], identifiers: &identifiers)
+            after += try tokens(result[new.endIndex...], identifiers: &identifiers)
+            old = input[old.startIndex...]
+            new = result[new.startIndex...]
+        }
         let alignment = try anchors(before, after)
         typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
         var ranges = [Change]()
-        var left = input.startIndex, right = result.startIndex
+        var left = old.startIndex, right = new.startIndex
         func visit(_ end: String.Index, _ next: String.Index) {
             guard left != end || right != next else { return }
             var original = input[left..<end], proposed = result[right..<next]
@@ -115,7 +121,7 @@ public struct DraftReview: Sendable {
             left = before[i].range.upperBound
             right = after[j].range.upperBound
         }
-        visit(input.endIndex, result.endIndex)
+        visit(old.endIndex, new.endIndex)
         try Task.checkCancellation()
 
         // A shared 午 or .m. can separate the changed day period from
@@ -150,14 +156,14 @@ public struct DraftReview: Sendable {
             let prefix = input[cursor..<first.0.lowerBound]
             let original = input[first.0.lowerBound..<last.0.upperBound]
             let proposed = result[first.1.lowerBound..<last.1.upperBound]
-            line += prefix.lazy.filter(\.isNewline).count
+            line += lineBreaks(prefix)
             shared.append(prefix)
             // Group only the signals from actual edits. An unchanged date
             // between two grouped whitespace edits needs no extra check.
             var details = ReviewDetails()
             for change in ranges[index..<end] { details.formUnion(change.2) }
             edits.append(Edit(id: edits.count, line: line, original: original, proposed: proposed, details: details))
-            if end < ranges.count { line += original.lazy.filter(\.isNewline).count }
+            if end < ranges.count { line += lineBreaks(original) }
             cursor = last.0.upperBound
         }
         try Task.checkCancellation()
@@ -207,16 +213,24 @@ public struct DraftReview: Sendable {
         return marker.startIndex
     }
 
-    // Canonically equivalent spellings can have different UTF-8 bytes.
-    private static func identical(_ input: String, _ result: String) -> Bool {
-        var a = input, b = result
-        return a.withUTF8 { left in
-            b.withUTF8 { right in
-                guard left.count == right.count else { return false }
-                guard let p = left.baseAddress, let q = right.baseAddress else { return left.isEmpty }
-                return p == q || memcmp(p, q, left.count) == 0
+    // CRLF is one newline. The remaining scalars counted by isNewline
+    // are ASCII, U+0085, U+2028 and U+2029.
+    private static func lineBreaks(_ text: Substring) -> Int {
+        text.utf8.withContiguousStorageIfAvailable { bytes in
+            // The UTF-8 view is well formed, so 2- and 3-byte leading
+            // bytes always have the indicated continuation bytes.
+            var lines = 0
+            for i in bytes.indices {
+                switch bytes[i] {
+                case 10...12: lines += 1
+                case 13: if i + 1 == bytes.count || bytes[i + 1] != 10 { lines += 1 }
+                case 0xc2 where bytes[i + 1] == 0x85: lines += 1
+                case 0xe2 where bytes[i + 1] == 0x80 && (bytes[i + 2] == 0xa8 || bytes[i + 2] == 0xa9): lines += 1
+                default: break
+                }
             }
-        }
+            return lines
+        } ?? text.lazy.filter(\.isNewline).count
     }
 
     private struct Token {
@@ -227,7 +241,7 @@ public struct DraftReview: Sendable {
     /// Whitespace is part of the gap between anchors, so a long reflow or
     /// indentation change stays linear. Preserve every extended grapheme,
     /// including multi-scalar emoji, and match spellings by their exact bytes.
-    private static func tokens(_ text: String, identifiers: inout [[UInt8]: Int]) throws -> [Token] {
+    private static func tokens(_ text: Substring, identifiers: inout [[UInt8]: Int]) throws -> [Token] {
         var result = [Token]()
         var cursor = text.startIndex
         let bytes = text.utf8
