@@ -7,6 +7,8 @@ final class WorkbenchModel: ObservableObject {
     enum Mode: String, CaseIterable { case local, compare, onDevice, agent }
 
     let comparison = DraftComparison()
+    let inputEditor = NativeTextPane.Editor()
+    @Published private(set) var waitingForComposition = false
 
     @Published private(set) var mode = Mode.local
     @Published private(set) var steps: [TextTool] = [.joinLines]
@@ -44,8 +46,24 @@ final class WorkbenchModel: ObservableObject {
         changeSummary = Self.summary(for: steps, from: input, to: result, inputCount: inputCount ?? 0, resultCount: count)
     }
 
+    /// Marked text belongs to the input method until the user commits it.
+    /// Do not submit an older string or discard the candidate during a switch.
+    func readyForAction() -> Bool {
+        for editor in [inputEditor, comparison.originalEditor, comparison.revisionEditor] where editor.isComposing {
+            waitingForComposition = true
+            editor.focus()
+            return false
+        }
+        dismissCompositionHint()
+        return true
+    }
+
+    func dismissCompositionHint() {
+        if waitingForComposition { waitingForComposition = false }
+    }
+
     func select(_ next: Mode) {
-        guard mode != next else { return }
+        guard mode != next, readyForAction() else { return }
         statusCheck += 1
         if next == .compare {
             let complete = !isRunning && !isPreparing && !stopped && issue == nil
@@ -62,7 +80,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func compareHistory(original: String, revision: String) {
-        guard !original.isEmpty, !revision.isEmpty else { return }
+        guard !original.isEmpty, !revision.isEmpty, readyForAction() else { return }
         comparison.replace(with: .init(original: original, revision: revision))
         select(.compare)
     }
@@ -82,7 +100,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func reviewResult() -> ResultReview? {
-        guard hasCompletedChanges && DraftReview.supported(input, result) else { return nil }
+        guard hasCompletedChanges && DraftReview.supported(input, result), readyForAction() else { return nil }
         return ResultReview(id: generation, input: input, result: result, monospaced: mode == .local && tool == .formatJSON)
     }
 
@@ -100,13 +118,14 @@ final class WorkbenchModel: ObservableObject {
 
     func setSteps(_ next: [TextTool]) {
         guard !next.isEmpty, next != steps, Set(next).count == next.count,
-              next.count == 1 || !next.contains(.formatJSON) else { return }
+              next.count == 1 || !next.contains(.formatJSON), readyForAction() else { return }
         steps = next
         if showingExample { input = example }
         refresh()
     }
 
     func edit(_ text: String) {
+        dismissCompositionHint()
         guard !WorkbenchText.equal(input, text) else { return }
         let typing = abs(text.utf8.count - input.utf8.count) < 1_024
         previousInput = nil
@@ -116,6 +135,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func replaceInput(with text: String, isExample: Bool = false) {
+        guard readyForAction() else { return }
         previousInput = (input, showingExample)
         input = text
         showingExample = isExample
@@ -124,14 +144,14 @@ final class WorkbenchModel: ObservableObject {
 
     /// A macOS Service is an explicit import, never an instruction to submit or write back.
     func receiveSelection(_ text: String) {
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, readyForAction() else { return }
         mode = .local
         statusCheck += 1
         replaceInput(with: text)
     }
 
     func restoreInput() {
-        guard let previousInput else { return }
+        guard let previousInput, readyForAction() else { return }
         self.previousInput = nil
         showingExample = previousInput.example
         input = previousInput.example ? example : previousInput.text
@@ -254,7 +274,7 @@ final class WorkbenchModel: ObservableObject {
     private func generate(
         _ operation: @escaping @Sendable (String, @escaping OpenAICompatibleService.Preview) async throws -> String
     ) {
-        guard !isRunning, !exceedsAgentLimit else { return }
+        guard !isRunning, !exceedsAgentLimit, readyForAction() else { return }
         refresh()
         let prepared = SelectionPreprocessor().prepare(input)
         guard !prepared.shouldIgnore else {
@@ -290,6 +310,7 @@ final class WorkbenchModel: ObservableObject {
 
     func stop() {
         generation += 1
+        comparison.invalidateReview()
         task?.cancel()
         task = nil
         isPreparing = false

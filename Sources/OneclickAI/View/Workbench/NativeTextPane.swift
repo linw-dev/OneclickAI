@@ -17,6 +17,7 @@ struct NativeTextPane: NSViewRepresentable {
     final class Editor {
         weak var view: NSTextView?
 
+        var isComposing: Bool { view?.hasMarkedText() == true }
         var replacingAll: Bool { (view?.delegate as? Coordinator)?.replacingAll == true }
 
         /// Route programmatic insertions through the native undo manager.
@@ -54,6 +55,7 @@ struct NativeTextPane: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
+        weak var editor: Editor?
         var rendered: String?
         var onEdit: ((String) -> Void)?
         let undo = UndoManager()
@@ -83,6 +85,7 @@ struct NativeTextPane: NSViewRepresentable {
         let scroll = Self.makeScrollView()
         if let view = scroll.documentView as? NSTextView {
             view.delegate = context.coordinator
+            context.coordinator.editor = editor
             editor?.view = view
         }
         return scroll
@@ -117,6 +120,8 @@ struct NativeTextPane: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) { apply(to: scroll, coordinator: context.coordinator) }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        if coordinator.editor?.view === scroll.documentView { coordinator.editor?.view = nil }
+        coordinator.editor = nil
         (scroll.documentView as? NSTextView)?.delegate = nil
         coordinator.undo.removeAllActions()
         coordinator.onEdit = nil

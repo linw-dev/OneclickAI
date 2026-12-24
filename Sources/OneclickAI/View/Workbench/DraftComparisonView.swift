@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DraftComparisonView: View {
     @ObservedObject var model: DraftComparison
+    let ready: () -> Bool
     let accept: (String, Int) -> Void
     @ViewState private var review: Request?
     @ViewState private var confirmExample = false
@@ -17,8 +18,8 @@ struct DraftComparisonView: View {
         VStack(alignment: .leading, spacing: 18) {
             toolbar
             HStack(alignment: .top, spacing: 14) {
-                ComparisonEditor(model: model, side: .original, noText: $noText)
-                ComparisonEditor(model: model, side: .revision, noText: $noText)
+                ComparisonEditor(model: model, side: .original, noText: $noText, ready: ready)
+                ComparisonEditor(model: model, side: .revision, noText: $noText, ready: ready)
             }
             HStack(spacing: 12) {
                 hint(for: status)
@@ -27,7 +28,7 @@ struct DraftComparisonView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button {
-                    guard model.pair.status == .ready else { return }
+                    guard model.pair.status == .ready, ready() else { return }
                     review = Request(id: model.version, pair: model.pair)
                 } label: {
                     Label(tr("审阅改动  ⇧⌘D"), systemImage: "checklist")
@@ -56,22 +57,23 @@ struct DraftComparisonView: View {
 
     private var toolbar: some View {
         HStack(spacing: 16) {
-            Button(action: model.swap) {
+            Button { if ready() { model.swap() } } label: {
                 Label(tr("交换两侧"), systemImage: "arrow.left.arrow.right")
             }
             .disabled(WorkbenchText.equal(model.pair.original, model.pair.revision))
-            Button(action: model.clear) {
+            Button { if ready() { model.clear() } } label: {
                 Label(tr("清空两侧"), systemImage: "xmark.circle")
             }
             .disabled(model.pair.original.isEmpty && model.pair.revision.isEmpty)
             if model.canUndo {
-                Button(action: model.undo) {
+                Button { if ready() { model.undo() } } label: {
                     Label(tr("撤销"), systemImage: "arrow.uturn.backward")
                 }
                 .help(tr("恢复上一次操作前的两份草稿"))
             }
             Spacer()
             Button {
+                guard ready() else { return }
                 if model.pair.original.isEmpty && model.pair.revision.isEmpty { model.loadSample() }
                 else { confirmExample = true }
             } label: {
@@ -110,7 +112,8 @@ private struct ComparisonEditor: View {
     @ObservedObject var model: DraftComparison
     let side: DraftComparison.Side
     @Binding var noText: Bool
-    @ViewState private var editor = NativeTextPane.Editor()
+    let ready: () -> Bool
+    private var editor: NativeTextPane.Editor { side == .original ? model.originalEditor : model.revisionEditor }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -123,6 +126,7 @@ private struct ComparisonEditor: View {
                 if model.pair.samples.contains(side) { Text(tr("示例")).font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button {
+                    guard ready() else { return }
                     if model.paste(from: .general, side: side) { editor.focus() } else { noText = true }
                 } label: {
                     Label(tr("粘贴"), systemImage: "doc.on.clipboard")

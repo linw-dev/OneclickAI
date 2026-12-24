@@ -40,6 +40,9 @@ final class DraftComparison: ObservableObject {
         }
     }
 
+    let originalEditor = NativeTextPane.Editor()
+    let revisionEditor = NativeTextPane.Editor()
+
     @Published private(set) var pair = Pair.sample {
         didSet { version += 1 }
     }
@@ -47,6 +50,10 @@ final class DraftComparison: ObservableObject {
     private var previous: Pair?
     private var started = false
     var canUndo: Bool { previous != nil }
+
+    /// An old sheet cannot commit after switching away and back, even
+    /// when the same two editors still contain byte-identical text.
+    func invalidateReview() { version += 1 }
 
     /// Seed the first visit only. Returning to Compare never discards edits.
     func prepare(original: String, revision: String) {

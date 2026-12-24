@@ -170,3 +170,50 @@ import Testing
     comparison.edit("Replaced", side: .original, replacingAll: true)
     #expect(comparison.pair.samples.isEmpty && comparison.pair.revision == original + "!")
 }
+
+@MainActor
+@Test func leavingAndReenteringCompareInvalidatesOldReviewActions() {
+    let workbench = WorkbenchModel()
+    workbench.select(.compare)
+    let snapshot = workbench.comparison.version
+    workbench.receiveSelection("New selection")
+    workbench.select(.compare)
+    workbench.acceptReview("Delayed action", from: snapshot)
+    #expect(workbench.mode == .compare && workbench.input == "New selection")
+    #expect(workbench.comparison.version != snapshot)
+    workbench.stop()
+}
+
+@MainActor
+@Test func uncommittedTextProtectsBothEditorsAndPreventsSendingOldInput() throws {
+    for mode in [WorkbenchModel.Mode.agent, .compare] {
+        let model = WorkbenchModel()
+        model.edit("Committed")
+        model.select(mode)
+        let editor = mode == .agent ? model.inputEditor : model.comparison.originalEditor
+        let scroll = NativeTextPane.makeScrollView()
+        let view = try #require(scroll.documentView as? NSTextView)
+        let coordinator = NativeTextPane.Coordinator()
+        coordinator.editor = editor
+        view.delegate = coordinator
+        editor.view = view
+        NativeTextPane(text: "Committed", monospaced: false, editor: editor)
+            .apply(to: scroll, coordinator: coordinator)
+        let end = NSRange(location: view.string.utf16.count, length: 0)
+        view.setMarkedText("pin", selectedRange: NSRange(location: 3, length: 0), replacementRange: end)
+        #expect(!model.readyForAction() && model.waitingForComposition)
+        model.select(.local)
+        model.receiveSelection("Unrelated")
+        model.compareHistory(original: "old", revision: "new")
+        let mock = MockTransport([])
+        model.run(agent: AIAgent.defaults[0], service: mock.provider(), session: mock.session)
+        #expect(!model.isRunning && mock.calls.isEmpty)
+        #expect(model.mode == mode && model.input == "Committed")
+        #expect(view.string == "Committedpin" && view.hasMarkedText())
+        view.insertText("拼", replacementRange: view.markedRange())
+        #expect(model.readyForAction() && !model.waitingForComposition)
+        NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+        #expect(editor.view == nil)
+        model.stop()
+    }
+}

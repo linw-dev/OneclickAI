@@ -16,7 +16,7 @@ struct WorkbenchView: View {
     @ViewState private var noClipboardText = false
     @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
-    @ViewState private var editor = NativeTextPane.Editor()
+    private var editor: NativeTextPane.Editor { model.inputEditor }
 
     private var agent: AIAgent? {
         let id = isDevice ? deviceAgentID : agentID
@@ -45,7 +45,7 @@ struct WorkbenchView: View {
         VStack(alignment: .leading, spacing: 18) {
             header
             if model.mode == .compare {
-                DraftComparisonView(model: model.comparison, accept: model.acceptReview)
+                DraftComparisonView(model: model.comparison, ready: model.readyForAction, accept: model.acceptReview)
             } else {
                 if isLocal {
                     tools
@@ -77,6 +77,11 @@ struct WorkbenchView: View {
         .task(id: model.mode) { await model.checkDeviceModel() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if isDevice && !model.isRunning { Task { await model.checkDeviceModel() } }
+        }
+        .task(id: model.waitingForComposition) {
+            guard model.waitingForComposition else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { model.dismissCompositionHint() }
         }
         .task(id: copied) {
             guard copied else { return }
@@ -112,7 +117,12 @@ struct WorkbenchView: View {
                 .frame(width: 50, height: 50)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(tr("文本工作台")).font(.system(size: 23, weight: .bold))
+                if model.waitingForComposition {
+                    Label(tr("请先完成输入法选字，再重试"), systemImage: "keyboard")
+                        .font(.headline).frame(height: 28)
+                } else {
+                    Text(tr("文本工作台")).font(.system(size: 23, weight: .bold))
+                }
                 Label {
                     Text(privacyHint).lineLimit(2).truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true).help(privacyHint)
@@ -197,6 +207,7 @@ struct WorkbenchView: View {
 
     private var sampleButton: some View {
         Button {
+            guard model.readyForAction() else { return }
             if model.showingExample || model.input.isEmpty { model.useExample() }
             else { confirmExample = true }
         } label: {
@@ -224,6 +235,7 @@ struct WorkbenchView: View {
                     .help(tr("恢复上一次操作前的原文"))
                 }
                 Button {
+                    guard model.readyForAction() else { return }
                     if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
                         model.replaceInput(with: text)
                         editor.focus()
@@ -360,6 +372,7 @@ struct WorkbenchView: View {
                     .disabled(!supported)
                 }
                 Button {
+                    guard model.readyForAction() else { return }
                     copied = PasteboardManager.shared.copy(model.result)
                     copyFailed = !copied
                 } label: {
@@ -425,12 +438,13 @@ struct WorkbenchView: View {
     }
 
     private func showIssue(_ issue: JSONIssue, removeComma: Bool = false) {
+        guard model.readyForAction() else { return }
         let input = model.input
         let generation = model.generation
         Task {
             guard let range = await issue.selection(in: input),
                   model.generation == generation, model.jsonIssue == issue,
-                  WorkbenchText.equal(model.input, input) else { return }
+                  WorkbenchText.equal(model.input, input), model.readyForAction() else { return }
             if removeComma && issue.reason == .trailingComma {
                 editor.removeComma(at: range, in: input)
             } else {
