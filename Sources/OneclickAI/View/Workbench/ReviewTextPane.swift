@@ -11,6 +11,7 @@ struct ReviewTextPane: NSViewRepresentable {
 
     @MainActor
     final class Coordinator {
+        var excluded = Set<Int>()
         var preview: DraftReview.Preview?
         var focusedRange: NSRange?
         var reveal: Int?
@@ -48,6 +49,26 @@ struct ReviewTextPane: NSViewRepresentable {
         apply(to: scroll, coordinator: context.coordinator)
     }
 
+    /// A choice can change just a few letters in a long draft. Keep the rest
+    /// of TextKit's layout if the surrounding bytes still match. A new draft,
+    /// merged graphemes or several choices at once can require a full redraw.
+    private func replaceOneEdit(in storage: NSTextStorage, coordinator: Coordinator) -> Bool {
+        guard let old = coordinator.preview, coordinator.monospaced == monospaced,
+              !old.text.isEmpty, !preview.text.isEmpty else { return false }
+        let changes = coordinator.excluded.symmetricDifference(excluded)
+        guard changes.count == 1, let index = changes.first,
+              old.ranges.indices.contains(index), preview.ranges.indices.contains(index),
+              storage.length == old.text.utf16.count else { return false }
+        let range = old.ranges[index]
+        guard let before = Range(range, in: old.text),
+              let after = Range(preview.ranges[index], in: preview.text),
+              old.text[..<before.lowerBound].utf8.elementsEqual(preview.text[..<after.lowerBound].utf8),
+              old.text[before.upperBound...].utf8.elementsEqual(preview.text[after.upperBound...].utf8)
+        else { return false }
+        storage.replaceCharacters(in: range, with: String(preview.text[after]))
+        return true
+    }
+
     func apply(to scroll: NSScrollView, coordinator: Coordinator) {
         guard let view = scroll.documentView as? NSTextView,
               let manager = view.layoutManager, let storage = view.textStorage else { return }
@@ -60,8 +81,11 @@ struct ReviewTextPane: NSViewRepresentable {
         }
         if changed {
             manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
-            NativeTextPane(text: preview.text, monospaced: monospaced, label: tr("采用后的文本"), pointSize: 14)
-                .apply(to: scroll)
+            if !replaceOneEdit(in: storage, coordinator: coordinator) {
+                NativeTextPane(text: preview.text, monospaced: monospaced, label: tr("采用后的文本"), pointSize: 14)
+                    .apply(to: scroll)
+            }
+            coordinator.excluded = excluded
             for (index, range) in preview.ranges.enumerated() where !excluded.contains(index) && range.length > 0 {
                 manager.addTemporaryAttribute(.backgroundColor, value: NSColor.systemGreen.withAlphaComponent(0.18),
                                               forCharacterRange: range)

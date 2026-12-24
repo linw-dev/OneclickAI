@@ -204,3 +204,78 @@ import Testing
         .apply(to: scroll, coordinator: coordinator)
     #expect(view.selectedRange() == selection && coordinator.undo.canUndo)
 }
+
+@MainActor
+@Test func undoOfOneCharacterInALongDocumentKeepsPreviewAndEditorInSync() async throws {
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    let text = "A🙂\n" + String(repeating: "Please send\nthe draft.\n\n", count: 1_000)
+    model.replaceInput(with: text)
+    let scroll = NativeTextPane.makeScrollView()
+    let coordinator = NativeTextPane.Coordinator()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    model.inputEditor.view = view
+    coordinator.editor = model.inputEditor
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    NativeTextPane(text: text, monospaced: false, editor: model.inputEditor, onEdit: model.edit)
+        .apply(to: scroll, coordinator: coordinator)
+    let change = NSRange(location: 1, length: 2)
+    view.setSelectedRange(change)
+    view.insertText("界", replacementRange: change)
+    view.breakUndoCoalescing()
+    let revised = model.input
+    #expect(revised.hasPrefix("A界\n") && coordinator.undo.canUndo)
+    coordinator.undo.undo()
+    #expect(view.string.utf8.elementsEqual(text.utf8) && model.input.utf8.elementsEqual(text.utf8))
+    try await waitForAppState { !model.isPreparing }
+    #expect(try model.result == TextTool.joinLines.apply(to: text))
+    coordinator.undo.redo()
+    #expect(view.string.utf8.elementsEqual(revised.utf8) && model.input.utf8.elementsEqual(revised.utf8))
+    try await waitForAppState { !model.isPreparing }
+    #expect(try model.result == TextTool.joinLines.apply(to: revised))
+}
+
+@MainActor
+@Test func reviewReplacesOneChoiceWithoutDroppingTheReadersSelection() async throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let manager = try #require(view.layoutManager)
+    let coordinator = ReviewTextPane.Coordinator()
+    let anchor = "👩🏽‍💻 document"
+    let text = "Old \(anchor)\nA new note.\nSee you at 15:30."
+    let revision = "Revised \(anchor)\nA note. 🙂\nSee you at 16:00."
+    let review = try await DraftReview.compare(text, revision)
+    var session = DraftReviewSession(try #require(review))
+    func update() {
+        ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
+                       reveal: session.reveal, monospaced: false).apply(to: scroll, coordinator: coordinator)
+        #expect(view.string.utf8.elementsEqual(session.preview.text.utf8))
+        for (i, range) in session.preview.ranges.enumerated() where range.length > 0 {
+            let mark = manager.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location,
+                                                  effectiveRange: nil)
+            #expect((mark == nil) == session.excluded.contains(i))
+        }
+    }
+    update()
+    view.setSelectedRange((revision as NSString).range(of: anchor))
+    for i in session.review.edits.indices {
+        session.choose(false, at: i)
+        update()
+        #expect(view.selectedRange() == (session.preview.text as NSString).range(of: anchor))
+    }
+    #expect(view.string == text)
+    session.undo()
+    update()
+    session.redo()
+    update()
+    session.chooseAll(true)
+    update()
+    // A new session can have the same number of choices. Verify both
+    // unchanged regions before reusing the previous document's layout.
+    let other = try await DraftReview.compare("Old café today", "New café today")
+    session = DraftReviewSession(try #require(other))
+    session.toggleFocused()
+    update()
+    #expect(view.string == "Old café today")
+}

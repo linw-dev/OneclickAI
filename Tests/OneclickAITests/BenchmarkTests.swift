@@ -200,6 +200,47 @@ func benchmarkTextKitEdit() throws {
     }
 }
 
+/// Time the TextKit update, including temporary highlights. The control
+/// performs the same full redraw used for a batch of choices. Neither side
+/// includes the initial comparison, scrolling or rendering a window.
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
+func benchmarkChoosingOneEdit() async throws {
+    for line in ["Please check the draft.\n", "这是第十个例子，请仔细审阅。\n", "↳ 👩🏽‍💻 café cafe\u{301}\r\n"] {
+        let text = String(repeating: line, count: 119_000 / 64 / line.utf8.count)
+        let original = String(repeating: "Starts at 15:00\n" + text, count: 64)
+        let revision = String(repeating: "Starts at 16:00\n" + text, count: 64)
+        let review = try await DraftReview.compare(original, revision)
+        var session = DraftReviewSession(try #require(review))
+        precondition(session.review.edits.count == 64)
+        let scroll = NativeTextPane.makeScrollView()
+        scroll.frame = NSRect(x: 0, y: 0, width: 440, height: 280)
+        let view = try #require(scroll.documentView as? NSTextView)
+        let coordinator = ReviewTextPane.Coordinator()
+        func render() {
+            ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
+                           reveal: session.reveal, monospaced: false).apply(to: scroll, coordinator: coordinator)
+        }
+        render()
+        var full = [UInt64](), single = [UInt64]()
+        for index in 0...11 {
+            for redraw in [index.isMultiple(of: 2), !index.isMultiple(of: 2)] {
+                session.toggleFocused()
+                if redraw { coordinator.preview = nil }
+                let start = DispatchTime.now().uptimeNanoseconds
+                render()
+                let duration = DispatchTime.now().uptimeNanoseconds - start
+                precondition(WorkbenchText.equal(WorkbenchText.snapshot(view.string), session.preview.text))
+                if index == 0 { continue }
+                if redraw { full.append(duration) } else { single.append(duration) }
+            }
+            session.move(.next)
+        }
+        print("Review \(original.utf8.count) bytes, 64 edits | TextKit update, median of 11 | "
+              + "full \(Double(full.sorted()[5]) / 1e6) ms | one choice \(Double(single.sorted()[5]) / 1e6) ms")
+    }
+}
+
 /// Both sides evaluate identical XPath selectors on identical bytes. The old
 /// workflow parsed a document for each field. The new parser lasts one reply.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))

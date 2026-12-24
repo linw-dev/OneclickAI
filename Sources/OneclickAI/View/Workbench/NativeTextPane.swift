@@ -142,7 +142,7 @@ struct NativeTextPane: NSViewRepresentable {
         let font = monospaced ? NSFont.monospacedSystemFont(ofSize: pointSize, weight: .regular)
                               : NSFont.systemFont(ofSize: pointSize)
         if view.font != font { view.font = font }
-        let previous = coordinator?.rendered ?? view.string
+        let previous = coordinator?.rendered ?? WorkbenchText.snapshot(view.string)
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
         guard !WorkbenchText.equal(previous, text) else { return }
