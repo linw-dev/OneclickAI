@@ -29,7 +29,7 @@ enum ModelCatalog {
               let rows = (object["data"] ?? object["models"]) as? [Any] else {
             throw AIServiceError.message(tr("无法识别模型列表，请手动输入模型 ID。"))
         }
-        var ids = Set<String>()
+        var ids = Set<String>(), ambiguous = Set<String>()
         for (index, row) in rows.enumerated() {
             if index & 0xff == 0 { try Task.checkCancellation() }
             guard let entry = row as? [String: Any],
@@ -37,9 +37,15 @@ enum ModelCatalog {
                   !id.isEmpty, id.utf8.count <= 512,
                   id.rangeOfCharacter(from: .controlCharacters) == nil,
                   id.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { continue }
-            ids.insert(id)
+            // The picker cannot distinguish canonically equivalent labels.
+            // Keep exact repeats once and never guess between different IDs.
+            let item = ids.insert(id)
+            if !item.inserted && !item.memberAfterInsert.utf8.elementsEqual(id.utf8) {
+                ambiguous.insert(id)
+            }
             guard ids.count <= 10_000 else { throw HTTPTransport.responseTooLarge }
         }
+        ids.subtract(ambiguous)
         guard !ids.isEmpty else {
             throw AIServiceError.message(tr("没有可用的模型 ID。请检查权限，或手动输入。"))
         }

@@ -67,6 +67,7 @@ struct ModelPicker: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(results, id: \.self) { model in
+                            let selected = model.utf8.elementsEqual(service.model.utf8)
                             Button {
                                 choose(model)
                             } label: {
@@ -74,7 +75,7 @@ struct ModelPicker: View {
                                     Text(model).lineLimit(2).truncationMode(.middle)
                                         .multilineTextAlignment(.leading)
                                     Spacer(minLength: 0)
-                                    if model == service.model {
+                                    if selected {
                                         Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                                     }
                                 }
@@ -83,7 +84,7 @@ struct ModelPicker: View {
                             }
                             .buttonStyle(.plain)
                             .help(model)
-                            .accessibilityAddTraits(model == service.model ? .isSelected : [])
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 }

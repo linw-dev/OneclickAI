@@ -62,6 +62,14 @@ import Testing
     #expect(throws: AIServiceError.self) { try ModelCatalog.identifiers(in: Data(count: ModelCatalog.byteLimit + 1)) }
 }
 
+@Test func catalogKeepsExactRepeatsButOmitsIndistinguishableModelIDs() throws {
+    let sample = #"{"data":[{"id":"café"},{"id":"cafe\u0301"},{"id":"x"},{"id":"x"},{"id":"a\u0302"}]}"#
+    let values = try ModelCatalog.identifiers(in: Data(sample.utf8))
+    #expect(values.map { Data($0.utf8) } == ["x", "a\u{302}"].sorted().map { Data($0.utf8) })
+    let onlyAmbiguous = #"{"data":[{"id":"cafe\u0301"},{"id":"café"}]}"#
+    #expect(throws: AIServiceError.self) { try ModelCatalog.identifiers(in: Data(onlyAmbiguous.utf8)) }
+}
+
 @Test(arguments: [301, 401, 404, 429, 503])
 func catalogRejectsErrorsWithoutRetryOrEcho(status: Int) async throws {
     let mock = MockTransport([.init(status, "hidden-provider-echo", holdOpen: true)])
