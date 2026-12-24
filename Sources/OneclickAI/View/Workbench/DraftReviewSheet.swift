@@ -115,7 +115,7 @@ struct DraftReviewSheet: View {
         .reviewPanel()
     }
 
-    private func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
+    func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
         let focused = state.focus == edit.id
         let offset = state.focusOffsets[edit.id]
         return HStack(alignment: .top, spacing: 6) {
@@ -209,6 +209,8 @@ struct DraftReviewSheet: View {
             Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(color)
                 .frame(width: 11)
                 .accessibilityLabel(proposed ? tr("修改后") : tr("修改前"))
+                // The checkmark marks kept text. Only the focused row is selected.
+                .accessibilityRemoveTraits(.isSelected)
             Group {
                 Text(verbatim: prefix).foregroundColor(.secondary)
                 + Text(verbatim: visible).fontWeight(.semibold)

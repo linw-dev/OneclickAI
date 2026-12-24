@@ -85,3 +85,27 @@ import Testing
     #expect(inserted.contains(tr("此处没有文本")) && inserted.contains(String(value.prefix(48)) + "…"))
     #expect(!inserted.contains("tail"))
 }
+
+@MainActor
+@Test func reviewOnlyFocusedRowReportsSelectedAfterKeepingOriginals() async throws {
+    let input = "Send by 15:00", result = "Share by 16:00"
+    let comparison = try await DraftReview.compare(input, result)
+    let review = try #require(comparison)
+    try #require(review.edits.count == 2)
+    var session = DraftReviewSession(review)
+    session.chooseAll(false)
+    let sheet = DraftReviewSheet(input: input, result: result, monospaced: false, useAsInput: { _ in })
+    for focus in review.edits.indices {
+        session.select(focus)
+        for edit in review.edits {
+            let row = sheet.choice(edit, state: session).frame(width: 340).environment(\.accessibilityEnabled, true)
+            let host = NSHostingView(rootView: row)
+            host.frame.size = host.fittingSize
+            host.layoutSubtreeIfNeeded()
+            let children = host.accessibilityChildren() ?? []
+            let button = try #require(children.first { ($0 as AnyObject).accessibilityRole?() == .button })
+            let selected = (button as AnyObject).isAccessibilitySelected?()
+            #expect(selected == (edit.id == focus))
+        }
+    }
+}
