@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
 
 /// An in-memory review of a completed draft. Shared text stays byte-for-byte
 /// intact. Every edit can independently keep the input or take the proposal.
@@ -73,6 +76,10 @@ public struct DraftReview: Sendable {
     public static func compare(_ input: String, _ result: String) async throws -> DraftReview? {
         guard supported(input, result) else { return nil }
         try Task.checkCancellation()
+        if identical(input, result) {
+            try Task.checkCancellation()
+            return DraftReview(edits: [], grouped: false, unchanged: [input[...]])
+        }
         var identifiers = [[UInt8]: Int]()
         let before = try tokens(input, identifiers: &identifiers)
         let after = try tokens(result, identifiers: &identifiers)
@@ -101,7 +108,8 @@ public struct DraftReview: Sendable {
                 ReviewDetails.inChange(original).union(ReviewDetails.inChange(proposed))
             ranges.append((original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details))
         }
-        for (i, j) in alignment.matches {
+        for (offset, (i, j)) in alignment.matches.enumerated() {
+            if offset.isMultiple(of: 1_024) { try Task.checkCancellation() }
             visit(before[i].range.lowerBound, after[j].range.lowerBound)
             left = before[i].range.upperBound
             right = after[j].range.upperBound
@@ -116,7 +124,8 @@ public struct DraftReview: Sendable {
         var cursor = input.startIndex
         var line = 1
         for index in stride(from: 0, to: ranges.count, by: size) {
-            let first = ranges[index], last = ranges[min(index + size, ranges.count) - 1]
+            let end = min(index + size, ranges.count)
+            let first = ranges[index], last = ranges[end - 1]
             let prefix = input[cursor..<first.0.lowerBound]
             let original = input[first.0.lowerBound..<last.0.upperBound]
             let proposed = result[first.1.lowerBound..<last.1.upperBound]
@@ -125,13 +134,26 @@ public struct DraftReview: Sendable {
             // Group only the signals from actual edits. An unchanged date
             // between two grouped whitespace edits needs no extra check.
             var details = ReviewDetails()
-            for change in ranges[index..<min(index + size, ranges.count)] { details.formUnion(change.2) }
+            for change in ranges[index..<end] { details.formUnion(change.2) }
             edits.append(Edit(id: edits.count, line: line, original: original, proposed: proposed, details: details))
-            line += original.lazy.filter(\.isNewline).count
+            if end < ranges.count { line += original.lazy.filter(\.isNewline).count }
             cursor = last.0.upperBound
         }
+        try Task.checkCancellation()
         shared.append(input[cursor...])
         return DraftReview(edits: edits, grouped: alignment.coarse || size > 1, unchanged: shared)
+    }
+
+    // Canonically equivalent spellings can have different UTF-8 bytes.
+    private static func identical(_ input: String, _ result: String) -> Bool {
+        var a = input, b = result
+        return a.withUTF8 { left in
+            b.withUTF8 { right in
+                guard left.count == right.count else { return false }
+                guard let p = left.baseAddress, let q = right.baseAddress else { return left.isEmpty }
+                return p == q || memcmp(p, q, left.count) == 0
+            }
+        }
     }
 
     private struct Token {
@@ -147,7 +169,8 @@ public struct DraftReview: Sendable {
         var cursor = text.startIndex
         let bytes = text.utf8
         let ascii = bytes.allSatisfy { $0 < 128 }
-        let links = bytes.contains(58) && text.contains("://")
+        // Dates and times often contain colons without a single URL.
+        let links = bytes.contains(58) && bytes.contains(47)
         func isWord(_ character: Character) -> Bool {
             guard let scalar = character.unicodeScalars.first, scalar.value < 0x2000 else { return false }
             return character.isLetter || character.isNumber || character == "_"

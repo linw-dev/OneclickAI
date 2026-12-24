@@ -114,12 +114,14 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
 }
 
 @Test func cancelledComparisonDoesNotReopenAnOldReview() async {
-    let task = Task {
-        while !Task.isCancelled { await Task.yield() }
-        return try await DraftReview.compare("draft", "proposal")
+    for result in ["proposal", "draft"] {
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return try await DraftReview.compare("draft", result)
+        }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
     }
-    task.cancel()
-    await #expect(throws: CancellationError.self) { _ = try await task.value }
 }
 
 @Test func reviewPreviewUsesExactUTF16RangesWithMixedDecisions() async throws {
@@ -189,5 +191,26 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
         #expect(!DraftReview.supported(input, proposal))
         let skipped = try await DraftReview.compare(input, proposal)
         #expect(skipped == nil)
+    }
+}
+
+@Test func reviewChecksEqualLengthSpellingsPastEmbeddedNULs() async throws {
+    let prefix = String(repeating: "🍵\r\n", count: 2_000) + "\u{0}"
+    let before = prefix + "e\u{301}\u{323}"
+    let after = prefix + "e\u{323}\u{301}"
+    #expect(before == after && before.utf8.count == after.utf8.count)
+    let unchanged = try await review(before, String(decoding: before.utf8, as: UTF8.self))
+    #expect(unchanged.edits.isEmpty && !unchanged.grouped)
+    let changed = try await review(before, after)
+    #expect(changed.edits.count == 1 && changed.edits.first?.line == 2_001)
+}
+
+@Test func reviewStopsLinksAtQuotesAndLineBreaks() async throws {
+    let old = "HTTPS://old.example/guide", new = "http://new.example/manual"
+    for separator in [" ", "\t", "\n", "\r\n", "\u{b}", "\u{c}", "<", ">", "\"", "`", "\u{a0}", "\u{2028}", "」"] {
+        let value = try await review(old + separator + "same", new + separator + "same")
+        #expect(value.edits.map(\.original) == [Substring(old)])
+        #expect(value.edits.map(\.proposed) == [Substring(new)])
+        #expect(value.edits.map(\.details) == [.link])
     }
 }

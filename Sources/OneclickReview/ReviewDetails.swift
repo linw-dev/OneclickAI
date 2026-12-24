@@ -17,7 +17,7 @@ public struct ReviewDetails: OptionSet, Sendable {
         if value.unicodeScalars.contains(where: isDigit) {
             result.insert(.number)
         }
-        if value.utf8.contains(58),
+        if value.utf8.contains(58), value.utf8.contains(47),
            value.range(of: "https://", options: .caseInsensitive) != nil ||
            value.range(of: "http://", options: .caseInsensitive) != nil {
             result.insert(.link)
@@ -47,9 +47,16 @@ public struct ReviewDetails: OptionSet, Sendable {
         else if prefix.starts(with: "http://".utf8, by: matches) { schemeLength = 7 }
         else { return nil }
         let link = tail.prefix { character in
+            // ASCII whitespace, double quotes, angle brackets and backticks.
+            if let byte = character.asciiValue {
+                switch byte {
+                case 9...13, 32, 34, 60, 62, 96: return false
+                default: return true
+                }
+            }
             guard !character.isWhitespace else { return false }
             switch character {
-            case "<", ">", "\"", "`", "“", "”", "‘", "’", "「", "」", "《", "》", "（", "）", "，", "。", "；", "！", "？", "、": return false
+            case "“", "”", "‘", "’", "「", "」", "《", "》", "（", "）", "，", "。", "；", "！", "？", "、": return false
             default: return true
             }
         }
