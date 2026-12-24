@@ -303,16 +303,19 @@ struct NativeTextPane: NSViewRepresentable {
             }
         }
         if !composing, let range = paragraphToShape, let manager = view.layoutManager {
-            // The caret can request partial layout *during* a replacement.
-            // Keep this paragraph contiguous until its final fonts are set,
-            // then discard early batches before restoring incremental layout.
-            let incremental = manager.allowsNonContiguousLayout
-            manager.allowsNonContiguousLayout = false
-            defer { manager.allowsNonContiguousLayout = incremental }
+            // A mounted pane can lay out the first batch while fonts are
+            // still changing, even for a read-only result without focus.
+            // Detached panes must wait for their actual width.
+            let mounted = view.window != nil && scroll.contentView.bounds.width > 0
+            let pauseIncremental = mounted && manager.allowsNonContiguousLayout
+            if pauseIncremental { manager.allowsNonContiguousLayout = false }
+            defer { if pauseIncremental { manager.allowsNonContiguousLayout = true } }
             replaceDraft()
             if view.textStorage?.length == range.length {
-                manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
-                manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+                if mounted {
+                    manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+                    manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+                }
                 manager.ensureGlyphs(forCharacterRange: range)
             }
         } else {

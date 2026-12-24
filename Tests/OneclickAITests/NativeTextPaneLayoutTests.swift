@@ -22,7 +22,8 @@ import Testing
     window.contentView = scroll
     window.setContentSize(area.size)
     scroll.layoutSubtreeIfNeeded()
-    #expect(!window.isVisible && view.visibleRect.origin == .zero)
+    #expect(!window.isVisible)
+    #expect(view.visibleRect.origin == .zero)
     #expect(view.usesFindBar && view.isSelectable && !view.isEditable)
 
     let end = NSRange(location: text.utf16.count - 2, length: 2)
@@ -83,18 +84,20 @@ private final class FocusedTextWindow: NSWindow {
     }
 }
 
+enum TextPaneMount: CaseIterable, Sendable { case detached, mounted, focused }
+
 @MainActor
-@Test(arguments: [false, true])
-func openingLongJSONShapesRepeatedEmojiConsistently(focused: Bool) throws {
+@Test(arguments: TextPaneMount.allCases, [false, true])
+func openingLongJSONShapesRepeatedEmojiConsistently(mount: TextPaneMount, editable: Bool) throws {
     let scroll = NativeTextPane.makeScrollView()
     let view = try #require(scroll.documentView as? NSTextView)
     let manager = try #require(view.layoutManager)
     let container = try #require(view.textContainer)
     let coordinator = NativeTextPane.Coordinator()
-    let editor = focused ? NativeTextPane.Editor() : nil
+    let editor = editable ? NativeTextPane.Editor() : nil
     let area = NSRect(x: 0, y: 0, width: 340, height: 320)
-    let window = focused ? FocusedTextWindow(contentRect: area, styleMask: .titled,
-                                           backing: .buffered, defer: false) : nil
+    let window = mount == .detached ? nil : FocusedTextWindow(contentRect: area, styleMask: .titled,
+                                                              backing: .buffered, defer: false)
     window?.isReleasedWhenClosed = false
     window?.active = true
     window?.contentView = scroll
@@ -126,10 +129,11 @@ func openingLongJSONShapesRepeatedEmojiConsistently(focused: Bool) throws {
     for (prior, next) in [("", text), ("中文 🧑🏾‍💻", text), (equalLength, text), (lines, text + "\r\n")] {
         NativeTextPane(text: prior, monospaced: true, inset: .zero, editor: editor)
             .apply(to: scroll, coordinator: coordinator)
-        if let window { try #require(window.makeFirstResponder(view)) }
+        if let window { try #require(window.makeFirstResponder(mount == .focused ? view : nil)) }
         NativeTextPane(text: next, monospaced: true, inset: .zero, editor: editor)
             .apply(to: scroll, coordinator: coordinator)
         #expect(manager.allowsNonContiguousLayout)
+        #expect(view.isEditable == editable)
         manager.ensureLayout(for: container)
         let reference = glyphs(0)
         try #require(!reference.isEmpty)
@@ -137,6 +141,6 @@ func openingLongJSONShapesRepeatedEmojiConsistently(focused: Bool) throws {
         let actual = mismatch.map(glyphs) ?? reference
         #expect(mismatch == nil, "Replaced \(prior.utf16.count) UTF-16 units with \(next.utf16.count), glyphs \(actual) vs \(reference)")
         #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), next))
-        if focused { #expect(window?.firstResponder === view) }
+        #expect((window?.firstResponder === view) == (mount == .focused))
     }
 }
