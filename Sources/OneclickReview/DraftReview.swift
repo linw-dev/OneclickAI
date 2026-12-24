@@ -447,11 +447,9 @@ public struct DraftReview: Sendable {
 
             // Include whitespace in the proof, even though it has no token.
             let left = x[i], right = y[i]
-            // A single changed component may belong to a whole size.
-            // Give the field alignment enough context for all three
-            // components, including repeated units and separators.
-            guard !ReviewDetails.mayContainSize(old[left.range], within: 160),
-                  !ReviewDetails.mayContainSize(new[right.range], within: 160) else { return nil }
+            // A single changed component can belong to a whole size.
+            guard !ReviewDetails.overlapsSize(old[left.range]),
+                  !ReviewDetails.overlapsSize(new[right.range]) else { return nil }
             guard old[..<left.range.lowerBound].utf8.elementsEqual(new[..<right.range.lowerBound].utf8),
                   old[left.range.upperBound...].utf8.elementsEqual(new[right.range.upperBound...].utf8)
             else { return nil }

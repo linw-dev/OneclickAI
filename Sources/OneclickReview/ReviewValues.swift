@@ -296,6 +296,16 @@ extension ReviewDetails {
             } else {
                 guard i > 0, hasUnit, repeated == nil || repeated == word,
                       unitBoundary(value[word.endIndex...]) else { return nil }
+                // A price followed by a multiplier (e.g. "$4 × 6 cm")
+                // must not be cut between the symbol and the price.
+                let prefix = dropTrailingSpace(value.base[..<value.startIndex])
+                if let c = prefix.last {
+                    if c.unicodeScalars.first?.properties.generalCategory == .currencySymbol { return nil }
+                    if c.isASCII, c.isUppercase {
+                        let code = prefix.utf8.suffix(3)
+                        if currencyCodes.contains(String(decoding: code, as: UTF8.self)) { return nil }
+                    } else if !c.isASCII && endsInCurrency(prefix) { return nil }
+                }
                 // “4 by 6 in April” may name a day or destination.
                 if spelled && repeated == nil && word == "in", tail.first?.isUppercase == true { return nil }
                 return value.startIndex..<word.endIndex

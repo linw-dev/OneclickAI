@@ -71,7 +71,8 @@ extension ReviewDetails {
             guard j + 1 == edits.count ||
                     (x.upperBound <= edits[j + 1].0.lowerBound && y.upperBound <= edits[j + 1].1.lowerBound)
             else { continue }
-            if numeric && i == j && x.upperBound >= first.0.upperBound && y.upperBound >= first.1.upperBound {
+            if numeric && i == j && x.lowerBound <= first.0.lowerBound && y.lowerBound <= first.1.lowerBound
+                && x.upperBound >= first.0.upperBound && y.upperBound >= first.1.upperBound {
                 continue
             }
             let last = edits[j]
@@ -104,11 +105,11 @@ extension ReviewDetails {
         let source: String
         let origin: String.Index
 
-        init?(_ edit: Substring) {
+        init?(_ edit: Substring, reach: Int = 128) {
             source = edit.base
             let bytes = source.utf8
-            var start = bytes[..<edit.startIndex].suffix(128).startIndex
-            var end = bytes[edit.endIndex...].prefix(128).endIndex
+            var start = bytes[..<edit.startIndex].suffix(reach).startIndex
+            var end = bytes[edit.endIndex...].prefix(reach).endIndex
             if start == bytes.startIndex && end == bytes.endIndex {
                 origin = start
                 local = edit
@@ -154,20 +155,32 @@ extension ReviewDetails {
     // measurements. The window already bounds all of this work.
     private static func changedSize(_ edit: Substring) -> Range<String.Index>? {
         let text = edit.base
-        let position = edit.startIndex
-        var count = 0
-        let left = text[..<position].suffix(60)
-        for i in text[left.startIndex...].indices {
-            if i > position { break }
+        let lower = text[..<edit.startIndex].suffix(60).startIndex
+        for i in text[lower...].indices {
+            if i > edit.startIndex { break }
             guard text[i].isNumber else { continue }
             if let last = text[..<i].last, isWord(last) || "./-".contains(last) { continue }
-            count += 1
-            if count > 8 { return nil }
-            if let size = dimension(text[i...]), size.upperBound > position {
+            if let size = dimension(text[i...]), size.upperBound > edit.startIndex {
+                if size.upperBound < edit.endIndex, !inChange(edit[size.upperBound...]).isEmpty { return nil }
                 return size
             }
         }
         return nil
+    }
+
+    // A nearby "by" or "x" need not be a measurement. Only a size
+    // intersecting the replacement can change its review boundaries.
+    // Three components, including repeated units, fit within 160 bytes.
+    static func overlapsSize(_ edit: Substring) -> Bool {
+        guard mayContainSize(edit, within: 160) else { return false }
+        guard edit.utf8.count <= 160, let window = Window(edit, reach: 192) else { return true }
+        let local = window.local, text = local.base
+        for i in text.indices {
+            if i >= local.endIndex { break }
+            guard isDigit(text.unicodeScalars[i]), text[..<i].last.map(isWord) != true else { continue }
+            if let size = dimension(text[i...]), size.upperBound > local.startIndex { return true }
+        }
+        return false
     }
 
     private static func labeledChange(_ a: Substring, _ b: Substring, numeric: Bool) -> ReviewFields.Pair? {
@@ -197,13 +210,18 @@ extension ReviewDetails {
     // A rate and the next words can be a single replacement, or the
     // changed label can start after shared text such as the first
     // character in “账户”. Only split off ordinary words when both
-    // amounts start the edit and each has a complete unit.
+    // amounts have a complete unit and the prefix or suffix is
+    // ordinary text separated from the value by a space.
     private static func changedAmounts(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
         func amount(_ edit: Substring) -> Value? {
-            guard let first = edit.prefix(8).firstIndex(where: { $0.unicodeScalars.first.map(isDigit) == true }) else { return nil }
+            guard let first = edit.prefix(30).firstIndex(where: { $0.unicodeScalars.first.map(isDigit) == true }) else { return nil }
             let part = edit.base[first...].prefix(25)
             guard let end = numberEnd(part), end < part.endIndex, let value = measurement(at: part[..<end]),
-                  value.range.lowerBound <= edit.startIndex, value.range.upperBound > end else { return nil }
+                  value.range.upperBound > end else { return nil }
+            if value.range.lowerBound > edit.startIndex {
+                let prefix = edit[..<value.range.lowerBound]
+                guard space(prefix.last), inChange(prefix).isEmpty, !prefix.contains(where: \.isNewline) else { return nil }
+            }
             if value.range.upperBound < edit.endIndex {
                 let rest = edit[value.range.upperBound...]
                 guard rest.first?.isWhitespace == true, inChange(rest).isEmpty else { return nil }
@@ -348,6 +366,8 @@ extension ReviewDetails {
         func continuesWithField(_ tail: Substring) -> Bool {
             // "9:30 AM 10:30" is ambiguous. A second explicit period
             // or complete written date resolves the first one.
+            if dimension(tail) != nil { return true }
+            guard !plain else { return false }
             if namedDate(near: tail) != nil { return true }
             var next = Clock(rest: tail)
             guard next.time(short: true) else { return false }
@@ -404,7 +424,7 @@ extension ReviewDetails {
                     if text[..<digits.startIndex].last.map({ isWord($0) || $0 == "." }) == true ||
                         after.first.map(isWord) == true || after.first == "@" || (plain && after.first == "\t") ||
                         (after.first == "." && after.dropFirst().first.map(isWord) == true) ||
-                        (field.first?.isNumber == true && (plain || !continuesWithField(field))) { continue }
+                        (field.first?.isNumber == true && !continuesWithField(field)) { continue }
                     return value(digits.startIndex, suffix.endIndex, tag)
                 }
             }

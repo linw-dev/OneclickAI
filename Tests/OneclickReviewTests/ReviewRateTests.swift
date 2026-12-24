@@ -126,3 +126,52 @@ private func reviewParts(
         #expect(preview.ranges.last == NSRange(location: (prefix + "From 18 " + pad).utf16.count, length: a.utf16.count))
     }
 }
+
+@Test func aSizeAfterAClockKeepsBothChoices() async throws {
+    for (a, b) in [("9:30 AM", "9:30 PM"), ("9 AM", "9 PM"), ("9:30 AM UTC", "9:30 PM EST")] {
+        try await reviewParts([a, "4 × 6 cm"], [b, "6 × 8 cm"], details: [.number, .number])
+    }
+    for (a, b) in [("$4", "€6"), ("USD 4", "EUR 6"), ("£ 4", "€ 6")] {
+        try await reviewParts([a, "6 cm"], [b, "8 cm"], details: [.number, .number], separator: " × ")
+    }
+}
+
+@Test func movingAMeasurementCannotDuplicateOrDeleteTheOtherValue() async throws {
+    for field in ["9:30 AM UTC", "2026-12-25", "Price $12.99", "2 × 3 cm", "https://a.invalid/x/4x6px.png"] {
+        for gap in [" ", ", ", " | ", "\t", "\r\n"] {
+            let a = field + gap + "4 × 6 cm", b = "6 × 8 cm" + gap + field
+            for (before, after) in [(a, b), (b, a)] {
+                let result = try await DraftReview.compare(before, after)
+                let review = try #require(result)
+                try #require(review.edits.count <= 6)
+                for mask in 0..<(1 << review.edits.count) {
+                    let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
+                    let preview = review.preview(rejecting: keep)
+                    #expect(preview.text.components(separatedBy: field).count == 2, "\(before) → \(after)")
+                    #expect(preview.text.utf8.elementsEqual(before.utf8) || preview.text.utf8.elementsEqual(after.utf8))
+                }
+            }
+        }
+    }
+}
+
+@Test func widthAndHeightStayTogetherEvenAfterManyUnrelatedNumbers() async throws {
+    for n in [495, 496, 513, 1200] {
+        let lead = " " + String(repeating: "a ", count: n) + "1 2 3 4 5 6 7 8 9 |"
+        let a = "Head" + lead + "4 × 6 cm| End", b = "Tail" + lead + "6 × 8 cm| Done"
+        for (x, y) in [(a, b), (b, a)] {
+            let result = try await DraftReview.compare(x, y)
+            let review = try #require(result)
+            try #require(review.edits.count == 3, "padding \(n)")
+            #expect(review.edits.map(\.details) == [[], .number, []])
+            let expected = x == a ? "Tail" + lead + "4 × 6 cm| Done" : "Head" + lead + "6 × 8 cm| End"
+            #expect(review.preview(rejecting: [1]).text == expected)
+        }
+    }
+}
+
+@Test func ordinaryWordsOnBothSidesOfARateRemainIndependent() async throws {
+    try await reviewParts(["Old", "12 requests/min", "done"], ["New", "21 requests/hour", "started"],
+                          details: [[], .number, []])
+    try await reviewParts(["Suggested pace", "36 km/h"], ["Safe speed", "10 m/s"], details: [[], .number])
+}

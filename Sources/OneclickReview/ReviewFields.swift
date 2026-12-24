@@ -153,6 +153,17 @@ enum ReviewFields {
         return cuts
     }
 
+    // Ignore a final comma or period when checking whether a full
+    // URL moved. Never change the actual bytes shown or retained.
+    private static func sameFact(_ a: Substring, _ x: Token, _ b: Substring, _ y: Token) -> Bool {
+        if x.id == y.id { return true }
+        guard isLink(a, x), isLink(b, y) else { return false }
+        func stem(_ url: Substring) -> Substring {
+            url.last == "." || url.last == "," ? ReviewDetails.withoutLast(url) : url
+        }
+        return stem(a[x.range]).utf8.elementsEqual(stem(b[y.range]).utf8)
+    }
+
     /// An unchanged time can move past a longer run of words, e.g.
     /// “at 09:00 in London” → “in London at 09:00”. Pair the deletion
     /// and insertion so neither the time nor the city is lost or repeated.
@@ -197,16 +208,7 @@ enum ReviewFields {
         }
         guard let old = facts(a, before), let new = facts(b, after), old.count == new.count else { return false }
         let pairs = zip(old, new)
-        // A final comma or period may belong to a URL. Pair the
-        // decisions without stripping any punctuation from either draft.
-        guard pairs.allSatisfy({ i, j in
-            if before[i].id == after[j].id { return true }
-            guard isLink(a, before[i]), isLink(b, after[j]) else { return false }
-            func stem(_ url: Substring) -> Substring {
-                url.last == "." || url.last == "," ? url.dropLast() : url
-            }
-            return stem(a[before[i].range]).utf8.elementsEqual(stem(b[after[j].range]).utf8)
-        }) else { return false }
+        guard pairs.allSatisfy({ sameFact(a, before[$0.0], b, after[$0.1]) }) else { return false }
         // When a link and a PIN change order, either may have been
         // chosen as the alignment anchor. Mark both parts of the swap.
         let reversed = old.count == 2 && (old[0] < old[1]) != (new[0] < new[1])
@@ -401,6 +403,51 @@ enum ReviewFields {
         let old = points(a, before)
         guard old.contains(where: \.inside) else { return nil }
         let new = points(b, after)
+        // An unchanged URL, price or time can trade places with the
+        // size. Separate deletion and insertion choices could omit
+        // that fact or duplicate it. Keep a short move together when
+        // the same surrounding values cross a size in the same order.
+        func moved() -> Bool {
+            guard max(a.utf8.count, b.utf8.count) <= 512 else { return false }
+            func spans(_ marks: [Point]) -> [Range<String.Index>] {
+                marks.indices.compactMap { i in
+                    marks[i].inside ? marks[i].gap.lowerBound..<marks[i + 1].gap.lowerBound : nil
+                }
+            }
+            let x = spans(old), y = spans(new)
+            guard x.count == y.count else { return false }
+            if x.count == 2 && (a[x[0]].utf8.elementsEqual(b[y[1]].utf8) ||
+                                a[x[1]].utf8.elementsEqual(b[y[0]].utf8)),
+               !a[x[0]].utf8.elementsEqual(b[y[0]].utf8), !a[x[1]].utf8.elementsEqual(b[y[1]].utf8) {
+                return true
+            }
+            func outside(_ text: Substring, _ tokens: [Token], _ sizes: [Range<String.Index>]) -> ([Token], [Int]) {
+                var slot = 0
+                var values = [Token](), positions = [Int]()
+                for word in tokens {
+                    let start = word.range.lowerBound
+                    while slot < sizes.count && start >= sizes[slot].upperBound { slot += 1 }
+                    if slot < sizes.count && sizes[slot].contains(start) { continue }
+                    if number(text, word) || isLink(text, word) {
+                        values.append(word)
+                        positions.append(slot)
+                    }
+                }
+                return (values, positions)
+            }
+            let l = outside(a, before, x), r = outside(b, after, y)
+            return l.1 != r.1 && l.0.count == r.0.count && zip(l.0, r.0).allSatisfy { sameFact(a, $0.0, b, $0.1) }
+        }
+        if moved() {
+            let n = min(before.count, after.count)
+            var prefix = 0, suffix = 0
+            while prefix < n && before[prefix].id == after[prefix].id { prefix += 1 }
+            while prefix + suffix < n && before[before.count - suffix - 1].id == after[after.count - suffix - 1].id {
+                suffix += 1
+            }
+            matches.removeAll { $0.0 >= prefix && $0.0 < before.count - suffix }
+            return []
+        }
         guard old.count == new.count else { return nil }
         var changed = false
         var cuts = [Pair]()
@@ -486,6 +533,10 @@ enum ReviewFields {
             var clock = ReviewDetails.Clock(rest: text[preceding])
             return clock.time(short: true) && clock.rest.isEmpty
         }
+        func currency(_ prefix: Substring) -> Bool {
+            if prefix.utf8.count == 3 && ReviewDetails.currencyCodes.contains(String(prefix)) { return true }
+            return prefix.unicodeScalars.first?.properties.generalCategory == .currencySymbol
+        }
         guard matches.contains(where: { x, y in
             x != y && (number(a, before[x]) || suffix(a, before, x) && suffix(b, after, y))
         }) else { return false }
@@ -502,7 +553,9 @@ enum ReviewFields {
                     // Each slot follows the same fixed label or column
                     // break. Equal word counts alone do not imply a table.
                     guard first.utf8.elementsEqual(second.utf8),
-                          before[i - 1].id == after[i - 1].id || first.contains(where: delimiter) else { return false }
+                          before[i - 1].id == after[i - 1].id || first.contains(where: delimiter)
+                            || (currency(a[before[i - 1].range]) && currency(b[after[i - 1].range]))
+                    else { return false }
                 }
                 changed += 1
             }
