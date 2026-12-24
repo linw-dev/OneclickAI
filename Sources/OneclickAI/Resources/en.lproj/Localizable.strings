@@ -912,7 +912,7 @@
 "所有标记处已保留原文" = "Original kept for all flagged edits";
 "标记处会整组恢复原文，按 ⌘Z 可一次撤销。" = "Restores whole flagged passages. Press ⌘Z to undo in one step.";
 "仅提示可能有改动的数字和链接，请自行核对。" = "Flags suggest numbers and links to check. Verify them yourself.";
-"核对 %lld 处" = "%lld flagged";
+"%lld 处标记" = "%lld flagged";
 "数字" = "Number";
 "链接" = "Link";
 "查看完整改动" = "Show full edit";

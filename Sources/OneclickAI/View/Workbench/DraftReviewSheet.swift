@@ -66,7 +66,7 @@ struct DraftReviewSheet: View {
                     Text(tr("仅提示可能有改动的数字和链接，请自行核对。"))
                     Text(tr("标记处会整组恢复原文，按 ⌘Z 可一次撤销。"))
                 } label: {
-                    Label(tr("核对 \(state.marked.count) 处"), systemImage: "flag")
+                    Label(tr("\(state.marked.count) 处标记"), systemImage: "flag")
                 }
                 .fixedSize()
                 .help(tr("仅提示可能有改动的数字和链接，请自行核对。"))
