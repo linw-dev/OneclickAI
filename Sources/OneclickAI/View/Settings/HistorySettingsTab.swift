@@ -59,6 +59,9 @@ struct HistorySettingsTab: View {
                     HistoryRecordDetailView(item: selected, open: { text in
                         appState.openSettings(.workbench)
                         SettingsWindowController.shared.receiveSelection(text)
+                    }, compare: {
+                        appState.openSettings(.workbench)
+                        SettingsWindowController.shared.compareHistory(selected)
                     }, onDelete: removeSelectedHistory)
                     .id(selected.id)
                     .disabled(searching)
@@ -165,6 +168,7 @@ private struct HistoryRow: View {
 private struct HistoryRecordDetailView: View {
     let item: HistoryRecord
     let open: (String) -> Void
+    let compare: () -> Void
     let onDelete: () -> Void
     @ViewState private var copied: Part?
     @ViewState private var copyFailed = false
@@ -238,6 +242,19 @@ private struct HistoryRecordDetailView: View {
                 }
                 .disabled(value.isEmpty)
             }
-        } header: { Text(label) }
+        } header: {
+            HStack {
+                Text(label)
+                if output {
+                    Spacer()
+                    Button(action: compare) {
+                        Label(tr("对比"), systemImage: "rectangle.split.2x1")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(item.sourceText.isEmpty || item.outputText.isEmpty)
+                    .help(tr("在本机对比这条记录的原文和结果，可撤销。"))
+                }
+            }
+        }
     }
 }

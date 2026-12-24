@@ -11,7 +11,7 @@ struct WorkbenchView: View {
     @ViewState private var serviceID: UUID?
     @ViewState private var copied = false
     @ViewState private var confirmExample = false
-    @ViewState private var reviewing = false
+    @ViewState private var review: WorkbenchModel.ResultReview?
     @ViewState private var noClipboardText = false
     @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
@@ -43,28 +43,32 @@ struct WorkbenchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            if isLocal {
-                tools
-            } else if agents.isDamaged {
-                HStack {
-                    Label(tr("无法读取 Agent 配置，已暂停调用。"), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                    Button(tr("打开设置")) { appState.openSettings(.agents) }
-                    Spacer()
-                }
-                .frame(height: 32)
+            if model.mode == .compare {
+                DraftComparisonView(model: model.comparison, accept: model.acceptReview)
             } else {
-                agentControls
+                if isLocal {
+                    tools
+                } else if agents.isDamaged {
+                    HStack {
+                        Label(tr("无法读取 Agent 配置，已暂停调用。"), systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                        Button(tr("打开设置")) { appState.openSettings(.agents) }
+                        Spacer()
+                    }
+                    .frame(height: 32)
+                } else {
+                    agentControls
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    inputPane
+                    output
+                }
+                setupRow
             }
-            HStack(alignment: .top, spacing: 14) {
-                inputPane
-                output
-            }
-            setupRow
         }
         .padding(22)
         .onChange(of: agent) { _ in
-            guard !isLocal else { return }
+            guard model.isAIMode else { return }
             if !isDevice && !services.contains(where: { $0.id == serviceID }) { serviceID = nil }
             model.refresh()
         }
@@ -78,13 +82,11 @@ struct WorkbenchView: View {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { copied = false }
         }
-        .onChange(of: model.result) { _ in
-            copied = false
-            reviewing = false
-        }
-        .sheet(isPresented: $reviewing) {
-            DraftReviewSheet(input: model.input, result: model.result, monospaced: isJSON) { value in
-                model.replaceInput(with: value)
+        .onChange(of: model.result) { _ in copied = false }
+        .onChange(of: model.generation) { _ in review = nil }
+        .sheet(item: $review) { request in
+            DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced) {
+                model.acceptResult($0, from: request)
             }
         }
         .onDisappear { model.stop() }
@@ -111,7 +113,8 @@ struct WorkbenchView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(tr("文本工作台")).font(.system(size: 23, weight: .bold))
                 Label {
-                    Text(privacyHint).lineLimit(1).truncationMode(.middle).help(privacyHint)
+                    Text(privacyHint).lineLimit(2).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true).help(privacyHint)
                 } icon: {
                     Image(systemName: privacyIcon)
                 }
@@ -121,17 +124,19 @@ struct WorkbenchView: View {
             Spacer(minLength: 0)
             Picker(tr("处理方式"), selection: Binding(get: { model.mode }, set: { model.select($0) })) {
                 Text(tr("本地工具")).tag(WorkbenchModel.Mode.local)
+                Text(tr("对比")).tag(WorkbenchModel.Mode.compare)
                 Text(tr("本机 AI")).tag(WorkbenchModel.Mode.onDevice)
                 Text(tr("供应商 AI")).tag(WorkbenchModel.Mode.agent)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 329)
+            .frame(width: InterfaceLanguage.current == .english ? 402 : 345)
             .controlSize(.large)
         }
     }
 
     private var privacyHint: String {
+        if model.mode == .compare { return tr("仅在本机对比，不联网，也不记录历史") }
         if isLocal { return tr("在本机实时处理，不联网，也不记录历史") }
         if isDevice { return tr("仅使用 Apple 本机模型，不转发给供应商") }
         guard let service else { return tr("选择供应商后即可使用，工作台不记录历史") }
@@ -143,7 +148,7 @@ struct WorkbenchView: View {
 
     private var privacyIcon: String {
         if isDevice { return "cpu" }
-        if isLocal { return "lock.fill" }
+        if isLocal || model.mode == .compare { return "lock.fill" }
         guard let service else { return "network" }
         return service.endpointURLString.lowercased().hasPrefix("http:") ? "lock.open" : "network"
     }
@@ -337,11 +342,10 @@ struct WorkbenchView: View {
                 }
                 .foregroundStyle(.secondary).monospacedDigit()
                 Spacer(minLength: 5)
-                if !model.isRunning && !model.isPreparing && !model.stopped && !model.result.isEmpty &&
-                    !WorkbenchText.equal(model.input, model.result) {
+                if model.hasCompletedChanges {
                     let supported = DraftReview.supported(model.input, model.result)
                     Button {
-                        reviewing = true
+                        review = model.reviewResult()
                     } label: {
                         ViewThatFits(in: .horizontal) {
                             Label(tr("审阅"), systemImage: "checklist").fixedSize()
@@ -461,7 +465,7 @@ struct WorkbenchView: View {
     }
 }
 
-private extension View {
+extension View {
     func workbenchPane(highlighted: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
         return background(Color(nsColor: .textBackgroundColor), in: shape)

@@ -37,9 +37,9 @@
 "本地工具" = "Tools";
 "本机 AI" = "On-device AI";
 "供应商 AI" = "Provider AI";
-"在本机实时处理，不联网，也不记录历史" = "Processed on this Mac. No network or history.";
-"仅使用 Apple 本机模型，不转发给供应商" = "Apple’s on-device model only. No provider requests.";
-"选择供应商后即可使用，工作台不记录历史" = "Choose a provider to run. No history is saved.";
+"在本机实时处理，不联网，也不记录历史" = "Offline on this Mac · No history saved";
+"仅使用 Apple 本机模型，不转发给供应商" = "Apple model · On this Mac only";
+"选择供应商后即可使用，工作台不记录历史" = "Choose a provider · No history saved";
 "尚未启用供应商" = "No providers enabled";
 "此 Agent 未选用任何供应商" = "No providers selected for this Agent";
 "配置供应商" = "Set up providers";
@@ -811,3 +811,29 @@
 "沿用显示字段" = "Use display field";
 "不检查" = "None";
 "打开本地预览" = "Open offline preview";
+
+/* Compare drafts */
+"对比" = "Compare";
+"仅在本机对比，不联网，也不记录历史" = "Offline on this Mac · No history saved";
+"请在周五的设计评审前，把旧版原型发给团队。\n\n会议定在 15:00，地点在一楼会议室。" = "Please send the draft before Friday’s design review.\n\nThe meeting starts at 15:00 in the studio.";
+"请在周五的设计评审前，将新版原型发给团队。\n\n会议定在 16:00，地点在一楼会议室。" = "Please share the prototype before Friday’s design review.\n\nThe meeting starts at 16:00 in the studio.";
+"原稿" = "Original";
+"修订稿" = "Revision";
+"交换两侧" = "Swap drafts";
+"清空两侧" = "Clear both";
+"恢复上一次操作前的两份草稿" = "Restore both previous drafts";
+"粘贴原稿" = "Paste original";
+"粘贴修订稿" = "Paste revision";
+"在这里输入原稿…" = "Type your original text here…";
+"在这里输入修订稿…" = "Type your revision here…";
+"%lld 字节" = "%lld bytes";
+"超出 128 KiB" = "Over 128 KiB";
+"用示例替换两份草稿？" = "Replace both drafts with the sample?";
+"审阅改动  ⇧⌘D" = "Review edits  ⇧⌘D";
+"在两侧输入或粘贴文本，再逐处审阅改动。" = "Type or paste text on both sides to review edits.";
+"每份草稿最多可审阅 128 KiB，请分段对比。" = "Review supports up to 128 KiB per draft. Try a shorter section.";
+"两份草稿完全相同。" = "The two drafts are identical.";
+"试试保留新措辞，同时把会议时间改回 15:00。" = "Try keeping the new wording and the original meeting time of 15:00.";
+"逐处选择要保留的改动，两份草稿都会保留。" = "Choose which edits to keep. Both drafts stay intact.";
+"1 字节" = "1 byte";
+"在本机对比这条记录的原文和结果，可撤销。" = "Compare this entry’s input and result offline. You can undo the import.";

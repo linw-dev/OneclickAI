@@ -141,3 +141,19 @@ func deviceModelHardwareCheck() async throws {
     #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     print("On-device generation completed with \(value.count) characters.")
 }
+
+@MainActor
+@Test func comparingDuringGenerationDoesNotPresentAnIncompleteDraft() async throws {
+    let device = TestDeviceModel(delay: .seconds(5))
+    let workbench = WorkbenchModel(deviceModel: device)
+    workbench.select(.onDevice)
+    workbench.edit("Original")
+    await workbench.checkDeviceModel()
+    workbench.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForAppState { workbench.result == "Some" }
+    #expect(workbench.reviewResult() == nil)
+    workbench.select(.compare)
+    #expect(!workbench.isRunning && workbench.comparison.pair.revision.isEmpty)
+    #expect(workbench.comparison.pair.original == "Original")
+    #expect(workbench.reviewResult() == nil)
+}

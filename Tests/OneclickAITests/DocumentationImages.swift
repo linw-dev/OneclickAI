@@ -78,12 +78,18 @@ func renderDocumentationImages() async throws {
     pipeline.setSteps([.cleanSpacing, .uniqueLines])
     try await capture(environment(WorkbenchView(model: pipeline)), name: "pipeline", width: 935, height: 490, dark: false)
     try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "compact", width: 790, height: 435, dark: false)
-    let draft = english
-        ? "Please send the draft before Friday’s design review.\n\nThe meeting starts at 3 pm in the studio."
-        : "请在周五的设计评审前，把旧版原型发给团队。\n\n会议定在下午三点。"
-    let proposal = english
-        ? "Please share the prototype before Friday’s design review.\n\nThe meeting starts at 4 pm in the studio."
-        : "请在周五的设计评审前，将新版原型发给团队。\n\n会议定在下午四点。"
+    let compare = WorkbenchModel()
+    compare.select(.compare)
+    let draft = compare.comparison.pair.original
+    let proposal = compare.comparison.pair.revision
+    let compareView = environment(WorkbenchView(model: compare))
+    try await capture(compareView, name: "drafts", width: 935, height: 490, dark: false)
+    try await capture(compareView, name: "drafts-dark", width: 935, height: 490, dark: true)
+    try await capture(compareView, name: "drafts-compact", width: 790, height: 435, dark: false)
+    compare.comparison.clear()
+    try await capture(compareView, name: "drafts-empty", width: 790, height: 435, dark: true)
+    compare.comparison.edit(String(repeating: "Example 🌿\n", count: 14_000), side: .original)
+    try await capture(compareView, name: "drafts-large", width: 790, height: 435, dark: false)
     for dark in [true, false] {
         let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false) { _ in }
         try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark)

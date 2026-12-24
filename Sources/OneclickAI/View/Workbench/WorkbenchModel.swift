@@ -4,7 +4,9 @@ import SwiftUI
 
 @MainActor
 final class WorkbenchModel: ObservableObject {
-    enum Mode: String, CaseIterable { case local, onDevice, agent }
+    enum Mode: String, CaseIterable { case local, compare, onDevice, agent }
+
+    let comparison = DraftComparison()
 
     @Published private(set) var mode = Mode.local
     @Published private(set) var steps: [TextTool] = [.joinLines]
@@ -24,13 +26,14 @@ final class WorkbenchModel: ObservableObject {
 
     var tool: TextTool { steps[0] }
     var canRestore: Bool { previousInput != nil }
-    var exceedsAgentLimit: Bool { mode != .local && inputCount == nil }
+    var isAIMode: Bool { mode == .agent || mode == .onDevice }
+    var exceedsAgentLimit: Bool { isAIMode && inputCount == nil }
     var command: String { "oneclick " + steps.map(\.rawValue).joined(separator: " ") }
     var canRunOnDevice: Bool { mode == .onDevice && deviceStatus == .available }
 
     private let deviceModel: any DeviceTextModel
     private var task: Task<Void, Never>?
-    private var generation = 0
+    private(set) var generation = 0
     private var statusCheck = 0
 
     init(deviceModel: any DeviceTextModel = AppleTextModel()) {
@@ -43,11 +46,54 @@ final class WorkbenchModel: ObservableObject {
 
     func select(_ next: Mode) {
         guard mode != next else { return }
-        mode = next
         statusCheck += 1
+        if next == .compare {
+            let complete = !isRunning && !isPreparing && !stopped && issue == nil
+            comparison.prepare(original: showingExample ? "" : input,
+                               revision: showingExample || !complete ? "" : result)
+            stop()
+            mode = .compare
+            return
+        }
+        mode = next
         if next == .onDevice { deviceStatus = .checking }
         if showingExample { input = example }
         refresh()
+    }
+
+    func compareHistory(original: String, revision: String) {
+        guard !original.isEmpty, !revision.isEmpty else { return }
+        comparison.replace(with: .init(original: original, revision: revision))
+        select(.compare)
+    }
+
+    /// Keep the exact source and generation together for the lifetime of
+    /// the sheet. Services can import another draft even during a review.
+    struct ResultReview: Identifiable {
+        let id: Int
+        let input: String
+        let result: String
+        let monospaced: Bool
+    }
+
+    var hasCompletedChanges: Bool {
+        mode != .compare && !isRunning && !isPreparing && !stopped && issue == nil
+            && !result.isEmpty && !WorkbenchText.equal(input, result)
+    }
+
+    func reviewResult() -> ResultReview? {
+        guard hasCompletedChanges && DraftReview.supported(input, result) else { return nil }
+        return ResultReview(id: generation, input: input, result: result, monospaced: mode == .local && tool == .formatJSON)
+    }
+
+    func acceptResult(_ text: String, from review: ResultReview) {
+        guard generation == review.id, hasCompletedChanges, !text.isEmpty else { return }
+        replaceInput(with: text)
+    }
+
+    func acceptReview(_ text: String, from version: Int) {
+        guard mode == .compare, version == comparison.version else { return }
+        receiveSelection(text)
     }
 
     func select(_ action: TextTool) { setSteps([action]) }
@@ -104,7 +150,7 @@ final class WorkbenchModel: ObservableObject {
         stopped = false
         issue = nil
         jsonIssue = nil
-        if mode != .local && SelectionPreprocessor.exceedsAgentLimit(input) {
+        if isAIMode && SelectionPreprocessor.exceedsAgentLimit(input) {
             inputCount = nil
             issue = SelectionPreprocessor.lengthWarning
             return

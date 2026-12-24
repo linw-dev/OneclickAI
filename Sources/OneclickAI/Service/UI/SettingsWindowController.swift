@@ -12,6 +12,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         workbench?.receiveSelection(text)
     }
 
+    func compareHistory(_ record: HistoryRecord) {
+        workbench?.compareHistory(original: record.sourceText, revision: record.outputText)
+    }
+
     private override init() {
         super.init()
 

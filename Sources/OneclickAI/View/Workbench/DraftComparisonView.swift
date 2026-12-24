@@ -1,0 +1,162 @@
+import SwiftUI
+
+struct DraftComparisonView: View {
+    @ObservedObject var model: DraftComparison
+    let accept: (String, Int) -> Void
+    @ViewState private var review: Request?
+    @ViewState private var confirmExample = false
+    @ViewState private var noText = false
+
+    private struct Request: Identifiable {
+        let id: Int
+        let pair: DraftComparison.Pair
+    }
+
+    var body: some View {
+        let status = model.pair.status
+        VStack(alignment: .leading, spacing: 18) {
+            toolbar
+            HStack(alignment: .top, spacing: 14) {
+                ComparisonEditor(model: model, side: .original, noText: $noText)
+                ComparisonEditor(model: model, side: .revision, noText: $noText)
+            }
+            HStack(spacing: 12) {
+                hint(for: status)
+                    .font(.callout)
+                    .foregroundStyle(status == .oversized ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button {
+                    guard model.pair.status == .ready else { return }
+                    review = Request(id: model.version, pair: model.pair)
+                } label: {
+                    Label(tr("审阅改动  ⇧⌘D"), systemImage: "checklist")
+                }
+                .accessibilityLabel(tr("审阅改动"))
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(status != .ready)
+            }
+        }
+        .sheet(item: $review) { request in
+            DraftReviewSheet(input: request.pair.original, result: request.pair.revision, monospaced: false) {
+                accept($0, request.id)
+            }
+        }
+        .onChange(of: model.version) { _ in review = nil }
+        .alert(tr("用示例替换两份草稿？"), isPresented: $confirmExample) {
+            Button(tr("使用示例"), role: .destructive) { model.loadSample() }
+            Button(tr("取消"), role: .cancel) {}
+        }
+        .alert(tr("剪贴板中没有可粘贴的文本"), isPresented: $noText) {
+            Button(tr("好"), role: .cancel) {}
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 16) {
+            Button(action: model.swap) {
+                Label(tr("交换两侧"), systemImage: "arrow.left.arrow.right")
+            }
+            .disabled(WorkbenchText.equal(model.pair.original, model.pair.revision))
+            Button(action: model.clear) {
+                Label(tr("清空两侧"), systemImage: "xmark.circle")
+            }
+            .disabled(model.pair.original.isEmpty && model.pair.revision.isEmpty)
+            if model.canUndo {
+                Button(action: model.undo) {
+                    Label(tr("撤销"), systemImage: "arrow.uturn.backward")
+                }
+                .help(tr("恢复上一次操作前的两份草稿"))
+            }
+            Spacer()
+            Button {
+                if model.pair.original.isEmpty && model.pair.revision.isEmpty { model.loadSample() }
+                else { confirmExample = true }
+            } label: {
+                Label(tr("载入示例"), systemImage: "doc.text")
+            }
+            .buttonStyle(.link)
+            .disabled(model.pair.isSample)
+        }
+        .buttonStyle(.borderless)
+        .frame(height: 32)
+    }
+
+    @ViewBuilder
+    private func hint(for status: DraftComparison.Status) -> some View {
+        switch status {
+        case .missing:
+            Label(tr("在两侧输入或粘贴文本，再逐处审阅改动。"), systemImage: "rectangle.split.2x1")
+        case .oversized:
+            Label(tr("每份草稿最多可审阅 128 KiB，请分段对比。"), systemImage: "exclamationmark.triangle")
+        case .identical:
+            Label(tr("两份草稿完全相同。"), systemImage: "checkmark.circle")
+        case .ready:
+            if model.pair.isSample {
+                Label(tr("试试保留新措辞，同时把会议时间改回 15:00。"), systemImage: "lightbulb")
+            } else {
+                Label(tr("逐处选择要保留的改动，两份草稿都会保留。"), systemImage: "checklist")
+            }
+        }
+    }
+}
+
+private struct ComparisonEditor: View {
+    @ObservedObject var model: DraftComparison
+    let side: DraftComparison.Side
+    @Binding var noText: Bool
+    @ViewState private var editor = NativeTextPane.Editor()
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let title = side == .original ? tr("原稿") : tr("修订稿")
+        let text = model.pair[side]
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Label(title, systemImage: side == .original ? "doc.plaintext" : "square.and.pencil")
+                    .font(.headline)
+                if model.pair.isSample { Text(tr("示例")).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button {
+                    if model.paste(from: .general, side: side) { editor.focus() } else { noText = true }
+                } label: {
+                    Label(tr("粘贴"), systemImage: "doc.on.clipboard")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(side == .original ? tr("粘贴原稿") : tr("粘贴修订稿"))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 46)
+            Divider()
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(side == .original ? tr("在这里输入原稿…") : tr("在这里输入修订稿…"))
+                        .font(.system(size: 15)).foregroundStyle(.secondary)
+                        .padding(.leading, 5).allowsHitTesting(false)
+                }
+                NativeTextPane(text: text, monospaced: false, label: title, inset: .zero, editor: editor) {
+                    model.edit($0, side: side)
+                }
+                .focused($focused)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 16)
+            Divider()
+            HStack {
+                Text(text.utf8.count == 1 ? tr("1 字节") : tr("\(text.utf8.count) 字节")).monospacedDigit()
+                Spacer()
+                if text.utf8.count > DraftReview.byteLimit {
+                    Label(tr("超出 128 KiB"), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.callout).foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .workbenchPane(highlighted: focused)
+    }
+}

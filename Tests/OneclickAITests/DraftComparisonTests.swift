@@ -1,0 +1,144 @@
+import AppKit
+import Testing
+@testable import OneclickAI
+
+@MainActor
+@Test func comparingTwoDraftsIsIndependentOfModelRouting() async throws {
+    let workbench = WorkbenchModel()
+    let mock = MockTransport([])
+    workbench.select(.compare)
+    let drafts = workbench.comparison
+    #expect(drafts.pair.isSample && drafts.pair.status == .ready)
+    drafts.edit("Confidential original", side: .original)
+    drafts.edit("Private revision", side: .revision)
+    workbench.run(agent: AIAgent.defaults[0], service: mock.provider(), session: mock.session)
+    workbench.runOnDevice(agent: AIAgent.defaults[0])
+    #expect(!workbench.isRunning && mock.calls.isEmpty)
+    workbench.select(.agent)
+    #expect(workbench.showingExample && workbench.input != drafts.pair.revision)
+    #expect(workbench.input != drafts.pair.original && workbench.result.isEmpty)
+    workbench.select(.compare)
+    #expect(drafts.pair.original == "Confidential original")
+    #expect(drafts.pair.revision == "Private revision")
+    #expect(!workbench.isRunning && mock.calls.isEmpty)
+}
+
+@MainActor
+@Test func firstComparisonUsesOnlyCompletedResultsAndNeverOverwritesLaterDrafts() async throws {
+    let workbench = WorkbenchModel()
+    workbench.edit("note\nline")
+    try await waitForAppState { workbench.result == "note line" }
+    workbench.select(.compare)
+    let drafts = workbench.comparison
+    #expect(drafts.pair.original == "note\nline" && drafts.pair.revision == "note line")
+    #expect(!drafts.pair.isSample)
+    drafts.edit("revision", side: .revision)
+    workbench.select(.local)
+    workbench.edit("something\nelse")
+    try await waitForAppState { workbench.result == "something else" }
+    workbench.select(.compare)
+    #expect(drafts.pair.original == "note\nline" && drafts.pair.revision == "revision")
+    let snapshot = drafts.version
+    workbench.acceptReview("edited", from: snapshot)
+    #expect(workbench.mode == .local && workbench.input == "edited")
+    workbench.restoreInput()
+    #expect(workbench.input == "something\nelse")
+    workbench.stop()
+}
+
+@MainActor
+@Test func comparisonCannotApplyAfterNewInputArrives() async throws {
+    let workbench = WorkbenchModel()
+    workbench.select(.compare)
+    let snapshot = workbench.comparison.version
+    workbench.comparison.edit("new draft", side: .original)
+    workbench.acceptReview("outdated", from: snapshot)
+    #expect(workbench.mode == .compare)
+    let next = workbench.comparison.version
+    workbench.receiveSelection("From Services")
+    workbench.acceptReview("outdated", from: next)
+    #expect(workbench.input == "From Services" && workbench.mode == .local)
+    workbench.stop()
+}
+
+@MainActor
+@Test func comparisonCommandUndoRestoresBothSidesWithoutMixingInSamples() throws {
+    let comparison = DraftComparison()
+    let clipboard = NSPasteboard.withUniqueName()
+    defer { clipboard.releaseGlobally() }
+    #expect(!comparison.paste(from: clipboard, side: .revision))
+    #expect(comparison.pair.isSample && !comparison.canUndo)
+    #expect(clipboard.setString("revision\r\n💡", forType: .string))
+    let stamp = clipboard.changeCount
+    #expect(comparison.paste(from: clipboard, side: .revision))
+    #expect(comparison.pair.original.isEmpty && !comparison.pair.isSample)
+    #expect(comparison.pair.revision == "revision\r\n💡" && clipboard.changeCount == stamp)
+    #expect(comparison.pair.status == .missing)
+    comparison.edit("input", side: .original)
+    #expect(!comparison.canUndo && comparison.pair.status == .ready)
+    comparison.swap()
+    #expect(comparison.pair.revision == "input" && comparison.pair.original == "revision\r\n💡")
+    comparison.undo()
+    #expect(comparison.pair.original == "input" && !comparison.canUndo)
+    comparison.loadSample()
+    #expect(comparison.pair.isSample)
+    comparison.undo()
+    #expect(comparison.pair.original == "input" && comparison.pair.revision == "revision\r\n💡")
+    comparison.clear()
+    #expect(comparison.pair.status == .missing && comparison.pair.revision.isEmpty)
+    comparison.undo()
+    #expect(comparison.pair.revision == "revision\r\n💡")
+}
+
+@MainActor
+@Test func comparisonUsesExactByteLimitsAndSpelling() {
+    let model = DraftComparison()
+    model.edit("e\u{301}", side: .original)
+    model.edit("é", side: .revision)
+    #expect(model.pair.status == .ready)
+    model.edit("é", side: .original)
+    #expect(model.pair.status == .identical)
+    let maximum = String(repeating: "🌿", count: DraftReview.byteLimit / 4)
+    model.edit(maximum, side: .original)
+    #expect(model.pair.status == .ready)
+    model.edit(maximum + "x", side: .revision)
+    #expect(model.pair.status == .oversized)
+    #expect(model.pair.revision.utf8.count == DraftReview.byteLimit + 1)
+}
+
+@MainActor
+@Test func comparingHistoryPreservesTheOpenPairAndOriginalWorkbenchText() {
+    let workbench = WorkbenchModel()
+    workbench.edit("current input")
+    workbench.select(.compare)
+    workbench.comparison.edit("pending", side: .revision)
+    workbench.select(.agent)
+    workbench.compareHistory(original: "before", revision: "after")
+    #expect(workbench.mode == .compare && !workbench.isRunning)
+    #expect(workbench.comparison.pair.original == "before")
+    #expect(workbench.comparison.pair.revision == "after")
+    workbench.comparison.undo()
+    #expect(workbench.comparison.pair.original == "current input")
+    #expect(workbench.comparison.pair.revision == "pending")
+    #expect(workbench.input == "current input")
+    workbench.stop()
+}
+
+@MainActor
+@Test func resultReviewCannotReplaceASelectionWithTheSameOutput() async throws {
+    let workbench = WorkbenchModel()
+    workbench.select(.cleanSpacing)
+    workbench.edit("a  b")
+    try await waitForAppState { workbench.result == "a b" }
+    let request = try #require(workbench.reviewResult())
+    workbench.receiveSelection("  a b  ")
+    try await waitForAppState { workbench.result == "a b" }
+    workbench.acceptResult("old review", from: request)
+    #expect(workbench.input == "  a b  ")
+    let current = try #require(workbench.reviewResult())
+    workbench.acceptResult(current.result, from: current)
+    #expect(workbench.input == "a b")
+    workbench.restoreInput()
+    #expect(workbench.input == "  a b  ")
+    workbench.stop()
+}

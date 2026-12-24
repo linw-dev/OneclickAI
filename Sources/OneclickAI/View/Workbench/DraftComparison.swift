@@ -1,0 +1,92 @@
+import AppKit
+import SwiftUI
+
+/// Two independent, window-scoped editors. Neither a provider nor the local
+/// pipeline can read them. Only "Use as input" exports an accepted review.
+@MainActor
+final class DraftComparison: ObservableObject {
+    enum Side { case original, revision }
+    enum Status { case missing, oversized, identical, ready }
+
+    struct Pair {
+        var original: String
+        var revision: String
+        var isSample = false
+
+        static var sample: Self {
+            Self(
+                original: tr("请在周五的设计评审前，把旧版原型发给团队。\n\n会议定在 15:00，地点在一楼会议室。"),
+                revision: tr("请在周五的设计评审前，将新版原型发给团队。\n\n会议定在 16:00，地点在一楼会议室。"),
+                isSample: true
+            )
+        }
+
+        subscript(_ side: Side) -> String {
+            get { side == .original ? original : revision }
+            set {
+                if side == .original { original = newValue } else { revision = newValue }
+            }
+        }
+
+        var status: Status {
+            if !DraftReview.supported(original, revision) { return .oversized }
+            if original.isEmpty || revision.isEmpty { return .missing }
+            return WorkbenchText.equal(original, revision) ? .identical : .ready
+        }
+    }
+
+    @Published private(set) var pair = Pair.sample {
+        didSet { version += 1 }
+    }
+    private(set) var version = 0
+    private var previous: Pair?
+    private var started = false
+    var canUndo: Bool { previous != nil }
+
+    /// Seed the first visit only. Returning to Compare never discards edits.
+    func prepare(original: String, revision: String) {
+        guard !started else { return }
+        started = true
+        if !original.isEmpty || !revision.isEmpty {
+            pair = Pair(original: original, revision: revision)
+        }
+    }
+
+    func edit(_ text: String, side: Side) {
+        guard !WorkbenchText.equal(pair[side], text) else { return }
+        var value = pair
+        value[side] = text
+        value.isSample = false
+        // Keyboard edits belong to each editor's native undo manager.
+        previous = nil
+        started = true
+        pair = value
+    }
+
+    @discardableResult
+    func paste(from board: NSPasteboard, side: Side) -> Bool {
+        guard let text = board.string(forType: .string), !text.isEmpty else { return false }
+        var value = pair.isSample ? Pair(original: "", revision: "") : pair
+        value[side] = text
+        replace(with: value)
+        return true
+    }
+
+    func swap() { replace(with: Pair(original: pair.revision, revision: pair.original)) }
+    func clear() { replace(with: Pair(original: "", revision: "")) }
+    func loadSample() { replace(with: .sample) }
+
+    func undo() {
+        guard let previous else { return }
+        self.previous = nil
+        pair = previous
+    }
+
+    func replace(with value: Pair) {
+        guard pair.isSample != value.isSample || !WorkbenchText.equal(pair.original, value.original) ||
+                !WorkbenchText.equal(pair.revision, value.revision) else { return }
+        started = true
+        previous = pair
+        pair = value
+    }
+}
