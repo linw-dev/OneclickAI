@@ -183,6 +183,31 @@ extension ReviewDetails {
         return false
     }
 
+    // A building letter and a room number can be two independent
+    // edits on either side of 座. Require a complete address in both
+    // drafts, excluding identifiers, paths and adjacent fields.
+    private static func room(_ edit: Substring) -> Range<String.Index>? {
+        guard let at = edit.lastIndex(where: { $0.isASCII && $0.isUppercase }) else { return nil }
+        let text = edit.base
+        func boundary(_ c: Character?) -> Bool {
+            guard let c else { return true }
+            if c.isWhitespace || (0x3400...0x9fff).contains(c.unicodeScalars.first?.value ?? 0) { return true }
+            return c.isPunctuation && !"-_/\\@.#".contains(c)
+        }
+        var tail = text[text.index(after: at)...]
+        if let c = tail.first, "座栋棟幢".contains(c) { tail.removeFirst() }
+        else if tail.prefix(2) == "号楼" || tail.prefix(2) == "號樓" { tail = tail.dropFirst(2) }
+        else { return nil }
+        let digits = dropLeadingSpace(tail).prefix(6).prefix { $0.unicodeScalars.first.map(isDigit) == true }
+        guard (1...5).contains(digits.count), text[digits.endIndex...].first == "室" else { return nil }
+        let end = text.index(after: digits.endIndex)
+        let trailing = text[end...]
+        let stop = trailing.first == "." && trailing.dropFirst().first?.isWhitespace != false
+        guard end >= edit.endIndex, boundary(text[..<at].last), stop || boundary(trailing.first),
+              inChange(edit[..<at]).isEmpty else { return nil }
+        return at..<end
+    }
+
     private static func labeledChange(_ a: Substring, _ b: Substring, numeric: Bool) -> ReviewFields.Pair? {
         guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first, !first.isWhitespace else { return nil }
         if !numeric && !nearDigits(a) { return nil }
@@ -198,6 +223,8 @@ extension ReviewDetails {
         guard let left = Window(a), let right = Window(b) else { return nil }
         func pair() -> ReviewFields.Pair? {
             if size, let x = changedSize(left.local), let y = changedSize(right.local),
+               !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
+            if let x = room(left.local), let y = room(right.local),
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
             return numeric ? changedAmounts(left.local, right.local) : labels(left.local, right.local)
         }

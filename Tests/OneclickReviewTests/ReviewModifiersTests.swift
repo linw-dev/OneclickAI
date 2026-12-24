@@ -37,6 +37,35 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     try await checkLabel("9:30 AM", "9:30 PM", tail: " 12 July 2026")
 }
 
+@Test func aBuildingLetterAndRoomNumberAreOneChoice() async throws {
+    for (old, new) in [
+        ("B座305室", "C座218室"), ("A栋702室", "D栋702室"), ("B棟６０２室", "C棟２２０１室"),
+        ("A幢 101室", "D幢 203室"), ("A号楼701室", "F号楼404室"), ("H號樓904室", "B號樓904室")
+    ] {
+        try await checkLabel(old, new, lead: "📍\r\n地点为", tail: "。")
+    }
+    for (old, new) in [("B座305室", "C座218室"), ("C座218室", "B座305室")] {
+        let before = "排练是09:15。前往" + old + "，签到。"
+        let after = "排练是17:40。改至" + new + "，登记。"
+        let result = try await DraftReview.compare(before, after)
+        let review = try #require(result)
+        #expect(review.edits.map(\.details) == [.number, [], .number, []])
+        #expect(review.preview(rejecting: [0, 2]).text == "排练是09:15。改至" + old + "，登记。")
+        #expect(review.preview(rejecting: [2]).text == "排练是17:40。改至" + old + "，登记。")
+    }
+}
+
+@Test func roomLikeFileNamesAndIncompleteLabelsStayUnmarked() async throws {
+    for (lead, rest) in [
+        ("AB", "座305室"), ("dir/", "栋305室"), ("", "座305室.txt"), ("", "座305室/page"),
+        ("", "座305室@desk.invalid"), ("", "座\t305室"), ("", "座305份"), ("", "座3\n05室")
+    ] {
+        let result = try await DraftReview.compare(lead + "B" + rest, lead + "C" + rest)
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty })
+    }
+}
+
 @Test func unchangedAmountsStillExposeChangesOfScaleAndRate() async throws {
     for (old, new) in [
         ("1\u{202f}234,56 EUR", "1\u{202f}234,56 USD"), ("1\u{a0}000 mg", "1\u{a0}000 kg"),
