@@ -81,9 +81,9 @@ When a completed workflow returns two different values in the floating panel, sw
 <img src="images/zh/workflow-write.png" width="48%" alt="写回内容为周五下午三点">
 </details>
 
-Choose the floating panel as the completion action to review before writing. Automatic replace and append can update the editor before you see a result.
+Choose the floating panel as the completion action to review before writing. Automatic replace and append can update the editor before you see a result. If you see **Last edit unconfirmed**, check the editor before trying again. Switching fields only changes the preview and what you copy.
 
-需要先核对再写回时，请将完成动作设为浮窗显示。自动替换和自动增添可能在你看到结果之前就更新编辑器。
+需要先核对再写回时，请将完成动作设为浮窗显示。自动替换和自动增添可能在你看到结果之前就更新编辑器。看到**上次写回未确认**时，请先在原应用中核对再重试。切换字段只会改变预览和复制的内容。
 
 ## Live requests · 实际请求
 

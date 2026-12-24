@@ -11,18 +11,20 @@ final class TextReplacementService {
     private init() {}
 
     func applyResult(
-        _ resultText: String, mode: AIResultHandlingMode, snapshot: SelectionSnapshot, manual: Bool = false
-    ) async -> Bool {
+        _ resultText: String, mode: AIResultHandlingMode, snapshot: SelectionSnapshot,
+        manual: Bool = false, isCurrent: @MainActor () -> Bool = { true }
+    ) async -> WriteBackOutcome {
         guard mode != .showFloatingPanel, !isWriting, !Task.isCancelled,
-              resultText.contains(where: { !$0.isWhitespace }) else { return false }
+              resultText.contains(where: { !$0.isWhitespace }) else { return .notSent }
         isWriting = true
         defer { isWriting = false }
 
         if manual {
-            guard await FrontmostApplication.ensureActive(snapshot.application) else { return false }
+            guard await FrontmostApplication.ensureActive(snapshot.application) else { return .notSent }
         }
-        guard !Task.isCancelled, let originalElement = snapshot.focusedElement,
-              FrontmostApplication.isCurrent(snapshot.application) else { return false }
+        // Restoring focus can yield while the user closes the result or picks another answer.
+        guard !Task.isCancelled, isCurrent(), let originalElement = snapshot.focusedElement,
+              FrontmostApplication.isCurrent(snapshot.application) else { return .notSent }
         let replacement = mode == .appendAfterSelection
             ? Self.append(resultText, to: snapshot.rawText) : resultText
 
@@ -33,19 +35,22 @@ final class TextReplacementService {
         let direct = AXUIElementIsAttributeSettable(originalElement, attribute, &settable) == .success && settable.boolValue
         // Even a capabilities query can wait for the editor. Validate its
         // focus, selection and current text after that wait, just before use.
-        guard !Task.isCancelled, let element = accessibility.verifiedTarget(for: snapshot) else { return false }
+        guard !Task.isCancelled, let element = accessibility.verifiedTarget(for: snapshot),
+              isCurrent() else { return .notSent }
         if direct {
-            return AXUIElementSetAttributeValue(element, attribute, replacement as CFString) == .success
+            return .direct(AXUIElementSetAttributeValue(element, attribute, replacement as CFString))
         }
 
         guard let range = snapshot.selectedRange,
               let original = PasteboardManager.shared.capture(),
-              accessibility.verifiedTarget(for: snapshot) != nil,
-              await PasteboardManager.shared.paste(replacement, replacing: original, in: snapshot.application) else {
-            return false
+              accessibility.verifiedTarget(for: snapshot) != nil, isCurrent() else { return .notSent }
+        let dispatch = await PasteboardManager.shared.paste(
+            replacement, replacing: original, in: snapshot.application, isCurrent: isCurrent
+        )
+        return .paste(dispatch, expected: replacement) {
+            let inserted = CFRange(location: range.location, length: replacement.utf16.count)
+            return accessibility.stringForRange(of: element, range: inserted)
         }
-        let inserted = CFRange(location: range.location, length: replacement.utf16.count)
-        return accessibility.stringForRange(of: element, range: inserted)?.utf8.elementsEqual(replacement.utf8) == true
     }
 
     nonisolated static func append(_ result: String, to original: String) -> String {

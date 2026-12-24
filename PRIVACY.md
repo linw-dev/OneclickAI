@@ -14,7 +14,7 @@ OneclickAI runs on your Mac. This source tree contains no project-operated accou
 | Provider connection test | A single request with a fixed `ping` and fixed instruction, model and saved authentication goes to the configured endpoint. A call may be billable. |
 | Workbench → Provider AI | Only the chosen provider receives the processed input, Agent prompt, effective model parameters and configured authentication. Run explicitly with the button or ⌘↩. Retries and compatibility attempts can resend the input to the same provider. |
 | Cross-app Agent | The same fields go to the included providers. Sequential fallback may contact multiple providers. Parallel review schedules all distinct configurations, with 2–4 requests in flight. Retries and compatibility attempts may send the input again. |
-| Floating result | **Compare** opens the original and proposed write-back in the local workbench without calling a service. Changing the Agent requests a new result for the original input and updates the preferred Agent for that app. A follow-up sends the processed original, current output and new instruction to eligible providers. |
+| Floating result | **Compare** opens the original and proposed write-back in the local workbench without calling a service. Changing the Agent requests a new result for the original input and updates the preferred Agent for that app. A follow-up sends the processed original, chosen output and new instruction to eligible providers. After a failed follow-up, retry uses the last successful output and your new instruction. |
 | HTTP workflow | The selected method, configured headers and rendered body go to the specified URL. Templates can include raw or processed text, language, segments, app name and bundle ID, workflow metadata and explicit full-text references. |
 | Workflow example, offline preview and response replay | Use the test input for both selection and full text and a fictional app identity. No Keychain lookup or network request by the preview. In a saved workflow, choosing a field stores its path in preferences. |
 | Live workflow test | Sends one request with test input, the sample identity and saved headers. A remote action can incur charges, modify data or delete it. Only reuse responses you can safely display. |
@@ -25,7 +25,7 @@ Provider parameters use dot-separated paths such as `options.size`. OneclickAI t
 
 Cross-app actions check for a usable destination before attempting to read your selection. If the chosen workflow, eligible providers, selection mode or write-back mode changes during activation or capture, start again. These checks use local settings. A valid address does not guarantee a working credential or a trustworthy server. Once started, a request uses the settings captured for it.
 
-Cancellation stops pending work where possible. It cannot recall a request already received by a server. Network sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
+Closing the panel before a follow-up or Agent change starts discards the queued request. Cancellation stops pending work where possible. It cannot recall a request already received by a server. Network sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
 
 ## What is stored
 
@@ -34,6 +34,7 @@ Cancellation stops pending work where possible. It cannot recall a request alrea
 - **Unreadable settings.** A broken provider or workflow archive stays on disk. Duplicate credential owners or a legacy value alongside a saved reference can also cause this pause. The app leaves the affected category read-only and keeps local tools and the other category available. Check your app version and restore the affected settings from a trusted backup before reopening. Never post preferences, Keychain data or personal text in an issue.
 - **Preferences.** Interface language, favorite tool sequence (tool names only), app configuration, provider URLs and header prefixes, parameters, Agent prompts/icons, workflow URLs, header names, templates, mappings, accessibility-related choices, shortcut rules and managed app paths use `UserDefaults`. These fields have no application-level encryption. Keep secrets in the dedicated credential controls. Removing saved credentials locally does not revoke them with the issuing service. Removing the app alone may leave preferences and Keychain items behind.
 - **History** starts off on a new installation. Upgrades keep the existing setting. When enabled, the latest 100 successful cross-app Agent or workflow operations can include source and result, time, application and bundle ID, Agent or workflow, provider, language, automatic write-back status and notes. New follow-up notes omit the instruction. Older records may contain part of it.
+- **Automatic write confirmed** describes only the automatic action at completion. A “No” can also mean preview or an unconfirmed edit. New records distinguish blocked and unconfirmed automatic writes in Notes. Manual edits leave the record unchanged.
 - **Recording starts with the action.** Turning on history during a request leaves that request out. Pausing or clearing history prevents pending requests from adding records, even after recording resumes. Pausing retains existing records. Deleting a record does not remove a copy already opened in the workbench.
 - **Saving history.** At 1 MiB of text across the archive, new entries appear immediately while the app encodes the latest history in the background. A crash or force quit can lose pending changes. Pausing, deleting and quitting normally submit the latest changes to preferences before returning. Clearing removes the preference immediately. Earlier background work may briefly hold a copy in memory but cannot restore it. If encoding fails, the previous archive remains. Open History and choose **Retry save**.
 - **Drafts** stay in memory for the workbench window session, including the comparison pair and a previous state for restoring edits. Closing the window discards those drafts. The review choices, test inputs, sample responses and fetched model list are transient. Saving a workflow or choosing a model saves the configuration, including any field names or model ID. Keep secrets out of these names.
@@ -44,7 +45,9 @@ Cancellation stops pending work where possible. It cannot recall a request alrea
 
 The CLI and libraries require none of these permissions. Standard macOS Services can import selected text from a participating app without Accessibility. Opening the menu or choosing **Compare drafts** does not read a selection. The menu’s local tools open in the workbench when OneclickAI lacks Accessibility access or the menu cannot identify an external app. If a selection cannot be read, you can open the workbench and paste the text.
 
-A cross-app action uses Accessibility to read the selection and optionally expand a caret to a line or paragraph. The focused value may be read for that expansion, an unavailable range lookup, verification or an explicit `selection.fullText` / `selection.fullJSON` template. The general `selection` placeholder alone does not request the document. Write-back rechecks the focused editor and original text. Secure input or unsupported editors may prevent it. If a write cannot be confirmed, inspect the target before trying again.
+A cross-app action uses Accessibility to read the selection and optionally expand a caret to a line or paragraph. The focused value may be read for that expansion, an unavailable range lookup, verification or an explicit `selection.fullText` / `selection.fullJSON` template. The general `selection` placeholder alone does not request the document. Write-back rechecks the focused editor and original text. Secure input or unsupported editors may prevent it.
+
+**No edit sent** means the current attempt stopped before issuing an editor command. **Last edit unconfirmed** means a command was issued and the change may already be present. A blocked retry keeps this warning. Check the editor before retrying. Direct writes rely on an Accessibility success response. For a paste, confirmation also requires clipboard restoration and an exact match when reading back the inserted text. These messages describe the editor action only. A provider or workflow may already have received a request.
 
 Copy/paste fallback can briefly put text on the system clipboard. The app skips fallback if it cannot snapshot the previous clipboard, including concealed or transient items and snapshots larger than 16 MiB. Its own temporary paste and restoration use the current Mac only. The source app controls what a simulated Copy puts on the clipboard. A changed or ambiguous clipboard can prevent restoration. Clipboard managers may retain copies. Prefer the workbench for sensitive data.
 
@@ -68,7 +71,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 | 测试供应商连接 | 仅向当前地址发送一次固定的 `ping`、固定指令、模型名及已保存的鉴权信息，可能计费 |
 | 工作台 → 供应商 AI | 手动运行后，只向当前选中的一个服务发送处理后的输入、Agent 提示词、实际模型参数和鉴权信息。重试或兼容性尝试可能向同一供应商再次发送输入 |
 | 跨应用 Agent | 顺序回退可能联系多个供应商。并发比较会调度全部符合条件的不同配置，同时最多 2 到 4 个。重试或兼容性降级可能再次发送同一内容 |
-| 浮窗结果 | “对比”把原文和拟写回内容送到本地工作台，不发请求。切换 Agent 会用原文重新请求并更新该应用的首选 Agent。追问会向符合条件的供应商发送处理后的原文、当前结果和新指令 |
+| 浮窗结果 | “对比”把原文和拟写回内容送到本地工作台，不发请求。切换 Agent 会用原文重新请求并更新该应用的首选 Agent。追问会向符合条件的供应商发送处理后的原文、已采用的结果和新指令。追问失败后重试时，会沿用上次成功的结果和新输入的要求 |
 | HTTP 工作流 | 指定地址收到所选方法、请求头和渲染后的请求体。模板可引用原文、处理后文本、语言、分段、应用名称、Bundle ID、工作流信息以及明确引用的全文或字段 |
 | 工作流示例、本地预览、复用响应 | 测试文本代替选区和全文，使用虚构的应用身份。预览本身不访问钥匙串、不联网。在已保存的工作流中选择字段会保存路径 |
 | 实际请求 | 使用测试文本、示例应用身份和已保存的请求头发送一次请求。服务端可能产生费用、修改或删除数据。复用响应前请确认内容可安全显示 |
@@ -79,7 +82,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 跨应用处理会先检查目标配置，再尝试读取选区。恢复焦点或读取选区时，如果工作流、可用供应商、选区方式或写回方式发生变化，本次操作会停止，需要重新触发。检查只用本地配置，地址有效并不代表凭据可用或服务可信。请求开始后使用本次确定的配置。
 
-取消无法收回服务器已收到的请求。网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
+追问或切换 Agent 的请求开始前关闭浮窗，会丢弃排队中的请求。取消无法收回服务器已收到的请求。网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
 
 ## 哪些数据保存在本机
 
@@ -88,6 +91,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 - **配置读取失败**。供应商或工作流存档损坏、凭据归属重复、同一行同时有旧明文和已保存凭据引用时，应用会保留原存档，暂停使用和编辑受影响的那类配置。本地工具和另一类配置仍可用。请核对应用版本，从可信备份恢复受影响的配置后重新打开。请勿在公开反馈中附上偏好设置、钥匙串数据或个人原文。
 - **偏好设置**。界面语言、收藏的工具组合（仅含工具名称）、URL、鉴权前缀、模型参数、Agent 提示词和图标、工作流请求头名称、模板和映射、权限相关偏好、快捷键、应用规则及受管理应用路径均保存在 `UserDefaults`。这些字段没有应用层加密，请勿放入密钥。本机移除凭据不会使服务端密钥失效。仅删除应用也可能留下偏好设置和钥匙串项目。
 - **历史记录**在新安装时默认关闭，升级沿用已有设置。开启后最多保存最近 100 次跨应用 Agent 或工作流成功记录，可能包含原文、结果、时间、应用和 Bundle ID、Agent 或工作流、供应商、语言、自动写回状态和备注。新版追问备注不再保存指令片段，旧记录可能含有。
+- **已确认自动写回**只说明完成时的自动操作。“否”也可能是仅预览或写回未确认。新记录会在备注中区分自动写回未发起和已发起但未确认。之后手动写回不会改动记录。
 - **记录时机由触发操作时的开关决定。** 请求途中开启历史不会补记当前操作。暂停或清空会阻止已有请求再写入，即使随后恢复记录也一样。暂停后旧记录仍在，删除记录也不会清除已经打开到工作台的副本。
 - **历史保存**。历史文本总量达到 1 MiB 后，新增条目会先在界面显示，应用在后台编码最新的记录。崩溃或强制退出可能丢失尚未提交的更改。暂停、删除或正常退出时，应用会同步向偏好设置提交最新变更。清空会立即移除对应的偏好项。已启动的编码工作可能暂时持有内存副本，但无法恢复已清空的历史。编码失败时，旧记录仍在，可到历史页面点**重试保存**。
 - **草稿**包括工作台正文、对比中的两份稿件及可恢复的上一次状态，保存在本次窗口的内存中。关闭窗口会丢弃草稿。审阅选择、测试文本、示例响应和查询到的模型列表仅临时保留。保存的工作流路径和选中的模型 ID 会写入设置，请勿把敏感信息作为字段名。
@@ -98,7 +102,9 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 命令行和 Swift 库无需以下权限。支持 macOS 服务的应用可以把选区导入工作台，无需授予辅助功能权限。仅打开菜单或选择对比草稿不会读取选区。未授予辅助功能权限或菜单未识别到外部应用时，菜单中的本地工具直接打开工作台。无法读取选区时，可以打开工作台手动粘贴。
 
-跨应用操作通过辅助功能读取选中文字，按需扩展当前行或段落。扩展选区、按范围读取失败、写回校验或明确引用 `selection.fullText` / `selection.fullJSON` 时可能读取焦点输入框全文。仅引用 `selection` 不请求全文。写回前会重新核对焦点输入框和原选区。安全输入和部分编辑器会阻止这些操作。无法确认是否写回时，请先检查原文再重试。
+跨应用操作通过辅助功能读取选中文字，按需扩展当前行或段落。扩展选区、按范围读取失败、写回校验或明确引用 `selection.fullText` / `selection.fullJSON` 时可能读取焦点输入框全文。仅引用 `selection` 不请求全文。写回前会重新核对焦点输入框和原选区。安全输入和部分编辑器会阻止这些操作。
+
+**未发起写回**表示本次没有向编辑器发出写入命令。**上次写回未确认**表示已经发出命令，原文可能已变更，请先核对再重试。重试被拦截时会保留该提示。直接写入以辅助功能返回成功为准。通过粘贴写入时，还须成功恢复剪贴板并读回完全匹配的文本才能确认。这些提示仅指编辑器操作，供应商或工作流可能已收到请求。
 
 复制或粘贴回退可能将文本短暂放入系统剪贴板。原剪贴板无法完整备份、含隐藏或临时标记、备份超过 16 MiB 时，应用会跳过回退。应用写入的临时粘贴内容及恢复的备份只限本机，模拟复制时的行为由来源应用决定。剪贴板又被修改或复制来源无法判断时，原内容可能无法恢复。其他程序仍可能保留临时文本。敏感内容建议使用工作台本地工具。
 

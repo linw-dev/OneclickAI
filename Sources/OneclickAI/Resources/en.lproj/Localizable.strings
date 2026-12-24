@@ -95,8 +95,10 @@
 "本地处理 · 未发送到网络" = "Processed on this Mac · Offline";
 "回填替换" = "Replace";
 "增添" = "Append";
-"已写回原应用" = "Applied to the original app";
-"未能确认写回，请检查原文或复制结果" = "Couldn’t verify the change. Check the original or copy the result.";
+"上次写回已确认" = "Last edit confirmed";
+"本次未发起写回，请检查选区或复制结果" = "No edit sent. Check your selection or copy.";
+"上次写回未确认，请先核对原文" = "Last edit unconfirmed. Check the original.";
+"已确认自动写回" = "Automatic write confirmed";
 "已取消当前处理" = "Cancelled";
 "该选中文本已被忽略" = "This selection was skipped.";
 "指定的工作流不存在，请前往工作流页检查配置" = "This workflow no longer exists. Check Workflows in Settings.";
@@ -149,7 +151,7 @@
 "已根据补充说明更新浮窗结果" = "Updated the result in the floating panel";
 "浮窗修订" = "Follow-up";
 "%@ · 修订失败" = "%@ · Revision failed";
-"输入新的修改说明后可再次尝试" = "Enter new instructions to try again";
+"基于上次结果重试，请输入新要求…" = "Retry from the last result with new instructions…";
 "原始文本：\n%@\n\n当前生成结果：\n%@\n\n用户补充要求：\n%@\n\n请严格根据“用户补充要求”修改“当前生成结果”，必要时回看“原始文本”校正事实与表达。只输出修改后的最终结果，不要附加解释。" = "Original text\n%@\n\nCurrent result\n%@\n\nAdditional instructions\n%@\n\nRevise the current result according to the additional instructions. Consult the original text to check facts and wording as needed. Return only the revised result.";
 
 /* Models and actions */

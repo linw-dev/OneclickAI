@@ -103,10 +103,10 @@ func ambiguousClipboardChangesAreNeitherSubmittedNorOverwritten(_ scenario: Stri
     }
     cancelled.cancel()
     let attempted = await cancelled.value
-    #expect(!attempted && !sent && board.changeCount == snapshot.changeCount)
+    #expect(attempted == .notPosted && !sent && board.changeCount == snapshot.changeCount)
 
     let blocked = await manager.paste("Blocked", replacing: snapshot) { false }
-    #expect(!blocked && board.string(forType: .string) == "Original")
+    #expect(blocked == .notPosted && board.string(forType: .string) == "Original")
 
     for anotherCopy in [false, true] {
         let previous = try #require(manager.capture())
@@ -122,10 +122,10 @@ func ambiguousClipboardChangesAreNeitherSubmittedNorOverwritten(_ scenario: Stri
                 return true
             }
         }
-        let restored = await pending.value
+        let dispatch = await pending.value
         let start = try #require(afterSend)
         #expect(start.duration(to: .now) >= .milliseconds(200))
-        #expect(restored == !anotherCopy)
+        #expect(dispatch == .posted(clipboardRestored: !anotherCopy))
         #expect(board.string(forType: .string) == (anotherCopy ? "User copy" : "Original"))
     }
 }

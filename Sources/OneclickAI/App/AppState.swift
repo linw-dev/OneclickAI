@@ -298,11 +298,18 @@ final class AppState: ObservableObject {
 
     private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> (String) -> Void {
         { [weak self] text in
+            guard let target = self?.floatingPanel.writeTarget, !text.isEmpty else { return }
             Task { @MainActor [weak self] in
-                guard let self, !text.isEmpty else { return }
-                let applied = await self.replacementService.applyResult(text, mode: mode, snapshot: selection, manual: true)
-                self.lastStatusMessage = applied ? tr("已写回原应用") : tr("未能确认写回，请检查原文或复制结果")
-                self.floatingPanel.showHint(text: self.lastStatusMessage)
+                guard let self else { return }
+                let isCurrent: @MainActor () -> Bool = { self.floatingPanel.writeTarget == target }
+                guard isCurrent() else { return }
+                let outcome = await self.replacementService.applyResult(
+                    text, mode: mode, snapshot: selection, manual: true, isCurrent: isCurrent
+                )
+                guard isCurrent() else { return }
+                let feedback = self.floatingPanel.reportWriteBack(outcome)
+                self.lastStatusMessage = feedback.message
+                self.floatingPanel.showHint(text: feedback.message)
             }
         }
     }
@@ -311,13 +318,16 @@ final class AppState: ObservableObject {
         guard isProcessing else { return }
         currentProcessingCancellationRequested = true
         activeExecutionTask?.cancel()
+        lastStatusMessage = tr("已取消当前处理")
+        floatingPanel.hideProgress()
         floatingPanel.keepPartialResult()
     }
 
     private func finishCancellation() {
-        // Preserve a partial result explicitly kept by the user. A provider
-        // cancellation without a user action must also end the loading state.
-        if !currentProcessingCancellationRequested { floatingPanel.hideResult() }
+        // User-initiated cancellation already updated the UI. A newer manual
+        // write may have finished while the provider was winding down.
+        guard !currentProcessingCancellationRequested else { return }
+        floatingPanel.hideResult()
         lastStatusMessage = tr("已取消当前处理")
         floatingPanel.hideProgress()
     }
@@ -383,10 +393,10 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
             let executionResult = executionBundle.primary
 
-            let autoApplied = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
+            let outcome = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
             guard !currentProcessingCancellationRequested else { return }
 
-            lastStatusMessage = statusMessage(for: resultHandlingMode, autoApplied: autoApplied)
+            lastStatusMessage = statusMessage(for: resultHandlingMode, outcome: outcome)
             recorder?.add(
                 .init(
                     id: UUID(),
@@ -398,9 +408,10 @@ final class AppState: ObservableObject {
                     sourceText: selection.rawText,
                     outputText: executionResult.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionResult.displayText : executionResult.applyText,
                     detectedLanguage: selection.processed.detectedLanguage,
-                    autoApplied: autoApplied,
+                    autoApplied: outcome == .confirmed,
                     notes: [
                         tr("完成动作：\(resultHandlingMode.displayName)"),
+                        resultHandlingMode != .showFloatingPanel && outcome != .confirmed ? outcome.message : nil,
                         selection.autoSelectedMode.map { tr("已自动选中\($0.displayName)") },
                         selection.processed.wasNormalized ? tr("已执行驼峰/下划线拆分") : nil,
                     ]
@@ -408,13 +419,13 @@ final class AppState: ObservableObject {
                     .joined(separator: " · ")
                 )
             )
-            if resultHandlingMode == .showFloatingPanel || !autoApplied {
+            if outcome != .confirmed {
                 floatingPanel.showResult(
                     model: resultPanelModel(
                         agent: agent,
                         executionBundle: executionBundle,
                         handlingMode: resultHandlingMode,
-                        autoApplied: autoApplied,
+                        writeBack: resultHandlingMode == .showFloatingPanel ? nil : outcome,
                         selection: selection
                     ),
                     anchorRect: selection.preferredResultWindowAnchorBounds,
@@ -520,10 +531,10 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
             let executionResult = executionBundle.primary
 
-            let autoApplied = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
+            let outcome = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
             guard !currentProcessingCancellationRequested else { return }
 
-            lastStatusMessage = statusMessage(for: resultHandlingMode, autoApplied: autoApplied)
+            lastStatusMessage = statusMessage(for: resultHandlingMode, outcome: outcome)
             recorder?.add(
                 .init(
                     id: UUID(),
@@ -535,10 +546,11 @@ final class AppState: ObservableObject {
                     sourceText: selection.rawText,
                     outputText: executionResult.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionResult.displayText : executionResult.applyText,
                     detectedLanguage: selection.processed.detectedLanguage,
-                    autoApplied: autoApplied,
+                    autoApplied: outcome == .confirmed,
                     notes: [
                         tr("执行路径：工作流"),
                         tr("完成动作：\(resultHandlingMode.displayName)"),
+                        resultHandlingMode != .showFloatingPanel && outcome != .confirmed ? outcome.message : nil,
                         selection.autoSelectedMode.map { tr("已自动选中\($0.displayName)") },
                         selection.processed.wasNormalized ? tr("已执行驼峰/下划线拆分") : nil,
                     ]
@@ -547,13 +559,13 @@ final class AppState: ObservableObject {
                 )
             )
 
-            if resultHandlingMode == .showFloatingPanel || !autoApplied {
+            if outcome != .confirmed {
                 floatingPanel.showResult(
                     model: workflowResultPanelModel(
                         workflow: workflow,
                         executionResult: executionResult,
                         handlingMode: resultHandlingMode,
-                        autoApplied: autoApplied,
+                        writeBack: resultHandlingMode == .showFloatingPanel ? nil : outcome,
                         selection: selection
                     ),
                     anchorRect: selection.preferredResultWindowAnchorBounds
@@ -760,8 +772,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func statusMessage(for mode: AIResultHandlingMode, autoApplied: Bool) -> String {
-        guard autoApplied else {
+    private func statusMessage(for mode: AIResultHandlingMode, outcome: WriteBackOutcome) -> String {
+        if mode != .showFloatingPanel, outcome == .notSent { return outcome.message }
+        guard outcome == .confirmed else {
             switch mode {
             case .replaceSelection:
                 return tr("未确认写回，请检查原文后再操作")
@@ -820,34 +833,13 @@ final class AppState: ObservableObject {
         agent: AIAgent,
         executionBundle: AIServiceExecutionBundle,
         handlingMode: AIResultHandlingMode,
-        autoApplied: Bool,
+        writeBack: WriteBackOutcome?,
         selection: SelectionSnapshot
     ) -> ResultPanelModel {
         let resultText = executionBundle.primary.displayText
         let serviceName = executionBundle.primary.service.displayName
         let agentOptions = ResultPanelAgentOption.options(for: agentManager.agents)
-        let status: (text: String, symbol: String)
-        let primaryTitle: String
-        let secondaryTitle: String?
-        let inlinePromptPlaceholder: String?
-
-        switch handlingMode {
-        case .replaceSelection:
-            status = autoApplied ? (tr("已自动回填原文"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
-            primaryTitle = autoApplied ? tr("再次回填") : tr("回填替换")
-            secondaryTitle = tr("增添")
-            inlinePromptPlaceholder = autoApplied ? nil : tr("请先确认原文，再输入修改要求…")
-        case .appendAfterSelection:
-            status = autoApplied ? (tr("已自动增添结果"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
-            primaryTitle = autoApplied ? tr("再次增添") : tr("增添到原文后")
-            secondaryTitle = tr("回填替换")
-            inlinePromptPlaceholder = autoApplied ? nil : tr("请先确认原文，再输入修改要求…")
-        case .showFloatingPanel:
-            status = (tr("仅浮窗显示，尚未写回原文"), "sparkles")
-            primaryTitle = tr("回填替换")
-            secondaryTitle = tr("增添")
-            inlinePromptPlaceholder = tr("继续调整\(agent.name)…")
-        }
+        let actions = loadingActionTitles(for: handlingMode)
 
         return .init(
             title: agent.name,
@@ -857,12 +849,13 @@ final class AppState: ObservableObject {
             selectedAgentID: agent.id,
             text: resultText,
             actionText: executionBundle.primary.applyText,
-            statusText: status.text,
-            statusSymbol: status.symbol,
+            statusText: tr("仅浮窗显示"),
+            statusSymbol: "sparkles",
+            writeBackOutcome: writeBack,
             onAgentSelected: { [weak self] selectedAgentID in
                 guard selectedAgentID != agent.id else { return }
                 let recorder = self?.historyStore.recorder
-                Task { @MainActor in
+                self?.floatingPanel.enqueueRequest {
                     await self?.switchResultPanelAgent(
                         to: selectedAgentID,
                         selection: selection,
@@ -871,10 +864,10 @@ final class AppState: ObservableObject {
                     )
                 }
             },
-            inlinePromptPlaceholder: inlinePromptPlaceholder,
+            inlinePromptPlaceholder: tr("继续调整\(agent.name)…"),
             onInlinePromptSubmit: { [weak self] instruction, currentDisplayedText in
                 let recorder = self?.historyStore.recorder
-                Task { @MainActor in
+                self?.floatingPanel.enqueueRequest {
                     await self?.reviseResultInFloatingPanel(
                         instruction: instruction,
                         selection: selection,
@@ -885,9 +878,9 @@ final class AppState: ObservableObject {
                     )
                 }
             },
-            primaryActionTitle: primaryTitle,
+            primaryActionTitle: actions.primary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
-            secondaryActionTitle: secondaryTitle,
+            secondaryActionTitle: actions.secondary,
             onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
             onCompare: compareAction(original: selection.rawText),
             onClose: { [weak self] in
@@ -911,27 +904,10 @@ final class AppState: ObservableObject {
         workflow: CustomWorkflow,
         executionResult: AIServiceExecutionResult,
         handlingMode: AIResultHandlingMode,
-        autoApplied: Bool,
+        writeBack: WriteBackOutcome?,
         selection: SelectionSnapshot
     ) -> ResultPanelModel {
-        let status: (text: String, symbol: String)
-        let primaryTitle: String
-        let secondaryTitle: String?
-
-        switch handlingMode {
-        case .replaceSelection:
-            status = autoApplied ? (tr("已自动回填原文"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
-            primaryTitle = autoApplied ? tr("再次回填") : tr("回填替换")
-            secondaryTitle = tr("增添")
-        case .appendAfterSelection:
-            status = autoApplied ? (tr("已自动增添结果"), "checkmark.circle.fill") : (tr("仅浮窗显示，尚未写回原文"), "sparkles")
-            primaryTitle = autoApplied ? tr("再次增添") : tr("增添到原文后")
-            secondaryTitle = tr("回填替换")
-        case .showFloatingPanel:
-            status = (tr("仅浮窗显示，尚未写回原文"), "sparkles")
-            primaryTitle = tr("回填替换")
-            secondaryTitle = tr("增添")
-        }
+        let actions = loadingActionTitles(for: handlingMode)
 
         return .init(
             title: workflow.resolvedName,
@@ -939,11 +915,12 @@ final class AppState: ObservableObject {
             providerName: tr("工作流调用"),
             text: executionResult.displayText,
             actionText: executionResult.applyText,
-            statusText: status.text,
-            statusSymbol: status.symbol,
-            primaryActionTitle: primaryTitle,
+            statusText: tr("仅浮窗显示"),
+            statusSymbol: "sparkles",
+            writeBackOutcome: writeBack,
+            primaryActionTitle: actions.primary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
-            secondaryActionTitle: secondaryTitle,
+            secondaryActionTitle: actions.secondary,
             onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
             onCompare: compareAction(original: selection.rawText),
             onClose: { [weak self] in
@@ -1027,7 +1004,7 @@ final class AppState: ObservableObject {
                     agent: agent,
                     executionBundle: executionBundle,
                     handlingMode: handlingMode,
-                    autoApplied: false,
+                    writeBack: nil,
                     selection: selection
                 ),
                 anchorRect: selection.preferredResultWindowAnchorBounds,
@@ -1045,10 +1022,10 @@ final class AppState: ObservableObject {
                     text: error.localizedDescription,
                     statusText: tr("请求失败"),
                     statusSymbol: "exclamationmark.triangle.fill",
-                    inlinePromptPlaceholder: tr("输入新的修改说明后可再次尝试"),
+                    inlinePromptPlaceholder: tr("基于上次结果重试，请输入新要求…"),
                     onInlinePromptSubmit: { [weak self] newInstruction, _ in
                         let recorder = self?.historyStore.recorder
-                        Task { @MainActor in
+                        self?.floatingPanel.enqueueRequest {
                             await self?.reviseResultInFloatingPanel(
                                 instruction: newInstruction,
                                 selection: selection,

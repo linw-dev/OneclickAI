@@ -130,7 +130,9 @@ On-device AI needs an eligible Apple Silicon Mac, macOS 26+, a build with the Fo
 
 ### Stay in your editor
 
-Select text in another app and choose a menu bar action. Cross-app reading and write-back use Accessibility. Local tools show a preview. New installations default to review for Agents and workflows too. Choose **Compare** on a completed floating result to open the original selection and proposed replacement side by side. The editor stays unchanged. You can also copy, append or replace from the panel. A changed destination, editor or selection can block the action.
+Select text in another app and choose a menu bar action. Cross-app reading and write-back use Accessibility. Local tools show a preview. New installations default to review for Agents and workflows too. Choose **Compare** on a completed floating result to open the original selection and proposed replacement side by side. Comparing leaves the editor untouched. You can also copy, append or replace from the panel. A changed destination, editor or selection can block the action.
+
+**No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
 
 For a workflow with two fields, **Copy** uses the visible tab. **Compare write-back**, **Append** and **Replace** use the mapped write-back text. [See both fields](docs/WORKFLOWS.md)
 

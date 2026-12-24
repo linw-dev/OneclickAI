@@ -173,6 +173,14 @@ struct ResultPanelView: View {
         model.usesCompletedChromeMetrics ? ResultPanelState.completedVerticalEdgeInset : ResultPanelState.unifiedVerticalEdgeInset
     }
 
+    private var badgeText: String {
+        switch model.previewField {
+        case .display: tr("替换与增添使用写回内容")
+        case .writeBack: tr("写回字段")
+        case nil: model.statusText
+        }
+    }
+
     private var statusBadge: some View {
         HStack(spacing: 6) {
             if model.phase == .loading {
@@ -190,7 +198,7 @@ struct ResultPanelView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(model.previewField == .display ? tr("替换与增添使用写回内容") : model.statusText)
+            Text(badgeText)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(model.previewField == .display ? Color.primary : Color.secondary)
                 .lineLimit(1)
@@ -627,14 +635,36 @@ struct ResultPanelView: View {
         .transition(actionChromeTransition(for: model.actionRailEdge))
     }
 
+    private func writeBackStatus(_ outcome: WriteBackOutcome) -> some View {
+        let symbol = switch outcome {
+        case .confirmed: "checkmark.circle.fill"
+        case .notSent: "info.circle"
+        case .unconfirmed: "exclamationmark.triangle.fill"
+        }
+        return Label {
+            Text(outcome.message).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(outcome == .unconfirmed ? Color.orange : Color.secondary)
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .help(outcome.message)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: ResultPanelState.writeBackRowHeight, alignment: .leading)
+    }
+
     private var mainContentSection: some View {
         VStack(alignment: .leading, spacing: model.usesCompletedChromeMetrics ? 6 : (showsExpandedBody ? 4 : 0)) {
+            if model.extraWriteBackHeight > 0, let outcome = model.writeBackOutcome {
+                writeBackStatus(outcome)
+            }
             Group {
                 if model.showsInlinePromptEditor {
                     inlinePromptEditor
                 } else if model.previewField != nil {
                     HStack(spacing: 6) {
-                        statusBadge.help(model.statusText)
+                        statusBadge.help(badgeText)
                         Spacer(minLength: 0)
                         Picker(tr("预览字段"), selection: Binding(
                             get: { model.previewField ?? .display },
@@ -653,6 +683,9 @@ struct ResultPanelView: View {
                         .help(tr("复制当前显示的字段。替换和增添始终使用写回字段。"))
                         .accessibilityHint(tr("复制当前显示的字段。替换和增添始终使用写回字段。"))
                     }
+                } else if let outcome = model.writeBackOutcome {
+                    writeBackStatus(outcome)
+                        .frame(minHeight: ResultPanelState.topAccessoryRowHeight)
                 } else {
                     statusBadge
                 }

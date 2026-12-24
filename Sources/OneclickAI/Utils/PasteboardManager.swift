@@ -1,6 +1,12 @@
 import AppKit
 import Carbon.HIToolbox
 
+/// Restoration can fail after the editor has already received the paste.
+enum PasteDispatch: Equatable, Sendable {
+    case notPosted
+    case posted(clipboardRestored: Bool)
+}
+
 @MainActor
 struct PasteboardSnapshot {
     fileprivate let items: [NSPasteboardItem]
@@ -101,17 +107,18 @@ final class PasteboardManager {
         return copied
     }
 
-    func paste(_ replacement: String, replacing original: PasteboardSnapshot, in application: FrontmostApplicationInfo) async -> Bool {
+    func paste(_ replacement: String, replacing original: PasteboardSnapshot, in application: FrontmostApplicationInfo,
+               isCurrent: @MainActor () -> Bool) async -> PasteDispatch {
         await paste(replacement, replacing: original) {
-            sendCommand(kVK_ANSI_V, to: application)
+            isCurrent() && sendCommand(kVK_ANSI_V, to: application)
         }
     }
 
-    func paste(_ replacement: String, replacing original: PasteboardSnapshot, send: () -> Bool) async -> Bool {
-        guard !Task.isCancelled, let temporary = writeTemporary(replacement, replacing: original) else { return false }
+    func paste(_ replacement: String, replacing original: PasteboardSnapshot, send: () -> Bool) async -> PasteDispatch {
+        guard !Task.isCancelled, let temporary = writeTemporary(replacement, replacing: original) else { return .notPosted }
         guard !Task.isCancelled, changeCount == temporary, send() else {
             restore(original, ifUnchangedSince: temporary)
-            return false
+            return .notPosted
         }
         // A posted paste can't be recalled. Even if our task is cancelled, do
         // not restore unrelated data while the target may still be reading.
@@ -120,7 +127,7 @@ final class PasteboardManager {
                 continuation.resume()
             }
         }
-        return restore(original, ifUnchangedSince: temporary)
+        return .posted(clipboardRestored: restore(original, ifUnchangedSince: temporary))
     }
 
     private func sendCommand(_ key: Int, to application: FrontmostApplicationInfo) -> Bool {

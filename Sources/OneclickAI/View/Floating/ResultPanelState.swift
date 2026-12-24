@@ -73,6 +73,7 @@ struct ResultPanelModel {
     var actionText: String? = nil
     var statusText: String
     var statusSymbol: String
+    var writeBackOutcome: WriteBackOutcome? = nil
     var onAgentSelected: ((UUID) -> Void)? = nil
     var inlinePromptPlaceholder: String? = nil
     var onInlinePromptSubmit: ((String, String) -> Void)? = nil
@@ -112,6 +113,7 @@ final class ResultPanelState: ObservableObject {
     static let groupCardHorizontalInset: CGFloat = 4
     static let groupCardVerticalInset: CGFloat = 3
     static let topAccessoryRowHeight: CGFloat = 30
+    static let writeBackRowHeight: CGFloat = 20
     static let topAccessoryCornerRadius: CGFloat = 10
     static let actionRailTopVisualOffset: CGFloat = 0
     static let actionRailTopInset: CGFloat = panelVerticalEdgeInset + actionRailTopVisualOffset
@@ -155,6 +157,7 @@ final class ResultPanelState: ObservableObject {
     @Published private(set) var previewField: OutputField?
     @Published var statusText = ""
     @Published var statusSymbol = "sparkles"
+    @Published private(set) var writeBackOutcome: WriteBackOutcome?
     @Published var inlinePromptText = ""
     @Published var inlinePromptPlaceholder: String?
     @Published var primaryActionTitle = ""
@@ -211,6 +214,18 @@ final class ResultPanelState: ObservableObject {
         guard phase == .completed, menuID == snapshotID, selectedAgentID != nil,
               selectedAgentID != id, agentOptions.contains(where: { $0.id == id }) else { return }
         onAgentSelected?(id)
+    }
+
+    /// A click schedules work for a later main-actor turn. Closing, replacing
+    /// or adopting another result before that turn retires the pending request.
+    @discardableResult
+    func enqueueRequest(_ run: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let request = snapshotID, provider = activeServiceGroup?.id
+        return Task { @MainActor [weak self] in
+            guard let self, !Task.isCancelled, phase == .completed,
+                  request == snapshotID, provider == activeServiceGroup?.id else { return }
+            await run()
+        }
     }
 
     var activeServiceGroup: ResultPanelServiceGroup? {
@@ -341,6 +356,32 @@ final class ResultPanelState: ObservableObject {
         Self.actionRailVerticalPadding + actionRailVisualSafetyInset * 2
     }
 
+    // Adopting another answer keeps the panel open and its snapshot ID intact.
+    struct WriteTarget: Equatable {
+        let request: UUID
+        let provider: UUID?
+    }
+
+    var writeTarget: WriteTarget {
+        WriteTarget(request: snapshotID, provider: activeServiceGroup?.id)
+    }
+
+    // The prompt and workflow picker otherwise occupy the only status row.
+    var extraWriteBackHeight: CGFloat {
+        guard writeBackOutcome != nil, showsInlinePromptEditor || previewField != nil else { return 0 }
+        return Self.writeBackRowHeight + 6  // Completed stack spacing
+    }
+
+    @discardableResult
+    func reportWriteBack(_ outcome: WriteBackOutcome) -> WriteBackOutcome {
+        guard phase == .completed else { return outcome }
+        // A blocked retry cannot tell us what happened to an earlier write.
+        // Keep the same warning in the panel, menu and short-lived hint.
+        if outcome == .notSent, writeBackOutcome == .unconfirmed { return .unconfirmed }
+        writeBackOutcome = outcome
+        return outcome
+    }
+
     var minPanelHeight: CGFloat {
         if phase == .loading {
             let loadingBaseMinimumHeight = usesCompletedChromeMetrics ? Self.completedMinimumHeight : loadingMinimumHeight
@@ -361,7 +402,7 @@ final class ResultPanelState: ObservableObject {
         let horizontalActionBarMinimumHeight = usesHorizontalActionBarLayout
             ? Self.horizontalActionBarHeight + Self.horizontalActionBarVerticalInset * 2 + Self.horizontalActionBarEdgeInset * 2
             : 0
-        return max(Self.completedMinimumHeight, actionRailMinimumHeight, horizontalActionBarMinimumHeight)
+        return max(Self.completedMinimumHeight + extraWriteBackHeight, actionRailMinimumHeight, horizontalActionBarMinimumHeight)
     }
 
     var headerTopInset: CGFloat {
@@ -385,6 +426,7 @@ final class ResultPanelState: ObservableObject {
         snapshotID = UUID()
         clearAdoptionState()
         previewField = nil
+        writeBackOutcome = nil
         phase = .loading
         text = ""
         actionText = ""
@@ -419,6 +461,7 @@ final class ResultPanelState: ObservableObject {
     ) {
         snapshotID = UUID()
         previewField = nil
+        writeBackOutcome = nil
         phase = .loading
         isLoadingExpanded = !startCollapsed
         self.actionLayout = actionLayout
@@ -531,6 +574,7 @@ final class ResultPanelState: ObservableObject {
             ? .display : nil
         statusText = snapshot.statusText
         statusSymbol = snapshot.statusSymbol
+        writeBackOutcome = snapshot.writeBackOutcome
         onAgentSelected = snapshot.onAgentSelected
         inlinePromptText = ""
         inlinePromptPlaceholder = snapshot.inlinePromptPlaceholder
@@ -796,7 +840,7 @@ final class ResultPanelState: ObservableObject {
         var headerAndBodyHeight: CGFloat = 0
         headerAndBodyHeight += headerHeight
         headerAndBodyHeight += mainContentTopInset
-        headerAndBodyHeight += statusHeight
+        headerAndBodyHeight += statusHeight + extraWriteBackHeight
         headerAndBodyHeight += contentSpacing
         headerAndBodyHeight += contentHeight
         headerAndBodyHeight += mainContentBottomInset

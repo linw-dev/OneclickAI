@@ -192,7 +192,7 @@ private struct HistoryRecordDetailView: View {
                     LabeledContent("Agent") { Text(item.agentName) }
                     LabeledContent(tr("所选供应商")) { Text(item.serviceName) }
                     LabeledContent(tr("语言")) { Text(item.detectedLanguage) }
-                    LabeledContent(tr("自动写回")) { Text(item.autoApplied ? tr("是") : tr("否")) }
+                    LabeledContent(tr("已确认自动写回")) { Text(item.autoApplied ? tr("是") : tr("否")) }
                     if !item.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         LabeledContent(tr("备注")) { Text(item.notes).multilineTextAlignment(.trailing) }
                     }

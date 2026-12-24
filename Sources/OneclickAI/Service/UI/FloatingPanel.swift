@@ -64,6 +64,10 @@ final class FloatingPanel: ObservableObject {
         }
     }
 
+    func enqueueRequest(_ run: @escaping @MainActor () async -> Void) {
+        resultState.enqueueRequest(run)
+    }
+
     func beginLiveResult(
         title: String,
         subtitle: String,
@@ -202,6 +206,18 @@ final class FloatingPanel: ObservableObject {
         }
     }
 
+    var writeTarget: ResultPanelState.WriteTarget { resultState.writeTarget }
+
+    func reportWriteBack(_ outcome: WriteBackOutcome) -> WriteBackOutcome {
+        let previous = resultState.extraWriteBackHeight
+        let feedback = resultState.reportWriteBack(outcome)
+        if previous != resultState.extraWriteBackHeight {
+            resultPanel?.minSize = CGSize(width: 460, height: resultState.minPanelHeight)
+            updateResultWindowLayout(animated: false)
+        }
+        return feedback
+    }
+
     func keepPartialResult() {
         layoutTask?.cancel()
         layoutTask = nil
@@ -300,7 +316,7 @@ final class FloatingPanel: ObservableObject {
             } completionHandler: { [weak self] in
                 Task { @MainActor in
                     guard let self, self.resultPanel === targetWindow, self.resultState.phase == .completed else { return }
-                    targetWindow.minSize = CGSize(width: 460, height: completedMinHeight)
+                    targetWindow.minSize = CGSize(width: 460, height: self.resultState.minPanelHeight)
                     self.scheduleResultAutoDismissIfNeeded()
                 }
             }
