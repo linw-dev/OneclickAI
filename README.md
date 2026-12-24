@@ -75,7 +75,9 @@ After repeated whole-document replacements of drafts at least 128 KiB each, the 
 
 Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench without reading a selection. The four local tools open here if OneclickAI lacks Accessibility access or the menu cannot identify an external app. If your editor does not support selection access, open the workbench and paste the text.
 
-Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list. Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Read the [migration notes](PRIVACY.md) before upgrading.
+Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list.
+
+Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Paste into the preview window directly. Only the standard build from `make run` registers the macOS Service. Read the [migration notes](PRIVACY.md) before upgrading.
 
 <br clear="right">
 </details>
