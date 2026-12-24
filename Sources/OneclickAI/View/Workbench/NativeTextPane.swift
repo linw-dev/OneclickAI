@@ -16,6 +16,56 @@ struct NativeTextPane: NSViewRepresentable {
     @MainActor
     final class Editor {
         weak var view: NSTextView?
+        fileprivate var position: ReadingPosition?
+
+        // Compare removes this view. Share its immutable draft until the next
+        // mount so we can verify UTF-16 ranges without keeping TextKit alive.
+        @MainActor
+        fileprivate struct ReadingPosition {
+            let text: String
+            let ranges: [NSValue]
+            let affinity: NSSelectionAffinity
+            let anchor: NSRange
+
+            init?(_ view: NSTextView, text: String?) {
+                guard let text, !text.isEmpty, !view.hasMarkedText() else { return nil }
+                let rect = view.visibleRect
+                let selected = view.selectedRanges
+                guard rect.minY > 0 || selected.count > 1 || view.selectedRange() != NSRange() else { return nil }
+                self.text = text
+                ranges = selected
+                affinity = view.selectionAffinity
+
+                // Non-contiguous layout estimates the total document height.
+                // Track visible text instead of a y offset into that estimate.
+                guard !rect.isEmpty, let manager = view.layoutManager, let container = view.textContainer else {
+                    anchor = view.selectedRange()
+                    return
+                }
+                let area = rect.offsetBy(dx: -view.textContainerOrigin.x, dy: -view.textContainerOrigin.y)
+                let glyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: area, in: container)
+                guard glyphs.length > 0 else {
+                    anchor = view.selectedRange()
+                    return
+                }
+                let visible = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                anchor = selected.lazy.map(\.rangeValue).first {
+                    $0.location >= visible.location && NSMaxRange($0) <= NSMaxRange(visible)
+                } ?? NSRange(location: view.characterIndexForInsertion(at: NSPoint(x: rect.midX, y: rect.midY)), length: 0)
+            }
+
+            func restore(in view: NSTextView, coordinator: Coordinator) {
+                view.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
+                // The newly created view can still have zero width here.
+                DispatchQueue.main.async { [weak view, weak coordinator] in
+                    guard let view, let coordinator, coordinator.editor?.view === view,
+                          !view.hasMarkedText(), view.selectedRanges == ranges,
+                          let current = coordinator.rendered, WorkbenchText.equal(current, text),
+                          NSMaxRange(anchor) <= (view.textStorage?.length ?? 0) else { return }
+                    view.scrollRangeToVisible(anchor)
+                }
+            }
+        }
 
         var isComposing: Bool { view?.hasMarkedText() == true }
         var replacingAll: Bool { (view?.delegate as? Coordinator)?.replacingAll == true }
@@ -153,7 +203,10 @@ struct NativeTextPane: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) { apply(to: scroll, coordinator: context.coordinator) }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        if coordinator.editor?.view === scroll.documentView { coordinator.editor?.view = nil }
+        if let editor = coordinator.editor, let view = scroll.documentView as? NSTextView, editor.view === view {
+            editor.position = Editor.ReadingPosition(view, text: coordinator.rendered)
+            editor.view = nil
+        }
         coordinator.editor = nil
         (scroll.documentView as? NSTextView)?.delegate = nil
         coordinator.undo.removeAllActions()
@@ -175,6 +228,8 @@ struct NativeTextPane: NSViewRepresentable {
         // NSTextView.font reports the first run, which may use a CJK
         // or emoji fallback. Reapplying the base font restyles every run.
         if view.typingAttributes[.font] as? NSFont != font { view.font = font }
+        let position = coordinator?.rendered == nil && editor?.view === view ? editor?.position : nil
+        if position != nil { editor?.position = nil }
         let previous = coordinator?.rendered ?? WorkbenchText.snapshot(view.string)
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
@@ -202,7 +257,12 @@ struct NativeTextPane: NSViewRepresentable {
         let replacingFallback = view.font != font
         view.string = text
         if replacingFallback { view.font = font }
-        view.setSelectedRange(NSRange(location: 0, length: 0))
-        view.scrollToBeginningOfDocument(nil)
+        if let coordinator, let position, WorkbenchText.equal(position.text, text),
+           let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
+            position.restore(in: view, coordinator: coordinator)
+        } else {
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            view.scrollToBeginningOfDocument(nil)
+        }
     }
 }
