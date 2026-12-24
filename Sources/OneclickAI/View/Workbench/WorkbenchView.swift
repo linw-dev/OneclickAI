@@ -246,6 +246,13 @@ struct WorkbenchView: View {
         .buttonStyle(.link)
     }
 
+    var inputEditorPane: NativeTextPane {
+        let title = tr("原文")
+        let label = model.showingExample ? tr("\(title)（示例）") : title
+        return NativeTextPane(text: model.input, monospaced: isJSON, label: label,
+                              inset: .zero, editor: editor, onEdit: { model.edit($0) })
+    }
+
     private var inputPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -297,8 +304,7 @@ struct WorkbenchView: View {
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 5)
                 }
-                NativeTextPane(text: model.input, monospaced: isJSON, label: tr("原文"),
-                               inset: .zero, editor: editor, onEdit: { model.edit($0) })
+                inputEditorPane
                     .focused($inputFocused)
                     .onAppear {
                         guard let focusAfterReview else { return }
@@ -522,11 +528,12 @@ struct WorkbenchView: View {
         }
     }
 
-    private func setupLink(_ title: String, ready: Bool, action: @escaping () -> Void) -> some View {
+    func setupLink(_ title: String, ready: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: ready ? "checkmark.circle.fill" : "circle.dotted")
                     .foregroundStyle(ready ? Color.green : Color.secondary)
+                    .accessibilityHidden(true)
                 Text(title)
                 Image(systemName: "chevron.right").font(.caption2)
             }
