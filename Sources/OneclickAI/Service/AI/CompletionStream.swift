@@ -88,7 +88,14 @@ enum CompletionDecoder {
             throw CompletionDecoder.providerError
         }
         var finished = false
-        if let choice = (object["choices"] as? [[String: Any]])?.first {
+        if let choices = object["choices"] as? [[String: Any]], !choices.isEmpty {
+            // A stream can interleave alternatives, even one per event. Only
+            // choice zero can contribute text or finish the selected reply.
+            // Older providers omit indices and put their first choice first.
+            let primary = choices.first { $0["index"] as? Int == 0 }
+            guard let choice = primary ?? (choices.allSatisfy { $0["index"] == nil } ? choices.first : nil) else {
+                return (nil, false)
+            }
             if let reason = choice["finish_reason"] as? String, !reason.isEmpty {
                 switch reason {
                 case "stop", "end_turn": finished = true
