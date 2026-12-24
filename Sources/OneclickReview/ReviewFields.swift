@@ -36,7 +36,8 @@ enum ReviewFields {
             return rows
         }
         guard !coarse, before.count == after.count, before.count > 1 else { return [] }
-        if matches.contains(where: { $0.0 != $0.1 }), try fixedValues(a, b, before, after) {
+        if matches.contains(where: { $0.0 != $0.1 }),
+           try fixedValues(a, b, before, after) || alignedReadings(a, b, before, after, matches) {
             matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
         }
         // An exact exchange can move the separator to a different token
@@ -191,17 +192,27 @@ enum ReviewFields {
         func marked(_ i: Int) -> Bool {
             i < common && (!ReviewDetails.inChange(old[i].body).isEmpty || !ReviewDetails.inChange(new[i].body).isEmpty)
         }
-        var sources = [[UInt8]: Set<Bool>]()
+        typealias Source = (first: Int, last: Int, marked: Bool?)
+        var sources = [[UInt8]: Source]()
         for i in old.indices where changed(i) {
-            sources[Array(old[i].body.utf8), default: []].insert(marked(i))
+            let key = Array(old[i].body.utf8)
+            let flag = marked(i)
+            if let prior = sources[key] {
+                // Repeated task names may occur in both kinds of row.
+                sources[key] = (prior.first, i, prior.marked == flag ? flag : nil)
+            } else {
+                sources[key] = (i, i, flag)
+            }
         }
-        var moved = false, group = old.count != new.count
+        var group = old.count != new.count
+        var lower = common, upper = -1
         for i in new.indices where changed(i) {
             guard let prior = sources[Array(new[i].body.utf8)] else { continue }
-            moved = true
-            if prior.contains(!marked(i)) { group = true }
+            lower = min(lower, prior.first, i)
+            upper = max(upper, prior.last, i)
+            if prior.marked != marked(i) { group = true }
         }
-        guard moved else { return nil }
+        guard upper >= 0 else { return nil }
         // Keep the usual fine-grained alignment when every row
         // still starts at the same token index.
         if !group && before.count == after.count {
@@ -213,13 +224,16 @@ enum ReviewFields {
             }
         }
         var cuts: [Pair]
-        if group {
+        if old.count != new.count {
             guard let i = (0..<common).first(where: changed) else { return nil }
             let left = a.startIndex..<old[i].header.upperBound, right = b.startIndex..<new[i].header.upperBound
             guard a[left].utf8.elementsEqual(b[right].utf8) else { return nil }
             cuts = [(left, right)]
         } else {
-            cuts = old.indices.map { (old[$0].header, new[$0].header) }
+            // Rows outside the moved block can still be decided separately.
+            cuts = old.indices.compactMap { i in
+                group && lower < i && i <= upper ? nil : (old[i].header, new[i].header)
+            }
         }
         if !tail.0.isEmpty { cuts.append(tail) }
         return cuts
@@ -271,6 +285,33 @@ enum ReviewFields {
         let pairs = zip(old, new)
         guard pairs.allSatisfy({ a[$0.gap].utf8.elementsEqual(b[$1.gap].utf8) }) else { return nil }
         return pairs.map { ($0.gap, $1.gap) }
+    }
+
+    /// A shared value can otherwise move between two complete
+    /// readings, e.g. “10 °C/h, 12 °C/h” → “12 °F/min, 14 °F/min”.
+    private static func alignedReadings(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], _ matches: [(Int, Int)]
+    ) throws -> Bool {
+        guard matches.contains(where: { x, y in x != y && number(a, before[x]) }) else { return false }
+        var changed = 0
+        for i in before.indices {
+            if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
+            if before[i].id == after[i].id { continue }
+            let old = number(a, before[i])
+            guard old == number(b, after[i]) else { return false }
+            if old {
+                if i > 0 {
+                    let first = a[before[i - 1].range.upperBound..<before[i].range.lowerBound]
+                    let second = b[after[i - 1].range.upperBound..<after[i].range.lowerBound]
+                    // Each slot follows the same fixed label or column
+                    // break. Equal word counts alone do not imply a table.
+                    guard first.utf8.elementsEqual(second.utf8),
+                          before[i - 1].id == after[i - 1].id || first.contains(where: delimiter) else { return false }
+                }
+                changed += 1
+            }
+        }
+        return changed > 1
     }
 
     /// In "10, 20, 30" → "20, 30, 40", following a shared value
