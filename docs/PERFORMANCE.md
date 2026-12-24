@@ -1,8 +1,8 @@
 # Performance · 性能实测
 
-Change **15:00** to **16:00** at the end of 1,200 bilingual notes. Comparing the drafts and preparing the proposed text and selection ranges took **6.091 ms in v1.2.0 and 0.033 ms in v1.3.0** on one Mac. Change the time at **both ends** and the same operation took **5.832 ms and 3.506 ms**. The second case benefits much less because the comparison still spans the entire document.
+Change **15:00** to **16:00** at the end of 1,200 bilingual notes. Comparing the drafts and preparing the proposed text and selection ranges took **5.835 ms in v1.2.0 and 0.031 ms in v1.3.0** on one Mac. Change the time at **both ends** and the same operation took **5.688 ms and 3.364 ms**. The second case benefits much less because the comparison still spans the entire document.
 
-在 1,200 条中英混排记录末尾改动一次时间，比较并生成预览的三轮加速比中位数为 **184.33 倍**。首尾都改时为 **1.69 倍**。两者都计入提议稿和 UTF-16 选区的生成。窗口布局、界面绘制、模型推理和网络等待另计。
+在 1,200 条中英混排记录末尾改动一次时间，比较并生成预览的三轮加速比中位数为 **187.97 倍**。首尾都改时为 **1.70 倍**。两者都计入提议稿和 UTF-16 选区的生成。窗口布局、界面绘制、模型推理和网络等待另计。
 
 [32 measurements × 3 rounds · 原始 CSV](benchmarks-v1.3.0.csv) · [Fixtures and assertions](../Scripts/BenchmarkWorkbench.swift) · [Runner and summary](../Scripts/benchmark_workbench.py) · [TextKit, streams and other results](benchmarks-v1.3.0.txt)
 
@@ -30,11 +30,11 @@ Each round warms up three times per case and sorts 21 timings. The 11th is p50 a
 
 | Change | Original bytes | v1.2.0 p50 (ms) | v1.3.0 p50 (ms) | v1.3.0 p95 (ms) | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Time at the beginning | 57,196 | 5.363 | 0.0032 | 0.0033 | 1,722.35× |
-| Time in the middle | 57,196 | 5.758 | 0.0179 | 0.0190 | 327.78× |
-| Time at the end | 57,196 | 6.091 | 0.0330 | 0.0340 | 184.33× |
-| Times at both ends | 57,223 | 5.832 | 3.5057 | 3.5179 | 1.69× |
-| One time at the end of a repeated bilingual draft | 117,515 | 10.489 | 0.0558 | 0.0611 | 192.53× |
+| Time at the beginning | 57,196 | 5.248 | 0.0031 | 0.0032 | 1,702.16× |
+| Time in the middle | 57,196 | 5.587 | 0.0169 | 0.0179 | 330.32× |
+| Time at the end | 57,196 | 5.835 | 0.0310 | 0.0323 | 187.97× |
+| Times at both ends | 57,223 | 5.688 | 3.3644 | 3.3751 | 1.70× |
+| One time at the end of a repeated bilingual draft | 117,515 | 10.269 | 0.0555 | 0.0566 | 187.45× |
 
 These are the `_preview` rows. Both versions start every trial with separately decoded strings and measure through the first `preview(rejecting: [])`. The four sets of notes include varying record numbers, subjects, statuses and times, plus emoji and CRLF. The last fixture repeats the same two lines. Every run reassembles both drafts by accepting and rejecting all edits and checks the bytes and each UTF-16 range.
 
@@ -43,8 +43,8 @@ These are the `_preview` rows. Both versions start every trial with separately d
 | Comparison without preview | Bytes | v1.2.0 → v1.3.0 (ms) | Selectable changes |
 | --- | ---: | ---: | ---: |
 | Short sentence | 25 | 0.0043 → 0.0024 | 3 → 3 |
-| 256 separated word replacements | 129,280 | 12.665 → 2.361 | 1 → 256 |
-| Two edits around 40,000 Chinese characters | 120,006 | 6.585 → 4.531 | 1 → 2 |
+| 256 separated word replacements | 129,280 | 12.516 → 2.377 | 1 → 256 |
+| Two edits around 40,000 Chinese characters | 120,006 | 6.508 → 4.075 | 1 → 2 |
 
 For the two time changes at opposite ends, v1.2.0 offered one combined choice. In v1.3.0, each time can be kept independently. v1.3.0 uses a bounded search to keep sparse edits independent. Dense or expensive comparisons can still combine several edits into one decision. Both versions limit drafts to 128 KiB per side and at most 256 choices.
 
@@ -54,12 +54,12 @@ For the two time changes at opposite ends, v1.2.0 offered one combined choice. I
 
 | Detect an issue and compute the selection | Bytes | v1.2.0 p50 (ms) | v1.3.0 p50 (ms) | Ratio |
 | --- | ---: | ---: | ---: | ---: |
-| Short array | 6 | 0.0113 | 0.0106 | 1.01× |
-| ASCII array with a trailing comma | 1,600,005 | 70.383 | 3.598 | 19.56× |
-| Chinese array with a trailing comma | 1,600,008 | 42.467 | 2.224 | 19.09× |
-| Mixed scripts and emoji with an invalid token | 990,006 | 25.061 | 1.262 | 20.33× |
+| Short array | 6 | 0.0092 | 0.0116 | 1.00× |
+| ASCII array with a trailing comma | 1,600,005 | 65.710 | 3.497 | 18.82× |
+| Chinese array with a trailing comma | 1,600,008 | 42.155 | 2.271 | 18.57× |
+| Mixed scripts and emoji with an invalid token | 990,006 | 25.079 | 1.242 | 20.25× |
 
-The `_total` rows cover the [formatter](../Sources/OneclickCore/JSONFormatter.swift) rejecting invalid JSON and the [workbench](../Sources/OneclickAI/View/Workbench/JSONSelection.swift) resolving the TextKit range. For the ASCII case, locating an **already known** error alone took 58.626 ms → 0.0078 ms. The parser now records byte and UTF-16 offsets, saving a second walk through the draft. The test verifies the reason and exact range. It does not time debounce, scrolling or drawing.
+The `_total` rows cover the [formatter](../Sources/OneclickCore/JSONFormatter.swift) rejecting invalid JSON and the [workbench](../Sources/OneclickAI/View/Workbench/JSONSelection.swift) resolving the TextKit range. For the ASCII case, locating an **already known** error alone took 54.281 ms → 0.00375 ms. The parser now records byte and UTF-16 offsets, saving a second walk through the draft. The test verifies the reason and exact range. It does not time debounce, scrolling or drawing.
 
 大数组的完整数字包含解析报错和计算选区。单独的定位数据只反映已有诊断时的查找，短输入基本持平。超长单行混排文本仍可能让 macOS 原生编辑器花较长时间排版。
 
@@ -67,14 +67,14 @@ The `_total` rows cover the [formatter](../Sources/OneclickCore/JSONFormatter.sw
 
 | Operation | Input bytes | v1.2.0 p50 (ms) | v1.3.0 p50 (ms) | Ratio |
 | --- | ---: | ---: | ---: | ---: |
-| Join Chinese lines | 1,500,000 | 28.622 | 5.954 | 4.80× |
-| Join mixed English and Chinese | 2,120,000 | 47.057 | 8.781 | 5.36× |
-| Clean spacing, then deduplicate | 1,360,000 | 11.362 | 6.830 | 1.69× |
-| Keep 500,000 distinct numeric lines | 4,000,000 | 57.163 | 30.341 | 1.91× |
+| Join Chinese lines | 1,500,000 | 28.555 | 5.749 | 4.99× |
+| Join mixed English and Chinese | 2,120,000 | 46.216 | 8.659 | 5.32× |
+| Clean spacing, then deduplicate | 1,360,000 | 11.121 | 6.918 | 1.61× |
+| Keep 500,000 distinct numeric lines | 4,000,000 | 55.550 | 29.125 | 1.91× |
 
-The last case runs in a fresh process. Median peak resident memory dropped from **79.9 MiB to 28.1 MiB** including the process, input, output and trials. The [line index](../Sources/OneclickCore/TextLines.swift) keeps compact offsets, checks bytes and falls back to character comparison when necessary. Each transform checks the exact expected output after timing.
+The last case runs in a fresh process. Median peak resident memory dropped from **79.9 MiB to 28.2 MiB** including the process, input, output and trials. The [line index](../Sources/OneclickCore/TextLines.swift) keeps compact offsets, checks bytes and falls back to character comparison when necessary. Each transform checks the exact expected output after timing.
 
-Only the `stress_marks` rows use lines consisting of a single combining accent. Joining 3,200 such lines after one Chinese character took 552.797 ms → 0.236 ms. They extend the same grapheme, exposing repeated scans of an unusually long character. The ordinary line-joining fixtures above are the better guide for prose.
+Only the `stress_marks` rows use lines consisting of a single combining accent. Joining 3,200 such lines after one Chinese character took 551.568 ms → 0.229 ms. They extend the same grapheme, exposing repeated scans of an unusually long character. The ordinary line-joining fixtures above are the better guide for prose.
 
 去重样本含 50 万个不同的数字行。峰值常驻内存包含整个独立进程。另有两组压力输入连续拼接组合重音，专门检查一个字符不断变长的情况。日常文本请参考表内中英文段落。
 
@@ -90,8 +90,8 @@ The [app benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift) compare upda
 
 | Mixed text | Reference | Time (ms) | Alternative | Time (ms) |
 | --- | --- | ---: | --- | ---: |
-| Capture and refresh 768,000 bytes | Direct TextKit string | 27.171 | Bulk snapshot | 0.608 |
-| Update 118,528 bytes with 64 edits | Redraw all | 17.321 | Update one choice | 0.353 |
+| Capture and refresh 768,000 bytes | Direct TextKit string | 27.430 | Bulk snapshot | 0.598 |
+| Update 118,528 bytes with 64 edits | Redraw all | 17.461 | Update one choice | 0.354 |
 
 **Long single lines still take time to lay out.** In a separate hidden-window check, editing a 262,142-byte, single-line JSON string containing Chinese, Latin text and emoji took **336.2 ms near the start**, 117.1 ms in the middle and **3.35 ms near the end**. For each position, four processes each warmed up once and replaced a selection eight times in a 540 × 320 pt editor. The medians include native editing, refreshing and two offscreen renders per edit.
 
@@ -99,7 +99,7 @@ The [app benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift) compare upda
 
 上表对比同一 v1.3.0 构建中的两种更新方式，未计入滚动和窗口绘制。另用隐藏窗口实测约 256 KiB 的单行混排 JSON，每个位置编辑 32 次，计入刷新和离屏绘制。开头、中间和末尾分别约为 336、117 和 3.35 毫秒。分批排版时补全被拆开的 UTF-16 代理对，改善了多段文字、修改和撤销后的表情显示。这项修复在本组测试中略增耗时。
 
-The stream replay and small text fixtures compare against **v1.1.0**. Decoding 2,048 structured previews of a 50 KiB reply took 1,012.178 ms → 7.285 ms. The same plain text took 5.170 ms → 5.263 ms. The replay checks each preview. Most of the structured improvement was already in v1.2.0.
+The stream replay and small text fixtures compare against **v1.1.0**. Decoding 2,048 structured previews of a 50 KiB reply took 1,019.764 ms → 7.092 ms. The same plain text took 5.155 ms → 5.180 ms. The replay checks each preview. Most of the structured improvement was already in v1.2.0.
 
 流式解码与小文本基准的对照版本是 v1.1.0。普通文本流略慢，结构化回复的主要提升在 v1.2.0 就已经实现。这里仅计算本机解码，模型与网络等待另计。
 
