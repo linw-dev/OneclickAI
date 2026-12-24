@@ -125,7 +125,7 @@ final class PasteboardManager {
 
     private func sendCommand(_ key: Int, to application: FrontmostApplicationInfo) -> Bool {
         let source = CGEventSource(stateID: .combinedSessionState)
-        guard !Task.isCancelled, FrontmostApplication.isCurrent(application),
+        guard !Task.isCancelled, !IsSecureEventInputEnabled(), FrontmostApplication.isCurrent(application),
               let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: false) else { return false }
         down.flags = .maskCommand

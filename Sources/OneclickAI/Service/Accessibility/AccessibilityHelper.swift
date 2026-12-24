@@ -78,6 +78,16 @@ final class AccessibilityHelper: ObservableObject {
         // is pressed there, even with automatic selection disabled.
         if selected == nil, range?.length != 0 {
             selected = await pasteboardManager.copySelection(in: application, expectedLength: range?.length)
+            // The asynchronous copy can finish after a switch to another
+            // field in the same application. Verify the focus when available.
+            guard selected != nil, !IsSecureEventInputEnabled() else { return nil }
+            switch (element, focusedElement(for: application)) {
+            case (nil, nil): break
+            case let (initial?, active?):
+                guard CFEqual(initial, active), !isSecure(active),
+                      SelectionSafety.sameRange(range, selectedRange(of: active)) else { return nil }
+            default: return nil
+            }
         }
         guard let selected, !selected.isEmpty, !Task.isCancelled, FrontmostApplication.isCurrent(application) else { return nil }
         var selectionBounds: CGRect?
@@ -117,7 +127,8 @@ final class AccessibilityHelper: ObservableObject {
         }
         guard SelectionSafety.matches(
             original: snapshot.rawText, range: snapshot.selectedRange, current: current, currentRange: range
-        ) else { return nil }
+        ), !Task.isCancelled, !IsSecureEventInputEnabled(),
+           FrontmostApplication.isCurrent(snapshot.application) else { return nil }
         return element
     }
 

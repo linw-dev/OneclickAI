@@ -21,7 +21,8 @@ final class TextReplacementService {
         if manual {
             guard await FrontmostApplication.ensureActive(snapshot.application) else { return false }
         }
-        guard let element = accessibility.verifiedTarget(for: snapshot) else { return false }
+        guard !Task.isCancelled, let originalElement = snapshot.focusedElement,
+              FrontmostApplication.isCurrent(snapshot.application) else { return false }
         let replacement = mode == .appendAfterSelection
             ? Self.append(resultText, to: snapshot.rawText) : resultText
 
@@ -29,7 +30,11 @@ final class TextReplacementService {
         // A slow or unconfirmed AX write must not be followed by a duplicate paste.
         var settable = DarwinBoolean(false)
         let attribute = kAXSelectedTextAttribute as CFString
-        if AXUIElementIsAttributeSettable(element, attribute, &settable) == .success, settable.boolValue {
+        let direct = AXUIElementIsAttributeSettable(originalElement, attribute, &settable) == .success && settable.boolValue
+        // Even a capabilities query can wait for the editor. Validate its
+        // focus, selection and current text after that wait, just before use.
+        guard !Task.isCancelled, let element = accessibility.verifiedTarget(for: snapshot) else { return false }
+        if direct {
             return AXUIElementSetAttributeValue(element, attribute, replacement as CFString) == .success
         }
 
@@ -46,7 +51,17 @@ final class TextReplacementService {
     nonisolated static func append(_ result: String, to original: String) -> String {
         guard !original.isEmpty else { return result }
         guard !result.isEmpty else { return original }
-        let separator = original.contains("\n") && !original.hasSuffix("\n") ? "\n\n" : "\n"
-        return original + separator + result
+        // Scan scalars, then use the complete first line break (including
+        // CRLF). Long single-line selections need no grapheme segmentation.
+        func newline(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar.value {
+            case 10...13, 0x85, 0x2028, 0x2029: true
+            default: false
+            }
+        }
+        guard let first = original.unicodeScalars.firstIndex(where: newline) else { return original + "\n" + result }
+        let separator = String(original[first])
+        let endsInBreak = original.unicodeScalars.last.map(newline) == true
+        return original + (endsInBreak ? separator : separator + separator) + result
     }
 }

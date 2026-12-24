@@ -5,11 +5,19 @@ import Testing
 @Test func rangesUseUTF16WithoutIntegerOverflow() {
     let source = "A🦊中é\nB"
     #expect(SelectionSafety.substring(source, range: CFRange(location: 1, length: 3)) == "🦊中")
+    #expect(SelectionSafety.substring(source, range: CFRange(location: 1, length: 1)) == nil)
+    #expect(SelectionSafety.substring(source, range: CFRange(location: 2, length: 1)) == nil)
+    #expect(SelectionSafety.substring("e\u{301}", range: CFRange(location: 1, length: 1)) == "\u{301}")
     for range in [CFRange(location: -1, length: 10), CFRange(location: 0, length: -2),
                   CFRange(location: NSNotFound, length: 1), CFRange(location: 8, length: .max)] {
         #expect(SelectionSafety.substring(source, range: range) == nil)
     }
     let selected = CFRange(location: 10, length: 2)
+    #expect(SelectionSafety.sameRange(selected, selected) && SelectionSafety.sameRange(nil, nil))
+    #expect(!SelectionSafety.sameRange(nil, selected) && !SelectionSafety.sameRange(selected, nil))
+    #expect(!SelectionSafety.sameRange(selected, CFRange(location: 10, length: 3)))
+    let caret = CFRange(location: 10, length: 0)
+    #expect(!SelectionSafety.sameRange(caret, caret))
     #expect(SelectionSafety.matches(original: "好啊", range: selected, current: "好啊", currentRange: selected))
     #expect(!SelectionSafety.matches(original: "好啊", range: selected, current: "好啊", currentRange: CFRange(location: 3, length: 2)))
     #expect(!SelectionSafety.matches(original: "好啊", range: selected, current: "内容", currentRange: selected))
@@ -39,6 +47,13 @@ import Testing
     #expect(TextReplacementService.append("new", to: "old") == "old\nnew")
     #expect(TextReplacementService.append("new", to: "a\nb") == "a\nb\n\nnew")
     #expect(TextReplacementService.append("new", to: "a\nb\n") == "a\nb\n\nnew")
+    for stop in ["\n", "\r", "\r\n", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}"] {
+        let content = "a" + stop + "b"
+        #expect(TextReplacementService.append("新", to: content) == content + stop + stop + "新")
+        #expect(TextReplacementService.append("新", to: content + stop) == content + stop + stop + "新")
+    }
+    let mixed = "😺e\u{301}\r\n行\n"
+    #expect(TextReplacementService.append("new", to: mixed).utf8.elementsEqual((mixed + "\r\nnew").utf8))
 }
 
 @Test func agentLimitCountsGraphemesAcrossEncodings() {
