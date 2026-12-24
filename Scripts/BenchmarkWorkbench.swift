@@ -76,6 +76,21 @@ enum BenchmarkWorkbench {
         report(name, original.utf8.count, durations, edits: count)
     }
 
+    private static func compareCopies() async throws {
+        // A Swift client may check two separately loaded copies. Do not let
+        // identical storage short-circuit the byte comparison. Change one
+        // detail at the end as a control for the equality fast path.
+        let body = String(repeating: "Please review the draft.\n今天交付草稿。\n", count: 2_500)
+        var original = body + "Start at 15:00."
+        var copy = String(decoding: Array(original.utf8), as: UTF8.self)
+        let separate = original.withUTF8 { left in
+            copy.withUTF8 { right in left.baseAddress != right.baseAddress }
+        }
+        precondition(separate)
+        try await review("review_equal_copy", original, copy)
+        try await review("review_changed_tail", original, body + "Start at 16:00.")
+    }
+
     private static func transform(_ name: String, tools: [TextTool], input: String, expected: String,
                                   measurePeak: Bool = false) throws {
         var durations = [UInt64]()
@@ -118,6 +133,15 @@ enum BenchmarkWorkbench {
         let notes = String(repeating: "\tDaily   note\r\n  新稿   👋  \r\n", count: 40_000)
         try transform("clean_unique", tools: [.cleanSpacing, .uniqueLines], input: notes,
                       expected: "Daily note\n新稿 👋\n")
+
+        // Stress only. Each line extends the same grapheme. Comparing the two
+        // sizes makes repeated scans of the accumulated grapheme visible.
+        for count in [800, 3_200] {
+            let marks = String(repeating: "\n\u{301}", count: count)
+            let joined = String(repeating: "\u{301}", count: count)
+            try transform("stress_marks_\(count)", tools: [.joinLines],
+                          input: "甲" + marks + "\nnext", expected: "甲" + joined + "next")
+        }
     }
 
     static func main() async throws {
@@ -142,6 +166,7 @@ enum BenchmarkWorkbench {
                              String(repeating: "new " + gap, count: 256))
             let body = String(repeating: "单", count: 40_000)
             try await review("review_cjk", "甲\(body)乙", "丙\(body)丁")
+            try await compareCopies()
             try offline()
         default:
             fatalError("Use make benchmark-workbench")

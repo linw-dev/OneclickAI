@@ -35,6 +35,9 @@ import Testing
     for mark in ["\u{301}", "\u{20e3}", "\u{200c}", "\u{200d}", "\u{1f3fb}", "\u{93e}"] {
         #expect(try TextTool.cleanSpacing.apply(to: "A " + mark + "  B") == "A B")
     }
+    let accents = String(repeating: "\n\u{301}", count: 3_200)
+    let joined = "甲" + String(repeating: "\u{301}", count: 3_200) + "next"
+    #expect(try TextTool.joinLines.apply(to: "甲" + accents + "\nnext").utf8.elementsEqual(joined.utf8))
     let boundary = String(repeating: "a", count: 16_383)
     let text = boundary + "\r\n" + boundary + "\u{2029}"
     #expect(try TextTool.uniqueLines.apply(to: text) == boundary + "\n")
