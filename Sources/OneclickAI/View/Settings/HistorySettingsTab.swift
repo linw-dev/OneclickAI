@@ -123,8 +123,7 @@ struct HistorySettingsTab: View {
             matches = nil
         } else if matches?.query != requested {
             do {
-                try await Task.sleep(for: .milliseconds(75))
-                let result = try await HistorySearch.find(requested, in: historyStore.items)
+                let result = try await HistorySearch.find(requested, in: historyStore.items, whileTyping: true)
                 guard !Task.isCancelled, requested == query else { return }
                 matches = result
             } catch { return }

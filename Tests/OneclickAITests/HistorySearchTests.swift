@@ -96,3 +96,47 @@ import Testing
     #expect(registry.services.map(\.priority) == Array(ids.indices))
     #expect(fixture.registry().services == registry.services)
 }
+
+@MainActor
+@Test func historyTypingDelayDependsOnSearchableBytesRatherThanRowCount() async throws {
+    let fixture = HistoryFixture()
+    let tiny = (0..<HistoryStore.capacity).map { fixture.item($0) }
+    #expect(HistorySearch.typingDelay(for: tiny) == nil)
+    var long = tiny[0]
+    long.outputText = String(repeating: "🌱", count: 32_768)
+    #expect(HistorySearch.typingDelay(for: [long]) == .milliseconds(75))
+    long.outputText = String(repeating: "文", count: 25_000)
+    #expect(HistorySearch.typingDelay(for: [long]) == nil)
+    #expect(HistorySearch.typingDelay(for: [long, long]) == .milliseconds(75))
+    long.notes = "Floating Panel Edit"
+    let search = try await HistorySearch.find(.init("panel edit", revision: 1), in: [long], whileTyping: true)
+    #expect(search.rows(in: [long]) == [long])
+}
+
+@MainActor
+@Test func filteredHistoryImportsExactDraftsAndUndoSurvivesClearingHistory() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let history = HistoryStore(store: fixture.store)
+    history.isRecording = true
+    var record = HistoryFixture().item(0)
+    record.sourceText = "  Cafe\u{301}\r\n" + String(repeating: "行", count: 600) + "  "
+    record.outputText = "  Café\r\n" + String(repeating: "行", count: 600) + "  "
+    history.add(record)
+    history.add(HistoryFixture().item(1))
+    let key = HistorySearch.Query("café", revision: history.revision)
+    let matches = try await HistorySearch.find(key, in: history.items, whileTyping: true)
+    let selected = try #require(matches.rows(in: history.items).first)
+    let model = WorkbenchModel()
+    model.compareHistory(original: "previous source", revision: "previous output")
+    model.compareHistory(original: selected.sourceText, revision: selected.outputText)
+    history.clear()
+    #expect(matches.rows(in: history.items).isEmpty)
+    #expect(model.comparison.pair.original.utf8.elementsEqual(record.sourceText.utf8))
+    #expect(model.comparison.pair.revision.utf8.elementsEqual(record.outputText.utf8))
+    #expect(model.comparison.pair.status == .ready)
+    model.comparison.undo()
+    #expect(model.comparison.pair.original == "previous source")
+    #expect(model.comparison.pair.revision == "previous output")
+    #expect(history.items.isEmpty && !model.isRunning)
+}

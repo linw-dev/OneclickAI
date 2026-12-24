@@ -20,11 +20,28 @@ struct HistorySearch: Sendable {
         items.filter { ids.contains($0.id) }
     }
 
+    // A short history takes less time to search than a keystroke delay.
+    // Stop estimating as soon as we know a longer search needs coalescing.
+    static func typingDelay(for items: [HistoryRecord]) -> Duration? {
+        var remaining = 128 * 1_024
+        for item in items {
+            remaining -= item.applicationName.utf8.count + item.bundleIdentifier.utf8.count
+            remaining -= item.agentName.utf8.count + item.serviceName.utf8.count
+            remaining -= item.sourceText.utf8.count + item.outputText.utf8.count + item.notes.utf8.count
+            if remaining < 0 { return .milliseconds(75) }
+        }
+        return nil
+    }
+
     // Leave the main actor for all potentially long string searches.
     #if compiler(>=6.2)
     @concurrent
     #endif
-    static func find(_ query: Query, in items: [HistoryRecord]) async throws -> Self {
+    static func find(_ query: Query, in items: [HistoryRecord], whileTyping: Bool = false) async throws -> Self {
+        try Task.checkCancellation()
+        if whileTyping, !query.text.isEmpty, let delay = typingDelay(for: items) {
+            try await Task.sleep(for: delay)
+        }
         var ids = Set<UUID>()
         for item in items {
             try Task.checkCancellation()
@@ -41,9 +58,9 @@ extension HistoryRecord {
         agentName.localizedCaseInsensitiveContains(query) ||
         serviceName.localizedCaseInsensitiveContains(query) ||
         bundleIdentifier.localizedCaseInsensitiveContains(query) ||
+        notes.localizedCaseInsensitiveContains(query) ||
         sourceText.localizedCaseInsensitiveContains(query) ||
-        outputText.localizedCaseInsensitiveContains(query) ||
-        notes.localizedCaseInsensitiveContains(query)
+        outputText.localizedCaseInsensitiveContains(query)
     }
 
     /// Don't lay out complete documents to render a two-line sidebar excerpt.
