@@ -88,7 +88,7 @@ import Testing
     let panel = ResultPanelState(clipboard: PasteboardManager(pasteboard: board))
     let workbench = WorkbenchModel()
     workbench.edit("Independent workbench draft")
-    workbench.receiveComparison(original: "A", revision: "B")
+    workbench.openOffline(.drafts(original: "A", revision: "B"))
     let first = ResultPanelServiceGroup(serviceName: "First", contentText: "One", isPrimary: true)
     let second = ResultPanelServiceGroup(serviceName: "Second", contentText: "Cafe\u{301}\r\n🌿")
     let original = "Original\r\n🌿"
@@ -101,7 +101,7 @@ import Testing
         secondaryActionTitle: "Append", onSecondaryAction: { _ in Issue.record("Unexpected append") },
         onCompare: { text in
             exports += 1
-            #expect(workbench.receiveComparison(original: original, revision: text))
+            #expect(workbench.openOffline(.drafts(original: original, revision: text)))
         },
         onClose: {}, serviceGroups: [first, second])
     panel.apply(snapshot: panelModel)

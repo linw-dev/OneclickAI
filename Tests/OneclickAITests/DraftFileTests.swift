@@ -82,6 +82,8 @@ private func fixtureDirectory() throws -> URL {
         try await drafts.openFile(url, side: .original, at: version) { _ in
             await MainActor.run {
                 #expect(drafts.readingFile == .original)
+                #expect(!model.openOffline(.tool(.formatJSON)))
+                #expect(!model.openOffline(.drafts(original: "X", revision: "Y")))
                 drafts.swap()
                 drafts.undo()
             }

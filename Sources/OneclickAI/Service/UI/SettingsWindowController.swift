@@ -13,10 +13,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         workbench?.receiveSelection(text) ?? false
     }
 
-    func receiveComparison(original: String, revision: String) -> Bool {
+    func openOffline(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
+        show()
         // An open review or file picker owns its drafts until dismissed.
         guard windowController?.window?.attachedSheet == nil, let workbench else { return false }
-        return workbench.receiveComparison(original: original, revision: revision)
+        return workbench.openOffline(destination)
     }
 
     private override init() {

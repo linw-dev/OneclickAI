@@ -12,6 +12,8 @@ struct OneclickAIApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button(tr("文本工作台")) { AppState.shared.openSettings(.workbench) }
                     .keyboardShortcut("1", modifiers: [.command])
+                Button(tr("对比草稿")) { AppState.shared.openWorkbench(.compare) }
+                    .keyboardShortcut("2", modifiers: [.command])
                 Button(tr("设置…")) { AppState.shared.openSettings(.general) }
                     .keyboardShortcut(",", modifiers: [.command])
             }

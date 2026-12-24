@@ -160,6 +160,31 @@ func deviceModelHardwareCheck() async throws {
 }
 
 @MainActor
+@Test func offlineMenuOpensTheSelectedToolAndRestoresBothDraftsWithoutSubmittingText() async throws {
+    let device = TestDeviceModel()
+    let workbench = WorkbenchModel(deviceModel: device)
+    for action in LocalTextAction.allCases {
+        #expect(workbench.openOffline(.tool(action)))
+        #expect(workbench.mode == .local && workbench.steps == [action])
+        #expect(workbench.showingExample && workbench.input == action.example)
+    }
+    #expect(workbench.openOffline(.compare))
+    #expect(workbench.mode == .compare && workbench.comparison.pair.isSample)
+    workbench.comparison.edit("A", side: .original, replacingAll: true)
+    workbench.comparison.edit("B", side: .revision)
+    workbench.select(.onDevice)
+    workbench.edit("Private   text")
+    #expect(workbench.openOffline(.tool(.cleanSpacing)))
+    try await waitForAppState { workbench.result == "Private text" }
+    #expect(workbench.input == "Private   text" && !workbench.showingExample)
+    #expect(workbench.openOffline(.compare))
+    #expect(workbench.comparison.pair.original == "A" && workbench.comparison.pair.revision == "B")
+    #expect(workbench.openOffline(.compare))
+    #expect(await device.inputs.isEmpty)
+    workbench.stop()
+}
+
+@MainActor
 @Test func comparingDuringGenerationDoesNotPresentAnIncompleteDraft() async throws {
     let device = TestDeviceModel(delay: .seconds(5))
     let workbench = WorkbenchModel(deviceModel: device)
@@ -169,7 +194,9 @@ func deviceModelHardwareCheck() async throws {
     workbench.runOnDevice(agent: AIAgent.defaults[0])
     try await waitForAppState { workbench.result == "Some" }
     #expect(workbench.reviewResult() == nil)
-    #expect(!workbench.receiveComparison(original: "Other", revision: "Pending"))
+    #expect(!workbench.openOffline(.drafts(original: "Other", revision: "Pending")))
+    #expect(!workbench.openOffline(.compare))
+    #expect(!workbench.openOffline(.tool(.cleanSpacing)))
     #expect(workbench.mode == .onDevice && workbench.isRunning && workbench.input == "Original")
     workbench.select(.compare)
     #expect(!workbench.isRunning && workbench.comparison.pair.revision.isEmpty)

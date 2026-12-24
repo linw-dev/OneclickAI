@@ -82,14 +82,32 @@ final class WorkbenchModel: ObservableObject {
         refresh()
     }
 
-    /// History and floating results import in-memory drafts. Never cancel a
-    /// workbench request, overwrite marked text or race a pending file read.
+    enum OfflineDestination {
+        case tool(TextTool)
+        case compare
+        case drafts(original: String, revision: String)
+    }
+
+    /// Entry points from outside the workbench never cancel a request,
+    /// overwrite marked text or race a pending file read.
     @discardableResult
-    func receiveComparison(original: String, revision: String) -> Bool {
-        guard !isRunning, comparison.readingFile == nil,
-              !original.isEmpty, !revision.isEmpty, readyForAction() else { return false }
-        comparison.replace(with: .init(original: original, revision: revision))
-        select(.compare)
+    func openOffline(_ destination: OfflineDestination) -> Bool {
+        guard !isRunning, comparison.readingFile == nil, readyForAction() else { return false }
+        switch destination {
+        case .tool(let action):
+            if mode == .local {
+                select(action)
+            } else {
+                steps = [action]
+                select(.local)
+            }
+        case .compare:
+            select(.compare)
+        case let .drafts(original, revision):
+            guard !original.isEmpty, !revision.isEmpty else { return false }
+            comparison.replace(with: .init(original: original, revision: revision))
+            select(.compare)
+        }
         return true
     }
 

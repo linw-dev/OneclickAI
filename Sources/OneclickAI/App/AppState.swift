@@ -237,14 +237,12 @@ final class AppState: ObservableObject {
     }
 
     private func compareAction(original: String) -> (String) -> Void {
-        { [weak self] revision in self?.compareInWorkbench(original: original, revision: revision) }
+        { [weak self] revision in self?.openWorkbench(.drafts(original: original, revision: revision)) }
     }
 
-    func compareInWorkbench(original: String, revision: String) {
-        let settings = SettingsWindowController.shared
-        settings.show()
-        guard settings.receiveComparison(original: original, revision: revision) else {
-            lastStatusMessage = tr("请先完成工作台中的操作，再对比文本。")
+    func openWorkbench(_ destination: WorkbenchModel.OfflineDestination) {
+        guard SettingsWindowController.shared.openOffline(destination) else {
+            lastStatusMessage = tr("请先完成工作台中的操作，再重试。")
             floatingPanel.showHint(text: lastStatusMessage)
             return
         }

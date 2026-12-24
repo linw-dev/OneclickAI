@@ -906,6 +906,12 @@
 "文件是空的。请选择包含文本的文件。" = "This file is empty. Choose a file containing text.";
 "请选择 UTF-8 纯文本文件。" = "Choose a UTF-8 plain text file.";
 "草稿已更改，未覆盖现有内容。请重新打开文件。" = "The drafts changed. Your edits are intact. Open the file again.";
-"请先完成工作台中的操作，再对比文本。" = "Finish the current workbench action before comparing.";
+"请先完成工作台中的操作，再重试。" = "Finish the current workbench action, then try again.";
+"对比草稿" = "Compare drafts";
+"工作台工具" = "Workbench tools";
+"选区工具" = "Selection tools";
+"打开本地对比，不读取其他应用的选区。" = "Open Compare offline without reading another app’s selection.";
+"在工作台使用此工具，不读取其他应用的选区。" = "Use this tool in the workbench without reading another app’s selection.";
+"在本机处理其他应用的选区，先预览结果。" = "Process the selected text locally and preview the result.";
 "对比回填内容" = "Compare write-back";
 "在工作台对比原文和将要回填的内容，不修改原应用。" = "Compare the original and proposed write-back in the workbench. The source stays unchanged.";
