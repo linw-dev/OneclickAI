@@ -307,9 +307,16 @@ public struct DraftReview: Sendable {
             case 36: // US$ or HK$ followed by the amount.
                 guard word.count <= 3, word.allSatisfy({ (65...90).contains($0) }) else { return end }
                 return ReviewDetails.numberEnd(text[text.index(after: end)...]) ?? end
-            case 58: // T14:30
-                guard word.count == 3, word.first == 84,
-                      word.dropFirst().allSatisfy({ (48...57).contains($0) }) else { return end }
+            case 58: // T14:30, AM9:15
+                let prefix: Int
+                if word.count == 3, word.first == 84 {
+                    prefix = 1
+                } else if (3...4).contains(word.count),
+                          let lead = word.first, lead | 32 == 97 || lead | 32 == 112,
+                          word.dropFirst().first.map({ $0 | 32 }) == 109 {
+                    prefix = 2
+                } else { return end }
+                guard word.dropFirst(prefix).allSatisfy({ (48...57).contains($0) }) else { return end }
             case 39, 44, 46, 128...255:
                 guard word.count > 3, word.prefix(3).allSatisfy({ (65...90).contains($0) }),
                       word.dropFirst(3).allSatisfy({ (48...57).contains($0) }),

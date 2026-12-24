@@ -46,6 +46,67 @@ extension ReviewDetails {
         }
     }
 
+    // The shared label in "09:30 UTC+03:00" can split a time change
+    // from an offset change. Require an explicit clock, zone and sign.
+    private static func clockBeforeOffset(_ offset: Substring) -> String.Index? {
+        let head = offset.base[..<offset.startIndex]
+        let zone = dropTrailingSpace(head).suffix(3)
+        guard zone.utf8.count == 3 else { return nil }
+        switch zone.lowercased() {
+        case "utc", "gmt": break
+        default: return nil
+        }
+        let time = dropTrailingSpace(head[..<zone.startIndex]).suffix(9)
+        let start = time.lastIndex { !$0.isNumber && $0 != ":" }.map { time.index(after: $0) } ?? time.startIndex
+        if let prior = head[..<start].last, isWord(prior) { return nil }
+        var clock = Clock(rest: time[start...])
+        var change = Clock(rest: offset)
+        guard clock.time(short: true), clock.rest.isEmpty, change.offset(short: true) else { return nil }
+        if let next = change.rest.first, next.isNumber || next.isLetter || next == ":" { return nil }
+        // In "GMT +2 kg" the following number can be a separate quantity.
+        if space(head.last), !offset[..<change.rest.startIndex].contains(":"),
+           dropLeadingSpace(change.rest).first?.isLowercase == true { return nil }
+        return start
+    }
+
+    static func isEnglishMonth(_ value: Substring) -> Bool {
+        guard (3...9).contains(value.utf8.count) else { return false }
+        switch value.lowercased() {
+        case "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june",
+             "jul", "july", "aug", "august", "sep", "sept", "september", "oct", "october", "nov", "november",
+             "dec", "december": return true
+        default: return false
+        }
+    }
+
+    // "January 14, 2026" → "May 14, 2027": keeping the year alone
+    // would produce a third date. Require a day, a named month and a
+    // four-digit year on the same line, in either month or day order.
+    private static func dateEndingWithYear(_ tail: Substring) -> String.Index? {
+        let year = tail.prefix(4)
+        guard year.utf8.count == 4, year.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        let rest = tail[year.endIndex...]
+        if let c = rest.first, isWord(c) || c == "." && rest.dropFirst().first?.isNumber == true { return nil }
+
+        func previous(_ end: String.Index) -> Substring? {
+            var head = tail.base[..<end].suffix(13)
+            guard space(head.last) else { return nil }
+            head = withoutLast(head)
+            if end == year.startIndex, head.last == "," { head = withoutLast(head) }
+            if head.last == "." { head = withoutLast(head) }
+            let cut = head.lastIndex { !isWord($0) }
+            return cut.map { head[head.index(after: $0)...] } ?? head
+        }
+        guard let b = previous(year.startIndex), let a = previous(b.startIndex) else { return nil }
+        let day = a.first?.isNumber == true ? a : b
+        let month = a.first?.isNumber == true ? b : a
+        guard (1...2).contains(day.utf8.count), let n = Int(day), (1...31).contains(n),
+              isEnglishMonth(month) else { return nil }
+        if let prior = tail.base[..<a.startIndex].last, ".,/+-".contains(prior),
+           withoutLast(tail.base[..<a.startIndex]).last?.isNumber == true { return nil }
+        return a.startIndex
+    }
+
     private enum Field {
         case date(String.Index)
         case clock(String.Index)
@@ -84,6 +145,8 @@ extension ReviewDetails {
         // or at an empty insertion point immediately next to them.
         let start: String.Index
         let focus = dropLeadingSpace(value.base[value.startIndex...])
+        if focus.first == "+" || focus.first == "-" || focus.first == "−",
+           let time = clockBeforeOffset(focus) { return .clock(time) }
         if let c = focus.first, !c.isASCII, "点點时時分秒月日".contains(c) {
             start = digits(before: focus.startIndex).startIndex
         } else if value.isEmpty, let c = focus.first, decimal(c) {
@@ -94,6 +157,7 @@ extension ReviewDetails {
         }
         let time = value.base[start...]
         let first = time.prefix(3).prefix(while: decimal)
+        if first.utf8.count == 3, let date = dateEndingWithYear(time) { return .date(date) }
         let rest = time[first.endIndex...]
         if rest.first == ":" || rest.first == "：" {
             let minutes = rest.dropFirst().prefix(3).prefix(while: decimal)

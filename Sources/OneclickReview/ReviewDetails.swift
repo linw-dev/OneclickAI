@@ -102,6 +102,48 @@ public struct ReviewDetails: OptionSet, Sendable {
         return end
     }
 
+    // Parse short ASCII fields by character, keeping combining marks
+    // and keycap emoji out of the clock syntax.
+    struct Clock {
+        var rest: Substring
+
+        mutating func take(_ c: Character) -> Bool {
+            guard rest.first == c else { return false }
+            rest.removeFirst()
+            return true
+        }
+
+        private mutating func digit() -> Int? {
+            guard let c = rest.first?.asciiValue, (48...57).contains(c) else { return nil }
+            rest.removeFirst()
+            return Int(c - 48)
+        }
+
+        private mutating func number(below limit: Int, short: Bool = false) -> Bool {
+            guard let tens = digit() else { return false }
+            guard let ones = digit() else { return short && tens < limit }
+            return tens * 10 + ones < limit
+        }
+
+        mutating func time(short: Bool) -> Bool {
+            guard number(below: 24, short: short), take(":"), number(below: 60) else { return false }
+            guard take(":") else { return true }
+            guard number(below: 60) else { return false }
+            if rest.first == ".", rest.dropFirst().first?.isNumber == true {
+                rest.removeFirst()
+                guard digit() != nil else { return false }
+                while digit() != nil {}
+            }
+            return true
+        }
+
+        mutating func offset(short: Bool) -> Bool {
+            guard take("+") || take("-") || take("−"), number(below: 15, short: short) else { return false }
+            if take(":") || rest.first?.isNumber == true { return number(below: 60) }
+            return short
+        }
+    }
+
     /// Signed values, percentages, common dates, times and decimal numbers.
     /// A separator only joins a value when it has digits on both sides.
     static func numberEnd(_ tail: Substring) -> String.Index? {
@@ -153,6 +195,20 @@ public struct ReviewDetails: OptionSet, Sendable {
                 }
                 index = next
                 continue
+            case "T", "t":
+                // An unchanged time can separate two changes within one
+                // timestamp, e.g. a new date and a different UTC offset.
+                let date = tail[..<index].utf8
+                guard date.count == 10, date.enumerated().allSatisfy({ i, byte in
+                    i == 4 || i == 7 ? byte == 45 : (48...57).contains(byte)
+                }) else { return index }
+                var clock = Clock(rest: tail[tail.index(after: index)...])
+                guard clock.time(short: false) else { return index }
+                let end = clock.rest.startIndex
+                if clock.take("Z") || clock.take("z") || clock.offset(short: false) {
+                    return clock.rest.startIndex
+                }
+                return end
             case "E", "e":
                 var next = tail.index(after: index)
                 if next < tail.endIndex && (tail[next] == "-" || tail[next] == "+" || tail[next] == "−") {

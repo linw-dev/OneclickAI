@@ -22,6 +22,9 @@ enum ReviewFields {
             return rows
         }
         guard before.count > 1 else { return [] }
+        if matches.contains(where: { $0.0 != $0.1 }), try fixedValues(a, b, before, after) {
+            matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
+        }
         // An exact exchange can move the separator to a different token
         // position, e.g. two numbered tasks of different lengths. A matching
         // separator may include the unchanged title of the second row.
@@ -115,6 +118,35 @@ enum ReviewFields {
         guard let old = try rows(a, before), let new = try rows(b, after), old.count == new.count else { return nil }
         let pairs = Array(zip(old, new))
         return pairs.allSatisfy { a[$0].utf8.elementsEqual(b[$1].utf8) } ? pairs : nil
+    }
+
+    /// In "10, 20, 30" → "20, 30, 40", following a shared value
+    /// into the next slot can turn a replacement into a deletion and
+    /// an insertion. Require identical intervening text, byte by byte.
+    private static func fixedValues(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
+    ) throws -> Bool {
+        func number(_ text: Substring, _ token: Token) -> Bool {
+            let part = text[token.range]
+            return ReviewDetails.numberEnd(part) == part.endIndex
+        }
+        var x = a.startIndex, y = b.startIndex
+        var hasValue = false
+        for i in before.indices {
+            if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
+            let first = before[i], second = after[i]
+            if first.id == second.id { continue }
+            if (number(a, first) && number(b, second)) || (isLink(a, first) && isLink(b, second)) {
+                hasValue = true
+            } else if !ReviewDetails.isEnglishMonth(a[first.range]) || !ReviewDetails.isEnglishMonth(b[second.range]) {
+                return false
+            }
+            guard a[x..<first.range.lowerBound].utf8.elementsEqual(b[y..<second.range.lowerBound].utf8)
+            else { return false }
+            x = first.range.upperBound
+            y = second.range.upperBound
+        }
+        return hasValue && a[x...].utf8.elementsEqual(b[y...].utf8)
     }
 
     /// Recognize X + separator + Y and Y + separator + X. Compare
