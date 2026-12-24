@@ -157,12 +157,11 @@ final class WorkflowTextResponse {
 
         let values = nodes.compactMap { node -> String? in
             if let xmlNode = node as? XMLNode {
+                // An empty element has no text to write back. Its description
+                // is markup and would make an empty required field look valid.
                 let stringValue = xmlNode.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let stringValue, !stringValue.isEmpty {
-                    return stringValue
-                }
-                let description = xmlNode.description.trimmingCharacters(in: .whitespacesAndNewlines)
-                return description.isEmpty ? nil : description
+                guard let stringValue, !stringValue.isEmpty else { return nil }
+                return stringValue
             }
             let text = String(describing: node).trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text

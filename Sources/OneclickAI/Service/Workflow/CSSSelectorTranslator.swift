@@ -45,6 +45,8 @@ enum CSSSelectorTranslator {
             let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
             steps.append(.init(relation: nextRelation, selector: trimmed))
+            // A child combinator only applies to the next nonempty selector.
+            nextRelation = .descendant
             current = ""
         }
 
@@ -69,13 +71,13 @@ enum CSSSelectorTranslator {
                 current.append(character)
             case ">" where bracketDepth == 0:
                 flushCurrent()
+                guard !steps.isEmpty, nextRelation != .child else {
+                    throw AIServiceError.message(tr("暂不支持的 CSS 选择器语法：\(selector)"))
+                }
                 nextRelation = .child
             default:
                 if character.isWhitespace, bracketDepth == 0 {
                     flushCurrent()
-                    if nextRelation != .child {
-                        nextRelation = .descendant
-                    }
                 } else {
                     current.append(character)
                 }
@@ -83,6 +85,9 @@ enum CSSSelectorTranslator {
         }
 
         flushCurrent()
+        guard nextRelation != .child else {
+            throw AIServiceError.message(tr("暂不支持的 CSS 选择器语法：\(selector)"))
+        }
         return steps
     }
 
