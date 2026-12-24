@@ -25,6 +25,8 @@ public struct ReviewDetails: OptionSet, Sendable {
         return result
     }
 
+    static let currencyCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))
+
     static func isDigit(_ scalar: Unicode.Scalar) -> Bool {
         // Avoid a Unicode property lookup for ordinary prose. The first
         // non-ASCII decimal digits are Arabic-Indic digits at U+0660.
@@ -84,12 +86,36 @@ public struct ReviewDetails: OptionSet, Sendable {
             case ".", ",", ":", "/", "-", "٫", "٬", "：", "．", "\u{202f}", "\u{a0}", "年", "月":
                 let next = tail.index(after: index)
                 if next < tail.endIndex && digit(tail[next]) {
+                    // A comma after cents or before a one-digit list item
+                    // separates values. Keep decimal commas and 1,234.56.
+                    if character == "," {
+                        let afterCents = tail[..<index].suffix(3).first == "."
+                        if afterCents || tail[next...].dropFirst().first == "," { return index }
+                    }
                     index = next
                     continue
                 }
+            case "'", "’", "，":
+                // Swiss grouping marks and full-width thousands separators.
+                // Leave ordinary punctuation and lists of short values alone.
+                if character == "，" {
+                    let last = tail[tail.index(before: index)].unicodeScalars.first
+                    guard let last, (0xff10...0xff19).contains(last.value) else { return index }
+                }
+                var next = tail.index(after: index)
+                for _ in 0..<3 {
+                    guard next < tail.endIndex, digit(tail[next]) else { return index }
+                    tail.formIndex(after: &next)
+                }
+                if next < tail.endIndex && digit(tail[next]) { return index }
+                if character == "，" {
+                    guard next < tail.endIndex, tail[next] == "．" || tail[next] == "." else { return index }
+                }
+                index = next
+                continue
             case "E", "e":
                 var next = tail.index(after: index)
-                if next < tail.endIndex && (tail[next] == "-" || tail[next] == "+") {
+                if next < tail.endIndex && (tail[next] == "-" || tail[next] == "+" || tail[next] == "−") {
                     tail.formIndex(after: &next)
                 }
                 if next < tail.endIndex && digit(tail[next]) {

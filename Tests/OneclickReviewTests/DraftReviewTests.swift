@@ -214,3 +214,29 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
         #expect(value.edits.map(\.details) == [.link])
     }
 }
+
+@Test func reviewKeepsPrefixedPricesAndUnicodeNumericPartsTogether() async throws {
+    for (old, new) in [
+        ("USD18.25", "USD19.75"), ("EUR18,25", "EUR19,75"), ("US$18.25", "CA$19.75"),
+        ("USD12,500.25", "USD13,600.40"), ("CHF1'250.40", "CHF2'380.95"),
+        ("1’250.40", "2’380.95"), ("１，２５０．４０", "２，３８０．９５"),
+        ("1.23e−4", "4.56e−7"), ("2026-12-24T14:30Z", "2027-11-23T15:15Z")
+    ] {
+        let before = "A \(old) B", after = "A \(new) B"
+        let value = try await review(before, after)
+        #expect(value.edits.map(\.details) == [.number])
+        #expect(value.preview(rejecting: [0]).text.utf8.elementsEqual(before.utf8))
+    }
+}
+
+@Test func reviewKeepsColumnsAndIndependentDatesSelectable() async throws {
+    let value = try await review("SKU1,23,USD18.25,19.75", "SKU2,45,USD20.50,22.15")
+    #expect(value.edits.map(\.original) == ["SKU1", "23", "USD18.25", "19.75"])
+    #expect(value.preview(rejecting: [0, 2]).text == "SKU1,45,USD18.25,22.15")
+    let dates = try await review("2026-12-24 at 14:30", "2027-11-23 at 15:15")
+    #expect(dates.preview(rejecting: [1]).text == "2027-11-23 at 14:30")
+    let list = try await review("１，２３４，５６７", "９，８７６，５４３")
+    #expect(list.edits.map(\.original) == ["１", "２３４", "５６７"])
+    let measures = try await review("5'11\"", "6'10\"")
+    #expect(measures.edits.map(\.original) == ["5", "11"])
+}

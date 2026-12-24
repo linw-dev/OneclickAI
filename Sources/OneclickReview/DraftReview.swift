@@ -178,6 +178,27 @@ public struct DraftReview: Sendable {
         func isWord(_ byte: UInt8) -> Bool {
             byte == 95 || (48...57).contains(byte) || (97...122).contains(byte | 32)
         }
+        // Don't split a prefixed price or an ISO time at the decimal
+        // point or colon. Ordinary codes like SKU1,23 stay separate.
+        func finishWord(from start: String.Index, to end: String.Index) -> String.Index {
+            guard end < text.endIndex else { return end }
+            let word = bytes[start..<end]
+            switch bytes[end] {
+            case 36: // US$ or HK$ followed by the amount.
+                guard word.count <= 3, word.allSatisfy({ (65...90).contains($0) }) else { return end }
+                return ReviewDetails.numberEnd(text[text.index(after: end)...]) ?? end
+            case 58: // T14:30
+                guard word.count == 3, word.first == 84,
+                      word.dropFirst().allSatisfy({ (48...57).contains($0) }) else { return end }
+            case 39, 44, 46, 128...255:
+                guard word.count > 3, word.prefix(3).allSatisfy({ (65...90).contains($0) }),
+                      word.dropFirst(3).allSatisfy({ (48...57).contains($0) }),
+                      ReviewDetails.currencyCodes.contains(String(decoding: word.prefix(3), as: UTF8.self))
+                else { return end }
+            default: return end
+            }
+            return ReviewDetails.numberEnd(text[text.index(before: end)...]) ?? end
+        }
         var scanned = 0
         while cursor < text.endIndex {
             if scanned.isMultiple(of: 512) { try Task.checkCancellation() }
@@ -198,6 +219,7 @@ public struct DraftReview: Sendable {
                 if byte == 32 || (9...13).contains(byte) { continue }
                 if isWord(byte) {
                     while cursor < text.endIndex && isWord(bytes[cursor]) { bytes.formIndex(after: &cursor) }
+                    cursor = finishWord(from: first, to: cursor)
                 }
             } else {
                 let character = text[cursor]
@@ -205,6 +227,7 @@ public struct DraftReview: Sendable {
                 if character.isWhitespace { continue }
                 if isWord(character) {
                     while cursor < text.endIndex && isWord(text[cursor]) { cursor = text.index(after: cursor) }
+                    cursor = finishWord(from: first, to: cursor)
                 }
             }
             let range = first..<cursor
