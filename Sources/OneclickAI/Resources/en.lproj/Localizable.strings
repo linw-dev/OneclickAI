@@ -797,8 +797,9 @@
 "正在本机对比文本…" = "Comparing drafts on this Mac…";
 "已采用 %lld / %lld" = "%lld of %lld selected";
 "采用全部" = "Accept all";
-"保留原文" = "Keep original";
-"保留全部原文" = "Keep original for all edits";
+"保留全部原文" = "Reject all";
+"勾选所有改动，按 ⌘Z 可一次撤销。" = "Accept every edit. Press ⌘Z to undo in one step.";
+"取消勾选所有改动，保留全部原文。按 ⌘Z 可一次撤销。" = "Keep all the original text. Press ⌘Z to undo in one step.";
 "采用第 %lld 处改动" = "Accept edit %lld";
 "第 %lld 处保留原文" = "Keep original for edit %lld";
 "切换当前改动的选择 (⌘K)" = "Toggle the current edit (⌘K)";
@@ -907,6 +908,9 @@
 "请先完成输入法选字，再重试" = "Finish composing, then retry";
 "定位到下一处数字或链接" = "Go to next number or link";
 "标记处保留原文" = "Keep original for flagged edits";
+"标记处保留原文（剩余 %lld 处）" = "Keep original for flagged edits (%lld left)";
+"所有标记处已保留原文" = "Original kept for all flagged edits";
+"标记处会整组恢复原文，按 ⌘Z 可一次撤销。" = "Restores whole flagged passages. Press ⌘Z to undo in one step.";
 "仅提示可能有改动的数字和链接，请自行核对。" = "Flags suggest numbers and links to check. Verify them yourself.";
 "核对 %lld 处" = "%lld flagged";
 "数字" = "Number";

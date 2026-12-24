@@ -60,10 +60,11 @@ struct DraftReviewSheet: View {
             if !state.marked.isEmpty {
                 Menu {
                     Button(tr("定位到下一处数字或链接")) { session?.nextMarked() }
-                    Button(tr("标记处保留原文")) { session?.keepMarked() }
+                    Button(Self.keepMarkedTitle(state)) { session?.keepMarked() }
                         .disabled(!state.canKeepMarked)
                     Divider()
                     Text(tr("仅提示可能有改动的数字和链接，请自行核对。"))
+                    Text(tr("标记处会整组恢复原文，按 ⌘Z 可一次撤销。"))
                 } label: {
                     Label(tr("核对 \(state.marked.count) 处"), systemImage: "flag")
                 }
@@ -83,12 +84,22 @@ struct DraftReviewSheet: View {
                     .disabled(!state.canRedo)
             }
             .labelStyle(.iconOnly)
-            Button(tr("采用全部")) { session?.chooseAll(true) }.disabled(state.excluded.isEmpty)
-            Button(tr("保留原文")) { session?.chooseAll(false) }
-                .accessibilityLabel(tr("保留全部原文"))
-                .help(tr("保留全部原文"))
+            Button(tr("采用全部")) { session?.chooseAll(true) }
+                .help(tr("勾选所有改动，按 ⌘Z 可一次撤销。"))
+                .disabled(state.excluded.isEmpty)
+            Button(tr("保留全部原文")) { session?.chooseAll(false) }
+                .help(tr("取消勾选所有改动，保留全部原文。按 ⌘Z 可一次撤销。"))
                 .disabled(state.excluded.count == total)
         }
+    }
+
+    // The flag menu navigates every marked edit, even after some are kept.
+    // Its batch action only changes the ones that are still checked.
+    static func keepMarkedTitle(_ state: DraftReviewSession) -> String {
+        let remaining = state.marked.count { !state.excluded.contains($0) }
+        if remaining == 0 { return tr("所有标记处已保留原文") }
+        if remaining == state.marked.count { return tr("标记处保留原文") }
+        return tr("标记处保留原文（剩余 \(remaining) 处）")
     }
 
     private func choices(_ state: DraftReviewSession) -> some View {
