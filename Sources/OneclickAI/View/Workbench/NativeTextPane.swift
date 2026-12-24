@@ -172,7 +172,9 @@ struct NativeTextPane: NSViewRepresentable {
         view.setAccessibilityLabel(label)
         let font = monospaced ? NSFont.monospacedSystemFont(ofSize: pointSize, weight: .regular)
                               : NSFont.systemFont(ofSize: pointSize)
-        if view.font != font { view.font = font }
+        // NSTextView.font reports the first run, which may use a CJK
+        // or emoji fallback. Reapplying the base font restyles every run.
+        if view.typingAttributes[.font] as? NSFont != font { view.font = font }
         let previous = coordinator?.rendered ?? WorkbenchText.snapshot(view.string)
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
@@ -183,7 +185,10 @@ struct NativeTextPane: NSViewRepresentable {
             // modifier, etc.). Slice on an exact UTF-8 boundary, not by Character.
             let suffix = String(decoding: text.utf8.dropFirst(previous.utf8.count), as: UTF8.self)
             let selection = view.selectedRange()
-            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: suffix)
+            // Plain replacement would inherit the last glyph's fallback face.
+            var attributes = view.typingAttributes
+            attributes[.paragraphStyle] = view.defaultParagraphStyle
+            storage.append(NSAttributedString(string: suffix, attributes: attributes))
             if view.selectedRange() != selection { view.setSelectedRange(selection) }
             return
         }
@@ -193,7 +198,10 @@ struct NativeTextPane: NSViewRepresentable {
             coordinator?.undo.removeAllActions()
             coordinator?.resetReplacementHistory()
         }
+        // Replacing a whole draft can inherit the old first run's fallback.
+        let replacingFallback = view.font != font
         view.string = text
+        if replacingFallback { view.font = font }
         view.setSelectedRange(NSRange(location: 0, length: 0))
         view.scrollToBeginningOfDocument(nil)
     }
