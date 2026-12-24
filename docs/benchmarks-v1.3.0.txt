@@ -5,139 +5,139 @@ Run 1
 bash Scripts/benchmark_text.sh
 Original.swift: OK
 v1.1.0
-cleanSpacing 448892 → 268893 | median 14.366083 ms | p95 14.649 ms
-joinLines 150000 → 141998 | median 4.787584 ms | p95 4.830584 ms
-uniqueLines 263349 → 26334 | median 3.055375 ms | p95 3.062417 ms
-formatJSON 305001 → 555002 | median 6.318458 ms | p95 6.443083 ms
+cleanSpacing 448892 → 268893 | median 13.731333 ms | p95 16.579791 ms
+joinLines 150000 → 141998 | median 4.695875 ms | p95 4.943417 ms
+uniqueLines 263349 → 26334 | median 2.908417 ms | p95 2.972917 ms
+formatJSON 305001 → 555002 | median 6.039417 ms | p95 6.2605 ms
 Current
-cleanSpacing 448892 → 268893 | median 1.22175 ms | p95 1.477041 ms
-joinLines 150000 → 141998 | median 0.503542 ms | p95 0.535083 ms
-uniqueLines 263349 → 26334 | median 0.892291 ms | p95 0.90325 ms
-formatJSON 305001 → 555002 | median 0.763375 ms | p95 0.773333 ms
+cleanSpacing 448892 → 268893 | median 1.555583 ms | p95 2.340166 ms
+joinLines 150000 → 141998 | median 0.516083 ms | p95 0.565458 ms
+uniqueLines 263349 → 26334 | median 0.829666 ms | p95 0.844625 ms
+formatJSON 305001 → 555002 | median 0.727708 ms | p95 0.746625 ms
 All four outputs match v1.1.0 byte for byte.
 bash Scripts/benchmark_stream.sh
 Original.swift: OK
 v1.1.0
-short 1024 B | 128 events, 128 frames | median 1.22975 ms
-mixed 6144 B | 512 events, 512 frames | median 32.732875 ms
-long 51200 B | 2048 events, 2048 frames | median 1049.898334 ms
-burst 16384 B | 2048 events, 293 frames | median 34.959791 ms
-plain 51200 B | 2048 events, 2048 frames | median 5.26725 ms
+short 1024 B | 128 events, 128 frames | median 2.319458 ms
+mixed 6144 B | 512 events, 512 frames | median 30.642 ms
+long 51200 B | 2048 events, 2048 frames | median 994.994458 ms
+burst 16384 B | 2048 events, 293 frames | median 33.701333 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.085666 ms
 Current
-short 1024 B | 128 events, 128 frames | median 0.253417 ms
-mixed 6144 B | 512 events, 512 frames | median 1.332875 ms
-long 51200 B | 2048 events, 2048 frames | median 7.358292 ms
-burst 16384 B | 2048 events, 293 frames | median 3.537584 ms
-plain 51200 B | 2048 events, 2048 frames | median 5.323625 ms
+short 1024 B | 128 events, 128 frames | median 0.282208 ms
+mixed 6144 B | 512 events, 512 frames | median 1.280542 ms
+long 51200 B | 2048 events, 2048 frames | median 6.950542 ms
+burst 16384 B | 2048 events, 293 frames | median 3.377542 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.055 ms
 make benchmark
-Selection 212 chars | old 886.65 µs | agent 0.34 µs (2636.2x) | with language 869.12 µs (1.0x)
-Selection 11359 chars | old 1214.99 µs | agent 0.45 µs (2705.0x) | with language 877.57 µs (1.4x)
-Selection 255599 chars | old 8333.12 µs | agent 25.24 µs (330.1x) | with language 894.04 µs (9.3x)
-Selection 224 chars | old 230.26 µs | agent 0.46 µs (495.5x) | with language 219.96 µs (1.0x)
-Selection 11200 chars | old 1076.76 µs | agent 41.35 µs (26.0x) | with language 289.04 µs (3.7x)
-Selection 252000 chars | old 20436.54 µs | agent 462.25 µs (44.2x) | with language 701.09 µs (29.1x)
-History  7d, 100 records | original 1054.18 µs | cold 5.66 µs (186.2x) | cached 0.87 µs (1216.2x)
-History 30d, 100 records | original 2719.99 µs | cold 16.90 µs (161.0x) | cached 1.03 µs (2632.5x)
-History search 100 records | v1.1 5951.79 µs | fresh query 6020.46 µs | same query redraw 2.28 µs
-Draft 1230000 bytes | prefix check 1641.95 → 20.07 µs | count lines 5950.62 → 648.52 µs
-TextKit English 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 21.339625 ms | snapshot 0.813416 ms
-TextKit Chinese 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 21.883917 ms | snapshot 0.54825 ms
-TextKit Mixed 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 27.092583 ms | snapshot 0.6025 ms
-Review English 119296 bytes, 64 edits | TextKit update, median of 11 | full 3.9045 ms | one choice 0.217917 ms
-Review Chinese 119360 bytes, 64 edits | TextKit update, median of 11 | full 7.29975 ms | one choice 0.327875 ms
-Review Mixed 118528 bytes, 64 edits | TextKit update, median of 11 | full 16.524834 ms | one choice 0.359834 ms
-Workflow HTML 66064 bytes | three parses 7537.21 µs | one parse 3497.12 µs
+Selection 212 chars | old 870.31 µs | agent 0.33 µs (2601.2x) | with language 854.68 µs (1.0x)
+Selection 11359 chars | old 1182.96 µs | agent 0.43 µs (2763.4x) | with language 857.99 µs (1.4x)
+Selection 255599 chars | old 8137.08 µs | agent 24.39 µs (333.6x) | with language 877.92 µs (9.3x)
+Selection 224 chars | old 227.72 µs | agent 0.45 µs (502.1x) | with language 217.43 µs (1.0x)
+Selection 11200 chars | old 1081.06 µs | agent 41.65 µs (26.0x) | with language 286.71 µs (3.8x)
+Selection 252000 chars | old 19691.50 µs | agent 454.79 µs (43.3x) | with language 700.58 µs (28.1x)
+History  7d, 100 records | original 1010.47 µs | cold 5.36 µs (188.7x) | cached 0.84 µs (1207.1x)
+History 30d, 100 records | original 2689.79 µs | cold 16.71 µs (161.0x) | cached 1.00 µs (2681.1x)
+History search 100 records | v1.1 5835.62 µs | fresh query 5897.67 µs | same query redraw 2.12 µs
+Draft 1230000 bytes | prefix check 1621.44 → 19.39 µs | count lines 5643.42 → 610.27 µs
+TextKit English 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 20.955167 ms | snapshot 0.812417 ms
+TextKit Chinese 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 21.218542 ms | snapshot 0.551625 ms
+TextKit Mixed 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 26.977709 ms | snapshot 0.626625 ms
+Review English 119296 bytes, 64 edits | TextKit update, median of 11 | full 3.807083 ms | one choice 0.217667 ms
+Review Chinese 119360 bytes, 64 edits | TextKit update, median of 11 | full 7.02025 ms | one choice 0.336583 ms
+Review Mixed 118528 bytes, 64 edits | TextKit update, median of 11 | full 16.004542 ms | one choice 0.360833 ms
+Workflow HTML 66064 bytes | three parses 7275.48 µs | one parse 3391.56 µs
 
 Run 2
 bash Scripts/benchmark_text.sh
 Original.swift: OK
 v1.1.0
-cleanSpacing 448892 → 268893 | median 14.169583 ms | p95 14.31875 ms
-joinLines 150000 → 141998 | median 4.810625 ms | p95 4.936084 ms
-uniqueLines 263349 → 26334 | median 3.025292 ms | p95 3.049292 ms
-formatJSON 305001 → 555002 | median 6.234625 ms | p95 6.330958 ms
+cleanSpacing 448892 → 268893 | median 13.732291 ms | p95 13.828375 ms
+joinLines 150000 → 141998 | median 4.74625 ms | p95 4.818417 ms
+uniqueLines 263349 → 26334 | median 2.955791 ms | p95 3.040125 ms
+formatJSON 305001 → 555002 | median 6.112 ms | p95 6.185 ms
 Current
-cleanSpacing 448892 → 268893 | median 1.218375 ms | p95 1.350667 ms
-joinLines 150000 → 141998 | median 0.498042 ms | p95 0.509084 ms
-uniqueLines 263349 → 26334 | median 0.859875 ms | p95 0.877583 ms
-formatJSON 305001 → 555002 | median 0.762125 ms | p95 0.776667 ms
+cleanSpacing 448892 → 268893 | median 1.164083 ms | p95 1.344709 ms
+joinLines 150000 → 141998 | median 0.473166 ms | p95 0.482417 ms
+uniqueLines 263349 → 26334 | median 0.824625 ms | p95 0.845291 ms
+formatJSON 305001 → 555002 | median 0.73325 ms | p95 0.7575 ms
 All four outputs match v1.1.0 byte for byte.
 bash Scripts/benchmark_stream.sh
 Original.swift: OK
 v1.1.0
-short 1024 B | 128 events, 128 frames | median 1.375166 ms
-mixed 6144 B | 512 events, 512 frames | median 32.243834 ms
-long 51200 B | 2048 events, 2048 frames | median 1023.971 ms
-burst 16384 B | 2048 events, 293 frames | median 35.120167 ms
-plain 51200 B | 2048 events, 2048 frames | median 5.193917 ms
+short 1024 B | 128 events, 128 frames | median 1.308042 ms
+mixed 6144 B | 512 events, 512 frames | median 31.119333 ms
+long 51200 B | 2048 events, 2048 frames | median 994.952667 ms
+burst 16384 B | 2048 events, 293 frames | median 34.275417 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.098542 ms
 Current
-short 1024 B | 128 events, 128 frames | median 0.3085 ms
-mixed 6144 B | 512 events, 512 frames | median 1.387459 ms
-long 51200 B | 2048 events, 2048 frames | median 7.173333 ms
-burst 16384 B | 2048 events, 293 frames | median 3.508875 ms
-plain 51200 B | 2048 events, 2048 frames | median 5.26525 ms
+short 1024 B | 128 events, 128 frames | median 0.324333 ms
+mixed 6144 B | 512 events, 512 frames | median 1.874333 ms
+long 51200 B | 2048 events, 2048 frames | median 7.0755 ms
+burst 16384 B | 2048 events, 293 frames | median 3.498208 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.048333 ms
 make benchmark
-Selection 212 chars | old 883.70 µs | agent 0.32 µs (2732.4x) | with language 873.26 µs (1.0x)
-Selection 11359 chars | old 1222.61 µs | agent 0.45 µs (2714.9x) | with language 875.60 µs (1.4x)
-Selection 255599 chars | old 8335.33 µs | agent 25.16 µs (331.4x) | with language 895.42 µs (9.3x)
-Selection 224 chars | old 228.75 µs | agent 0.45 µs (511.5x) | with language 219.95 µs (1.0x)
-Selection 11200 chars | old 1076.46 µs | agent 44.17 µs (24.4x) | with language 288.61 µs (3.7x)
-Selection 252000 chars | old 19560.96 µs | agent 434.51 µs (45.0x) | with language 679.06 µs (28.8x)
-History  7d, 100 records | original 1015.21 µs | cold 5.66 µs (179.4x) | cached 0.86 µs (1177.3x)
-History 30d, 100 records | original 2741.17 µs | cold 17.14 µs (159.9x) | cached 1.03 µs (2663.6x)
-History search 100 records | v1.1 5812.42 µs | fresh query 5779.38 µs | same query redraw 2.06 µs
-Draft 1230000 bytes | prefix check 1657.92 → 20.65 µs | count lines 5814.73 → 681.40 µs
-TextKit English 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 20.760292 ms | snapshot 0.823584 ms
-TextKit Chinese 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 21.361375 ms | snapshot 0.546875 ms
-TextKit Mixed 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 27.922875 ms | snapshot 0.618583 ms
-Review English 119296 bytes, 64 edits | TextKit update, median of 11 | full 3.820541 ms | one choice 0.212917 ms
-Review Chinese 119360 bytes, 64 edits | TextKit update, median of 11 | full 7.153791 ms | one choice 0.32775 ms
-Review Mixed 118528 bytes, 64 edits | TextKit update, median of 11 | full 16.280875 ms | one choice 0.34875 ms
-Workflow HTML 66064 bytes | three parses 7405.42 µs | one parse 3448.85 µs
+Selection 212 chars | old 868.92 µs | agent 0.32 µs (2697.1x) | with language 859.28 µs (1.0x)
+Selection 11359 chars | old 1222.61 µs | agent 0.43 µs (2829.0x) | with language 861.84 µs (1.4x)
+Selection 255599 chars | old 8292.08 µs | agent 24.13 µs (343.6x) | with language 884.92 µs (9.4x)
+Selection 224 chars | old 226.28 µs | agent 0.45 µs (503.7x) | with language 228.12 µs (1.0x)
+Selection 11200 chars | old 1082.35 µs | agent 41.65 µs (26.0x) | with language 285.51 µs (3.8x)
+Selection 252000 chars | old 19670.62 µs | agent 455.02 µs (43.2x) | with language 703.73 µs (28.0x)
+History  7d, 100 records | original 1085.38 µs | cold 5.50 µs (197.4x) | cached 0.86 µs (1256.0x)
+History 30d, 100 records | original 2685.88 µs | cold 16.82 µs (159.7x) | cached 1.03 µs (2596.8x)
+History search 100 records | v1.1 5850.96 µs | fresh query 5933.21 µs | same query redraw 2.17 µs
+Draft 1230000 bytes | prefix check 1613.92 → 19.94 µs | count lines 5651.40 → 665.75 µs
+TextKit English 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 20.848583 ms | snapshot 0.811875 ms
+TextKit Chinese 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 20.727458 ms | snapshot 0.537375 ms
+TextKit Mixed 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 26.447333 ms | snapshot 0.587916 ms
+Review English 119296 bytes, 64 edits | TextKit update, median of 11 | full 3.754917 ms | one choice 0.209125 ms
+Review Chinese 119360 bytes, 64 edits | TextKit update, median of 11 | full 7.033583 ms | one choice 0.327875 ms
+Review Mixed 118528 bytes, 64 edits | TextKit update, median of 11 | full 16.001209 ms | one choice 0.348833 ms
+Workflow HTML 66064 bytes | three parses 7336.00 µs | one parse 3377.10 µs
 
 Run 3
 bash Scripts/benchmark_text.sh
 Original.swift: OK
 v1.1.0
-cleanSpacing 448892 → 268893 | median 14.072417 ms | p95 14.121791 ms
-joinLines 150000 → 141998 | median 4.803709 ms | p95 4.984208 ms
-uniqueLines 263349 → 26334 | median 3.0185 ms | p95 3.107875 ms
-formatJSON 305001 → 555002 | median 6.380084 ms | p95 6.514792 ms
+cleanSpacing 448892 → 268893 | median 13.786792 ms | p95 14.55325 ms
+joinLines 150000 → 141998 | median 4.65975 ms | p95 4.730834 ms
+uniqueLines 263349 → 26334 | median 2.960125 ms | p95 3.025375 ms
+formatJSON 305001 → 555002 | median 6.129458 ms | p95 6.285084 ms
 Current
-cleanSpacing 448892 → 268893 | median 1.16775 ms | p95 1.364875 ms
-joinLines 150000 → 141998 | median 0.494667 ms | p95 0.507458 ms
-uniqueLines 263349 → 26334 | median 0.852708 ms | p95 0.862708 ms
-formatJSON 305001 → 555002 | median 0.76 ms | p95 0.796208 ms
+cleanSpacing 448892 → 268893 | median 1.160416 ms | p95 1.363458 ms
+joinLines 150000 → 141998 | median 0.477 ms | p95 0.486875 ms
+uniqueLines 263349 → 26334 | median 0.827625 ms | p95 0.840625 ms
+formatJSON 305001 → 555002 | median 0.732875 ms | p95 0.757333 ms
 All four outputs match v1.1.0 byte for byte.
 bash Scripts/benchmark_stream.sh
 Original.swift: OK
 v1.1.0
-short 1024 B | 128 events, 128 frames | median 1.214833 ms
-mixed 6144 B | 512 events, 512 frames | median 32.489 ms
-long 51200 B | 2048 events, 2048 frames | median 1021.280833 ms
-burst 16384 B | 2048 events, 293 frames | median 35.463875 ms
-plain 51200 B | 2048 events, 2048 frames | median 6.012 ms
+short 1024 B | 128 events, 128 frames | median 1.35375 ms
+mixed 6144 B | 512 events, 512 frames | median 32.065125 ms
+long 51200 B | 2048 events, 2048 frames | median 1000.05475 ms
+burst 16384 B | 2048 events, 293 frames | median 34.395875 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.062708 ms
 Current
-short 1024 B | 128 events, 128 frames | median 0.252708 ms
-mixed 6144 B | 512 events, 512 frames | median 1.307 ms
-long 51200 B | 2048 events, 2048 frames | median 7.237542 ms
-burst 16384 B | 2048 events, 293 frames | median 3.526167 ms
-plain 51200 B | 2048 events, 2048 frames | median 5.302625 ms
+short 1024 B | 128 events, 128 frames | median 0.302083 ms
+mixed 6144 B | 512 events, 512 frames | median 1.400375 ms
+long 51200 B | 2048 events, 2048 frames | median 7.039292 ms
+burst 16384 B | 2048 events, 293 frames | median 3.443875 ms
+plain 51200 B | 2048 events, 2048 frames | median 5.069167 ms
 make benchmark
-Selection 212 chars | old 903.33 µs | agent 0.35 µs (2610.8x) | with language 883.07 µs (1.0x)
-Selection 11359 chars | old 1231.14 µs | agent 0.45 µs (2733.8x) | with language 890.24 µs (1.4x)
-Selection 255599 chars | old 8449.17 µs | agent 25.41 µs (332.6x) | with language 905.14 µs (9.3x)
-Selection 224 chars | old 237.69 µs | agent 0.48 µs (499.7x) | with language 226.82 µs (1.0x)
-Selection 11200 chars | old 1128.59 µs | agent 44.10 µs (25.6x) | with language 300.65 µs (3.8x)
-Selection 252000 chars | old 20593.25 µs | agent 414.99 µs (49.6x) | with language 672.07 µs (30.6x)
-History  7d, 100 records | original 1014.50 µs | cold 5.66 µs (179.1x) | cached 0.87 µs (1169.3x)
-History 30d, 100 records | original 2762.71 µs | cold 16.75 µs (164.9x) | cached 1.04 µs (2647.8x)
-History search 100 records | v1.1 5849.50 µs | fresh query 6027.79 µs | same query redraw 2.05 µs
-Draft 1230000 bytes | prefix check 1648.57 → 20.27 µs | count lines 6104.88 → 714.63 µs
-TextKit English 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 21.964125 ms | snapshot 0.838917 ms
-TextKit Chinese 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 22.096083 ms | snapshot 0.564709 ms
-TextKit Mixed 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 27.236709 ms | snapshot 0.64575 ms
-Review English 119296 bytes, 64 edits | TextKit update, median of 11 | full 3.845208 ms | one choice 0.221875 ms
-Review Chinese 119360 bytes, 64 edits | TextKit update, median of 11 | full 7.443333 ms | one choice 0.350417 ms
-Review Mixed 118528 bytes, 64 edits | TextKit update, median of 11 | full 16.687166 ms | one choice 0.370542 ms
-Workflow HTML 66064 bytes | three parses 8114.69 µs | one parse 3557.88 µs
+Selection 212 chars | old 867.47 µs | agent 0.34 µs (2581.8x) | with language 857.64 µs (1.0x)
+Selection 11359 chars | old 1178.07 µs | agent 0.43 µs (2739.7x) | with language 859.81 µs (1.4x)
+Selection 255599 chars | old 8144.67 µs | agent 24.12 µs (337.7x) | with language 881.63 µs (9.2x)
+Selection 224 chars | old 227.46 µs | agent 0.45 µs (507.5x) | with language 227.18 µs (1.0x)
+Selection 11200 chars | old 1132.15 µs | agent 41.98 µs (27.0x) | with language 286.45 µs (4.0x)
+Selection 252000 chars | old 19879.96 µs | agent 450.37 µs (44.1x) | with language 697.68 µs (28.5x)
+History  7d, 100 records | original 1013.50 µs | cold 5.54 µs (182.9x) | cached 0.86 µs (1185.3x)
+History 30d, 100 records | original 2696.62 µs | cold 17.03 µs (158.4x) | cached 1.03 µs (2613.6x)
+History search 100 records | v1.1 5683.46 µs | fresh query 5669.67 µs | same query redraw 2.08 µs
+Draft 1230000 bytes | prefix check 1614.92 → 19.85 µs | count lines 5731.79 → 627.71 µs
+TextKit English 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 20.100291 ms | snapshot 0.78975 ms
+TextKit Chinese 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 21.112833 ms | snapshot 0.559084 ms
+TextKit Mixed 768000 bytes, contiguous false | capture + refresh, median of 11 | direct 26.528875 ms | snapshot 0.595333 ms
+Review English 119296 bytes, 64 edits | TextKit update, median of 11 | full 3.761792 ms | one choice 0.217709 ms
+Review Chinese 119360 bytes, 64 edits | TextKit update, median of 11 | full 7.037667 ms | one choice 0.328042 ms
+Review Mixed 118528 bytes, 64 edits | TextKit update, median of 11 | full 15.932709 ms | one choice 0.350875 ms
+Workflow HTML 66064 bytes | three parses 7268.88 µs | one parse 3371.19 µs

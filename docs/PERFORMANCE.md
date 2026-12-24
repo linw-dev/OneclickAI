@@ -86,11 +86,15 @@ Run these on macOS from the same checkout. The [raw output](benchmarks-v1.3.0.tx
 make benchmark-text benchmark-stream benchmark
 ```
 
-The [app benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift) compare operations in the **same v1.3.0 Release build**. On 768,000 bytes of mixed text, capturing and refreshing the native editor took 27.237 ms holding the TextKit string directly and 0.619 ms using a bulk snapshot. On 118,528 mixed bytes with 64 edits, a full TextKit update took 16.525 ms and updating one choice took 0.360 ms. These timings use a detached editor and exclude window drawing and scrolling.
+The [app benchmarks](../Tests/OneclickAITests/BenchmarkTests.swift) compare operations in the **same v1.3.0 Release build**. On 768,000 bytes of mixed text, capturing and refreshing the native editor took 26.529 ms holding the TextKit string directly and 0.595 ms using a bulk snapshot. On 118,528 mixed bytes with 64 edits, a full TextKit update took 16.001 ms and updating one choice took 0.351 ms. These timings use a detached editor and exclude window drawing and scrolling.
 
-The stream replay and small text fixtures compare against **v1.1.0**. Decoding 2,048 structured previews of a 50 KiB reply took 1,023.971 ms → 7.238 ms. The same plain text took 5.267 ms → 5.303 ms. The replay checks each preview. Most of the structured improvement was already in v1.2.0.
+Window layout still matters. In a separate hidden-window check, editing near the start of a roughly 256 KiB, single-line JSON string with Chinese text, Latin text and emoji took about 314 ms. Near the end it took about 3 ms. The starting document was 262,142 bytes. For each position, four processes each warmed up once and then replaced a selection eight times in a 540 × 320 pt editor. The medians include native editing, refreshing and two offscreen renders per edit. Initial loading now requests the full paragraph's glyphs for long single-line JSON with supplementary characters. After edits or undo, or with multiple paragraphs, TextKit can still render some joined emoji differently. The checked text and UTF-16 selection offsets stayed intact.
 
-编辑器测试在同一个 v1.3.0 构建中比较两种处理方式，未计入滚动及窗口绘制。流式解码与小文本基准的对照版本是 v1.1.0，普通文本流略慢，结构化回复的主要提升在 v1.2.0 就已经实现。
+实测约 256 KiB 的单行中英文混排 JSON，靠前编辑中位约 314 毫秒，靠后约 3 毫秒。该补充检查在隐藏窗口中进行，每个位置共 32 次，计入原生编辑、刷新和离屏绘制。长单行 JSON 首次载入时会尽量保持表情连字的显示。继续编辑、撤销或处理多段文字时，个别连字的显示仍可能变化。本次核对的正文和 UTF-16 选区一致。
+
+The stream replay and small text fixtures compare against **v1.1.0**. Decoding 2,048 structured previews of a 50 KiB reply took 994.994 ms → 7.039 ms. The same plain text took 5.086 ms → 5.055 ms. The replay checks each preview. Most of the structured improvement was already in v1.2.0.
+
+上方 TextKit 两种更新方式的对照采用同一个 v1.3.0 构建，未计入滚动及窗口绘制。流式解码与小文本基准的对照版本是 v1.1.0，普通文本流基本持平，结构化回复的主要提升在 v1.2.0 就已经实现。
 
 ## Stability checks · 持续回放
 

@@ -28,8 +28,9 @@ Bring your own drafts, clean up a PDF paste or review a reply from a model you c
 Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targets macOS 13+. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads.
 
 ```sh
-git clone --depth 1 --branch v1.3.0 https://github.com/linw-dev/OneclickAI.git
+git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
+git switch --detach v1.3.0
 make run
 ```
 

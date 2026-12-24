@@ -28,8 +28,9 @@
 请使用新版 Apple Command Line Tools 或 Xcode 提供的 Swift 6 和 Make。应用面向 macOS 13 及以上版本，已随附 [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) 源码，构建时无需下载第三方依赖。
 
 ```sh
-git clone --depth 1 --branch v1.3.0 https://github.com/linw-dev/OneclickAI.git
+git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
+git switch --detach v1.3.0
 make run
 ```
 
