@@ -10,11 +10,20 @@ extension ReviewDetails {
         }
     }
 
-    private static func currencyName(_ name: Substring) -> Bool {
+    static func currencyName(_ name: Substring) -> Bool {
         switch name {
         case "人民币", "人民幣", "新台币", "新台幣", "新臺幣": return true
         default: return false
         }
+    }
+
+    static func dollarPrefix(_ code: Substring) -> Bool {
+        ["US", "CA", "AU", "NZ", "HK", "SG", "TW", "NT", "MX", "A", "C", "R", "S"].contains(code)
+    }
+
+    static func isCurrencyUnit(_ name: Substring) -> Bool {
+        ["元", "圆", "圓", "円"].contains(name) || currency(name) || currencyName(name)
+            || (name.utf8.count == 3 && currencyCodes.contains(String(name)))
     }
 
     static func endsInCurrency(_ value: Substring) -> Bool {
@@ -26,7 +35,9 @@ extension ReviewDetails {
     static func unitName(_ text: Substring) -> Substring {
         let prefix = text.prefix(12)
         if let first = prefix.first, isWord(first) { return prefix.prefix(while: isWord) }
-        return prefix.prefix { $0.isLetter && !isWord($0) }
+        let word = prefix.prefix { $0.isLetter && !isWord($0) }
+        if word.last == "起", billingUnit(withoutLast(word)) { return withoutLast(word) }
+        return word
     }
 
     private static func timeUnit(_ name: Substring) -> Bool {
@@ -39,7 +50,7 @@ extension ReviewDetails {
 
     private static func billingUnit(_ name: Substring) -> Bool {
         switch name {
-        case "night", "week", "month", "year", "session", "item", "unit", "seat", "user", "person",
+        case "night", "week", "month", "year", "session", "item", "unit", "seat", "user", "person", "guest",
              "room", "trip", "visit", "order", "page", "request", "ride", "ticket", "class",
              "pack", "box", "course", "lesson", "entry", "vehicle", "delivery", "transaction",
              "km", "mi", "kg", "GB", "MB", "L", "kWh",
@@ -53,7 +64,7 @@ extension ReviewDetails {
     private static func hasCurrencyPrefix(_ price: Substring) -> Bool {
         let head = price.base[..<price.endIndex].suffix(40)
         guard let i = head.lastIndex(where: { $0.isLetter || $0.unicodeScalars.first?.properties.generalCategory == .currencySymbol }) else { return false }
-        if head[i].unicodeScalars.first?.properties.generalCategory != .currencySymbol {
+        if head[i].unicodeScalars.first?.properties.generalCategory != .currencySymbol && !endsInCurrency(head[...i]) {
             let code = head[...i].suffix(3)
             guard code.utf8.count == 3, currencyCodes.contains(String(code)) else { return false }
             if let prior = head.base[..<code.startIndex].last, isWord(prior) { return false }
@@ -150,14 +161,11 @@ extension ReviewDetails {
             if numerator.isEmpty && !degrees {
                 return billingUnit(unit) && (symbol || hasCurrencyPrefix(prior[..<digits.endIndex]))
             }
-            if ["元", "圆", "圓", "円"].contains(numerator) || currency(numerator) || currencyName(numerator)
-                || (numerator.utf8.count == 3 && currencyCodes.contains(String(numerator))) {
-                return billingUnit(unit)
-            }
+            if isCurrencyUnit(numerator) { return billingUnit(unit) }
             guard slash else { return false }
             let length = ["mm", "cm", "m", "km", "ft", "mi", "米", "千米", "公里"].contains(numerator)
             if unit == "s²" || unit == "h²" { return degrees || length }
-            let mass = ["ng", "µg", "μg", "mg", "g", "kg", "t"].contains(numerator)
+            let mass = ["ng", "µg", "μg", "mg", "g", "kg", "lb", "t"].contains(numerator)
             if mass, ["mL", "dL", "L", "kg", "m³"].contains(unit) { return true }
             guard timeUnit(unit) else { return false }
             switch numerator {
@@ -225,7 +233,7 @@ extension ReviewDetails {
                 if (c == "+" || c == "-" || c == "−") && !endsInSign(tail[...last]) { return false }
             }
             let label = last.map { tail[tail.index(after: $0)...] } ?? tail
-            return ["US", "CA", "AU", "NZ", "HK", "SG", "TW", "NT", "MX", "A", "C", "R", "S"].contains(label)
+            return dollarPrefix(label)
         }
         if first == "$", unit.dropFirst().allSatisfy({ $0.isWhitespace && !$0.isNewline }),
            dollarLabel(left), dollarLabel(right) { return true }

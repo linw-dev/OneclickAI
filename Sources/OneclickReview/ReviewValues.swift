@@ -11,9 +11,9 @@ extension ReviewDetails {
     }
 
     // Do not treat every word following 点 as part of a clock (e.g. 点心).
-    private static func schedule(_ tail: Substring) -> Bool {
+    static func schedule(_ tail: Substring) -> Bool {
         switch tail.prefix(2) {
-        case "开会", "開會", "出发", "出發", "开始", "開始", "结束", "結束", "集合": return true
+        case "开会", "開會", "散会", "散會", "举行", "舉行", "到达", "到達", "出发", "出發", "开始", "開始", "结束", "結束", "集合": return true
         default: break
         }
         if tail.first == "至" || tail.first == "到" {
@@ -62,14 +62,24 @@ extension ReviewDetails {
         return start
     }
 
+    static func zoneName(_ zone: Substring, allowingCode: Bool = false) -> Substring? {
+        guard let letter = zone.first, letter.isASCII && letter.isUppercase else { return nil }
+        let name = zone.prefix(9).prefix(while: isWord)
+        switch name {
+        case "Pacific", "Eastern", "Mountain", "Central", "UTC", "GMT", "CET", "CEST",
+             "PT", "ET", "CT", "MT", "EST", "EDT", "CST", "CDT", "MST", "MDT", "PST", "PDT",
+             "AST", "ADT", "AKST", "AKDT", "HST", "BST", "EET", "EEST", "WET", "WEST", "IST",
+             "JST", "HKT", "SGT", "KST", "NZST", "NZDT", "AEST", "AEDT", "ACST", "ACDT", "AWST": return name
+        default:
+            guard allowingCode, (2...5).contains(name.utf8.count), name != "AM", name != "PM",
+                  name.utf8.allSatisfy({ (65...90).contains($0) }) else { return nil }
+            return name
+        }
+    }
+
     // An unchanged “.m.” can separate a new hour from a new time zone.
     private static func clockBeforeZone(_ zone: Substring) -> String.Index? {
-        guard let letter = zone.first, letter.isASCII && letter.isUppercase else { return nil }
-        switch zone.prefix(9).prefix(while: isWord) {
-        case "Pacific", "Eastern", "Mountain", "Central", "UTC", "GMT", "CET", "CEST",
-             "EST", "EDT", "CST", "CDT", "MST", "MDT", "PST", "PDT": break
-        default: return nil
-        }
+        guard zoneName(zone) != nil else { return nil }
         let head = dropTrailingSpace(zone.base[..<zone.startIndex])
         let period = head.suffix(head.last == "." ? 4 : 2)
         switch period.lowercased() {
@@ -153,15 +163,14 @@ extension ReviewDetails {
         // e.g. “Monday, 1st June 2026” → “Friday, 4th June 2027”.
         if space(head.last) {
             let prefix = withoutLast(head)
-            if prefix.last == "," {
-                let word = withoutLast(prefix).suffix(10)
-                let gap = word.lastIndex { !isWord($0) }
-                let weekday = gap.map { word[word.index(after: $0)...] } ?? word
-                switch weekday.lowercased() {
-                case "mon", "monday", "tue", "tues", "tuesday", "wed", "wednesday", "thu", "thur", "thurs",
-                     "thursday", "fri", "friday", "sat", "saturday", "sun", "sunday": return weekday.startIndex
-                default: break
-                }
+            let stem = prefix.last == "," ? withoutLast(prefix) : prefix
+            let word = (stem.last == "." ? withoutLast(stem) : stem).suffix(10)
+            let gap = word.lastIndex { !isWord($0) }
+            let weekday = gap.map { word[word.index(after: $0)...] } ?? word
+            switch weekday.lowercased() {
+            case "mon", "monday", "tue", "tues", "tuesday", "wed", "wednesday", "thu", "thur", "thurs",
+                 "thursday", "fri", "friday", "sat", "saturday", "sun", "sunday": return weekday.startIndex
+            default: break
             }
         }
         return a.startIndex
@@ -169,7 +178,7 @@ extension ReviewDetails {
 
     // The year may be unchanged and just outside this editing gap.
     // Look ahead no farther than a full month, ordinal, commas and spaces.
-    private static func namedDate(near start: Substring) -> String.Index? {
+    static func namedDate(near start: Substring) -> Range<String.Index>? {
         let bytes = start.utf8.prefix(24)
         var width = 0
         for i in bytes.indices {
@@ -177,7 +186,7 @@ extension ReviewDetails {
             if width == 4 {
                 guard let index = String.Index(bytes.index(i, offsetBy: -3), within: start.base),
                       let date = dateEndingWithYear(start[index...]), date <= start.startIndex else { return nil }
-                return date
+                return date..<bytes.index(after: i)
             }
         }
         return nil
@@ -308,7 +317,7 @@ extension ReviewDetails {
         if let time = clockBeforeZone(focus) { return .clock(time) }
         if let lead = focus.utf8.first, (97...122).contains(lead | 32),
            let next = focus.utf8.dropFirst().first, (97...122).contains(next | 32),
-           isEnglishMonth(focus.prefix(10).prefix(while: isWord)), let date = namedDate(near: focus) {
+           isEnglishMonth(focus.prefix(10).prefix(while: isWord)), let date = namedDate(near: focus)?.lowerBound {
             return .date(date)
         }
         if focus.first == "+" || focus.first == "-" || focus.first == "−",
@@ -335,7 +344,7 @@ extension ReviewDetails {
            let amount = groupedPrice(first, through: value.endIndex) { return .price(amount) }
         if first.utf8.count < 3, let c = rest.first, c == "," || space(c) || c.isASCII && c.isLetter,
            nearby.suffix(16).contains(44),
-           let date = namedDate(near: time) { return .date(date) }
+           let date = namedDate(near: time)?.lowerBound { return .date(date) }
         if rest.first == ":" || rest.first == "：" {
             let minutes = rest.dropFirst().prefix(3).prefix(while: decimal)
             guard minutes.count == 2, valid(first, below: 24), valid(minutes, below: 60) else { return nil }

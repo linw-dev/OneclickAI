@@ -28,6 +28,23 @@ enum ReviewFields {
                 matches.removeAll()
                 return rows
             }
+            // A final exclamation or question mark can also appear
+            // between two new sentences. If the last word changed,
+            // avoid anchoring a deletion on one side of that stop
+            // and an insertion on the other.
+            if shared == 0, let (x, y) = matches.last, (x + 1 == before.count) != (y + 1 == after.count),
+               x > first, y > first, let endA = before.last, let endB = after.last {
+                func stop(_ value: Substring) -> Bool {
+                    value.utf8.count <= 3 && value.count == 1 && value.first.map { ".!?。！？".contains($0) } == true
+                }
+                let previous = matches.count > 1 ? matches[matches.count - 2] : (-1, -1)
+                let tail = x + 1 == before.count ? b[after[y].range.upperBound...] : a[before[x].range.upperBound...]
+                let changed = x + 1 == before.count ? x > previous.0 + 1 : y > previous.1 + 1
+                if changed, tail.first?.isWhitespace == true,
+                   stop(a[endA.range]), stop(b[endB.range]) {
+                    matches.removeLast()
+                }
+            }
             let left = before[first..<(before.count - shared)]
             let right = after[first..<(after.count - shared)]
             let exchange = left.count == right.count &&
@@ -90,7 +107,7 @@ enum ReviewFields {
         }
         if swap == true {
             matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
-        } else if displaced && cuts.isEmpty {
+        } else if cuts.isEmpty && (displaced || limit <= DraftReview.groupLimit) {
             return try parallelRows(a, b, before, after, matches)
         }
         return cuts
@@ -430,6 +447,12 @@ enum ReviewFields {
     ) throws -> Bool {
         var x = a.startIndex, y = b.startIndex
         var hasValue = false
+        func clockLabels(_ x: Substring, _ y: Substring) -> Bool {
+            if (x == "AM" || x == "PM") && (y == "AM" || y == "PM") { return true }
+            return (ReviewDetails.zoneName(x) != nil && ReviewDetails.zoneName(y, allowingCode: true) != nil)
+                || (ReviewDetails.zoneName(y) != nil && ReviewDetails.zoneName(x, allowingCode: true) != nil)
+        }
+        var hasClockLabels = false
         // Only v-prefixed version tokens may contain the internal dot.
         func version(_ text: Substring, _ token: Token) -> Bool {
             let bytes = text.utf8[token.range]
@@ -443,6 +466,8 @@ enum ReviewFields {
             if (number(a, first) && number(b, second)) || (isLink(a, first) && isLink(b, second))
                 || (version(a, first) && version(b, second)) {
                 hasValue = true
+            } else if before.count <= DraftReview.groupLimit && clockLabels(a[first.range], b[second.range]) {
+                hasClockLabels = true
             } else if !ReviewDetails.isEnglishMonth(a[first.range]) || !ReviewDetails.isEnglishMonth(b[second.range]) {
                 return false
             }
@@ -450,6 +475,17 @@ enum ReviewFields {
             else { return false }
             x = first.range.upperBound
             y = second.range.upperBound
+        }
+        if hasClockLabels {
+            // There must be two clock slots that stay in place. Do
+            // not use an all-caps abbreviation alone to realign prose.
+            var fixed = 0
+            for i in before.indices where before[i].id == after[i].id && number(a, before[i]) {
+                var clock = ReviewDetails.Clock(rest: a[before[i].range])
+                if clock.time(short: true) && clock.rest.isEmpty { fixed += 1 }
+            }
+            guard fixed >= 2 else { return false }
+            hasValue = true
         }
         return hasValue && a[x...].utf8.elementsEqual(b[y...].utf8)
     }

@@ -1,0 +1,172 @@
+import Foundation
+import OneclickReview
+import Testing
+
+private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: String = "") async throws {
+    for (a, b) in [(old, new), (new, old)] {
+        let before = lead + a + tail, after = lead + b + tail
+        let result = try await DraftReview.compare(before, after)
+        let review = try #require(result)
+        let label = Comment(rawValue: "\(a) → \(b)")
+        #expect(review.edits.map(\.details) == [.number], label)
+        #expect(review.edits.map(\.original) == [a[...]], label)
+        #expect(review.edits.map(\.proposed) == [b[...]], label)
+        for reject in [true, false] {
+            let chosen = reject ? a : b
+            let preview = review.preview(rejecting: reject ? [0] : [])
+            #expect(preview.text.utf8.elementsEqual((reject ? before : after).utf8), label)
+            #expect(preview.ranges == [NSRange(location: lead.utf16.count, length: chosen.utf16.count)], label)
+        }
+    }
+}
+
+@Test func dayPeriodsAndZonesStayTogetherWhenDigitsDoNotChange() async throws {
+    for (old, new) in [
+        ("9 AM", "9 PM"), ("9:30 AM UTC", "9:30 PM PST"),
+        ("9:30 AM CST", "9:30 PM HKT"), ("9:30 AM JST", "9:30 PM UTC"),
+        ("9:30 AM [UTC]", "9:30 PM [PST]"), ("9:30 AM  GMT", "9:30 PM  CEST"),
+        ("9:30 AM (PST)", "9:30 PM (EST)"), ("9:30 am PT", "9:30 pm ET"),
+        ("9:30 AM, UTC", "9:30 PM, PST"), ("9:30 AM UTC+02:00", "9:30 PM UTC-05:00"),
+        ("9:30 AM UTC+02:00", "9:30 PM UTC"), ("9:30 AM [UTC+02:00]", "9:30 PM [BRT-03:00]"),
+        ("a.m. 9:30", "p.m. 9:30"), ("9:30\u{202f}AM", "9:30\u{202f}PM"),
+        ("上午９：３０", "下午９：３０"), ("上午9点半", "下午9点整"), ("上午9时30分", "下午9时30分")
+    ] {
+        try await checkLabel(old, new, lead: "✉️ Cafe\u{301}\r\n", tail: "。")
+    }
+    try await checkLabel("上午9点半", "下午9点整", lead: "星期四", tail: "开会。")
+    try await checkLabel("9:30 AM", "9:30 PM", tail: " 12 July 2026")
+}
+
+@Test func unchangedAmountsStillExposeChangesOfScaleAndRate() async throws {
+    for (old, new) in [
+        ("1\u{202f}234,56 EUR", "1\u{202f}234,56 USD"), ("1\u{a0}000 mg", "1\u{a0}000 kg"),
+        ("−20°C", "−20°F"), ("25℃", "25℉"), ("4.5 mg/L", "4.5 g/mL"),
+        ("25 kg", "25 lb"), ("25 km/h", "25 m/s"), ("25 GB", "25 MB"),
+        ("+$25", "-€25"), ("+$25/month", "-€25/year"), ("US$ 25/month", "CA$ 25/year"),
+        ("25 USD", "25 EUR"), ("USD 25 per seat", "EUR 25 per user"), ("€30 per month", "€30 per year"),
+        ("$1,234.56", "€1,234.56"), ("25美元/月", "25欧元/年"), ("人民币25/月", "人民币25/年")
+    ] {
+        try await checkLabel(old, new, lead: "Item 1: ", tail: " / Keep")
+    }
+    try await checkLabel("25分钟", "25小时", lead: "请等待", tail: "再试。")
+    try await checkLabel("25美元", "25欧元", lead: "收到", tail: "退款。")
+}
+
+@Test func labeledValuesAndNearbyWordsRemainSeparateChoices() async throws {
+    let old = ["Send", "Mon, 5 Jan 2026", "9:30 AM (PST)", "28 kg", "today"]
+    let new = ["Share", "Thu, 5 Feb 2026", "9:30 PM (EST)", "28 lb", "tomorrow"]
+    for gap in [" ", "\t", "\r\n", "\u{2028}"] {
+        let result = try await DraftReview.compare(old.joined(separator: gap), new.joined(separator: gap))
+        let review = try #require(result)
+        try #require(review.edits.count == old.count, "separator \(gap.debugDescription)")
+        #expect(review.edits.map(\.details) == [[], .number, .number, .number, []])
+        for mask in 0..<(1 << old.count) {
+            let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
+            let parts = old.indices.map { keep.contains($0) ? old[$0] : new[$0] }
+            let preview = review.preview(rejecting: keep)
+            #expect(preview.text.utf8.elementsEqual(parts.joined(separator: gap).utf8))
+            for (range, part) in zip(preview.ranges, parts) {
+                #expect((preview.text as NSString).substring(with: range).utf8.elementsEqual(part.utf8))
+            }
+        }
+    }
+}
+
+@Test func repeatedClocksWithSwappedZonesDoNotLoseTheSecondChoice() async throws {
+    let before = "Depart 7:00 AM UTC then arrive 9:00 AM PDT."
+    let after = "Depart 7:00 PM PDT then arrive 9:00 PM UTC."
+    let result = try await DraftReview.compare(before, after)
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [.number, .number])
+    #expect(review.preview(rejecting: [0]).text == "Depart 7:00 AM UTC then arrive 9:00 PM UTC.")
+    #expect(review.preview(rejecting: [1]).text == "Depart 7:00 PM PDT then arrive 9:00 AM PDT.")
+    #expect(review.preview(rejecting: [0, 1]).text == before)
+}
+
+@Test func timeZoneChoicesDoNotDeleteOrDuplicateTheNextSentence() async throws {
+    for gap in [" ", "\r\n", "\n", "\t", "\u{2028}"] {
+        let before = "At 9:30 AM UTC." + gap + "Call now!"
+        for zone in ["", " GMT", " BRT"] {
+            let after = "At 9:30 PM" + zone + "!" + gap + "Check later?"
+            for (a, b, expected) in [(before, after, "At 9:30 AM UTC!" + gap + "Check later?"),
+                                     (after, before, "At 9:30 PM" + zone + "." + gap + "Call now!")] {
+                let result = try await DraftReview.compare(a, b)
+                let review = try #require(result)
+                let marked = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+                #expect(review.preview(rejecting: marked).text.utf8.elementsEqual(expected.utf8))
+                #expect(review.edits.allSatisfy { !$0.original.isEmpty && !$0.proposed.isEmpty })
+            }
+        }
+    }
+    let result = try await DraftReview.compare("9:30 AM UTC → BRT 10:45 PM", "9:30 PM BRT → UTC 10:45 AM")
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [.number, .number])
+    #expect(review.preview(rejecting: [1]).text == "9:30 PM BRT → BRT 10:45 PM")
+}
+
+@Test func changingAnOffsetDoesNotHideTheFollowingValue() async throws {
+    for zone in ["UTC", "UTC-05:00"] {
+        let before = "At 9:30 AM UTC+02:00"
+        let after = "At 9:30 PM " + zone
+        for (a, b) in [(before, after), (after, before)] {
+            for (x, y, flag) in [(" now.", " later.", ReviewDetails()), (".", "!", []), (" 12kg", " 14lb", .number)] {
+                let result = try await DraftReview.compare(a + x, b + y)
+                let review = try #require(result)
+                #expect(review.edits.map(\.details) == [.number, flag])
+                #expect(review.preview(rejecting: [0]).text == a + y)
+                #expect(review.preview(rejecting: [1]).text == b + x)
+                #expect(review.preview(rejecting: [0, 1]).text == a + x)
+            }
+        }
+    }
+}
+
+@Test func aWrittenMonthCanChangeWithoutChangingTheDayOrYear() async throws {
+    for (a, b) in [
+        ("Monday, January 5, 2026", "Thursday, February 5, 2026"),
+        ("Mon., January 5, 2026", "Thu., February 5, 2026"),
+        ("Monday 5 January 2026", "Thursday 5 February 2026"),
+        ("5th January 2026", "5th February 2026"), ("Jan. 5, 2026", "Feb. 5, 2026")
+    ] {
+        try await checkLabel(a, b, lead: "Meet on ", tail: " at noon.")
+    }
+}
+
+@Test func plainWordsAndIdentifiersDoNotInheritAdjacentDigits() async throws {
+    for (a, b) in [
+        ("有25位客户想兑换美元。", "有25位客户想购买美元。"), ("共有25笔订单用美元。", "共有25笔订单付美元。"),
+        ("25个人使用美元。", "25个人使用欧元。"), ("上午9点心", "下午9点心"),
+        ("9:30 am", "9:30 AM"), ("15:30 AM", "15:30 PM"), ("9:00 AM 11:00", "9:00 PM 11:00"),
+        ("Team 1 AM\t8", "Team 1 PM\t8"), ("9:30\nAM", "9:30\nPM"), ("9:30 AM.txt", "9:30 PM.txt"),
+        ("7am@ex.invalid", "7pm@ex.invalid"), ("25kg@ex.invalid", "25lb@ex.invalid"), ("25kg.txt", "25lb.txt"),
+        ("SKU: USD 25XK", "SKU: EUR 25XK"),
+        ("Gate 98\tkg", "Gate 98\tlb"), ("ID-25 kg", "ID-25 lb"), ("25 kg/day", "25 kg/day shipped"),
+        ("March 1, 2026", "MARCH 1, 2026"), ("July 2026", "May 2026"), ("May\n1, 2026", "June\n1, 2026")
+    ] {
+        let result = try await DraftReview.compare(a, b)
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(a) → \(b)")
+    }
+}
+
+@Test func labelsNearLongUnicodeContextKeepTheirOriginalBoundaries() async throws {
+    let mark = "q" + String(repeating: "\u{301}", count: 53_000)
+    for edge in [mark, String(repeating: "🍵\u{200d}🍋草稿", count: 20), String(repeating: "中", count: 75)] {
+        try await checkLabel("25 kg", "25 lb", lead: edge + " ", tail: ".")
+        try await checkLabel("9:30 AM", "9:30 PM", lead: "At ", tail: " " + edge)
+    }
+}
+
+@Test func markerBudgetIncludesTwoChangesPerRate() async throws {
+    for count in [DraftReview.groupLimit / 2, DraftReview.groupLimit / 2 + 1] {
+        let rows = (0..<count).map { "Row\($0) " }
+        let before = rows.map { $0 + "$25/month" }.joined(separator: "\r\n")
+        let after = rows.map { $0 + "€25/year" }.joined(separator: "\r\n")
+        let result = try await DraftReview.compare(before, after)
+        let review = try #require(result)
+        #expect(review.edits.count == count)
+        #expect(review.grouped == (2 * count > DraftReview.groupLimit))
+        #expect(review.edits.allSatisfy { $0.details == .number && $0.original == "$25/month" && $0.proposed == "€25/year" })
+        #expect(review.preview(rejecting: Set(review.edits.indices)).text.utf8.elementsEqual(before.utf8))
+    }
+}

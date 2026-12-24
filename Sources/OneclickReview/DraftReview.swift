@@ -248,6 +248,13 @@ public struct DraftReview: Sendable {
         }
         try Task.checkCancellation()
 
+        // A common currency symbol and a billing interval can make two
+        // edits per amount. Allow both halves before the UI groups them.
+        if !coarse, ranges.count <= groupLimit * 2 {
+            ReviewDetails.markLabels(input, result, &ranges)
+            rawCount = max(rawCount, ranges.count)
+        }
+
         // Bound UI work even if every line in a paste has a spacing change.
         let size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
         var edits = [Edit]()

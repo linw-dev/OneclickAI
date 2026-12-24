@@ -1,0 +1,448 @@
+import Foundation
+
+/// A change such as “9:00 AM” to “9:00 PM” can leave the digits
+/// untouched. Look for a complete, explicitly labeled value around
+/// a short replacement before deciding it is ordinary prose.
+extension ReviewDetails {
+    private enum Period { case morning, afternoon }
+    private enum Kind { case clock(Period?, Substring), price, measure }
+    private struct Value {
+        let kind: Kind
+        let number: Substring
+        let range: Range<String.Index>
+
+        var hasZone: Bool {
+            if case let .clock(_, zone) = kind { return !zone.isEmpty }
+            return false
+        }
+    }
+
+    private typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
+
+    // Widen only across identical bytes and edits inside the value.
+    // If different wording adjoins the label, keep that choice separate.
+    static func markLabels(
+        _ a: String, _ b: String,
+        _ edits: inout [(Range<String.Index>, Range<String.Index>, ReviewDetails)]
+    ) {
+        func choice(_ x: Range<String.Index>, _ y: Range<String.Index>) -> Change? {
+            var old = a[x], new = b[y]
+            guard !old.utf8.elementsEqual(new.utf8) else { return nil }
+            // A move can leave another unchanged clock at the start
+            // of this fragment. Resume at its changed label, retaining
+            // complete token boundaries and the exact shared bytes.
+            if old.utf8.count <= 128 && new.utf8.count <= 128 {
+                var l = old, r = new
+                while let c = l.first, let other = r.first, c.utf8.elementsEqual(other.utf8) {
+                    l.removeFirst()
+                    r.removeFirst()
+                    if c.isWhitespace { old = l; new = r }
+                }
+                while let c = old.last, c.isWhitespace, let other = new.last, c.utf8.elementsEqual(other.utf8) {
+                    old.removeLast()
+                    new.removeLast()
+                }
+            }
+            return (old.startIndex..<old.endIndex, new.startIndex..<new.endIndex, [])
+        }
+
+        var i = 0
+        while i < edits.count {
+            defer { i += 1 }
+            let first = edits[i]
+            guard first.2.isEmpty, let (x, y) = labeledChange(a[first.0], b[first.1]),
+                  i == 0 || (x.lowerBound >= edits[i - 1].0.upperBound && y.lowerBound >= edits[i - 1].1.upperBound)
+            else { continue }
+
+            var j = i
+            while j + 1 < edits.count {
+                let next = edits[j + 1]
+                // A removed offset can end exactly at the far edge
+                // of one clock. The same edit can include a new
+                // sentence or a second number beyond the offset.
+                let left = next.0.lowerBound, right = next.1.lowerBound
+                let offset = next.2 == .number && left <= x.upperBound && right <= y.upperBound
+                    && (left < x.upperBound || right < y.upperBound)
+                guard offset || (next.2.isEmpty && left < x.upperBound && right < y.upperBound) else { break }
+                j += 1
+            }
+            guard j + 1 == edits.count ||
+                    (x.upperBound <= edits[j + 1].0.lowerBound && y.upperBound <= edits[j + 1].1.lowerBound)
+            else { continue }
+            let last = edits[j]
+            let startA = min(x.lowerBound, first.0.lowerBound), startB = min(y.lowerBound, first.1.lowerBound)
+            let endA = max(x.upperBound, last.0.upperBound), endB = max(y.upperBound, last.1.upperBound)
+            guard a[startA..<first.0.lowerBound].utf8.elementsEqual(b[startB..<first.1.lowerBound].utf8),
+                  a[last.0.upperBound..<endA].utf8.elementsEqual(b[last.1.upperBound..<endB].utf8)
+            else { continue }
+            let prefix = choice(startA..<x.lowerBound, startB..<y.lowerBound)
+            let suffix = choice(x.upperBound..<endA, y.upperBound..<endB)
+            var parts = [Change]()
+            if let prefix { parts.append(prefix) }
+            parts.append((x, y, .number))
+            if var suffix {
+                if !last.2.isEmpty {
+                    suffix.2 = inChange(a[suffix.0]).union(inChange(b[suffix.1]))
+                }
+                parts.append(suffix)
+            }
+            edits.replaceSubrange(i...j, with: parts)
+            if prefix != nil { i += 1 }
+        }
+    }
+
+    // Counting even a few Characters can cross a single enormous
+    // combining sequence. Keep lookaround bounded in UTF-8, then map
+    // accepted ranges back onto verified boundaries of the original.
+    private struct Window {
+        let local: Substring
+        let source: String
+        let origin: String.Index
+
+        init?(_ edit: Substring) {
+            source = edit.base
+            let bytes = source.utf8
+            var start = bytes[..<edit.startIndex].suffix(128).startIndex
+            var end = bytes[edit.endIndex...].prefix(128).endIndex
+            if start == bytes.startIndex && end == bytes.endIndex {
+                origin = start
+                local = edit
+                return
+            }
+            while start < edit.startIndex && bytes[start] & 0xc0 == 0x80 { bytes.formIndex(after: &start) }
+            while end < bytes.endIndex && bytes[end] & 0xc0 == 0x80 { bytes.formIndex(before: &end) }
+            let slice = String(decoding: bytes[start..<end], as: UTF8.self)
+            let a = slice.utf8.index(slice.startIndex, offsetBy: bytes[start..<edit.startIndex].count)
+            let b = slice.utf8.index(a, offsetBy: edit.utf8.count)
+            guard let lower = String.Index(a, within: slice), let upper = String.Index(b, within: slice) else { return nil }
+            origin = start
+            local = slice[lower..<upper]
+        }
+
+        func restore(_ range: Range<String.Index>) -> Range<String.Index>? {
+            func point(_ index: String.Index) -> String.Index? {
+                let offset = local.base.utf8[..<index].count
+                let position = source.utf8.index(origin, offsetBy: offset)
+                return String.Index(position, within: source)
+            }
+            guard let a = point(range.lowerBound), let b = point(range.upperBound) else { return nil }
+            return a..<b
+        }
+    }
+
+    // Ordinary word changes rarely have a number in either neighboring
+    // field. Leave Unicode text to the full parser, including native digits.
+    private static func nearDigits(_ edit: Substring) -> Bool {
+        let bytes = edit.base.utf8
+        func possible<S: Sequence>(_ region: S) -> Bool where S.Element == UInt8 {
+            for byte in region {
+                if byte >= 128 || (48...57).contains(byte) { return true }
+                if byte < 32 { break }
+            }
+            return false
+        }
+        return possible(bytes[..<edit.startIndex].suffix(16).reversed()) || possible(bytes[edit.endIndex...].prefix(8))
+    }
+
+    private static func labeledChange(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first, !first.isWhitespace,
+              nearDigits(a), let left = Window(a), let right = Window(b),
+              let (x, y) = labels(left.local, right.local),
+              let old = left.restore(x), let new = right.restore(y)
+        else { return nil }
+        return (old, new)
+    }
+
+    private static func labels(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        if let x = changedMonth(a), let y = changedMonth(b), x.name != y.name { return (x.range, y.range) }
+        let left = labeledValue(a)
+        // A zone at the edge of an edit may only be recognizable
+        // with its counterpart. Other failed matches need no retry.
+        if left == nil && !a.isEmpty && !a.utf8.contains(where: { (65...90).contains($0) }) { return nil }
+        let right = labeledValue(b)
+        // An unfamiliar short code can occupy the same slot as a known
+        // zone. Never use the entire edit as the boundary. It might
+        // include another field or even another line.
+        func matched(_ value: Value?, in text: Substring, beside other: Value?) -> Value? {
+            guard other?.hasZone == true, value?.hasZone != true else { return value }
+            return labeledValue(text, matchingZone: true) ?? value
+        }
+        guard let x = matched(left, in: a, beside: right), let y = matched(right, in: b, beside: left),
+              x.number.utf8.elementsEqual(y.number.utf8), !a.base[x.range].utf8.elementsEqual(b.base[y.range].utf8) else { return nil }
+        switch (x.kind, y.kind) {
+        case let (.clock(p, z), .clock(q, t)) where p != q || z != t: return (x.range, y.range)
+        case (.price, .price), (.measure, .measure): return (x.range, y.range)
+        default: return nil
+        }
+    }
+
+    // The weekday and month can both change with the day and year intact.
+    // Require a complete written date and a different month, ignoring case
+    // changes and abbreviations of the same month.
+    private static func changedMonth(_ edit: Substring) -> (name: String, range: Range<String.Index>)? {
+        let rest = edit.base[edit.endIndex...]
+        guard edit.utf8.count >= 3, space(rest.first) || ((rest.first == "." || rest.first == ",") && space(rest.dropFirst().first))
+        else { return nil }
+        let label = edit.last == "." ? withoutLast(edit) : edit
+        let start = label.lastIndex { !isWord($0) }.map { label.index(after: $0) } ?? label.startIndex
+        let month = label[start...]
+        guard isEnglishMonth(month), let full = namedDate(near: edit.base[start...]),
+              full.upperBound >= edit.endIndex else { return nil }
+        let tail = edit.base[full.upperBound...]
+        if let c = tail.first, "-/+:".contains(c), tail.dropFirst().first?.isNumber == true { return nil }
+        return (month.prefix(3).lowercased(), full)
+    }
+
+    private static func labeledValue(_ change: Substring, matchingZone: Bool = false) -> Value? {
+        let text = change.base
+        func decimal(_ c: Character) -> Bool { c.unicodeScalars.first.map(isDigit) == true }
+        func number(at index: String.Index) -> Substring? {
+            var start = index
+            for _ in 0..<22 {
+                guard start > text.startIndex else { break }
+                let previous = text.index(before: start)
+                if !decimal(text[previous]) {
+                    guard ".,:：'’\u{a0}\u{202f}".contains(text[previous]), let digit = text[..<previous].last, decimal(digit) else { break }
+                }
+                start = previous
+            }
+            let body = text[start...].prefix(24)
+            guard let first = body.first, decimal(first), let end = numberEnd(body), end > index else { return nil }
+            if end == body.endIndex, let next = text[end...].first {
+                if decimal(next) { return nil }
+                if ".,:：'’\u{a0}\u{202f}".contains(next), let digit = text[end...].dropFirst().first, decimal(digit) { return nil }
+            }
+            return body[..<end]
+        }
+        // Try the number before the edit first. A day period or a
+        // currency prefix may precede the number instead.
+        func value(near index: String.Index) -> Value? {
+            guard let digits = number(at: index) else { return nil }
+            let label: Value?
+            if digits.contains(":") || digits.contains("：") {
+                label = period(at: digits, han: false, matchingZone: matchingZone)
+            } else if let marker = dropLeadingSpace(text[digits.endIndex...]).first, "点點时時".contains(marker) {
+                label = period(at: digits, han: true, matchingZone: matchingZone) ?? measurement(at: digits)
+            } else if digits.utf8.count <= 6, let c = dropLeadingSpace(text[digits.endIndex...]).first,
+                      c == "a" || c == "p" || c == "A" || c == "P" {
+                label = period(at: digits, han: false, matchingZone: matchingZone) ?? measurement(at: digits)
+            } else {
+                label = measurement(at: digits)
+            }
+            guard let label else { return nil }
+            if change.isEmpty && label.hasZone && label.range.lowerBound == change.startIndex { return label }
+            guard label.range.lowerBound < change.endIndex, label.range.upperBound > change.startIndex else { return nil }
+            return label
+        }
+        let left = dropTrailingSpace(text[..<change.startIndex])
+        if let last = left.last, !last.isWhitespace, last != ".", last != ",", last != ":",
+           let hit = left.suffix(16).lastIndex(where: decimal), let previous = value(near: hit) {
+            return previous
+        }
+        let right = dropLeadingSpace(text[change.endIndex...])
+        if right.first?.isWhitespace == false, let hit = right.prefix(8).firstIndex(where: decimal) {
+            return value(near: hit)
+        }
+        return nil
+    }
+
+    private static func period(at digits: Substring, han: Bool, matchingZone: Bool) -> Value? {
+        let text = digits.base
+        let reading = digits.utf8.count <= 8 && digits.utf8.allSatisfy({ $0 < 128 }) ? String(digits) :
+            String(String.UnicodeScalarView(digits.unicodeScalars.map { c in
+                (0xff10...0xff1a).contains(c.value) ? Unicode.Scalar(UInt8(c.value - 0xfee0)) : c
+            }))
+        let hour = reading.prefix { $0 != ":" }
+        guard (1...2).contains(hour.utf8.count), let n = Int(hour), n < 24 else { return nil }
+        let plain = !han && hour.endIndex == reading.endIndex
+        var end = digits.endIndex
+        if han {
+            let tail = dropLeadingSpace(text[end...])
+            end = tail.index(after: tail.startIndex)
+            if let next = text[end...].first, next == "半" || next == "整" {
+                text.formIndex(after: &end)
+            } else if dropLeadingSpace(text[end...]).first?.isNumber == true {
+                for unit: Character in ["分", "秒"] {
+                    let part = dropLeadingSpace(text[end...]).prefix(3).prefix(while: \.isNumber)
+                    if part.isEmpty { break }
+                    let label = dropLeadingSpace(text[part.endIndex...])
+                    guard part.count <= 2, let value = Int(part), value < 60, label.first == unit else { return nil }
+                    end = label.index(after: label.startIndex)
+                }
+            } else if text[end...].first?.isLetter == true && !schedule(text[end...]) { return nil }
+        } else if !plain {
+            var clock = Clock(rest: reading[...])
+            guard clock.time(short: true), clock.rest.isEmpty else { return nil }
+        }
+        func kind(_ word: Substring) -> Period? {
+            switch word.lowercased() {
+            case "am", "a.m", "a.m.", "上午", "早上", "早晨", "清晨", "凌晨": return .morning
+            case "pm", "p.m", "p.m.", "下午", "中午", "晚上": return .afternoon
+            default: return nil
+            }
+        }
+        func continuesWithField(_ tail: Substring) -> Bool {
+            // "9:30 AM 10:30" is ambiguous. A second explicit period
+            // or complete written date resolves the first one.
+            if namedDate(near: tail) != nil { return true }
+            var next = Clock(rest: tail)
+            guard next.time(short: true) else { return false }
+            let suffix = dropLeadingSpace(next.rest)
+            return [4, 3, 2].contains { count in
+                let marker = suffix.prefix(count)
+                return kind(marker) != nil && suffix[marker.endIndex...].first.map(isWord) != true
+            }
+        }
+        func value(_ start: String.Index, _ finish: String.Index, _ tag: Period?) -> Value? {
+            // Retain punctuation that belongs to a recognized time
+            // zone. Do not cross a line or tab into another field.
+            let tail = text[finish...]
+            var rest = dropLeadingSpace(tail.first == "," ? tail.dropFirst() : tail)
+            if space(rest.first) { rest = rest.dropFirst() }
+            let close: Character? = rest.first == "(" ? ")" : rest.first == "[" ? "]" : nil
+            if close != nil { rest = rest.dropFirst() }
+            var bound = finish
+            if rest.startIndex > finish, let zone = zoneName(rest, allowingCode: matchingZone) {
+                var end = zone.endIndex
+                var offset = Clock(rest: text[end...])
+                if offset.offset(short: true), offset.rest.first.map({ isWord($0) || $0 == ":" }) != true {
+                    end = offset.rest.startIndex
+                }
+                if close == nil { bound = end }
+                else if text[end...].first == close { bound = text.index(after: end) }
+            }
+            if bound == finish && space(text[..<start].last) {
+                let before = dropTrailingSpace(text[..<start])
+                let word = before.suffix(9)
+                let last = word.lastIndex { !isWord($0) }.map { word.index(after: $0) } ?? word.startIndex
+                if let zone = zoneName(word[last...], allowingCode: matchingZone), text[..<last].last.map(isWord) != true {
+                    return Value(kind: .clock(tag, zone), number: digits, range: last..<finish)
+                }
+            }
+            guard tag != nil || bound != finish else { return nil }
+            return Value(kind: .clock(tag, text[finish..<bound]), number: digits, range: start..<bound)
+        }
+        let left = dropTrailingSpace(text[..<digits.startIndex])
+        let right = dropLeadingSpace(text[end...])
+        if (1...12).contains(n) {
+            for length in [4, 3, 2] {
+                let prefix = left.suffix(length), suffix = right.prefix(length)
+                if !plain, let tag = kind(prefix) {
+                    let before = text[..<prefix.startIndex]
+                    if before.last.map({ isWord($0) || $0 == "." }) == true ||
+                        dropTrailingSpace(before).last?.unicodeScalars.first.map(isDigit) == true { continue }
+                    if !han && text[end...].first.map(isWord) == true { return nil }
+                    return value(prefix.startIndex, end, tag)
+                }
+                if !han, let tag = kind(suffix), !isChinesePeriod(suffix) {
+                    let after = text[suffix.endIndex...]
+                    let field = dropLeadingSpace(after)
+                    if text[..<digits.startIndex].last.map({ isWord($0) || $0 == "." }) == true ||
+                        after.first.map(isWord) == true || after.first == "@" || (plain && after.first == "\t") ||
+                        (after.first == "." && after.dropFirst().first.map(isWord) == true) ||
+                        (field.first?.isNumber == true && (plain || !continuesWithField(field))) { continue }
+                    return value(digits.startIndex, suffix.endIndex, tag)
+                }
+            }
+        }
+        guard !plain, !han, text[..<digits.startIndex].last.map(isWord) != true else { return nil }
+        return value(digits.startIndex, end, nil)
+    }
+
+    private static func measurement(at digits: Substring) -> Value? {
+        let text = digits.base
+        // Permit a grouped amount such as 1,250.00 but not a date,
+        // version number or identifier.
+        let separators = digits.filter { !$0.isNumber }
+        if !separators.isEmpty {
+            guard let first = separators.first, ".,’'\u{202f}\u{a0}".contains(first) else { return nil }
+            if separators.count > 1 {
+                let parts = digits.split { !$0.isNumber }
+                guard let leading = parts.first, leading.count <= 3, parts.count == separators.count + 1,
+                      separators.dropLast().allSatisfy({ $0 == first }),
+                      parts.dropFirst().dropLast().allSatisfy({ $0.count == 3 }),
+                      separators.last == first ? parts.last?.count == 3 : separators.last == "." || separators.last == ","
+                else { return nil }
+            }
+        }
+        let head = dropTrailingSpace(text[..<digits.startIndex])
+        var start = digits.startIndex
+        if head.last?.unicodeScalars.first?.properties.generalCategory == .currencySymbol {
+            start = head.index(before: head.endIndex)
+            if head.last == "$" {
+                let before = head[..<start]
+                for n in [2, 1] {
+                    let code = before.suffix(n)
+                    if dollarPrefix(code), text[..<code.startIndex].last.map(isWord) != true {
+                        start = code.startIndex
+                        break
+                    }
+                }
+            }
+        } else if endsInCurrency(head) {
+            start = head.suffix(currencyName(head.suffix(3)) ? 3 : 2).startIndex
+        } else {
+            let code = head.suffix(3)
+            if code.utf8.count == 3, currencyCodes.contains(String(code)),
+               text[..<code.startIndex].last.map(isWord) != true { start = code.startIndex }
+        }
+        let prefix = start < digits.startIndex
+        if let sign = text[..<start].last, "+-−".contains(sign) {
+            start = text.index(before: start)
+            if let prior = text[..<start].last, isWord(prior) || ")]".contains(prior) { return nil }
+        }
+        if !prefix, let prior = text[..<start].last, isWord(prior) || "./-".contains(prior) { return nil }
+        let label = dropLeadingSpace(text[digits.endIndex...])
+        let name: Substring
+        if label.first?.unicodeScalars.first?.properties.generalCategory == .currencySymbol,
+           dropLeadingSpace(label.dropFirst()).first?.isNumber != true { name = label.prefix(1) }
+        else if label.first == "°" { name = label.prefix(2) }
+        else if label.first == "℃" || label.first == "℉" { name = label.prefix(1) }
+        else if label.prefix(3) == "per", space(label.dropFirst(3).first) { name = label.prefix(0) }
+        else {
+            let word = unitName(label)
+            // In Han script there may be no space between a currency
+            // or measurement and a following verb. Only take an exact
+            // unit next to the digits, never the ending of a long word.
+            if word.first?.isASCII == false {
+                let two = word.prefix(2), three = word.prefix(3)
+                if currencyName(three) { name = three }
+                else if isCurrencyUnit(two) || ["千米", "千码", "千碼", "厘米", "毫米", "英里", "公里", "毫升",
+                                                   "公升", "千克", "公斤", "分钟", "分鐘", "小时", "小時"].contains(two) {
+                    name = two
+                } else { name = word }
+            } else { name = word }
+        }
+        var end = name.isEmpty ? digits.endIndex : name.endIndex
+        let currency = prefix || isCurrencyUnit(name)
+            || name.first?.unicodeScalars.first?.properties.generalCategory == .currencySymbol
+        let separator = dropLeadingSpace(text[end...])
+        var rate = false
+        if let first = separator.first, first == "/" || first == "／" || (separator.prefix(3) == "per" && space(separator.dropFirst(3).first)) {
+            let tail = dropLeadingSpace(separator.dropFirst(first == "p" ? 3 : 1))
+            let unit = unitName(tail)
+            if !unit.isEmpty, bindsUnit(unit, to: text[digits.startIndex..<end]) {
+                end = unit.endIndex
+                rate = true
+            } else if separator.startIndex == end && tail.first?.unicodeScalars.first?.properties.generalCategory != .currencySymbol {
+                return nil
+            }
+        }
+        if !rate, currency {
+            if prefix { end = digits.endIndex }
+        } else if !rate {
+            switch name {
+            case "°C", "°F", "℃", "℉", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
+                 "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "h", "W", "kW", "Wh", "kWh",
+                 "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
+                 "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
+                 "秒", "分钟", "分鐘", "小时", "小時", "天": break
+            default: return nil
+            }
+        }
+        let rest = text[end...]
+        if let c = rest.first, isWord(c) || c == "@" ||
+            ((c == "." || c == "-") && rest.dropFirst().first.map(isWord) == true) { return nil }
+        return Value(kind: currency ? .price : .measure, number: digits, range: start..<end)
+    }
+}
