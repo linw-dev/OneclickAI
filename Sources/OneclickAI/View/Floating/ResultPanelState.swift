@@ -220,10 +220,10 @@ final class ResultPanelState: ObservableObject {
     /// or adopting another result before that turn retires the pending request.
     @discardableResult
     func enqueueRequest(_ run: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
-        let request = snapshotID, provider = activeServiceGroup?.id
+        let target = writeTarget
         return Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled, phase == .completed,
-                  request == snapshotID, provider == activeServiceGroup?.id else { return }
+                  target == writeTarget else { return }
             await run()
         }
     }
@@ -259,11 +259,10 @@ final class ResultPanelState: ObservableObject {
     /// Tie each rendered button to its request, active provider and field.
     /// New tokens from the same stream are fine. A new result is not.
     func command(_ command: Command) -> () -> Void {
-        let request = snapshotID, group = activeServiceGroup?.id
+        let target = writeTarget
         let field = previewField, state = phase
         return { [weak self] in
-            guard let self, request == snapshotID, state == phase,
-                  group == activeServiceGroup?.id, field == previewField else { return }
+            guard let self, target == writeTarget, state == phase, field == previewField else { return }
             switch command {
             case .primary: performPrimaryAction()
             case .secondary: performSecondaryAction()
@@ -356,7 +355,8 @@ final class ResultPanelState: ObservableObject {
         Self.actionRailVerticalPadding + actionRailVisualSafetyInset * 2
     }
 
-    // Adopting another answer keeps the panel open and its snapshot ID intact.
+    // A provider may take the lead while loading without changing the snapshot.
+    // Explicitly switching answers also retires commands from the old selection.
     struct WriteTarget: Equatable {
         let request: UUID
         let provider: UUID?
@@ -667,10 +667,10 @@ final class ResultPanelState: ObservableObject {
 
     private func performWrite(_ action: ((String) -> Void)?) {
         guard actionsEnabled, let action else { return }
-        let request = snapshotID
+        let target = writeTarget
         let text = activeActionText
         if phase == .loading { onActionExecuted?() }
-        guard request == snapshotID else { return }
+        guard target == writeTarget else { return }
         action(text)
     }
 
@@ -697,6 +697,7 @@ final class ResultPanelState: ObservableObject {
             return
         }
 
+        if activeServiceGroup?.id != id { snapshotID = UUID() }
         resetCopyFeedback()
         adoptionHighlightTask?.cancel()
 
