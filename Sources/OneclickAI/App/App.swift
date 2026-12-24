@@ -41,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.refreshPermissionStatus(reloadHotkeyRegistration: false)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        HistoryStore.shared.flushPendingWrites()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { AppState.shared.openSettings(.workbench) }
         return true

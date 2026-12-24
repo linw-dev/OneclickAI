@@ -42,13 +42,18 @@ final class UserDefaultsStore {
     static let shared = UserDefaultsStore()
 
     private let defaults: UserDefaults
-    private let encoder = JSONEncoder()
+    private let encoder = UserDefaultsStore.makeEncoder()
     private let decoder = JSONDecoder()
+
+    nonisolated static func makeEncoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
         let existingSetup = [PreferenceKeys.serviceConfigs, PreferenceKeys.agents, PreferenceKeys.historyRecords,
                              PreferenceKeys.agentShortcutAssignments, PreferenceKeys.customWorkflows]
@@ -125,6 +130,10 @@ final class UserDefaultsStore {
     }
 
     func set(_ value: Int, for key: String) {
+        defaults.set(value, forKey: key)
+    }
+
+    func set(_ value: Data, for key: String) {
         defaults.set(value, forKey: key)
     }
 
