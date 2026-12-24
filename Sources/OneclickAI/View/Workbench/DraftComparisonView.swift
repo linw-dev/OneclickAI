@@ -69,7 +69,8 @@ struct DraftComparisonView: View {
                 Button { if ready() { model.undo() } } label: {
                     Label(tr("撤销"), systemImage: "arrow.uturn.backward")
                 }
-                .help(tr("恢复上一次操作前的两份草稿"))
+                .keyboardShortcut("z", modifiers: [.command, .option])
+                .help(tr("恢复上一次操作前的两份草稿 (⌥⌘Z)"))
             }
             Spacer()
             Button {

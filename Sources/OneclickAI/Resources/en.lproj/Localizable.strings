@@ -49,7 +49,7 @@
 "原文" = "Input";
 "示例" = "Sample";
 "撤销" = "Undo";
-"恢复上一次操作前的原文" = "Restore the previous input";
+"恢复上一次操作前的原文 (⌥⌘Z)" = "Restore the previous input (⌥⌘Z)";
 "粘贴" = "Paste";
 "清空输入" = "Clear input";
 "在这里输入或粘贴文本…" = "Type or paste text here…";
@@ -821,7 +821,7 @@
 "修订稿" = "Revision";
 "交换两侧" = "Swap drafts";
 "清空两侧" = "Clear both";
-"恢复上一次操作前的两份草稿" = "Restore both previous drafts";
+"恢复上一次操作前的两份草稿 (⌥⌘Z)" = "Restore both previous drafts (⌥⌘Z)";
 "粘贴原稿" = "Paste original";
 "粘贴修订稿" = "Paste revision";
 "在这里输入原稿…" = "Type your original text here…";

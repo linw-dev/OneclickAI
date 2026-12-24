@@ -217,3 +217,44 @@ import Testing
         model.stop()
     }
 }
+
+@MainActor
+@Test func commandRecoveryWaitsForBothNativeUndos() {
+    let model = DraftComparison()
+    model.prepare(original: "Café", revision: "Coffee")
+    model.clear()
+    model.edit("x", side: .original)
+    model.edit("y", side: .revision)
+    model.undo()
+    #expect(model.pair.original == "x" && model.pair.revision == "y")
+    model.edit("", side: .original)
+    #expect(!model.canUndo)
+    model.edit("", side: .revision)
+    #expect(model.canUndo)
+    model.undo()
+    #expect(model.pair.original == "Café" && model.pair.revision == "Coffee")
+    model.swap()
+    model.edit("Cafe\u{301}", side: .revision)
+    #expect(!model.canUndo)
+    model.undo()
+    #expect(model.pair.original == "Coffee")
+    model.edit("Café", side: .revision)
+    model.undo()
+    #expect(model.pair.original == "Café" && model.pair.revision == "Coffee")
+    #expect(!model.canUndo)
+}
+
+@MainActor
+@Test func inputRecoveryBecomesAvailableAfterReversingAnEdit() {
+    let model = WorkbenchModel()
+    model.edit("Important note")
+    model.replaceInput(with: "")
+    model.edit("x")
+    model.restoreInput()
+    #expect(model.input == "x" && !model.canRestore)
+    model.edit("")
+    #expect(model.canRestore)
+    model.restoreInput()
+    #expect(model.input == "Important note" && !model.canRestore)
+    model.stop()
+}

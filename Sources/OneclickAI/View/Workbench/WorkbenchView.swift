@@ -16,6 +16,7 @@ struct WorkbenchView: View {
     @ViewState private var noClipboardText = false
     @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
+    @ViewState private var focusAfterReview: Int?
     private var editor: NativeTextPane.Editor { model.inputEditor }
 
     private var agent: AIAgent? {
@@ -45,7 +46,9 @@ struct WorkbenchView: View {
         VStack(alignment: .leading, spacing: 18) {
             header
             if model.mode == .compare {
-                DraftComparisonView(model: model.comparison, ready: model.readyForAction, accept: model.acceptReview)
+                DraftComparisonView(model: model.comparison, ready: model.readyForAction) { text, version in
+                    if model.acceptReview(text, from: version) { focusAfterReview = model.generation }
+                }
             } else {
                 if isLocal {
                     tools
@@ -92,7 +95,7 @@ struct WorkbenchView: View {
         .onChange(of: model.generation) { _ in review = nil }
         .sheet(item: $review) { request in
             DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced) {
-                model.acceptResult($0, from: request)
+                if model.acceptResult($0, from: request) { editor.focus() }
             }
         }
         .onDisappear { model.stop() }
@@ -232,7 +235,8 @@ struct WorkbenchView: View {
                         Label(tr("撤销"), systemImage: "arrow.uturn.backward")
                     }
                     .buttonStyle(.borderless)
-                    .help(tr("恢复上一次操作前的原文"))
+                    .keyboardShortcut("z", modifiers: [.command, .option])
+                    .help(tr("恢复上一次操作前的原文 (⌥⌘Z)"))
                 }
                 Button {
                     guard model.readyForAction() else { return }
@@ -269,6 +273,11 @@ struct WorkbenchView: View {
                 NativeTextPane(text: model.input, monospaced: isJSON, label: tr("原文"),
                                inset: .zero, editor: editor, onEdit: { model.edit($0) })
                     .focused($inputFocused)
+                    .onAppear {
+                        guard let focusAfterReview else { return }
+                        self.focusAfterReview = nil
+                        if isLocal && model.generation == focusAfterReview { editor.focus() }
+                    }
             }
             .font(textFont)
             .lineSpacing(5)

@@ -47,9 +47,13 @@ final class DraftComparison: ObservableObject {
         didSet { version += 1 }
     }
     private(set) var version = 0
-    private var previous: Pair?
+    private var previous: (before: Pair, after: Pair)?
     private var started = false
-    var canUndo: Bool { previous != nil }
+    var canUndo: Bool {
+        guard let previous else { return false }
+        return WorkbenchText.equal(pair.original, previous.after.original)
+            && WorkbenchText.equal(pair.revision, previous.after.revision)
+    }
 
     /// An old sheet cannot commit after switching away and back, even
     /// when the same two editors still contain byte-identical text.
@@ -70,8 +74,8 @@ final class DraftComparison: ObservableObject {
         // A smaller edit keeps the other example visibly labelled.
         var value = replacingAll && pair.isSample ? Pair(original: "", revision: "") : pair
         value[side] = text
-        // Keyboard edits belong to each editor's native undo manager.
-        previous = nil
+        // Native undo can return to the exact state after a command.
+        // Keep its single checkpoint, but hide it while either draft differs.
         started = true
         pair = value
     }
@@ -93,16 +97,16 @@ final class DraftComparison: ObservableObject {
     func loadSample() { replace(with: .sample) }
 
     func undo() {
-        guard let previous else { return }
+        guard let previous, canUndo else { return }
         self.previous = nil
-        pair = previous
+        pair = previous.before
     }
 
     func replace(with value: Pair) {
         guard pair.samples != value.samples || !WorkbenchText.equal(pair.original, value.original) ||
                 !WorkbenchText.equal(pair.revision, value.revision) else { return }
         started = true
-        previous = pair
+        previous = (pair, value)
         pair = value
     }
 }

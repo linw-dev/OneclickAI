@@ -24,10 +24,13 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var showingExample = true
     @Published private(set) var changeSummary = ""
     @Published private(set) var deviceStatus = DeviceModelStatus.checking
-    @Published private var previousInput: (text: String, example: Bool)?
+    @Published private var previousInput: (text: String, example: Bool, replacement: String)?
 
     var tool: TextTool { steps[0] }
-    var canRestore: Bool { previousInput != nil }
+    var canRestore: Bool {
+        guard let previousInput else { return false }
+        return showingExample || WorkbenchText.equal(input, previousInput.replacement)
+    }
     var isAIMode: Bool { mode == .agent || mode == .onDevice }
     var exceedsAgentLimit: Bool { isAIMode && inputCount == nil }
     var command: String { "oneclick " + steps.map(\.rawValue).joined(separator: " ") }
@@ -104,14 +107,18 @@ final class WorkbenchModel: ObservableObject {
         return ResultReview(id: generation, input: input, result: result, monospaced: mode == .local && tool == .formatJSON)
     }
 
-    func acceptResult(_ text: String, from review: ResultReview) {
-        guard generation == review.id, hasCompletedChanges, !text.isEmpty else { return }
+    @discardableResult
+    func acceptResult(_ text: String, from review: ResultReview) -> Bool {
+        guard generation == review.id, hasCompletedChanges, !text.isEmpty, readyForAction() else { return false }
         replaceInput(with: text)
+        return true
     }
 
-    func acceptReview(_ text: String, from version: Int) {
-        guard mode == .compare, version == comparison.version else { return }
+    @discardableResult
+    func acceptReview(_ text: String, from version: Int) -> Bool {
+        guard mode == .compare, version == comparison.version, !text.isEmpty, readyForAction() else { return false }
         receiveSelection(text)
+        return true
     }
 
     func select(_ action: TextTool) { setSteps([action]) }
@@ -128,7 +135,6 @@ final class WorkbenchModel: ObservableObject {
         dismissCompositionHint()
         guard !WorkbenchText.equal(input, text) else { return }
         let typing = abs(text.utf8.count - input.utf8.count) < 1_024
-        previousInput = nil
         input = text
         showingExample = false
         refresh(debounce: typing)
@@ -136,7 +142,7 @@ final class WorkbenchModel: ObservableObject {
 
     func replaceInput(with text: String, isExample: Bool = false) {
         guard readyForAction() else { return }
-        previousInput = (input, showingExample)
+        previousInput = (input, showingExample, text)
         input = text
         showingExample = isExample
         refresh()
@@ -151,7 +157,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func restoreInput() {
-        guard let previousInput, readyForAction() else { return }
+        guard let previousInput, canRestore, readyForAction() else { return }
         self.previousInput = nil
         showingExample = previousInput.example
         input = previousInput.example ? example : previousInput.text
