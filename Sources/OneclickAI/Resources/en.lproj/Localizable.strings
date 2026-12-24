@@ -469,7 +469,7 @@
 "辅助功能授权与快捷键运行状态" = "Access and shortcut status";
 "无选区自动选中、默认动作与服务策略" = "Selection, actions and providers";
 "结果窗口位置、时长与置顶" = "Position, duration and pinning";
-"深浅色外观、操作按钮与统计图表" = "Theme, actions and charts";
+"界面语言、外观、操作按钮与统计图表" = "Language, theme, actions and charts";
 "通用页集中管理权限、工作流、结果窗口与界面外观。" = "Manage permissions, processing, the result panel and appearance.";
 "新增供应商" = "Add provider";
 "恢复默认预置" = "Restore presets";
@@ -601,14 +601,14 @@
 "当前没有任何快捷键规则使用 Fn 单键，因此通常不需要输入监控权限。" = "No shortcut uses Fn alone. Input Monitoring is usually unnecessary.";
 "无选区时自动选中" = "When nothing is selected";
 "默认行为" = "Default behavior";
-"当当前应用中没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理；应用页可继续覆盖该默认值。" = "Automatically select the current line or paragraph before running a shortcut. Override this for individual apps under Apps.";
+"没有选中文字时，可先自动选中当前行或段落，再执行快捷键对应的 Agent 或工作流。可在“应用”中为单个应用另行设置。" = "Automatically select the current line or paragraph before running a shortcut. Override this for individual apps under Apps.";
 "默认动作" = "Default action";
 "AI 完成后默认动作" = "After AI completes";
 "服务策略" = "Provider strategy";
-"并发查询多个服务（关闭后优先走流式单服务回退）" = "Compare providers in parallel";
+"并发比较供应商结果" = "Compare providers in parallel";
 "最大并发数" = "Concurrent requests";
-"开启后会并发查询多个已启用服务，并以最先成功结果作为主结果；结果窗口会按服务分组展示各返回内容。关闭后会优先使用单服务流式处理并在失败时自动回退。" = "For preview-only results, send the text to all eligible providers. The first success becomes the main result and other answers appear by provider. Otherwise, try providers in priority order.";
-"最大并发数会限制同一时间同时发出的请求数量，其余供应商会排队补位。" = "This limits requests in flight. The remaining providers wait for an open slot.";
+"使用“仅浮窗显示”时，开启此选项会把同一份文字发给该 Agent 允许的多个已启用供应商。首个成功的回复将作为主结果。关闭此选项或使用自动写回时，会按优先级逐个尝试。" = "In Preview only mode, turn this on to send the same text to the enabled providers this Agent can use. The first successful reply becomes the main result. When this is off or write-back is automatic, providers run in priority order.";
+"达到最大并发数后，其他供应商会排队等待。" = "This limits requests in flight. The remaining providers wait for an open slot.";
 "窗口布局" = "Panel layout";
 "窗口位置" = "Position";
 "显示时自动置顶" = "Keep on top when shown";

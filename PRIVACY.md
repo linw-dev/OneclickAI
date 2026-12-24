@@ -12,7 +12,7 @@ OneclickAI runs on your Mac. This source tree contains no project-operated accou
 | On-device AI | Uses Apple's system language model on eligible Macs. A new session receives the Agent instructions and prepared text for each run. There is no HTTP provider fallback. macOS manages model availability and downloads. |
 | Find models | One explicit GET for a model list on the same scheme, host and effective port, with the configured query and saved authentication. No workbench text or Agent instruction is included. |
 | Provider connection test | A single request with a fixed `ping` and fixed instruction, model and saved authentication goes to the configured endpoint. A call may be billable. |
-| Workbench → Provider AI | Only the chosen provider receives the processed input, Agent prompt, effective model parameters and configured authentication. Run explicitly with the button or ⌘↩. |
+| Workbench → Provider AI | Only the chosen provider receives the processed input, Agent prompt, effective model parameters and configured authentication. Run explicitly with the button or ⌘↩. Retries and compatibility attempts can resend the input to the same provider. |
 | Cross-app Agent | The same fields go to the included providers. Sequential fallback may contact multiple providers. Parallel review schedules all distinct configurations, with 2–4 requests in flight. Retries and compatibility attempts may send the input again. |
 | Floating result | **Compare** opens the original and proposed write-back in the local workbench without calling a service. Changing the Agent requests a new result for the original input and updates the preferred Agent for that app. A follow-up sends the processed original, current output and new instruction to eligible providers. |
 | HTTP workflow | The selected method, configured headers and rendered body go to the specified URL. Templates can include raw or processed text, language, segments, app name and bundle ID, workflow metadata and explicit full-text references. |
@@ -63,7 +63,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 | 本机 AI | 支持的 Mac 使用 Apple 系统语言模型，每次创建独立会话，传入提示词和准备好的输入。没有远程回退。模型的下载和可用性由系统管理 |
 | 查询模型 | 主动点击后向同协议、主机、有效端口的模型列表地址发出一次 GET，保留查询参数及已保存的鉴权，不发送草稿或提示词 |
 | 测试供应商连接 | 仅向当前地址发送一次固定的 `ping`、固定指令、模型名及已保存的鉴权信息，可能计费 |
-| 工作台 → 供应商 AI | 手动运行后，只向当前选中的一个服务发送处理后的输入、Agent 提示词、实际模型参数和鉴权信息 |
+| 工作台 → 供应商 AI | 手动运行后，只向当前选中的一个服务发送处理后的输入、Agent 提示词、实际模型参数和鉴权信息。重试或兼容性尝试可能向同一供应商再次发送输入 |
 | 跨应用 Agent | 顺序回退可能联系多个供应商。并发比较会调度全部符合条件的不同配置，同时最多 2 到 4 个。重试或兼容性降级可能再次发送同一内容 |
 | 浮窗结果 | “对比”把原文和拟写回内容送到本地工作台，不发请求。切换 Agent 会用原文重新请求并更新该应用的首选 Agent。追问会向符合条件的供应商发送处理后的原文、当前结果和新指令 |
 | HTTP 工作流 | 指定地址收到所选方法、请求头和渲染后的请求体。模板可引用原文、处理后文本、语言、分段、应用名称、Bundle ID、工作流信息以及明确引用的全文或字段 |

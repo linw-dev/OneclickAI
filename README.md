@@ -35,7 +35,7 @@ make run
 
 Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
 
-1. Choose **Compare** in the workbench or press **⌘2**. The first sample contains two versions of the same invitation.
+1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
 3. Press **⇧⌘C** to copy the reviewed text. To keep working locally, press **⌥⌘↩** to use it as input. Both drafts stay available in Compare until you close the window.
 
@@ -75,7 +75,7 @@ After repeated whole-document replacements of drafts at least 128 KiB each, the 
 
 Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench without reading a selection. The four local tools open here if OneclickAI lacks Accessibility access or the menu cannot identify an external app. If your editor does not support selection access, open the workbench and paste the text.
 
-Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list.
+Choose English or Simplified Chinese in **General → Appearance & menu bar → Interface language**, then relaunch. Press **⌘F** in a searchable settings list.
 
 Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Paste into the preview window directly. Only the standard build from `make run` registers the macOS Service. Read the [migration notes](PRIVACY.md) before upgrading.
 
@@ -135,7 +135,7 @@ For a workflow with two fields, **Copy** uses the visible tab. **Compare write-b
 
 <p align="center"><img src="docs/images/comparison.png" width="566" alt="Two sample translations in a floating panel, with controls to switch the chosen result, revise, copy, append or replace"></p>
 
-**Sequential mode** tries eligible providers by priority. **Parallel comparison** queues distinct eligible configurations with 2–4 requests in flight and shows the first success initially. It applies only to floating review. Multiple providers can receive the same input. A follow-up includes the original input, current result and new instruction.
+Set the provider strategy in **General → Processing**. **Sequential mode** tries eligible providers by priority. **Parallel comparison** queues distinct eligible configurations with 2–4 requests in flight and shows the first success initially. It applies only to floating review. Multiple providers can receive the same input. A follow-up includes the original input, current result and new instruction.
 
 <details>
 <summary><strong>Configure a provider, restrict an Agent or set up shortcuts</strong></summary>
@@ -144,7 +144,8 @@ For a workflow with two fields, **Copy** uses the visible tab. **Compare write-b
 
 1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 22 editable presets start disabled.
 2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. The picker omits conflicting Unicode spellings. You can enter the exact model ID manually. **Test connection** sends a fixed `ping` once and may be billable.
-3. Turn on **Enable this provider**. Agents include all enabled providers by default. **Only this provider** keeps newly enabled providers out until you add them. Check the routing before using a shortcut.
+3. Turn on **Enable this provider**. New Agents include all enabled providers by default.
+4. To limit where text goes, open **Agent** and select the Agent. Under **Providers and parameter overrides**, select the provider and click **Only this provider**. Newly enabled providers stay out until you add them. Check the routing before using a shortcut.
 
 The client speaks OpenAI-compatible Chat Completions. Presets include Ollama, vLLM, CLIProxyAPI, OpenAI, Azure OpenAI, DeepSeek, OpenRouter, Groq, Qwen and others. Check the actual URL, model, protocol and capabilities of your service. Some require a gateway. Transient errors can trigger up to two retries per provider. Compatibility attempts after HTTP 400 can send the input again.
 

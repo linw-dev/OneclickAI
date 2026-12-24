@@ -71,7 +71,7 @@ private enum GeneralSettingsSection: String, CaseIterable, Identifiable {
         case .resultWindow:
             return tr("结果窗口位置、时长与置顶")
         case .appearance:
-            return tr("深浅色外观、操作按钮与统计图表")
+            return tr("界面语言、外观、操作按钮与统计图表")
         }
     }
 
@@ -214,7 +214,7 @@ private struct GeneralWorkflowDetailView: View {
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Text(tr("当当前应用中没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理；应用页可继续覆盖该默认值。"))
+                Text(tr("没有选中文字时，可先自动选中当前行或段落，再执行快捷键对应的 Agent 或工作流。可在“应用”中为单个应用另行设置。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -228,17 +228,17 @@ private struct GeneralWorkflowDetailView: View {
             }
 
             Section(tr("服务策略")) {
-                Toggle(tr("并发查询多个服务（关闭后优先走流式单服务回退）"), isOn: $useParallelServiceRace)
+                Toggle(tr("并发比较供应商结果"), isOn: $useParallelServiceRace)
                 Picker(tr("最大并发数"), selection: $parallelServiceMaxConcurrency) {
                     Text("2").tag(2)
                     Text("3").tag(3)
                     Text("4").tag(4)
                 }
                 .disabled(!useParallelServiceRace)
-                Text(tr("开启后会并发查询多个已启用服务，并以最先成功结果作为主结果；结果窗口会按服务分组展示各返回内容。关闭后会优先使用单服务流式处理并在失败时自动回退。"))
+                Text(tr("使用“仅浮窗显示”时，开启此选项会把同一份文字发给该 Agent 允许的多个已启用供应商。首个成功的回复将作为主结果。关闭此选项或使用自动写回时，会按优先级逐个尝试。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(tr("最大并发数会限制同一时间同时发出的请求数量，其余供应商会排队补位。"))
+                Text(tr("达到最大并发数后，其他供应商会排队等待。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
