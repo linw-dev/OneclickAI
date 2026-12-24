@@ -243,3 +243,38 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
         }
     }
 }
+
+@Test func ratesAndDimensionsDoNotTakeUnrelatedWordsOrCounts() async throws {
+    for (a, b, gap, c, d) in [
+        ("3", "5", " 元/", "天才", "月薪"), ("3", "5", " 元/", "次数", "小时数"),
+        ("12", "15", " L/", "item", "week"), ("6", "7", " m³ / ", "monitor", "memory"),
+        ("USD45", "USD65", " / ", "team10", "team15"), ("€25", "€18", " / ", "monthly", "daily"),
+        ("5", "6", "\tL\n/", "h", "min"), ("26", "42", " 元/\t", "人", "份"),
+        ("5", "12", " × ", "4 USD", "8 USD"), ("5", "12", " x ", "4 pages", "8 pages"),
+        ("8 × 10 mm", "13 × 9 mm", " · ", "45 copies", "60 copies"),
+        ("£3/kg", "£4/item", " · ", "1.5 m³/h", "30 L/min")
+    ] {
+        _ = try await checkFields([a, c], [b, d], separatedBy: gap)
+    }
+}
+
+@Test func changingTheWordCountDoesNotJoinAValueToTheNextParagraph() async throws {
+    for gap in ["\n", "\n\n", "\r\n\r\n", "\u{2028}", "\u{2029}", " \n  "] {
+        for (a, b) in [
+            ("Let the editor know when the test begins.", "Tell the editor when the test begins."),
+            ("确认联系人。", "请确认联系人。"), ("See attached.", "Review all the documents.")
+        ] {
+            for (first, second) in [(a, b), (b, a)] {
+                let original = "Draft notes:\nTickets: 4" + gap + first
+                let proposal = "Updated project notes:\nTickets: 6" + gap + second
+                let value = try await DraftReview.compare(original, proposal)
+                let result = try #require(value)
+                let flagged = result.edits.filter { !$0.details.isEmpty }
+                #expect(flagged.map(\.original) == ["4"])
+                let keep = Set(flagged.map(\.id))
+                let expected = "Updated project notes:\nTickets: 4" + gap + second
+                #expect(result.preview(rejecting: keep).text.utf8.elementsEqual(expected.utf8))
+            }
+        }
+    }
+}

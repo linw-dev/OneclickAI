@@ -178,3 +178,22 @@ private func expectOneValue(_ a: String, _ b: String) async throws {
         ("PO-36-AC", "SO-47-MK"), ("SKU-12345678-AB", "SKU-98765432-YZ")
     ] { try await expectOneValue(a, b) }
 }
+
+@Test func aRateKeepsItsPriceOrQuantityWithItsDenominator() async throws {
+    for (a, b) in [
+        ("3.6 L/min", "255 L/h"), ("6.2 m³/h", "115 L/min"), ("25 µL/s", "1.5 mL/min"),
+        ("0.3 ft³/s", "12 m³/h"), ("10 千米/小时", "9 米/秒"), ("3 升/分钟", "250 毫升/小时"),
+        ("6.5 kWh/day", "350 Wh/hour"), ("£3.80/kg", "£5.25/item"), ("€42/hour", "€125/session"),
+        ("¥18/天", "¥35/场"), ("45 元/小时", "32 元/次"), ("45 元 ／ 小时", "32 元 ／ 次"),
+        ("9 € / day", "18 € / night"), ("USD 45 per seat", "EUR 860 per month"),
+        ("36.50港元/次", "17.80美元/人"), ("19块05分", "52块37分")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func adjacentDimensionsWithAnExplicitUnitStayTogether() async throws {
+    for (a, b) in [
+        ("148 × 210 mm", "105 × 148 mm"), ("24.5×80cm", "79.5×30cm"),
+        ("1920 x 1080 px", "1080 x 720 px"), ("25 × 75 × 19 英寸", "18 × 55 × 22 英寸"),
+        ("42 × 20 × 30 mm", "21 × 20 × 35 mm")
+    ] { try await expectOneValue(a, b) }
+}

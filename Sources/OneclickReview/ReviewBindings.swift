@@ -21,16 +21,36 @@ extension ReviewDetails {
         currency(value.suffix(2)) || currencyName(value.suffix(3))
     }
 
-    // A billing period changes the meaning of the amount. Require
-    // an explicit currency immediately before the number. In particular
-    // a slash between independent fields need not introduce a unit.
-    private static func billingUnit(_ tail: Substring, after price: Substring) -> Bool {
-        guard price.last?.isNumber == true else { return false }
-        switch tail.prefix(9).prefix(while: isWord) {
-        case "s", "sec", "second", "min", "minute", "h", "hr", "hour", "day", "night",
-             "week", "month", "year", "km", "mi", "kg", "GB", "MB": break
+    // A slash alone can separate unrelated fields. Require a recognized
+    // denominator and either a currency or a matching physical unit.
+    static func unitName(_ text: Substring) -> Substring {
+        let prefix = text.prefix(12)
+        if let first = prefix.first, isWord(first) { return prefix.prefix(while: isWord) }
+        return prefix.prefix { $0.isLetter && !isWord($0) }
+    }
+
+    private static func timeUnit(_ name: Substring) -> Bool {
+        switch name {
+        case "s", "sec", "second", "min", "minute", "h", "hr", "hour", "day",
+             "秒", "分钟", "分鐘", "分", "时", "時", "小时", "小時", "天", "日": return true
         default: return false
         }
+    }
+
+    private static func billingUnit(_ name: Substring) -> Bool {
+        switch name {
+        case "night", "week", "month", "year", "session", "item", "unit", "seat", "user", "person",
+             "room", "trip", "visit", "order", "page", "request", "ride", "ticket", "class",
+             "pack", "box", "course", "lesson", "entry", "vehicle", "delivery", "transaction",
+             "km", "mi", "kg", "GB", "MB", "L", "kWh",
+             "夜", "晚", "周", "週", "月", "年", "次", "件", "份", "人", "位", "个", "個",
+             "场", "場", "单", "單", "趟", "台", "间", "間", "节", "節", "工时", "工時",
+             "公里", "千米", "公斤", "千克", "升", "度", "页", "頁", "人次", "课时", "課時": return true
+        default: return timeUnit(name)
+        }
+    }
+
+    private static func hasCurrencyPrefix(_ price: Substring) -> Bool {
         let head = price.base[..<price.endIndex].suffix(40)
         guard let i = head.lastIndex(where: { $0.isLetter || $0.unicodeScalars.first?.properties.generalCategory == .currencySymbol }) else { return false }
         if head[i].unicodeScalars.first?.properties.generalCategory != .currencySymbol {
@@ -103,37 +123,48 @@ extension ReviewDetails {
             return currency(tail.prefix(2)) || currencyName(tail.prefix(3))
         }
         guard let first = value.first else { return false }
-        if gap == "per" || gap == "/", billingUnit(tail, after: prior) { return true }
         func symbol() -> Substring { tail.prefix(4).prefix(while: isWord) }
         if first == "C" || first == "F" {
             return scale == "°" && symbol().count == 1 && prior.last?.isNumber == true
         }
-        if gap.last == "/" {
-            let head = dropTrailingSpace(withoutLast(value.base[..<gap.endIndex])).suffix(8)
-            guard let end = head.lastIndex(where: { !$0.isLetter }) else { return false }
+        let slash = gap.last == "/" || gap.last == "／"
+        if slash || gap.hasSuffix("per") {
+            let offset = slash ? 1 : 3
+            let boundary = gap.index(gap.endIndex, offsetBy: -offset)
+            let head = dropTrailingSpace(value.base[..<boundary]).suffix(16)
+            guard let end = head.lastIndex(where: { !$0.isLetter && $0 != "²" && $0 != "³" }) else { return false }
             let numerator = head[head.index(after: end)...]
             var digits = head[...end]
             while let c = digits.last, c == "\t" || space(c) { digits = withoutLast(digits) }
             let degrees = ((numerator == "C" || numerator == "F") && digits.last == "°")
                 || (numerator.isEmpty && (digits.last == "℃" || digits.last == "℉"))
-            if degrees {
+            let symbol = numerator.isEmpty && digits.last?.unicodeScalars.first?.properties.generalCategory == .currencySymbol
+            if degrees || symbol {
                 digits = withoutLast(digits)
                 while let c = digits.last, c == "\t" || space(c) { digits = withoutLast(digits) }
             }
             guard digits.endIndex > prior.startIndex, digits.endIndex <= prior.endIndex,
                   digits.last?.isNumber == true else { return false }
             if head[digits.endIndex...].contains("\t"), !quantity(prior[..<digits.endIndex]) { return false }
-            let unit = symbol()
-            let mass = ["ng", "µg", "μg", "mg", "g", "kg"].contains(numerator)
-            switch unit {
-            case "s", "min", "h", "s²", "h²":
-                if ["B", "kB", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB"].contains(numerator) {
-                    return unit.last != "²"
-                }
-                return degrees || ["mm", "cm", "m", "km", "ft", "mi"].contains(numerator)
-                    || (mass && unit.last != "²")
-            case "mL", "dL", "L", "kg": return mass
-            default: return false
+            let unit = unitName(tail)
+            if numerator.isEmpty && !degrees {
+                return billingUnit(unit) && (symbol || hasCurrencyPrefix(prior[..<digits.endIndex]))
+            }
+            if ["元", "圆", "圓", "円"].contains(numerator) || currency(numerator) || currencyName(numerator)
+                || (numerator.utf8.count == 3 && currencyCodes.contains(String(numerator))) {
+                return billingUnit(unit)
+            }
+            guard slash else { return false }
+            let length = ["mm", "cm", "m", "km", "ft", "mi", "米", "千米", "公里"].contains(numerator)
+            if unit == "s²" || unit == "h²" { return degrees || length }
+            let mass = ["ng", "µg", "μg", "mg", "g", "kg", "t"].contains(numerator)
+            if mass, ["mL", "dL", "L", "kg", "m³"].contains(unit) { return true }
+            guard timeUnit(unit) else { return false }
+            switch numerator {
+            case "B", "kB", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "bit", "kbit", "Mbit", "Gbit",
+                 "µL", "μL", "mL", "ml", "cL", "dL", "L", "l", "m³", "cm³", "ft³", "升", "毫升",
+                 "W", "kW", "MW", "Wh", "kWh", "MWh": return true
+            default: return degrees || length || mass
             }
         }
         guard prior.last?.isNumber == true else { return false }

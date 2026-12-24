@@ -46,9 +46,12 @@ enum ReviewFields {
             matches.removeAll()
             return rows
         }
-        guard !coarse, before.count == after.count, before.count > 1 else { return [] }
-        if matches.contains(where: { $0.0 != $0.1 }),
-           try fixedValues(a, b, before, after) || alignedReadings(a, b, before, after, matches) {
+        guard !coarse, limit > 1 else { return [] }
+        if before.count != after.count {
+            return try parallelRows(a, b, before, after, matches)
+        }
+        let displaced = matches.contains { $0.0 != $0.1 }
+        if displaced, try fixedValues(a, b, before, after) || alignedReadings(a, b, before, after, matches) {
             matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
         }
 
@@ -87,6 +90,44 @@ enum ReviewFields {
         }
         if swap == true {
             matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
+        } else if displaced && cuts.isEmpty {
+            return try parallelRows(a, b, before, after, matches)
+        }
+        return cuts
+    }
+
+    // A change in the number of words should not tie a counter to
+    // the next paragraph. Pair identical line breaks only inside an
+    // unmatched span, never across an aligned word or moved value.
+    private static func parallelRows(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], _ matches: [(Int, Int)]
+    ) throws -> [Pair] {
+        func breaks(_ text: Substring, _ words: [Token], _ span: Range<Int>) throws -> [Range<String.Index>] {
+            var gaps = [Range<String.Index>]()
+            for i in span {
+                if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
+                let end = i + 1 < words.count ? words[i + 1].range.lowerBound : text.endIndex
+                let gap = words[i].range.upperBound..<end
+                if text[gap].contains(where: \.isNewline) { gaps.append(gap) }
+            }
+            return gaps
+        }
+        var cuts = [Pair]()
+        var x = 0, y = 0
+        for i in 0...matches.count {
+            if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
+            let (p, q) = i == matches.count ? (before.count, after.count) : matches[i]
+            if p > x, q > y, max(p - x, q - y) > 1 {
+                let old = try breaks(a, before, x..<p)
+                if !old.isEmpty {
+                    let new = try breaks(b, after, y..<q)
+                    if old.count == new.count && zip(old, new).allSatisfy({ a[$0].utf8.elementsEqual(b[$1].utf8) }) {
+                        cuts.append(contentsOf: zip(old, new))
+                    }
+                }
+            }
+            x = p + 1
+            y = q + 1
         }
         return cuts
     }
