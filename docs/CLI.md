@@ -55,7 +55,11 @@ Build/bin/oneclick --check format-json < formatted.json
 | 1 | `--check` found changes · 有格式差异 |
 | 64 | Usage error or interactive stdin · 用法错误或缺少管道输入 |
 | 65 | Invalid UTF-8, invalid JSON or size limit · 输入编码、JSON 或大小限制错误 |
-| 74 | I/O error, including a closed pipe · 读写失败或下游管道已关闭 |
+| 74 | I/O error, including a closed pipe or a file size limit · 读写失败、下游管道关闭或超过文件大小限制 |
+
+A write error can leave partial output. Check the exit code before replacing your input with the result.
+
+写入中断时，输出文件可能只有一部分内容。用结果替换原文件前，请先检查退出码。
 
 ## Use Swift Package Manager · 接入 Swift 项目
 

@@ -1,6 +1,7 @@
 """Exercise the compiled oneclick filter with synthetic stdin and closed pipes."""
 from pathlib import Path
 import os
+import resource
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,32 @@ def check_pipe_errors(binary):
             )
             if run.returncode != 74 or b"private sample" in run.stderr:
                 raise SystemExit(f"Unexpected closed pipe behavior for {tool} ({run.returncode})")
+
+
+def check_output_limits(binary):
+    # Simulate a file-size limit in the child only. A short write may leave a
+    # prefix in the file, but the caller must still receive the I/O exit code.
+    def cap_files():
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (8, 8))
+
+    for tool in ("clean-spacing", "--help", "--version"):
+        with tempfile.TemporaryFile() as output:
+            run = subprocess.run(
+                [binary, tool], input=b"private sample", stdout=output,
+                stderr=subprocess.PIPE, timeout=15, check=False, preexec_fn=cap_files,
+            )
+            if run.returncode != 74 or b"text stream" not in run.stderr or b"private sample" in run.stderr:
+                raise SystemExit(f"Unexpected capped output behavior for {tool} ({run.returncode})")
+
+    # Truncating a diagnostic must not replace the original error status.
+    with tempfile.TemporaryFile() as diagnostic:
+        run = subprocess.run(
+            [binary, "format-json"], input=b"private sample", stderr=diagnostic,
+            stdout=subprocess.PIPE, timeout=15, check=False, preexec_fn=cap_files,
+        )
+        if run.returncode != 65 or run.stdout:
+            raise SystemExit(f"Unexpected capped diagnostic status ({run.returncode})")
 
 
 def check_documented_pipe(binary, root):
@@ -108,6 +135,7 @@ def main():
     check(binary, ["clean-spacing"], long_value, expected=("提案 🌍 demo\n" * 5_000).encode())
     check_stream_limits(binary)
     check_pipe_errors(binary)
+    check_output_limits(binary)
     print("Verified CLI version, UTF-8, size limits, pipelines, --check, diagnostics, pipes and exit statuses.")
 
 

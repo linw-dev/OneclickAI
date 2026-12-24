@@ -35,8 +35,9 @@ struct Oneclick {
     """
 
     static func main() {
-        // Report closed pipes as I/O errors for every command, including --help.
+        // Report closed pipes and file size limits as write errors, including for --help.
         signal(SIGPIPE, SIG_IGN)
+        signal(SIGXFSZ, SIG_IGN)
         do {
             try run()
         } catch let issue as JSONIssue {
