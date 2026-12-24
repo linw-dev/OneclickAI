@@ -27,14 +27,21 @@ public struct JSONIssue: Error, Equatable, Sendable, CustomStringConvertible {
 /// Duplicate keys, order and even the original escape spelling survive intact.
 enum JSONFormatter {
     static func format(_ text: String) throws -> String {
-        var parser = Parser(input: Array(text.utf8))
-        return try parser.format()
+        // Keep an immutable view for grapheme columns while the parser borrows
+        // UTF-8. Neither the parser nor its input buffer escapes this closure.
+        var storage = text
+        storage.makeContiguousUTF8()
+        return try storage.withUTF8 { [storage] input in
+            var parser = Parser(input: input, source: storage)
+            return try parser.format()
+        }
     }
 
     private struct Parser {
         enum State { case value, firstElement, firstKey, key, colon, separator }
 
-        let input: [UInt8]
+        let input: UnsafeBufferPointer<UInt8>
+        let source: String
         var output = [UInt8]()
         var closers = [UInt8]()
         var cursor = 0
@@ -226,12 +233,42 @@ enum JSONFormatter {
             return value
         }
 
-        func issue(_ reason: JSONIssue.Reason) -> JSONIssue {
-            var line = 1, column = 1
-            for character in String(decoding: input[..<cursor], as: UTF8.self) {
-                if character.isNewline { line += 1; column = 1 }
-                else { column += 1 }
+        func issue(_ reason: JSONIssue.Reason) -> any Error {
+            // Only the final line needs grapheme indexing. Counting earlier
+            // breaks in place avoids allocating and traversing a second String.
+            let prefix = UnsafeBufferPointer(rebasing: input[..<cursor])
+            var line = 1, start = 0, offset = 0
+            var nextCheck = 0
+            var onlyASCII = true
+            while offset < cursor {
+                if offset >= nextCheck {
+                    if Task.isCancelled { return CancellationError() }
+                    nextCheck = offset + 16_384
+                }
+                if let width = TextLines.lineBreak(prefix, at: offset) {
+                    line += 1
+                    offset += width
+                    start = offset
+                    onlyASCII = true
+                } else {
+                    if input[offset] >= 128 { onlyASCII = false }
+                    offset += 1
+                }
             }
+            var column = cursor - start + 1
+            if !onlyASCII {
+                let lower = source.utf8.index(source.startIndex, offsetBy: start)
+                let upper = source.utf8.index(lower, offsetBy: cursor - start)
+                let finalLine = source[lower..<upper]
+                var position = finalLine.startIndex
+                column = 1
+                while position < finalLine.endIndex {
+                    finalLine.formIndex(after: &position)
+                    column += 1
+                    if column.isMultiple(of: 4096), Task.isCancelled { return CancellationError() }
+                }
+            }
+            if Task.isCancelled { return CancellationError() }
             return JSONIssue(reason: reason, line: line, column: column)
         }
     }

@@ -10,12 +10,15 @@ public enum TextTool: String, CaseIterable, Identifiable, Sendable {
     /// The input stays in memory. Cancellation is checked during long scans.
     public func apply(to input: String) throws -> String {
         try Task.checkCancellation()
-        switch self {
-        case .joinLines: return try TextLines.join(input)
-        case .uniqueLines: return try TextLines.unique(input)
-        case .cleanSpacing: return try TextLines.normalizeSpaces(input)
-        case .formatJSON: return try JSONFormatter.format(input)
+        let output = switch self {
+        case .joinLines: try TextLines.join(input)
+        case .uniqueLines: try TextLines.unique(input)
+        case .cleanSpacing: try TextLines.normalizeSpaces(input)
+        case .formatJSON: try JSONFormatter.format(input)
         }
+        // Long final operations (e.g. string construction) can outlive a preview.
+        try Task.checkCancellation()
+        return output
     }
 }
 

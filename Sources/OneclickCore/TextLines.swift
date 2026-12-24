@@ -1,13 +1,28 @@
-/// Walk UTF-8 once instead of allocating arrays of lines, words and intermediate
-/// strings. Only complete UTF-8 scalars are removed. Unicode line separators
-/// become LF and CRLF counts as a single break.
+/// Scan borrowed UTF-8 without splitting a document into arrays of lines or words.
+/// Only complete UTF-8 scalars are removed. Unicode line separators become LF
+/// and CRLF counts as a single break.
 enum TextLines {
     static func normalizeSpaces(_ input: String) throws -> String {
         var text = input
         text.makeContiguousUTF8()
-        let bytes = Array(text.utf8)
-        var result = [UInt8]()
-        result.reserveCapacity(bytes.count)
+        return try text.withUTF8 { [text] bytes in
+            // Each break becomes one LF and each run of spaces emits at most
+            // one byte. All other input bytes are copied once or discarded.
+            try String(unsafeUninitializedCapacity: bytes.count) { output in
+                try normalizeSpaces(in: text, bytes: bytes, into: output)
+            }
+        }
+    }
+
+    private static func normalizeSpaces(
+        in text: String, bytes: UnsafeBufferPointer<UInt8>, into output: UnsafeMutableBufferPointer<UInt8>
+    ) throws -> Int {
+        var length = 0
+        func append(_ byte: UInt8) {
+            output[length] = byte
+            length += 1
+        }
+
         var cursor = 0
         var pendingSpace = false
         var hasWord = false
@@ -18,112 +33,142 @@ enum TextLines {
                 nextCheck = cursor + 16_384
             }
             let byte = bytes[cursor]
-            if byte > 32 && byte < 128 {
-                if pendingSpace { result.append(32); pendingSpace = false }
-                result.append(byte)
-                hasWord = true
-                cursor += 1
-            } else if let width = lineBreak(bytes, at: cursor) {
-                result.append(10)
-                pendingSpace = false
-                hasWord = false
-                cursor += width
-            } else if let width = space(bytes, at: cursor) {
-                // Unicode Prepend marks may attach a space to the preceding
-                // grapheme. A space itself may carry variation selectors or marks.
-                // Follow Swift Character boundaries only where they could differ.
-                let mayJoinLeft = cursor > 0 && bytes[cursor - 1] >= 128
-                let mayJoinRight = cursor + width < bytes.count && bytes[cursor + width] >= 128
-                if byte != 9 && (mayJoinLeft || mayJoinRight) {
-                    let index = text.utf8.index(text.startIndex, offsetBy: cursor)
-                    if mayJoinLeft && String.Index(index, within: text) == nil {
-                        result.append(contentsOf: bytes[cursor..<(cursor + width)])
-                        cursor += width
-                        continue
-                    }
-                    cursor += mayJoinRight ? text.utf8.distance(from: index, to: text.index(after: index)) : width
-                } else {
+            if byte <= 32 || byte >= 128 {
+                if let width = lineBreak(bytes, at: cursor) {
+                    append(10)
+                    pendingSpace = false
+                    hasWord = false
                     cursor += width
+                    continue
                 }
-                pendingSpace = hasWord
-            } else {
-                if pendingSpace { result.append(32); pendingSpace = false }
-                result.append(byte)
-                hasWord = true
-                cursor += 1
+                if let width = space(bytes, at: cursor) {
+                    // Unicode Prepend marks can bind a space to the preceding
+                    // grapheme. A space can itself carry marks or selectors.
+                    let mayJoinLeft = cursor > 0 && bytes[cursor - 1] >= 128
+                    let mayJoinRight = cursor + width < bytes.count && bytes[cursor + width] >= 128
+                    if byte != 9 && (mayJoinLeft || mayJoinRight) {
+                        let index = text.utf8.index(text.startIndex, offsetBy: cursor)
+                        let scalars = text.unicodeScalars
+                        if mayJoinLeft, mayAttachToSpace(scalars[scalars.index(before: index)]),
+                           String.Index(index, within: text) == nil {
+                            for i in cursor..<(cursor + width) { append(bytes[i]) }
+                            cursor += width
+                            continue
+                        }
+                        let next = text.utf8.index(index, offsetBy: width)
+                        if mayJoinRight && mayAttachToSpace(scalars[next]) {
+                            cursor += text.utf8.distance(from: index, to: text.index(after: index))
+                        } else {
+                            cursor += width
+                        }
+                    } else {
+                        cursor += width
+                    }
+                    pendingSpace = hasWord
+                    continue
+                }
             }
+            if pendingSpace { append(32); pendingSpace = false }
+            append(byte)
+            hasWord = true
+            cursor += 1
         }
-        return String(decoding: result, as: UTF8.self)
+        return length
+    }
+
+    // Skip grapheme lookups around ordinary Latin, punctuation, ideographs and
+    // emoji. Leave join controls, skin tones and other scripts to Swift.
+    private static func mayAttachToSpace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x200c, 0x200d, 0x1f3fb...0x1f3ff: return true
+        case 0...0x2ff, 0x2000...0x203f, 0x3400...0x9fff, 0x1f000...0x1faff: return false
+        default: return true
+        }
     }
 
     static func unique(_ input: String) throws -> String {
         var seen = Set<Substring>()
-        var result = ""
-        result.reserveCapacity(input.utf8.count)
-        try lines(in: input, trim: false) { line in
+        return try lines(in: input, trim: false) { line, result in
             // Substring keeps Swift's canonical Unicode equality (é and e + ◌́).
             guard seen.insert(line).inserted else { return }
             if seen.count > 1 { result.append("\n") }
             result.append(contentsOf: line)
         }
-        return result
     }
 
     static func join(_ input: String) throws -> String {
-        var result = ""
-        result.reserveCapacity(input.utf8.count)
         var paragraphBreak = false
-        try lines(in: input, trim: true) { line in
-            guard let first = line.first else {
+        var continuingCJK = false
+        return try lines(in: input, trim: true) { line, result in
+            guard let first = line.unicodeScalars.first else {
                 paragraphBreak = true
                 return
             }
-            if let previous = result.last {
-                if paragraphBreak { result.append("\n\n") }
-                else if isListItem(line, first: first) { result.append("\n") }
-                else if needsSeparator(previous, first) { result.append(" ") }
+            if !result.isEmpty {
+                if paragraphBreak {
+                    result.append("\n\n")
+                    continuingCJK = false
+                } else if isListItem(line, first: first) {
+                    result.append("\n")
+                    continuingCJK = false
+                } else if needsSeparator(after: result, before: line, first: first, continuingCJK: &continuingCJK) {
+                    result.append(" ")
+                }
             }
             result.append(contentsOf: line)
             paragraphBreak = false
         }
-        return result
     }
 
-    private static func lines(in input: String, trim: Bool, visit: (Substring) -> Void) throws {
+    // Specialize the scan for each visitor so deduplication skips all trimming.
+    @inline(__always)
+    private static func lines(
+        in input: String, trim: Bool, visit: (Substring, inout String) -> Void
+    ) throws -> String {
         // Force a contiguous representation once, including for NSString-backed input.
         var text = input
         text.makeContiguousUTF8()
-        let bytes = Array(text.utf8)
-        var start = 0, end = 0, cursor = 0
-        var nextCheck = 0
-        func emit() {
-            let lower = text.utf8.index(text.startIndex, offsetBy: start)
-            let upper = text.utf8.index(lower, offsetBy: end - start)
-            visit(text[lower..<upper])
-        }
-        while cursor < bytes.count {
-            if cursor >= nextCheck {
-                try Task.checkCancellation()
-                nextCheck = cursor + 16_384
+        return try text.withUTF8 { [text] bytes in
+            var result = ""
+            result.reserveCapacity(bytes.count)
+            var start = 0, end = 0, cursor = 0
+            var nextCheck = 0
+            func emit() {
+                let lower = text.utf8.index(text.startIndex, offsetBy: start)
+                let upper = text.utf8.index(lower, offsetBy: end - start)
+                visit(text[lower..<upper], &result)
             }
-            if let width = lineBreak(bytes, at: cursor) {
-                emit()
-                cursor += width
-                start = cursor
-                end = cursor
-            } else if trim, let width = space(bytes, at: cursor, trimZeroWidthSpace: true) {
-                cursor += width
-                if start == end { start = cursor; end = cursor }
-            } else {
-                cursor += 1
-                end = cursor
+            while cursor < bytes.count {
+                if cursor >= nextCheck {
+                    try Task.checkCancellation()
+                    nextCheck = cursor + 16_384
+                }
+                if trim && bytes[cursor] > 32 && bytes[cursor] < 128 {
+                    cursor += 1
+                    end = cursor
+                } else if let width = lineBreak(bytes, at: cursor) {
+                    emit()
+                    cursor += width
+                    start = cursor
+                    end = cursor
+                } else if trim, let width = space(bytes, at: cursor, trimZeroWidthSpace: true) {
+                    cursor += width
+                    if start == end { start = cursor; end = cursor }
+                } else {
+                    cursor += 1
+                    end = cursor
+                }
             }
+            // A single unchanged line needs neither hashing nor a second copy.
+            if start == 0 && end == bytes.count { return text }
+            emit()
+            return result
         }
-        emit()
     }
 
-    // Unicode newline characters recognized by Swift's Character.isNewline.
-    private static func lineBreak(_ bytes: [UInt8], at i: Int) -> Int? {
+    // The buffer is valid UTF-8 borrowed from String. A leading byte guarantees
+    // its continuation bytes exist. Match Swift's Character.isNewline.
+    static func lineBreak(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Int? {
         switch bytes[i] {
         case 10...12: return 1
         case 13: return i + 1 < bytes.count && bytes[i + 1] == 10 ? 2 : 1
@@ -133,9 +178,9 @@ enum TextLines {
         }
     }
 
-    // The buffer always comes from String. A leading byte guarantees that the
-    // corresponding continuation bytes exist. None of them can match a lead byte.
-    private static func space(_ bytes: [UInt8], at i: Int, trimZeroWidthSpace: Bool = false) -> Int? {
+    private static func space(
+        _ bytes: UnsafeBufferPointer<UInt8>, at i: Int, trimZeroWidthSpace: Bool = false
+    ) -> Int? {
         switch bytes[i] {
         case 9, 32: return 1
         case 0xc2 where bytes[i + 1] == 0xa0: return 2    // U+00A0
@@ -150,32 +195,46 @@ enum TextLines {
         }
     }
 
-    private static func isListItem(_ line: Substring, first: Character) -> Bool {
+    private static func isListItem(_ line: Substring, first: Unicode.Scalar) -> Bool {
         switch first {
-        case "-", "*", "•", "☐", "‣": return line.dropFirst().first == " "
-        default: break
+        case "-", "*", "•", "☐", "‣":
+            return line.first == Character(first) && line.dropFirst().first == " "
+        case "0"..."9": break
+        default:
+            guard !first.isASCII && first.properties.numericType != nil else { return false }
         }
-        guard first.isNumber else { return false }
         let rest = line.drop(while: \.isNumber)
         return rest.hasPrefix(". ") || rest.hasPrefix(") ") || rest.hasPrefix("、")
     }
 
-    private static func needsSeparator(_ last: Character, _ first: Character) -> Bool {
-        if last.isASCII && first.isASCII {
-            if last == "-" || last == "/" { return false }
+    private static func needsSeparator(
+        after result: String, before line: Substring, first: Unicode.Scalar, continuingCJK: inout Bool
+    ) -> Bool {
+        // If the line only extends the previous CJK grapheme, keep its known
+        // base. Reading result.last on every line of marks would be quadratic.
+        if !continuingCJK {
             switch first {
-            case ".", ",", "!", "?", ";", ":": return false
-            default: return true
+            case ".", ",", "!", "?", ";", ":", "\u{037e}": // Greek question mark normalizes to semicolon.
+                if line.first == Character(first) { return false }
+            default:
+                if !first.isASCII && isCJK(first.value) { return false }
             }
+            guard let last = result.last else { return false }
+            if last.isASCII { return last != "-" && last != "/" }
+            guard let scalar = last.unicodeScalars.first, isCJK(scalar.value) else { return last != "—" }
         }
-        if "-/—（「《【".contains(last) || ".,!?;:，。！？；：、）」》】".contains(first) { return false }
-        func isCJK(_ character: Character) -> Bool {
-            guard let code = character.unicodeScalars.first?.value else { return false }
-            switch code {
-            case 0x2E80...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF00...0xFFEF, 0x20000...0x323AF: return true
-            default: return false
-            }
+        // Ask Swift's segmenter if every scalar joins an ordinary base. This
+        // includes spacing marks and follows platform-specific Unicode tables.
+        continuingCJK = !first.isASCII && line.unicodeScalars.allSatisfy {
+            ("a" + String($0)).count == 1 && !Task.isCancelled
         }
-        return !isCJK(last) && !isCJK(first)
+        return false
+    }
+
+    private static func isCJK(_ code: UInt32) -> Bool {
+        switch code {
+        case 0x2E80...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF00...0xFFEF, 0x20000...0x323AF: return true
+        default: return false
+        }
     }
 }

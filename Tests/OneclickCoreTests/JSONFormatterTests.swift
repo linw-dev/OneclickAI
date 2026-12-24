@@ -55,6 +55,22 @@ import Testing
     #expect(throws: JSONIssue.self) { try TextTool.formatJSON.apply(to: "[" + deepest + "]") }
 }
 
+@Test func JSONDiagnosticsHandleLongLinesAndUnicodeBreaks() throws {
+    let samples: [(String, JSONIssue.Reason, Int, Int)] = [
+        ("{\r\n  \"line\u{85}one\u{2028}two\u{2029}👩🏽‍💻e\u{301}\" 42}", .colon, 5, 5),
+        ("[\r\n" + String(repeating: "  true,\r\n", count: 4_096) + "  \"🍵e\u{301}\"?]", .separator, 4_098, 7),
+        ("\"" + String(repeating: "🍵e\u{301}", count: 5_000) + "\"\u{301}", .trailingInput, 1, 10_003),
+    ]
+    for (input, reason, line, column) in samples {
+        do {
+            _ = try TextTool.formatJSON.apply(to: input)
+            Issue.record("Expected an invalid JSON diagnostic")
+        } catch let issue as JSONIssue {
+            #expect(issue.reason == reason && issue.line == line && issue.column == column)
+        }
+    }
+}
+
 @Test func standardJSONRoundTrips() throws {
     for index in 0..<64 {
         let sample: [String: Any] = [

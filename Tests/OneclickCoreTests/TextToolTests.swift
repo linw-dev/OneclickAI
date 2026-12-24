@@ -27,6 +27,42 @@ import Testing
     #expect(try TextTool.cleanSpacing.apply(to: bridged) == "甲 乙\nA B")
 }
 
+@Test func singleLinesAndMarksPreserveExactUTF8() throws {
+    let single = String(repeating: "A🍵e\u{301}", count: 4_096)
+    for tool in [TextTool.uniqueLines, .joinLines, .cleanSpacing] {
+        #expect(try tool.apply(to: single).utf8.elementsEqual(single.utf8))
+    }
+    for mark in ["\u{301}", "\u{20e3}", "\u{200c}", "\u{200d}", "\u{1f3fb}", "\u{93e}"] {
+        #expect(try TextTool.cleanSpacing.apply(to: "A " + mark + "  B") == "A B")
+    }
+    let boundary = String(repeating: "a", count: 16_383)
+    let text = boundary + "\r\n" + boundary + "\u{2029}"
+    #expect(try TextTool.uniqueLines.apply(to: text) == boundary + "\n")
+    #expect(try TextTool.cleanSpacing.apply(to: text) == boundary + "\n" + boundary + "\n")
+}
+
+@Test func joiningHonorsUnicodePunctuationAndNumberedLists() throws {
+    for (input, expected) in [
+        ("A\n\u{037e}B", "A\u{037e}B"),
+        ("A\n,\u{301} B", "A ,\u{301} B"),
+        ("A\n-\u{fe0f} item", "A -\u{fe0f} item"),
+        ("A\n☐ item\n٣) next\n一、最后", "A\n☐ item\n٣) next\n一、最后"),
+    ] {
+        #expect(try TextTool.joinLines.apply(to: input).utf8.elementsEqual(expected.utf8))
+    }
+}
+
+@Test func joiningRepeatedMarksKeepsTheOriginalGraphemeBase() throws {
+    let input = "甲" + String(repeating: "\n\u{301}", count: 3_200) + "\nEnglish\nword\n\nend"
+    let expected = "甲" + String(repeating: "\u{301}", count: 3_200) + "English word\n\nend"
+    #expect(try TextTool.joinLines.apply(to: input).utf8.elementsEqual(expected.utf8))
+    for mark in ["\u{93e}", "\u{200d}", "\u{1f3fb}", "\u{f870}"] {
+        let base = "甲" + mark
+        let expected = base + (base.count == 1 ? "" : " ") + "next"
+        #expect(try TextTool.joinLines.apply(to: "甲\n" + mark + "\nnext") == expected)
+    }
+}
+
 @Test func pipelinesAreOrderedAndFailAtomically() throws {
     let input = " red   tea \nred tea\n🍵\n"
     let first = TextPipeline([.cleanSpacing, .uniqueLines])
@@ -37,10 +73,10 @@ import Testing
     #expect(throws: JSONIssue.self) { try TextPipeline([.uniqueLines, .formatJSON]).apply(to: input) }
 }
 
-@Test func largeTransformCanBeCancelled() async {
+@Test(arguments: TextTool.allCases) func cancelledToolsSkipWork(_ tool: TextTool) async {
     let task = Task<String, Error> {
         while !Task.isCancelled { await Task.yield() }
-        return try TextTool.cleanSpacing.apply(to: "cancel")
+        return try tool.apply(to: "[null]")
     }
     task.cancel()
     await #expect(throws: CancellationError.self) { _ = try await task.value }
