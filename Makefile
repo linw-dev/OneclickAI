@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream benchmark-workbench exercise-text device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review device-check universal run test benchmark icon screenshots verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -46,6 +46,11 @@ exercise-text:
 	mkdir -p .build
 	swiftc -swift-version 6 -O -whole-module-optimization Sources/OneclickCore/*.swift Scripts/ExerciseText.swift -o .build/exercise-text
 	.build/exercise-text $(EXERCISE_SECONDS)
+
+exercise-review:
+	mkdir -p .build
+	swiftc -swift-version 6 -O -whole-module-optimization Sources/OneclickReview/*.swift Scripts/ExerciseReview.swift -o .build/exercise-review
+	.build/exercise-review $(EXERCISE_SECONDS)
 
 device-check:
 	ONECLICK_DEVICE_CHECK=1 swift test --disable-xctest --no-parallel --filter deviceModelHardwareCheck

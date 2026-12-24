@@ -1,0 +1,124 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+/// Exercise public review operations in one process. No AppKit or user files.
+/// Rebuild a mixed preview independently from original UTF-16 ranges and
+/// changed slices so drift in the highlighted locations fails the run.
+@main
+struct ExerciseReview {
+    enum Failure: Error { case duration, comparison(Int), range(Int), details(Int), cancellation(Int) }
+
+    private static func drafts(_ step: Int) -> (String, String) {
+        let line = ["\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\u{2029}"][step % 6]
+        let word = ["🍵", "الجمعة", "设计", "संशोधन", "👩🏽‍💻", "金曜日", "cafe\u{301}"][step % 7]
+        switch step % 10 {
+        case 0:
+            let suffix = line + word + " \(step)"
+            return ("Send the draft at 15:00 for €10.25 via https://a.invalid/one." + suffix,
+                    "Share the draft at 16:00 for €12.50 via https://b.invalid/two." + suffix)
+        case 1:
+            let value = String(repeating: word + line, count: 1 + step % 63)
+            return (value, value)
+        case 2: return ("", word + line)
+        case 3: return (word + line, "")
+        case 4: return ("café" + line + word, "cafe\u{301}" + line + word + "\n")
+        case 5:
+            let count = step % 100 == 5 ? 640 : 1 + step % 32
+            return (String(repeating: "Old " + word + " text" + line, count: count),
+                    String(repeating: "New " + word + " text" + line, count: count))
+        case 6:
+            let length = step % 100 == 6 ? DraftReview.byteLimit - 1 : 1 + step % 512
+            let prefix = String(repeating: "x", count: length)
+            return (prefix + "!", prefix + "?")
+        case 7: return ("A\t" + word + " B", "A " + word + "\u{A0}B")
+        case 8: return ("　" + word + line + "旧稿", "新稿" + line + word)
+        default: return ("Last line" + line + word, "First line" + line + word + line + "End")
+        }
+    }
+
+    private static func check(_ step: Int) async throws -> Int {
+        let (before, after) = drafts(step)
+        guard let review = try await DraftReview.compare(before, after),
+              review.edits.count <= DraftReview.groupLimit,
+              review.edits.isEmpty == before.utf8.elementsEqual(after.utf8),
+              review.preview().text.utf8.elementsEqual(after.utf8) else { throw Failure.comparison(step) }
+        let ids = Set(review.edits.map(\.id))
+        let original = review.preview(rejecting: ids)
+        let keep = Set(ids.filter { ($0 + step / 10).isMultiple(of: 2) })
+        let mixed = review.preview(rejecting: keep)
+        guard original.text.utf8.elementsEqual(before.utf8), original.ranges.count == ids.count,
+              mixed.ranges.count == ids.count, review.edits.count == ids.count else { throw Failure.range(step) }
+        let units = Array(before.utf16)
+        var expected = [UInt16]()
+        var cursor = 0
+        for (index, edit) in review.edits.enumerated() {
+            let range = original.ranges[index]
+            guard index == edit.id, range.location >= cursor, range.location <= units.count,
+                  range.length == edit.original.utf16.count, range.length <= units.count - range.location,
+                  units[range.location..<NSMaxRange(range)].elementsEqual(edit.original.utf16)
+            else { throw Failure.range(step) }
+            expected.append(contentsOf: units[cursor..<range.location])
+            let slice = keep.contains(index) ? edit.original : edit.proposed
+            guard mixed.ranges[index] == NSRange(location: expected.count, length: slice.utf16.count)
+            else { throw Failure.range(step) }
+            expected.append(contentsOf: slice.utf16)
+            cursor = NSMaxRange(range)
+        }
+        expected.append(contentsOf: units[cursor...])
+        guard expected.elementsEqual(mixed.text.utf16) else { throw Failure.range(step) }
+        if step.isMultiple(of: 10) {
+            let flagged = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+            let accepted = review.preview(rejecting: flagged)
+            guard flagged.count == 3,
+                  accepted.text.utf8.elementsEqual(("Share" + before.dropFirst(4)).utf8)
+            else { throw Failure.details(step) }
+            let pending = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await DraftReview.compare(before, after)
+            }
+            do { _ = try await pending.value; throw Failure.cancellation(step) }
+            catch is CancellationError {}
+        }
+        return ids.count
+    }
+
+    private static func report(_ label: String, since start: ContinuousClock.Instant, pairs: Int, edits: Int) {
+        var usage = rusage()
+        #if canImport(Darwin)
+        getrusage(RUSAGE_SELF, &usage)
+        let peak = usage.ru_maxrss / 1024
+        #elseif canImport(Glibc)
+        getrusage(Int32(RUSAGE_SELF.rawValue), &usage)
+        let peak = usage.ru_maxrss
+        #else
+        let peak = 0
+        #endif
+        let elapsed = start.duration(to: .now).components.seconds
+        let line = "\(label) elapsed_s=\(elapsed) pairs=\(pairs) edits=\(edits) cancelled=\((pairs + 9) / 10) peak_KiB=\(peak)\n"
+        FileHandle.standardOutput.write(Data(line.utf8))
+    }
+
+    static func main() async throws {
+        guard CommandLine.arguments.count == 2, let seconds = Int(CommandLine.arguments[1]),
+              (1...86_400).contains(seconds) else { throw Failure.duration }
+        let start = ContinuousClock.now
+        let stop = start + .seconds(seconds)
+        var next = start
+        var pairs = 0, edits = 0
+        while ContinuousClock.now < stop {
+            edits += try await check(pairs)
+            pairs += 1
+            let now = ContinuousClock.now
+            if now >= next {
+                report("RUN", since: start, pairs: pairs, edits: edits)
+                next = now + .seconds(300)
+            }
+            try await Task.sleep(until: min(stop, now + .milliseconds(200)), clock: .continuous)
+        }
+        report("PASS", since: start, pairs: pairs, edits: edits)
+    }
+}
