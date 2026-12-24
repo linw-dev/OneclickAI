@@ -85,10 +85,10 @@ struct Oneclick {
         try write(output)
     }
 
-    static func write(_ text: String) throws {
+    static func write(_ text: String, to descriptor: Int32 = STDOUT_FILENO) throws {
         var output = text
         try output.withUTF8 { bytes in
-            try FileHandle.standardOutput.write(contentsOf: UnsafeRawBufferPointer(bytes))
+            try writeAll(bytes, to: descriptor)
         }
     }
 
@@ -136,7 +136,28 @@ struct Oneclick {
     }
 
     static func fail(_ message: String, code: Int32) -> Never {
-        try? FileHandle.standardError.write(contentsOf: Data("oneclick: \(message)\n".utf8))
+        try? write("oneclick: \(message)\n", to: STDERR_FILENO)
         exit(code)
+    }
+}
+
+// A nonblocking pipe may accept only a prefix or report EAGAIN. Wait for the
+// reader without spinning or changing descriptor flags shared with the parent.
+private func writeAll(_ bytes: UnsafeBufferPointer<UInt8>, to descriptor: Int32) throws {
+    guard let base = bytes.baseAddress else { return }
+    var sent = 0
+    while sent < bytes.count {
+        let count = write(descriptor, base + sent, bytes.count - sent)
+        if count > 0 {
+            sent += count
+            continue
+        }
+        if count < 0 && errno == EINTR { continue }
+        guard count < 0, errno == EAGAIN || errno == EWOULDBLOCK else { throw POSIXError(.EIO) }
+
+        var target = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+        let status = poll(&target, 1, -1)
+        if status < 0 && errno == EINTR { continue }
+        guard status > 0, target.revents & Int16(POLLOUT) != 0 else { throw POSIXError(.EIO) }
     }
 }

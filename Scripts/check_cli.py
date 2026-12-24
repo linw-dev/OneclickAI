@@ -35,6 +35,30 @@ def check_stream_limits(binary):
         check(binary, ["--check", "unique-lines"], source, code=65, message=b"64 MiB")
 
 
+def check_delayed_reader(binary):
+    # Fill a nonblocking pipe before collecting output. The filter must deliver
+    # the entire result across short writes once the consumer resumes.
+    data = b"x" * (512 * 1_024 - 1) + "🍵".encode()
+    with tempfile.TemporaryFile() as source:
+        source.write(data)
+        source.seek(0)
+        with subprocess.Popen(
+            [binary, "clean-spacing"], stdin=source, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, preexec_fn=lambda: os.set_blocking(1, False),
+        ) as run:
+            try:
+                run.wait(timeout=0.05)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                output, diagnostic = run.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                run.kill()
+                raise
+            if run.returncode != 0 or output != data or diagnostic:
+                raise SystemExit("Unexpected output after a delayed pipe read")
+
+
 def check_pipe_errors(binary):
     # The write end is unreadable and has no downstream reader.
     reader, writer = os.pipe()
@@ -135,6 +159,7 @@ def main():
     check(binary, ["clean-spacing"], long_value, expected=("提案 🌍 demo\n" * 5_000).encode())
     check_stream_limits(binary)
     check_pipe_errors(binary)
+    check_delayed_reader(binary)
     check_output_limits(binary)
     print("Verified CLI version, UTF-8, size limits, pipelines, --check, diagnostics, pipes and exit statuses.")
 
