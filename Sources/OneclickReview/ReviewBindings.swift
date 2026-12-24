@@ -21,7 +21,7 @@ extension ReviewDetails {
     }
 
     // Same word boundary as the tokenizer. “SKU2026” is not a year.
-    private static func isWord(_ c: Character) -> Bool {
+    static func isWord(_ c: Character) -> Bool {
         (c.unicodeScalars.first?.value ?? 0) < 0x2000 && (c.isLetter || c.isNumber || c == "_")
     }
 
@@ -46,14 +46,14 @@ extension ReviewDetails {
         }
     }
 
-    enum Field {
+    private enum Field {
         case date(String.Index)
         case clock(String.Index)
     }
 
     // Look past the selected slice because an unchanged field marker may
     // fall just outside the changed text. Never cross tabs or line breaks.
-    static func field(_ value: Substring) -> Field? {
+    private static func field(_ value: Substring) -> Field? {
         func decimal(_ c: Character) -> Bool { c.unicodeScalars.first.map(isDigit) == true }
         func valid(_ digits: Substring, below limit: Int, minimum: Int = 0) -> Bool {
             guard (1...2).contains(digits.count) else { return false }
@@ -210,5 +210,110 @@ extension ReviewDetails {
         }
         guard ["万", "萬", "亿", "億"].contains(gap) else { return false }
         return currency(tail.prefix(2)) || tail.hasPrefix("人民币") || tail.hasPrefix("人民幣")
+    }
+
+    // The same currency symbol or code can anchor two otherwise separate
+    // edits to the sign and the digits. Join only existing decisions.
+    static func joinsPrice(
+        _ old: Substring, _ new: Substring, after left: Substring, _ right: Substring
+    ) -> Bool {
+        func endsInSign(_ slice: Substring) -> Bool {
+            guard let sign = slice.last, sign == "+" || sign == "-" || sign == "−" else { return false }
+            let index = slice.index(before: slice.endIndex)
+            guard let prior = slice.base[..<index].last else { return true }
+            // Exclude operators after an identifier, a number or a closing bracket.
+            if prior.isNumber || prior == ")" || prior == "]" || prior == "_" { return false }
+            return !prior.isLetter || (prior.unicodeScalars.first?.value ?? 0) >= 0x2000
+        }
+        // Unchanged text between decisions is identical in both drafts.
+        var unit = old.base[left.endIndex..<old.startIndex]
+        // A shared currency suffix can separate the label from the
+        // amount in either “US$ 12” or “美元 12”.
+        guard unit.utf8.count <= 7, let first = unit.first,
+              first == "$" || first == "元" || first == "币" || first == "幣" || endsInSign(left) || endsInSign(right),
+              let a = dropLeadingSpace(old).unicodeScalars.first,
+              let b = dropLeadingSpace(new).unicodeScalars.first,
+              isDigit(a), isDigit(b) else { return false }
+        if first == "元" || first == "币" || first == "幣" {
+            guard unit.dropFirst().allSatisfy({ $0.isWhitespace && !$0.isNewline }) else { return false }
+            func currency(_ part: Substring) -> Bool {
+                part.endIndex < part.base.endIndex && endsInCurrency(part.base[...part.endIndex])
+            }
+            return currency(left) && currency(right)
+        }
+        if unit.last == " " || unit.last == "\u{a0}" || unit.last == "\u{202f}" { unit.removeLast() }
+        // A shared $ also separates changes to a regional label and an
+        // amount, including insertion or removal of the label.
+        func dollarLabel(_ part: Substring) -> Bool {
+            if part.isEmpty { return true }
+            let tail = part.suffix(3)
+            let last = tail.lastIndex { !$0.isASCII || !$0.isUppercase }
+            if let last {
+                let c = tail[last]
+                if c.isASCII && (c.isLetter || c.isNumber || c == "_") { return false }
+                if (c == "+" || c == "-" || c == "−") && !endsInSign(tail[...last]) { return false }
+            }
+            let label = last.map { tail[tail.index(after: $0)...] } ?? tail
+            return ["US", "CA", "AU", "NZ", "HK", "SG", "TW", "NT", "MX", "A", "C", "R", "S"].contains(label)
+        }
+        if first == "$", unit.dropFirst().allSatisfy({ $0.isWhitespace && !$0.isNewline }),
+           dollarLabel(left), dollarLabel(right) { return true }
+        guard endsInSign(left) || endsInSign(right) else { return false }
+        if unit.unicodeScalars.count == 1, unit.unicodeScalars.first?.properties.generalCategory == .currencySymbol {
+            return true
+        }
+        let dollars = unit.last == "$"
+        if dollars { unit.removeLast() }
+        guard (1...3).contains(unit.utf8.count), unit.utf8.allSatisfy({ (65...90).contains($0) }) else { return false }
+        return dollars || (unit.utf8.count == 3 && currencyCodes.contains(String(unit)))
+    }
+
+    /// Bind fields only if both drafts contain the same kind of value.
+    static func fieldStarts(
+        _ old: Substring, _ new: Substring, after left: Substring, _ right: Substring
+    ) -> (String.Index, String.Index)? {
+        guard let a = field(old), let b = field(new) else { return nil }
+        switch (a, b) {
+        case let (.date(x), .date(y)):
+            guard left.endIndex >= x, right.endIndex >= y else { return nil }
+            return (x, y)
+        case let (.clock(x), .clock(y)):
+            func start(_ index: String.Index, in value: Substring, after prior: Substring) -> String.Index? {
+                // A changed hour has already checked its day period.
+                if prior.endIndex > index { return index }
+                return dayPeriod(before: index, in: value.base) ?? (index < value.startIndex ? index : nil)
+            }
+            guard let first = start(x, in: old, after: left), let last = start(y, in: new, after: right) else { return nil }
+            return (first, last)
+        default: return nil
+        }
+    }
+
+    private static func dayPeriod(before start: String.Index, in text: String) -> String.Index? {
+        let head = text[..<start].suffix(12)
+        guard let end = head.lastIndex(where: { !$0.isWhitespace || $0.isNewline }) else { return nil }
+        let label = head[...end]
+        let marker: Substring
+        if isChinesePeriod(label.suffix(2)) {
+            marker = label.suffix(2)
+        } else {
+            guard label.last == "." || label.last == "m" || label.last == "M" else { return nil }
+            marker = label.suffix(label.last == "." ? 4 : 3)
+            // Opening brackets and quotation marks can introduce a day period.
+            if let prior = text[..<marker.startIndex].last, !prior.isWhitespace, prior != "\"", prior != "'" {
+                guard prior.unicodeScalars.count == 1, let category = prior.unicodeScalars.first?.properties.generalCategory,
+                      category == .openPunctuation || category == .initialPunctuation else { return nil }
+            }
+            switch marker.lowercased() {
+            case "a.m.", "p.m.", "a.m", "p.m": break
+            default: return nil
+            }
+        }
+        // In "9:00 a.m. 11:00", the period belongs to the first clock.
+        let prefix = text[..<marker.startIndex].suffix(12)
+        if let end = prefix.lastIndex(where: { !$0.isWhitespace || $0.isNewline || $0 == "\t" }),
+           let colon = prefix[...end].suffix(3).first, colon == ":" || colon == "：",
+           prefix[...end].suffix(2).allSatisfy(\.isNumber) { return nil }
+        return marker.startIndex
     }
 }
