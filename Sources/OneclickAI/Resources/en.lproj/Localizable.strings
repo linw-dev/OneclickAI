@@ -798,7 +798,13 @@
 "已采用 %lld / %lld" = "%lld of %lld selected";
 "采用全部" = "Accept all";
 "保留原文" = "Keep original";
+"保留全部原文" = "Keep original for all edits";
+"采用第 %lld 处改动" = "Accept edit %lld";
+"第 %lld 处保留原文" = "Keep original for edit %lld";
+"切换当前改动的选择 (⌘K)" = "Toggle the current edit (⌘K)";
 "已保留原文" = "Original kept";
+"已采用改动" = "Edit accepted";
+"定位第 %lld 处改动，第 %lld 行" = "Show edit %lld on line %lld";
 "改动已分组，取消勾选可保留原文" = "Edits grouped. Uncheck to keep the original.";
 "取消勾选可保留该处原文" = "Uncheck an edit to keep the original.";
 "第 %lld 行" = "Line %lld";

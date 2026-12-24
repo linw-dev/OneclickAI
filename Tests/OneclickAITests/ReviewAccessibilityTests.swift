@@ -1,0 +1,72 @@
+import AppKit
+import OneclickReview
+import SwiftUI
+import Testing
+@testable import OneclickAI
+
+@MainActor
+private func withReviewControls(
+    _ sheet: DraftReviewSheet, _ state: DraftReviewSession, _ edit: DraftReview.Edit,
+    check: (AnyObject, AnyObject) throws -> Void
+) throws {
+    let row = sheet.choice(edit, state: state).frame(width: 340).environment(\.accessibilityEnabled, true)
+    let host = NSHostingView(rootView: row)
+    host.frame.size = host.fittingSize
+    host.layoutSubtreeIfNeeded()
+    let items = (host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+    let button = try #require(items.first { $0.accessibilityRole?() == .button })
+    let checkbox = try #require(items.first { $0.accessibilityRole?() == .checkBox })
+    try check(button, checkbox)
+}
+
+@MainActor
+@Test func repeatedEditsHaveDistinctNavigationTargetsAndSeparateChoiceStates() async throws {
+    let input = Array(repeating: "Discount at 15:00", count: 4).joined(separator: " and ") + "."
+    let result = input.replacingOccurrences(of: "15:00", with: "16:00")
+    let comparison = try await DraftReview.compare(input, result)
+    let review = try #require(comparison)
+    try #require(review.edits.count == 4)
+    let sheet = DraftReviewSheet(input: input, result: result, monospaced: false) { _ in }
+    var session = DraftReviewSession(review)
+    for keep in [false, true] {
+        session.chooseAll(!keep)
+        session.select(0)
+        var names = Set<String>()
+        for edit in review.edits {
+            try withReviewControls(sheet, session, edit) { button, checkbox in
+                let label = try #require(button.accessibilityLabel?())
+                let decision: String? = button.accessibilityValue?()
+                let checked: NSNumber? = checkbox.accessibilityValue?()
+                #expect(label.contains(tr("定位第 \(edit.id + 1) 处改动，第 \(edit.line) 行")))
+                #expect(label.contains("15:00") && label.contains("16:00") && label.contains(tr("数字")))
+                #expect(decision == (keep ? tr("已保留原文") : tr("已采用改动")))
+                #expect(button.isAccessibilitySelected?() == (edit.id == session.focus))
+                #expect(checked?.boolValue == !keep)
+                names.insert(label)
+            }
+        }
+        #expect(names.count == review.edits.count)
+    }
+}
+
+@MainActor
+@Test func reviewControlsDescribeEmptyTextAndWhitespaceWithoutRelyingOnSymbols() async throws {
+    let cases = [
+        (" ", "\t", tr("空格数 \(1)"), tr("制表符数 \(1)")),
+        ("\r\n", "\n", tr("\("CRLF") 换行数 \(1)"), tr("\("LF") 换行数 \(1)")),
+        ("", "now", tr("此处没有文本"), "now"),
+        ("now", "", "now", tr("此处没有文本"))
+    ]
+    for (input, result, before, after) in cases {
+        let comparison = try await DraftReview.compare(input, result)
+        let review = try #require(comparison)
+        let edit = try #require(review.edits.first)
+        let sheet = DraftReviewSheet(input: input, result: result, monospaced: false) { _ in }
+        try withReviewControls(sheet, DraftReviewSession(review), edit) { button, checkbox in
+            for item in [button, checkbox] {
+                let label = try #require(item.accessibilityLabel?())
+                #expect(label.contains(before) && label.contains(after))
+            }
+        }
+    }
+}

@@ -89,7 +89,10 @@ struct DraftReviewSheet: View {
             }
             .labelStyle(.iconOnly)
             Button(tr("采用全部")) { session?.chooseAll(true) }.disabled(state.excluded.isEmpty)
-            Button(tr("保留原文")) { session?.chooseAll(false) }.disabled(state.excluded.count == total)
+            Button(tr("保留原文")) { session?.chooseAll(false) }
+                .accessibilityLabel(tr("保留全部原文"))
+                .help(tr("保留全部原文"))
+                .disabled(state.excluded.count == total)
         }
     }
 
@@ -120,20 +123,23 @@ struct DraftReviewSheet: View {
 
     func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
         let focused = state.focus == edit.id
+        let keptOriginal = state.excluded.contains(edit.id)
         let offset = state.focusOffsets[edit.id]
         return HStack(alignment: .top, spacing: 6) {
             Toggle(Self.choiceLabel(edit, offset: offset), isOn: Binding(
-                get: { !state.excluded.contains(edit.id) },
+                get: { !keptOriginal },
                 set: { session?.choose($0, at: edit.id) }
             ))
             .toggleStyle(.checkbox)
             .labelsHidden()
             Button { session?.select(edit.id) } label: {
                 if let context = state.review.context(for: edit.id) {
-                    change(edit, context: context, offset: offset, keptOriginal: state.excluded.contains(edit.id))
+                    change(edit, context: context, offset: offset, keptOriginal: keptOriginal)
                 }
             }
             .buttonStyle(.plain)
+            // The current location and the decision are independent.
+            .accessibilityValue(keptOriginal ? tr("已保留原文") : tr("已采用改动"))
             .accessibilityAddTraits(focused ? .isSelected : [])
             .accessibilityHint(tr("在右侧文本中定位，不改变勾选状态。"))
         }
@@ -165,13 +171,16 @@ struct DraftReviewSheet: View {
         }
     }
 
+    private static func spokenMark(_ value: Substring) -> String? {
+        value.isEmpty ? tr("此处没有文本") : whitespaceRun(value)
+    }
+
     /// A checkbox reached on its own should identify the edit without
     /// requiring a second stop on the adjacent navigation button.
     static func choiceLabel(_ edit: DraftReview.Edit, offset: Int? = nil) -> String {
         let offset = offset ?? DraftReviewSession.focusOffset(edit)
         func phrase(_ value: Substring) -> String {
-            if value.isEmpty { return tr("此处没有文本") }
-            return whitespaceRun(value) ?? visible(value, offset: offset)
+            spokenMark(value) ?? visible(value, offset: offset)
         }
         let before = phrase(edit.original), after = phrase(edit.proposed)
         return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
@@ -184,11 +193,13 @@ struct DraftReviewSheet: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(tr("第 \(edit.line) 行")).foregroundStyle(.secondary)
+                    .accessibilityLabel(tr("定位第 \(edit.id + 1) 处改动，第 \(edit.line) 行"))
                 if edit.details.contains(.number) { Label(tr("数字"), systemImage: "number") }
                 if edit.details.contains(.link) { Label(tr("链接"), systemImage: "link") }
                 if keptOriginal {
                     Spacer(minLength: 0)
                     Text(tr("已保留原文")).fontWeight(.medium)
+                        .accessibilityHidden(true)
                 }
             }
             .font(.caption.monospacedDigit()).lineLimit(1)
@@ -208,6 +219,9 @@ struct DraftReviewSheet: View {
         let padding = max(0, (32 - visible.count) / 2)
         let prefix = offset > 0 ? "" : Self.snippet(left, length: padding, leading: true)
         let suffix = Self.snippet(right, length: padding, leading: false)
+        let spoken = Self.spokenMark(value).map { mark in
+            [prefix, mark, suffix].filter { !$0.isEmpty }.joined(separator: " ")
+        } ?? (prefix + visible + suffix)
         return HStack(spacing: 6) {
             Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(color)
                 .frame(width: 11)
@@ -222,6 +236,7 @@ struct DraftReviewSheet: View {
                 + Text(verbatim: suffix).foregroundColor(.secondary)
             }
             .lineLimit(1)
+            .accessibilityLabel(Text(verbatim: spoken))
         }
     }
 
@@ -346,7 +361,10 @@ struct DraftReviewSheet: View {
                         Text(verbatim: "⌘K").foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityLabel(use ? tr("采用第 \(focus + 1) 处改动") : tr("第 \(focus + 1) 处保留原文"))
+                .accessibilityValue(use ? tr("已保留原文") : tr("已采用改动"))
                 .keyboardShortcut("k", modifiers: .command)
+                .help(tr("切换当前改动的选择 (⌘K)"))
             }
             Spacer()
             Button {
