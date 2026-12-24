@@ -62,3 +62,41 @@ import Testing
     model.select(TextTool.uniqueLines)
     #expect(model.input.utf8.elementsEqual(example.utf8))
 }
+
+@MainActor
+@Test func serviceReportsBlockedImportAndAcceptsARetryAfterComposition() throws {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let selection = "Private selection"
+    try #require(board.setString(selection, forType: .string))
+    let count = board.changeCount
+    let model = WorkbenchModel()
+    let service = SelectionService { model.receiveSelection($0) }
+    let coordinator = NativeTextPane.Coordinator()
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    defer {
+        NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
+        model.stop()
+    }
+    model.edit("Draft")
+    model.inputEditor.view = view
+    view.delegate = coordinator
+    NativeTextPane(text: model.input, monospaced: false, editor: model.inputEditor) {
+        model.edit($0)
+    }.apply(to: scroll, coordinator: coordinator)
+    let end = NSRange(location: view.string.utf16.count, length: 0)
+    view.setMarkedText("pin", selectedRange: NSRange(location: 3, length: 0), replacementRange: end)
+    var error: NSString?
+    service.openSelection(board, userData: nil, error: &error)
+    let message = try #require(error as String?)
+    #expect(!message.isEmpty && !message.contains(selection))
+    #expect(view.hasMarkedText() && model.input == "Draft" && !model.canRestore)
+
+    view.insertText("拼", replacementRange: view.markedRange())
+    error = nil
+    service.openSelection(board, userData: nil, error: &error)
+    #expect(error == nil && model.input == selection && board.changeCount == count)
+    model.restoreInput()
+    #expect(model.input == "Draft拼" && !model.waitingForComposition)
+}

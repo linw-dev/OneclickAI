@@ -132,9 +132,8 @@ final class WorkbenchModel: ObservableObject {
 
     @discardableResult
     func acceptReview(_ text: String, from version: Int) -> Bool {
-        guard mode == .compare, version == comparison.version, !text.isEmpty, readyForAction() else { return false }
-        receiveSelection(text)
-        return true
+        guard mode == .compare, version == comparison.version else { return false }
+        return receiveSelection(text)
     }
 
     func select(_ action: TextTool) { setSteps([action]) }
@@ -177,11 +176,13 @@ final class WorkbenchModel: ObservableObject {
     }
 
     /// A macOS Service is an explicit import, never an instruction to submit or write back.
-    func receiveSelection(_ text: String) {
-        guard !text.isEmpty, readyForAction() else { return }
+    @discardableResult
+    func receiveSelection(_ text: String) -> Bool {
+        guard !text.isEmpty, readyForAction() else { return false }
         mode = .local
         statusCheck += 1
         replaceInput(with: text)
+        return true
     }
 
     func restoreInput() {

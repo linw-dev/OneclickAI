@@ -23,7 +23,7 @@ struct OneclickAIApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let selectionService = SelectionService { text in
         AppState.shared.openSettings(.workbench)
-        SettingsWindowController.shared.receiveSelection(text)
+        return SettingsWindowController.shared.receiveSelection(text)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

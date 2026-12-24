@@ -8,8 +8,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var windowController: NSWindowController?
     private var workbench: WorkbenchModel?
 
-    func receiveSelection(_ text: String) {
-        workbench?.receiveSelection(text)
+    @discardableResult
+    func receiveSelection(_ text: String) -> Bool {
+        workbench?.receiveSelection(text) ?? false
     }
 
     func compareHistory(_ record: HistoryRecord) {

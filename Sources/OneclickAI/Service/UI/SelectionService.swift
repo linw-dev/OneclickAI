@@ -4,9 +4,9 @@ import AppKit
 /// exactly the provided text, with no global clipboard or Accessibility fallback.
 @MainActor
 final class SelectionService: NSObject {
-    private let deliver: (String) -> Void
+    private let deliver: (String) -> Bool
 
-    init(deliver: @escaping (String) -> Void) {
+    init(deliver: @escaping (String) -> Bool) {
         self.deliver = deliver
     }
 
@@ -20,6 +20,8 @@ final class SelectionService: NSObject {
             error.pointee = tr("请选择文本后再打开 OneclickAI。") as NSString
             return
         }
-        deliver(text)
+        if !deliver(text) {
+            error.pointee = tr("选区未导入。请检查工作台，完成输入法选字后重试。") as NSString
+        }
     }
 }
