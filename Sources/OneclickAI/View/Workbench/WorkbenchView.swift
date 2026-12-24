@@ -31,15 +31,40 @@ struct WorkbenchView: View {
     }
 
     private var service: AIServiceConfig? {
-        services.first { $0.id == serviceID } ?? services.first
+        let available = services
+        return available.first { $0.id == serviceID } ?? available.first
     }
 
     private var isLocal: Bool { model.mode == .local }
     private var isDevice: Bool { model.mode == .onDevice }
     private var canRun: Bool {
         agent != nil && !model.input.isEmpty && !model.exceedsAgentLimit &&
-            (isDevice ? model.canRunOnDevice : service != nil)
+            setupIssue == nil && (!isDevice || model.canRunOnDevice)
     }
+
+    // Keep Run, its keyboard shortcut and the recovery action in sync while
+    // a provider is being edited. These checks never access credentials.
+    private var setupIssue: (message: String, tab: SettingsTab)? {
+        guard model.isAIMode else { return nil }
+        if agents.isDamaged { return (tr("无法读取 Agent 配置，已暂停调用。"), .agents) }
+        guard model.mode == .agent else { return nil }
+        guard let service else {
+            if registry.enabledServices.isEmpty { return (tr("配置供应商后即可在这里试用 Agent"), .services) }
+            return (tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置"), .agents)
+        }
+        return Self.providerSetupIssue(service).map { ($0, .services) }
+    }
+
+    static func providerSetupIssue(_ service: AIServiceConfig) -> String? {
+        guard HTTPTransport.displayOrigin(service.endpointURLString) != nil else {
+            return tr("请检查地址、协议和端口。")
+        }
+        guard !service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return tr("请先在供应商设置中填写模型名称。")
+        }
+        return nil
+    }
+
     private var isJSON: Bool { isLocal && model.tool == .formatJSON }
     private var textFont: Font { .system(size: 15, design: isJSON ? .monospaced : .default) }
 
@@ -130,14 +155,16 @@ struct WorkbenchView: View {
                 } else {
                     Text(tr("文本工作台")).font(.system(size: 23, weight: .bold))
                 }
+                let hint = privacyHint
+                let icon = privacyIcon
                 Label {
-                    Text(privacyHint).lineLimit(2).truncationMode(.middle)
-                        .fixedSize(horizontal: false, vertical: true).help(privacyHint)
+                    Text(hint).lineLimit(2).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true).help(hint)
                 } icon: {
-                    Image(systemName: privacyIcon)
+                    Image(systemName: icon)
                 }
                 .font(.callout)
-                .foregroundStyle(privacyIcon == "lock.open" ? Color.orange : Color.secondary)
+                .foregroundStyle(icon == "lock.open" ? Color.orange : Color.secondary)
             }
             Spacer(minLength: 0)
             Picker(tr("处理方式"), selection: Binding(get: { model.mode }, set: { model.select($0) })) {
@@ -415,16 +442,17 @@ struct WorkbenchView: View {
     }
 
     private var emptyOutput: some View {
-        ViewThatFits(in: .vertical) {
+        let message = outputMessage
+        return ViewThatFits(in: .vertical) {
             VStack(spacing: 12) {
                 Image(systemName: model.issue != nil ? "exclamationmark.triangle" : (isLocal ? "text.alignleft" : "sparkles"))
                     .font(.system(size: 26))
                     .foregroundStyle(model.issue == nil ? Color.secondary.opacity(0.55) : Color.orange)
-                outputMessage
+                message
             }
             .fixedSize(horizontal: false, vertical: true)
-            outputMessage.fixedSize(horizontal: false, vertical: true)
-            ScrollView { outputMessage }
+            message.fixedSize(horizontal: false, vertical: true)
+            ScrollView { message }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -444,16 +472,13 @@ struct WorkbenchView: View {
                         }
                     }
                 }
+            } else if let setupIssue {
+                Text(setupIssue.message).foregroundStyle(.secondary)
+                Button(tr("打开设置")) { appState.openSettings(setupIssue.tab) }
             } else {
                 Text(outputHint).foregroundStyle(.secondary)
-                if !isLocal && agents.isDamaged {
-                    Button(tr("打开设置")) { appState.openSettings(.agents) }
-                } else if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
+                if isDevice && !model.canRunOnDevice && model.deviceStatus != .checking {
                     Button(tr("重新检查")) { Task { await model.checkDeviceModel() } }
-                } else if model.mode == .agent && services.isEmpty {
-                    Button(tr("打开设置")) {
-                        appState.openSettings(registry.enabledServices.isEmpty ? .services : .agents)
-                    }
                 }
             }
         }
@@ -479,14 +504,12 @@ struct WorkbenchView: View {
     private var outputHint: String {
         if model.isPreparing { return tr("正在本机处理…") }
         if isLocal { return tr("处理后的文本会显示在这里") }
-        if agents.isDamaged { return tr("无法读取 Agent 配置，已暂停调用。") }
         if isDevice {
             if model.isRunning { return tr("正在本机生成…") }
             if !model.canRunOnDevice { return model.deviceStatus.hint }
             return tr("按 ⌘↩ 在本机运行当前 Agent")
         }
         if model.isRunning { return tr("正在等待供应商响应…") }
-        if services.isEmpty { return tr("配置供应商后即可在这里试用 Agent") }
         return tr("按 ⌘↩ 运行当前 Agent")
     }
 
