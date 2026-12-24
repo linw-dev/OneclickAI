@@ -859,7 +859,16 @@
 "重做" = "Redo";
 "撤销上一次选择 (⌘Z)" = "Undo last choice (⌘Z)";
 "重做选择 (⇧⌘Z)" = "Redo choice (⇧⌘Z)";
-"采用第 %lld 处改动" = "Accept edit %lld";
+"采用第 %lld 处改动，修改前 %@，修改后 %@" = "Accept edit %lld, before %@, after %@";
+"空格数 %lld" = "Space count %lld";
+"制表符数 %lld" = "Tab count %lld";
+"%@ 换行数 %lld" = "%@ line break count %lld";
+"%@（示例）" = "%@ (sample)";
+"聚焦原稿" = "Focus original";
+"聚焦修订稿" = "Focus revision";
+"聚焦原稿 (⌥⌘←)" = "Focus original (⌥⌘←)";
+"聚焦修订稿 (⌥⌘→)" = "Focus revision (⌥⌘→)";
+"用作原文 (⌥⌘↩)" = "Use as input (⌥⌘↩)";
 "在右侧文本中定位，不改变勾选状态。" = "Show this edit in the reviewed text without changing your choice.";
 "第 %lld 处改动，共 %lld 处" = "Edit %lld of %lld";
 "上一处改动" = "Previous edit";

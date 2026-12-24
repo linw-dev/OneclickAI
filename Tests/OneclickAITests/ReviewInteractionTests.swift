@@ -68,3 +68,20 @@ import Testing
     host.layoutSubtreeIfNeeded()
     #expect(model.pair.original == "Send at 15:45" && model.pair.revision == "Share at 16:30")
 }
+
+@MainActor
+@Test func reviewCheckboxLabelsDescribeTheChangeAndBoundLongText() async throws {
+    func label(_ before: String, _ after: String) async throws -> String {
+        let review = try await DraftReview.compare(before, after)
+        return DraftReviewSheet.choiceLabel(try #require(review?.edits.first))
+    }
+    let blank = try await label("  ", "\t")
+    #expect(blank.contains(tr("空格数 \(2)")) && blank.contains(tr("制表符数 \(1)")))
+    let newline = try await label("\r\n", "\n")
+    let before = tr("\("CRLF") 换行数 \(1)"), after = tr("\("LF") 换行数 \(1)")
+    #expect(newline == tr("采用第 \(1) 处改动，修改前 \(before)，修改后 \(after)"))
+    let value = "100% %lld " + String(repeating: "👩🏽‍💻", count: 48) + "tail"
+    let inserted = try await label("", value)
+    #expect(inserted.contains(tr("此处没有文本")) && inserted.contains(String(value.prefix(48)) + "…"))
+    #expect(!inserted.contains("tail"))
+}

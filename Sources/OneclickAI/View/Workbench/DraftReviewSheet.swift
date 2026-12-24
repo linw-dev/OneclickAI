@@ -5,6 +5,7 @@ struct DraftReviewSheet: View {
     let input: String
     let result: String
     let monospaced: Bool
+    var isCurrent: () -> Bool = { true }
     let useAsInput: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -51,6 +52,7 @@ struct DraftReviewSheet: View {
         let summary = tr("已采用 \(selected) / \(total)")
         return HStack(spacing: 10) {
             Label(tr("审阅改动"), systemImage: "checklist").font(.title2.weight(.semibold)).fixedSize()
+                .accessibilityHeading(.h1)
             ViewThatFits(in: .horizontal) {
                 Text(summary).fixedSize()
                 Text(verbatim: "\(selected) / \(total)").accessibilityLabel(summary)
@@ -116,7 +118,7 @@ struct DraftReviewSheet: View {
     private func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
         let focused = state.focus == edit.id
         return HStack(alignment: .top, spacing: 6) {
-            Toggle(tr("采用第 \(edit.id + 1) 处改动"), isOn: Binding(
+            Toggle(Self.choiceLabel(edit), isOn: Binding(
                 get: { !state.excluded.contains(edit.id) },
                 set: { session?.choose($0, at: edit.id) }
             ))
@@ -140,6 +142,29 @@ struct DraftReviewSheet: View {
         .overlay(alignment: .bottom) {
             if edit.id != state.review.edits.count - 1 { Divider().padding(.leading, 38) }
         }
+    }
+
+    private static let fragmentLimit = 48
+
+    /// A checkbox reached on its own should identify the edit without
+    /// requiring a second stop on the adjacent navigation button.
+    static func choiceLabel(_ edit: DraftReview.Edit) -> String {
+        func phrase(_ value: Substring) -> String {
+            guard let first = value.first else { return tr("此处没有文本") }
+            guard first.isWhitespace else { return visible(value) }
+            let sample = value.prefix(fragmentLimit)
+            guard sample.endIndex == value.endIndex, sample.allSatisfy({ $0 == first }) else { return visible(value) }
+            switch first {
+            case " ": return tr("空格数 \(sample.count)")
+            case "\t": return tr("制表符数 \(sample.count)")
+            case "\r\n", "\n", "\r":
+                let kind = first == "\r\n" ? "CRLF" : (first == "\n" ? "LF" : "CR")
+                return tr("\(kind) 换行数 \(sample.count)")
+            default: return visible(value)
+            }
+        }
+        let before = phrase(edit.original), after = phrase(edit.proposed)
+        return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
     }
 
     private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring)) -> some View {
@@ -200,7 +225,7 @@ struct DraftReviewSheet: View {
     /// the exact accepted slices, including tabs and original line endings.
     static func visible(_ value: Substring) -> String {
         if value.isEmpty { return "∅" }
-        let sample = value.prefix(48)
+        let sample = value.prefix(fragmentLimit)
         let spaces = sample.allSatisfy(\.isWhitespace)
         var text = ""
         for character in sample {
@@ -258,10 +283,16 @@ struct DraftReviewSheet: View {
         .reviewPanel()
     }
 
+    private func close() {
+        // A late button or key event must not export text after dismissal.
+        session = nil
+        dismiss()
+    }
+
     private func footer(_ state: DraftReviewSession) -> some View {
         let text = state.preview.text
         return HStack {
-            Button(tr("关闭")) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(tr("关闭"), action: close).keyboardShortcut(.cancelAction)
             if let focus = state.focus {
                 let use = state.excluded.contains(focus)
                 Button { session?.toggleFocused() } label: {
@@ -273,14 +304,22 @@ struct DraftReviewSheet: View {
                 .keyboardShortcut("k", modifiers: .command)
             }
             Spacer()
-            Button(tr("用作原文")) {
-                guard let text = session?.preview.text, !text.isEmpty, !WorkbenchText.equal(text, input) else { return }
-                dismiss()
+            Button {
+                guard isCurrent(), let text = session?.preview.text, !text.isEmpty, !WorkbenchText.equal(text, input) else { return }
+                close()
                 useAsInput(text)
+            } label: {
+                HStack(spacing: 6) {
+                    Text(tr("用作原文"))
+                    Text(verbatim: "⌥⌘↩").foregroundStyle(.secondary)
+                }
             }
+            .accessibilityLabel(tr("用作原文"))
+            .keyboardShortcut(.return, modifiers: [.option, .command])
+            .help(tr("用作原文 (⌥⌘↩)"))
             .disabled(WorkbenchText.equal(text, input) || text.isEmpty)
             Button {
-                guard let text = session?.preview.text, !text.isEmpty else { return }
+                guard isCurrent(), let text = session?.preview.text, !text.isEmpty else { return }
                 copied = PasteboardManager.shared.copy(text)
                 copyFailed = !copied
             } label: {
@@ -310,7 +349,7 @@ struct ReviewDetailView: View {
 
     private func part(_ title: String, _ value: Substring) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
+            Text(title).font(.headline).accessibilityHeading(.h2)
             if value.isEmpty {
                 Text(tr("此处没有文本")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

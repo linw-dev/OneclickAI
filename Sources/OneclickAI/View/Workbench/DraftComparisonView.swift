@@ -42,7 +42,8 @@ struct DraftComparisonView: View {
             }
         }
         .sheet(item: $review) { request in
-            DraftReviewSheet(input: request.pair.original, result: request.pair.revision, monospaced: false) {
+            DraftReviewSheet(input: request.pair.original, result: request.pair.revision, monospaced: false,
+                             isCurrent: { review?.id == request.id && model.version == request.id }) {
                 accept($0, request.id)
             }
         }
@@ -121,11 +122,25 @@ private struct ComparisonEditor: View {
     var body: some View {
         let title = side == .original ? tr("原稿") : tr("修订稿")
         let text = model.pair[side]
+        let sample = model.pair.samples.contains(side)
+        let editorLabel = sample ? tr("\(title)（示例）") : title
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Label(title, systemImage: side == .original ? "doc.plaintext" : "square.and.pencil")
-                    .font(.headline)
-                if model.pair.samples.contains(side) { Text(tr("示例")).font(.caption).foregroundStyle(.secondary) }
+                Button {
+                    if ready() { editor.focus() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Label(title, systemImage: side == .original ? "doc.plaintext" : "square.and.pencil")
+                            .font(.headline)
+                        Text(verbatim: side == .original ? "⌥⌘←" : "⌥⌘→")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(side == .original ? .leftArrow : .rightArrow, modifiers: [.option, .command])
+                .accessibilityLabel(side == .original ? tr("聚焦原稿") : tr("聚焦修订稿"))
+                .help(side == .original ? tr("聚焦原稿 (⌥⌘←)") : tr("聚焦修订稿 (⌥⌘→)"))
+                if sample { Text(tr("示例")).font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button {
                     guard ready() else { return }
@@ -145,7 +160,7 @@ private struct ComparisonEditor: View {
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .padding(.leading, 5).allowsHitTesting(false)
                 }
-                NativeTextPane(text: text, monospaced: false, label: title, inset: .zero, editor: editor) {
+                NativeTextPane(text: text, monospaced: false, label: editorLabel, inset: .zero, editor: editor) {
                     model.edit($0, side: side, replacingAll: editor.replacingAll)
                 }
                 .focused($focused)

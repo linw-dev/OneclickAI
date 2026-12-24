@@ -97,7 +97,8 @@ struct WorkbenchView: View {
             review = nil
         }
         .sheet(item: $review) { request in
-            DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced) {
+            DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced,
+                             isCurrent: { review?.id == request.id && model.generation == request.id }) {
                 if model.acceptResult($0, from: request) { editor.focus() }
             }
         }
