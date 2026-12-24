@@ -14,6 +14,7 @@ v1.3.0 is a source preview. The [verification workflow](../.github/workflows/ver
 git status --short --untracked-files=all
 git diff v1.2.0 --check
 make verify integration check-replays check-package verify-source
+./script/build_and_run.sh --verify
 make universal device-check
 make benchmark-text benchmark-stream benchmark
 make benchmark-workbench > Build/measurements.csv
@@ -25,6 +26,8 @@ On Linux run `make test check-cli check-replays check-package verify-source`. On
 For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and `make exercise-review EXERCISE_SECONDS=43260` in separate terminals. Record the revision, elapsed time and final `PASS` for each. Report the actual snapshot tested when the candidate changes.
 
 ## Try the workbench · 试用工作台
+
+Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
 
 - [ ] In an isolated preview, select **Compare** with ⌘2 and load the sample. Open review with ⇧⌘D. Keep the original time, undo and redo. Both languages should show the new wording with **15:00**. Inspect a long edit with ⌘I, then use ⌥⌘↩ to bring it into Tools. Revisit both drafts.
 - [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.

@@ -17,6 +17,9 @@ test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$CONTENTS/Info.pl
 IDENTITY="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$CONTENTS/Info.plist")"
 case "$IDENTITY" in
   com.oneclickai.menubar|com.oneclickai.preview) ;;
+  com.oneclickai.preview.*)
+    [[ "$IDENTITY" =~ ^com\.oneclickai\.preview\.[a-zA-Z0-9]{8}$ ]]
+    [[ "$(basename "$(dirname "$APP")")" == ".verify.${IDENTITY##*.}" ]] ;;
   *) echo "Unexpected application identity" >&2; exit 1 ;;
 esac
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$CONTENTS/Info.plist")" = "$VERSION"

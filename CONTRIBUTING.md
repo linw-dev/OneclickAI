@@ -27,6 +27,7 @@ swift run --package-path Examples OfflineDemo
 make test check-cli check-replays check-package
 # macOS
 make verify integration
+./script/build_and_run.sh --verify
 ./script/build_and_run.sh --preview
 ```
 
@@ -34,12 +35,13 @@ make verify integration
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
 - `make check-package` builds a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. Include new public files in [the archive manifest](Scripts/source_archive.py).
-- The preview uses a separate bundle ID and preferences. It has no macOS Services registration. A preview may still retain its own settings across launches. Use synthetic text and keep live requests disabled.
+- On a Mac with a desktop session, `--verify` launches a temporary menu bar process in the background, checks that it stays up for two seconds and stops it. This checks startup only. It leaves the ordinary app and the interactive preview in place.
+- Use `--preview` for hands-on checks. It restarts the preview from this checkout, so save your drafts first. The preview has its own persistent preferences and credentials and no macOS Services registration. Shortcuts remain system-wide. Avoid assigning the same shortcut in both apps. Use synthetic text and keep live requests disabled.
 - `make clean` removes generated build products and caches. Existing source release archives stay in `Build`.
 
 本地开发请使用 Swift 6、Python 3、Git 和 Make。两个库和命令行均可在 macOS 和 Linux 上开发。示例最后一行应为 `Share the draft at 15:00.`。调整审阅分组时，请检查全部采用、全部保留和部分采用的 UTF-8 字节与 UTF-16 高亮范围。可用 `make check-replays` 复核两套固定样例。
 
-应用测试建议使用 macOS 14+。`make integration` 只连接临时本机服务。预览应用使用独立偏好设置，不注册系统服务。预览设置可能跨次启动保留，请使用虚构数据。新增公开文件时同步更新源码归档清单。
+应用测试建议使用 macOS 14+。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，请先保存草稿。预览版独立保存偏好和凭据，不注册系统服务。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时同步更新源码归档清单。
 
 ## Before a pull request · 提交前
 

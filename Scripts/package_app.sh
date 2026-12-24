@@ -10,12 +10,17 @@ case "${1:-}" in
   --preview)
     BUNDLE_ID="com.oneclickai.preview"
     BUILD_DIR="$BUILD_DIR/Preview" ;;
+  --verify)
+    # The launcher creates a fresh, short-lived directory for each check.
+    [[ "${2:-}" =~ ^Build/\.verify\.[a-zA-Z0-9]{8}$ && -d "$2" && ! -L "$2" ]] || exit 2
+    BUILD_DIR="$2"
+    BUNDLE_ID="com.oneclickai.preview.${BUILD_DIR##*.}" ;;
   --universal)
     BUILD_DIR="$BUILD_DIR/Universal"
     BUILD_FLAGS+=(--arch arm64 --arch x86_64 --scratch-path .build/universal)
     swift build "${BUILD_FLAGS[@]}" ;;
   "") ;;
-  *) echo "usage: $0 [--preview|--universal]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--preview|--universal|--verify temporary-directory]" >&2; exit 2 ;;
 esac
 mkdir -p "$BUILD_DIR"
 STAGE="$(mktemp -d "$BUILD_DIR/.package.XXXXXXXX")"
