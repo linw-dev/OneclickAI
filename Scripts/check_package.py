@@ -19,7 +19,8 @@ def main():
         library = workspace / "OneclickAI"
         # Keep the generated repository, dummy identity and tag in the temp dir.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_ALLOW_PROTOCOL="file", GIT_TERMINAL_PROMPT="0")
         for args in (["init", "--quiet"], ["add", "."],
                      ["-c", "user.name=OneclickAI test", "-c", "user.email=test@example.invalid",
                       "commit", "--quiet", "-m", "Package fixture"],
@@ -36,7 +37,9 @@ def main():
         if manifest.count(local) != 1 or f"```swift\n{documented}```" not in guide:
             raise SystemExit("Update the complete SwiftPM example in docs/CLI.md")
         client.mkdir()
-        (client / "Package.swift").write_text(documented.replace(repository, json.dumps(library.as_uri())))
+        # SwiftPM can pass an escaped file URL to Git as a literal path, including %20.
+        # A sibling URL still resolves the versioned dependency, even in a temporary path with spaces.
+        (client / "Package.swift").write_text(documented.replace(repository, '"../OneclickAI"'))
         (client / "OfflineDemo.swift").write_bytes((examples / "OfflineDemo.swift").read_bytes())
 
         def run_demo(folder):
@@ -45,6 +48,10 @@ def main():
 
         # Also exercise the documented, offline checkout path. No GitHub fetch.
         result = run_demo(client)
+        resolved = client / "Package.resolved"
+        pins = json.loads(resolved.read_bytes())["pins"] if resolved.is_file() else []
+        if not any(pin["identity"] == "oneclickai" and pin["state"].get("version") == version for pin in pins):
+            raise SystemExit(f"SwiftPM did not select OneclickAI {version}")
         if run_demo(examples) != result:
             raise SystemExit("Different results from local and versioned Swift packages")
         print(result.decode("utf-8"), end="")
