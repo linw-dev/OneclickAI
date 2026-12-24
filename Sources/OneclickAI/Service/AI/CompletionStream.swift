@@ -14,6 +14,7 @@ struct CompletionStream {
     private var lastPreview: Duration?
     private var plainResponse = ""
     private var structuredText = StructuredPreview()
+    private var receivedStreamData = false
     private var receivedCompletion = false
     private(set) var accumulated = ""
 
@@ -27,11 +28,17 @@ struct CompletionStream {
 
         // Some compatible servers ignore stream=true and reply with a single JSON document.
         if !plainResponse.isEmpty || line.first == "{" {
+            guard !receivedStreamData else { throw AIServiceError.invalidResponse }
             plainResponse.append(contentsOf: line)
             plainResponse.append("\n")
             return .skip
         }
-        guard line.hasPrefix("data:") else { return .skip }
+        guard line.hasPrefix("data:") else {
+            if line.hasPrefix("event:"), line.dropFirst(6).trimmingCharacters(in: .whitespaces) == "error" {
+                throw CompletionDecoder.providerError
+            }
+            return .skip
+        }
         // Strip only the SSE field prefix. "data:" can be part of generated text.
         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
         if payload == "[DONE]" {
@@ -40,6 +47,7 @@ struct CompletionStream {
         }
         guard !payload.isEmpty else { return .skip }
         let event = try CompletionDecoder.decode(Data(payload.utf8))
+        receivedStreamData = true
         if event.finished { receivedCompletion = true }
         guard let delta = event.content, !delta.isEmpty else { return .skip }
 
@@ -47,12 +55,11 @@ struct CompletionStream {
         if structured { structuredText.append(delta) }
         let time = elapsed ?? start.duration(to: .now)
         if let lastPreview, time - lastPreview < .milliseconds(33) { return .skip }
+        // An envelope or a partial escape has no visible frame to throttle.
+        let preview = structured ? structuredText.snapshot() : accumulated
+        guard let preview else { return .skip }
         lastPreview = time
-        if structured {
-            guard let preview = structuredText.snapshot() else { return .skip }
-            return .preview(preview)
-        }
-        return .preview(accumulated)
+        return .preview(preview)
     }
 
     func finish() throws -> (text: String, raw: String) {
@@ -65,6 +72,10 @@ struct CompletionStream {
 }
 
 enum CompletionDecoder {
+    static var providerError: AIServiceError {
+        .message(tr("供应商返回错误，请检查模型与鉴权配置。"))
+    }
+
     static func content(in data: Data) throws -> String? {
         try decode(data).content
     }
@@ -74,7 +85,7 @@ enum CompletionDecoder {
             throw AIServiceError.invalidResponse
         }
         if let error = object["error"], !(error is NSNull) {
-            throw AIServiceError.message(tr("供应商返回错误，请检查模型与鉴权配置。"))
+            throw CompletionDecoder.providerError
         }
         var finished = false
         if let choice = (object["choices"] as? [[String: Any]])?.first {

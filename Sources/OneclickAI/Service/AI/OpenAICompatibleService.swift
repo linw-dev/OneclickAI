@@ -197,6 +197,7 @@ final class OpenAICompatibleService: Sendable {
         try Task.checkCancellation()
         let content = try CompletionDecoder.content(in: data) ?? ""
         let result = try CompletionDecoder.finalize(content, structured: options.structuredOutput)
+        try Task.checkCancellation()
         return .init(text: result.text, service: config, rawText: result.raw)
     }
 
@@ -207,6 +208,7 @@ final class OpenAICompatibleService: Sendable {
         onUpdate: @escaping Preview
     ) async throws -> AIServiceExecutionResult {
         let request = try makeRequest(text: text, agent: agent, options: options)
+        try Task.checkCancellation()
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
@@ -214,19 +216,24 @@ final class OpenAICompatibleService: Sendable {
 
         var lines = StreamLines()
         guard http.expectedContentLength <= Int64(lines.maximumBody) else { throw HTTPTransport.responseTooLarge }
-        var stream = CompletionStream(structured: options.structuredOutput)
+        var stream = CompletionEvents(structured: options.structuredOutput, maximumEvent: lines.maximumLine)
         reading: for try await byte in bytes {
             guard let line = try lines.receive(byte) else { continue }
             try Task.checkCancellation()
             switch try stream.receive(line) {
             case .skip: break
-            case .preview(let text): await onUpdate(text)
+            case .preview(let text):
+                try await MainActor.run {
+                    try Task.checkCancellation()
+                    onUpdate(text)
+                }
             case .done: break reading
             }
         }
         try Task.checkCancellation()
         if let last = try lines.flush() { _ = try stream.receive(last) }
         let result = try stream.finish()
+        try Task.checkCancellation()
         return .init(text: result.text, service: config, rawText: result.raw)
     }
 

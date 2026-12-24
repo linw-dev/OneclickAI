@@ -59,7 +59,8 @@ import Testing
         }
     }
     _ = try stream.receive("data: [DONE]")
-    #expect(frames == ["one"])
+    // The partial surrogate at 40 ms cannot consume the next visible frame.
+    #expect(frames == ["one", "one two three🚀"])
     #expect(try stream.finish().text == "one two three🚀")
 }
 
@@ -81,4 +82,16 @@ import Testing
     _ = try stream.receive("data: [DONE]")
     let output = try stream.finish().text
     #expect(output.utf8.elementsEqual(expected.utf8))
+}
+
+@Test func invisibleFragmentsDoNotDelayStructuredPreviews() throws {
+    var stream = CompletionStream(structured: true)
+    #expect(try stream.receive(sse(#"{"transformed_text":""#), elapsed: .zero) == .skip)
+    #expect(try stream.receive(sse("你"), elapsed: .milliseconds(1)) == .preview("你"))
+    #expect(try stream.receive(sse("好"), elapsed: .milliseconds(2)) == .skip)
+    #expect(try stream.receive(sse(#"\uD83C"#), elapsed: .milliseconds(34)) == .skip)
+    #expect(try stream.receive(sse(#"\uDF31"#), elapsed: .milliseconds(35)) == .preview("你好🌱"))
+    #expect(try stream.receive(sse(#"!"}"#), elapsed: .milliseconds(36)) == .skip)
+    _ = try stream.receive("data: [DONE]")
+    #expect(try stream.finish().text == "你好🌱!")
 }

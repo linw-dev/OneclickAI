@@ -13,8 +13,12 @@ def encoded(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def event(fragment):
-    return b"data: " + encoded({"choices": [{"delta": {"content": fragment}}]}) + b"\r\n\r\n"
+def event(fragment, multiline=False):
+    payload = {"choices": [{"delta": {"content": fragment}}]}
+    if multiline:
+        fields = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8").split(b"\n")
+        return b"event: message\r\n" + b"".join(b"data: " + field + b"\r\n" for field in fields) + b"\r\n"
+    return b"data: " + encoded(payload) + b"\r\n\r\n"
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -36,10 +40,13 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Transfer-Encoding", "chunked")
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        packet = b": comment\r\n\r\n" + event('{"transformed_text":"中文 🍵')
+        packet = b": comment\r\n\r\n" + event('{"transformed_text":"中文 🍵', multiline=True)
+        if pause:
+            packet += b'data: {"choices": [\r\n'
+        newline = packet.index(b"\r\n", packet.index(b"data:")) + 1
         split = packet.index("🍵".encode()) + 1
         try:
-            for chunk in (packet[:split], packet[split:]):
+            for chunk in (packet[:newline], packet[newline:split], packet[split:]):
                 self.wfile.write(b"%x\r\n" % len(chunk) + chunk + b"\r\n")
                 self.wfile.flush()
                 time.sleep(0.01)
@@ -123,7 +130,7 @@ def main():
                 raise SystemExit("Unexpected request, cookie, redirect or retry count")
             if not server.disconnected.wait(3):
                 raise SystemExit("The cancelled stream connection stayed open")
-            print("Verified 10 loopback requests, including split and invalid UTF-8, gzip limits and socket cancellation.")
+            print("Verified 10 loopback requests, including multiline SSE, split and invalid UTF-8, gzip limits and socket cancellation.")
         finally:
             server.shutdown()
             worker.join()
