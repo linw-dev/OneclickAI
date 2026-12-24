@@ -329,3 +329,71 @@ import Testing
     update()
     #expect(view.string == "Old café today")
 }
+
+@MainActor
+@Test func reviewHighlightsSurviveInvalidationAndNeverLeakIntoAnotherComparison() async throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let manager = try #require(view.layoutManager)
+    let coordinator = ReviewTextPane.Coordinator()
+    func update(_ session: DraftReviewSession) {
+        ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
+                       reveal: session.reveal, monospaced: false).apply(to: scroll, coordinator: coordinator)
+        let expected = session.preview
+        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), expected.text))
+        var colors = [Bool](repeating: false, count: expected.text.utf16.count)
+        var underlines = colors
+        for (i, range) in expected.ranges.enumerated() {
+            for j in range.location..<NSMaxRange(range) {
+                colors[j] = !session.excluded.contains(i)
+                underlines[j] = session.focus == i
+            }
+        }
+        func marks(_ key: NSAttributedString.Key) -> [Bool] {
+            colors.indices.map { manager.temporaryAttribute(key, atCharacterIndex: $0, effectiveRange: nil) != nil }
+        }
+        #expect(marks(.backgroundColor) == colors)
+        #expect(marks(.underlineStyle) == underlines)
+    }
+
+    // The revisions have identical bytes and identical final edit coordinates.
+    // In the second review the earlier highlight belongs on a different word.
+    let revision = "Send coffee at 16:00."
+    let first = try await DraftReview.compare("Share coffee at 15:00.", revision)
+    let second = try await DraftReview.compare("Send tea at 15:00.", revision)
+    let a = DraftReviewSession(try #require(first))
+    var b = DraftReviewSession(try #require(second))
+    try #require(a.preview.ranges.count == 2 && b.preview.ranges.count == 2)
+    try #require(a.preview.ranges[0] != b.preview.ranges[0] && a.preview.ranges[1] == b.preview.ranges[1])
+    update(a)
+    b.choose(false, at: 1)
+    update(b)
+
+    let pairs = [
+        ("Hello 🌍 test", "Hello test."),
+        ("One café, two teas.\r\n👩🏽‍💻 at 9:00.", "A cafe\u{301}, two teas.\n工作 at 16:00."),
+        ("Part one.\nPart two. 🇨🇳", "Part one. 👋\nPart two."),
+        ("", "Insert only"), ("Delete only", "")
+    ]
+    for (original, revision) in pairs {
+        let review = try await DraftReview.compare(original, revision)
+        var session = DraftReviewSession(try #require(review))
+        update(session)
+        for i in session.review.edits.indices {
+            // TextKit can invalidate a portion of an unrelated temporary run.
+            let length = session.preview.text.utf16.count
+            if length > 1 {
+                let tail = NSRange(location: length / 2, length: length - length / 2)
+                manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: tail)
+            }
+            session.choose(false, at: i)
+            update(session)
+            session.undo()
+            update(session)
+            session.redo()
+            update(session)
+        }
+        session.chooseAll(true)
+        update(session)
+    }
+}

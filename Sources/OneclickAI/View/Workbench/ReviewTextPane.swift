@@ -54,7 +54,7 @@ struct ReviewTextPane: NSViewRepresentable {
     /// A choice can change just a few letters in a long draft. Keep the rest
     /// of TextKit's layout if the surrounding bytes still match. A new draft,
     /// merged graphemes or several choices at once can require a full redraw.
-    private func replaceOneEdit(in storage: NSTextStorage, coordinator: Coordinator) -> Bool {
+    private func replaceOneEdit(in storage: NSTextStorage, manager: NSLayoutManager, coordinator: Coordinator) -> Bool {
         guard let old = coordinator.preview, coordinator.monospaced == monospaced,
               !old.text.isEmpty, !preview.text.isEmpty else { return false }
         let changes = coordinator.excluded.symmetricDifference(excluded)
@@ -62,12 +62,24 @@ struct ReviewTextPane: NSViewRepresentable {
               old.ranges.indices.contains(index), preview.ranges.indices.contains(index),
               storage.length == old.text.utf16.count else { return false }
         let range = old.ranges[index]
+        let next = preview.ranges[index]
+        // Different comparisons can share a revision and reuse the same edit
+        // IDs. Unchanged highlights must still cover the same text after a shift.
+        guard old.ranges.count == preview.ranges.count, range.location == next.location else { return false }
+        for i in preview.ranges.indices where i != index {
+            let previous = old.ranges[i]
+            let at = previous.location + (i > index ? next.length - range.length : 0)
+            guard preview.ranges[i] == NSRange(location: at, length: previous.length) else { return false }
+        }
         guard let before = Range(range, in: old.text),
-              let after = Range(preview.ranges[index], in: preview.text),
+              let after = Range(next, in: preview.text),
               old.text[..<before.lowerBound].utf8.elementsEqual(preview.text[..<after.lowerBound].utf8),
               old.text[before.upperBound...].utf8.elementsEqual(preview.text[after.upperBound...].utf8)
         else { return false }
         storage.replaceCharacters(in: range, with: String(preview.text[after]))
+        if next.length > 0, excluded.contains(index) {
+            manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: next)
+        }
         return true
     }
 
@@ -82,16 +94,26 @@ struct ReviewTextPane: NSViewRepresentable {
             manager.removeTemporaryAttribute(.underlineColor, forCharacterRange: old)
         }
         if changed {
-            manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
-            if !replaceOneEdit(in: storage, coordinator: coordinator) {
+            let incremental = replaceOneEdit(in: storage, manager: manager, coordinator: coordinator)
+            if !incremental {
+                manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
                 NativeTextPane(text: preview.text, monospaced: monospaced, label: tr("采用后的文本"), pointSize: 14)
                     .apply(to: scroll)
             }
-            coordinator.excluded = excluded
+
+            // TextKit can discard temporary attributes when replacing a run.
+            // Reapply only those which no longer cover an accepted range.
+            let color = NSColor.systemGreen.withAlphaComponent(0.18)
             for (index, range) in preview.ranges.enumerated() where !excluded.contains(index) && range.length > 0 {
-                manager.addTemporaryAttribute(.backgroundColor, value: NSColor.systemGreen.withAlphaComponent(0.18),
-                                              forCharacterRange: range)
+                if incremental {
+                    var current = NSRange()
+                    if manager.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location,
+                                                  effectiveRange: &current) as? NSColor == color,
+                       NSMaxRange(current) >= NSMaxRange(range) { continue }
+                }
+                manager.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
             }
+            coordinator.excluded = excluded
             coordinator.preview = preview
             coordinator.monospaced = monospaced
         }
