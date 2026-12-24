@@ -13,6 +13,10 @@ public struct ReviewDetails: OptionSet, Sendable {
     public static let link = Self(rawValue: 2)
 
     static func inChange(_ value: Substring) -> Self {
+        // Avoid constructing string indices or running a Unicode search
+        // across a long ASCII URL, script or single-line paste.
+        if value.utf8.count >= 64, let plain = value.utf8.withContiguousStorageIfAvailable(asciiDetails),
+           let plain { return plain }
         var result = Self()
         if value.unicodeScalars.contains(where: isDigit) {
             result.insert(.number)
@@ -23,6 +27,24 @@ public struct ReviewDetails: OptionSet, Sendable {
             result.insert(.link)
         }
         return result
+    }
+
+    private static func asciiDetails(_ bytes: UnsafeBufferPointer<UInt8>) -> Self? {
+        var found = Self()
+        for i in bytes.indices {
+            let b = bytes[i]
+            if b >= 128 { return nil }
+            if (48...57).contains(b) { found.insert(.number) }
+            if b == 58, i >= 4, i + 2 < bytes.count, bytes[i + 1] == 47, bytes[i + 2] == 47 {
+                // Fold just A–Z in the possible http(s) prefix.
+                let n = (bytes[i - 1] | 32) == 115 ? i - 1 : i
+                if n >= 4, bytes[n - 4] | 32 == 104, bytes[n - 3] | 32 == 116,
+                   bytes[n - 2] | 32 == 116, bytes[n - 1] | 32 == 112 {
+                    found.insert(.link)
+                }
+            }
+        }
+        return found
     }
 
     static let currencyCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))
@@ -48,19 +70,32 @@ public struct ReviewDetails: OptionSet, Sendable {
         if prefix.starts(with: "https://".utf8, by: matches) { schemeLength = 8 }
         else if prefix.starts(with: "http://".utf8, by: matches) { schemeLength = 7 }
         else { return nil }
-        func belongs(_ character: Character) -> Bool {
-            // ASCII whitespace, double quotes, angle brackets and backticks.
-            if let byte = character.asciiValue {
-                switch byte {
-                case 9...13, 32, 34, 60, 62, 96: return false
-                default: return true
-                }
+        // ASCII whitespace, double quotes, angle brackets and backticks.
+        func delimiter(_ byte: UInt8) -> Bool {
+            switch byte {
+            case 9...13, 32, 34, 60, 62, 96: return true
+            default: return false
             }
+        }
+        func belongs(_ character: Character) -> Bool {
+            if let byte = character.asciiValue { return !delimiter(byte) }
             guard !character.isWhitespace else { return false }
             switch character {
             case "“", "”", "‘", "’", "「", "」", "《", "》", "（", "）", "，", "。", "；", "！", "？", "、": return false
             default: return true
             }
+        }
+        // Most long links consist only of ASCII. Stop at the first
+        // delimiter or non-ASCII byte. A following combining mark can
+        // change how the delimiter is classified, so defer to Character
+        // whenever either part of the boundary needs Unicode handling.
+        let bytes = tail.utf8
+        guard let at = bytes.firstIndex(where: { $0 >= 128 || delimiter($0) }) else {
+            return bytes.count > schemeLength ? tail.endIndex : nil
+        }
+        let next = bytes.index(after: at)
+        if bytes[at] < 128, next == bytes.endIndex || bytes[next] < 128 {
+            return bytes[..<at].count > schemeLength ? at : nil
         }
         let link = tail.prefix(while: belongs)
         guard link.utf8.count > schemeLength else { return nil }
@@ -100,6 +135,22 @@ public struct ReviewDetails: OptionSet, Sendable {
             end = tail[next...].prefix(while: belongs).endIndex
         }
         return end
+    }
+
+    /// A changed description can share a single edit with a new link,
+    /// even when the two descriptions differ in length. Split only at
+    /// whitespace around a complete standalone HTTP(S) token.
+    static func linkInPhrase(_ text: Substring) -> Substring? {
+        guard text.utf8.contains(where: { $0 == 32 || (9...13).contains($0) || $0 >= 128 }),
+              text.contains(where: \.isWhitespace) else { return nil }
+        var link: Substring?
+        for part in text.split(whereSeparator: \.isWhitespace) where part.utf8.count > 7 {
+            if linkEnd(part) == part.endIndex {
+                guard link == nil else { return nil }
+                link = part
+            }
+        }
+        return link
     }
 
     // Parse short ASCII fields by character, keeping combining marks

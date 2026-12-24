@@ -122,7 +122,7 @@ public struct DraftReview: Sendable {
         var ranges = [Change]()
         // Retain the original budget signal even when nearby edits coalesce.
         var rawCount = 0
-        func visit(_ oldRange: Range<String.Index>, _ newRange: Range<String.Index>) {
+        func visit(_ oldRange: Range<String.Index>, _ newRange: Range<String.Index>, separateLinks: Bool = true) {
             guard !oldRange.isEmpty || !newRange.isEmpty else { return }
             var original = input[oldRange], proposed = result[newRange]
             guard !original.utf8.elementsEqual(proposed.utf8) else { return }
@@ -142,6 +142,16 @@ public struct DraftReview: Sendable {
             }
             let details: ReviewDetails = spacing ? [] :
                 ReviewDetails.inChange(original).union(ReviewDetails.inChange(proposed))
+            if separateLinks, !coarse, details.contains(.link),
+               let a = ReviewDetails.linkInPhrase(original), let b = ReviewDetails.linkInPhrase(proposed),
+               (original.startIndex == a.startIndex) == (proposed.startIndex == b.startIndex),
+               (original.endIndex == a.endIndex) == (proposed.endIndex == b.endIndex),
+               !a.utf8.elementsEqual(b.utf8) {
+                visit(original.startIndex..<a.startIndex, proposed.startIndex..<b.startIndex, separateLinks: false)
+                visit(a.startIndex..<a.endIndex, b.startIndex..<b.endIndex, separateLinks: false)
+                visit(a.endIndex..<original.endIndex, b.endIndex..<proposed.endIndex, separateLinks: false)
+                return
+            }
             rawCount += 1
             var change: Change = (original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details)
             // A shared 午, $ or ° can separate changes to the same value.
