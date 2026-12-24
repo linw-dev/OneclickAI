@@ -49,10 +49,24 @@ def check_pipe_errors(binary):
                 raise SystemExit(f"Unexpected closed pipe behavior for {tool} ({run.returncode})")
 
 
+def check_documented_pipe(binary, root):
+    # Derive the copyable example without executing commands from Markdown.
+    text = " green   tea\ngreen tea\n茶\n"
+    tools = ["clean-spacing", "unique-lines"]
+    quoted = text.replace("\n", r"\n")
+    command = f"printf '{quoted}' | Build/bin/oneclick {' '.join(tools)}"
+    for guide in ("README.md", "README_ZH.md", "docs/CLI.md"):
+        if command not in (root / guide).read_text(encoding="utf-8").splitlines():
+            raise SystemExit(f"Check the cleanup example and newline escapes in {guide}")
+    check(binary, tools, text.encode(), expected="green tea\n茶\n".encode())
+
+
 def main():
     binary = str(Path(sys.argv[1]).resolve(strict=True))
-    version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+    root = Path(__file__).resolve().parents[1]
+    version = (root / "VERSION").read_text().strip()
     check(binary, ["--version"], b"", expected=f"oneclick {version}\n".encode())
+    check_documented_pipe(binary, root)
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")

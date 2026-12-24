@@ -1,23 +1,25 @@
-<p align="center"><img src="docs/images/app-icon.png" width="92" alt="OneclickAI icon"></p>
+<p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI icon"></p>
 <h1 align="center">OneclickAI</h1>
-<p align="center"><strong>Clean up pasted text, compare AI rewrites and keep only the edits you want.</strong></p>
-<p align="center">Native macOS menu bar app · Offline CLI and Swift library for macOS and Linux</p>
+<p align="center"><strong>Compare two drafts offline. Choose which edits to keep.</strong></p>
+<p align="center">Native macOS menu bar app · CLI and Swift libraries for macOS and Linux</p>
 <p align="center">
   <a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS and Linux verification"></a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.2.0">v1.2.0 source preview</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0">v1.3.0 source preview</a> ·
   <a href="docs/CLI.md">CLI &amp; Swift</a> · <a href="docs/WORKFLOWS.md">Workflows</a> ·
   <a href="docs/PERFORMANCE.md">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
+A rewrite improves the wording but moves your meeting from **15:00** to **16:00**. Uncheck that edit. The right pane shows what you’ll copy, with the original time intact.
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workbench-dark.png">
-  <img src="docs/images/workbench.png" width="100%" alt="Join lines repairs a PDF paste in English and Chinese. Six lines become three and the paragraph break stays intact.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
+  <img src="docs/images/review.png" width="100%" alt="Two wording changes accepted. The proposed 16:00 is crossed out and the reviewed text still says 15:00.">
 </picture>
 
-Paste a paragraph from a PDF. OneclickAI repairs the wrapping as you type. Press **⇧⌘D** to keep a particular line break, or chain **Clean spaces → Deduplicate** to turn messy notes into a list. The workbench starts offline with an editable example. **No account, key, model or Accessibility permission is needed.**
+Bring your own drafts, clean up a PDF paste or review a reply from a model you choose. **Compare and Tools work without an account, model, API key or Accessibility permission.** Both run locally and leave history untouched.
 
 ## Start here
 
@@ -26,47 +28,85 @@ Paste a paragraph from a PDF. OneclickAI repairs the wrapping as you type. Press
 Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targets macOS 13+. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads.
 
 ```sh
-git clone --depth 1 --branch v1.2.0 https://github.com/linw-dev/OneclickAI.git
+git clone --depth 1 --branch v1.3.0 https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
 make run
 ```
 
-Alternatively, unpack [the source ZIP](https://github.com/linw-dev/OneclickAI/releases/tag/v1.2.0) and run `make run` beside `Package.swift`. This builds and opens `Build/OneclickAI.app` with a local ad-hoc signature. This preview ships source only. A notarized installer is not included.
+Or unpack [the source ZIP](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0) and run `make run` beside `Package.swift`. The command opens `Build/OneclickAI.app` with a local ad-hoc signature. This is a **source preview**. It ships without a notarized installer.
 
-Upgrading? Read the [Keychain migration notes](PRIVACY.md). To try separate preferences, run `./script/build_and_run.sh --preview`. Choose English or Simplified Chinese in **General → Interface language**, then relaunch.
+1. Choose **Compare** in the workbench or press **⌘2**. The first sample contains two versions of the same invitation.
+2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
+3. Press **⇧⌘C** to copy the reviewed text. To keep working locally, press **⌥⌘↩** to use it as input. Both drafts stay available in Compare until you close the window.
 
-### Terminal or Swift
+<details>
+<summary><strong>Open two files or review with the keyboard</strong></summary>
 
-Use the same offline tools on macOS and Linux. From the source directory, run the following to get two lines, `green tea` and `茶`.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/drafts-dark.png">
+  <img src="docs/images/drafts.png" width="100%" alt="Original and revision have independent editors, Paste buttons, byte counts and Open file controls.">
+</picture>
+
+Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy and leaves the file untouched. A cloud file provider may download the file. Review supports **128 KiB per side** and up to **256 selectable changes**. For longer documents, compare sections.
+
+Flags point to possible changes involving digits or HTTP(S) links, including some prices and times. They can miss details. Keeping a flagged edit restores that whole group, which may include nearby words. Use **⌘I** to inspect it.
+
+| In the workbench | Action |
+| --- | --- |
+| **⌘1** / **⌘2** / **⌘,** | Workbench / Compare drafts / Settings |
+| **⌘O** / **⇧⌘O** | Open the original / revision in Compare |
+| **⌥⌘←** / **⌥⌘→** | Focus the original / revision |
+| **⌥⌘Z** | Restore the previous draft command when Undo is available |
+| **⇧⌘D** | Review two drafts or a completed result |
+| **⌥⌘↑** / **⌥⌘↓** | Previous / next edit |
+| **⌘K** / **⌘I** | Toggle the selected edit / show it in full |
+| **⌘Z** / **⇧⌘Z** | Undo / redo a review decision or a native edit |
+| **⇧⌘C** / **⌥⌘↩** | Copy reviewed text / use it as input |
+
+After repeated whole-document replacements of drafts at least 128 KiB each, the app can limit native undo depth to manage memory. It keeps at least eight groups when the estimate passes 16 MiB. Ordinary typing does not trigger this limit.
+</details>
+
+<details>
+<summary><strong>Find the app, change languages or try separate settings</strong></summary>
+
+<img align="right" src="docs/images/menu-empty.png" width="235" alt="Menu with history off and local tools available before setting up a provider.">
+
+Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench without reading a selection. With no Accessibility access or target editor, the four local tools also open here.
+
+Choose English or Simplified Chinese in **General → Interface language**, then relaunch. Press **⌘F** in a searchable settings list. Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Read the [migration notes](PRIVACY.md) before upgrading.
+
+<br clear="right">
+</details>
+
+### Terminal and Swift
+
+Run these from the source directory with Swift 6 on macOS or Linux. The pipe prints `green tea` and `茶` on separate lines. The Swift demo finishes with `Share the draft at 15:00.`
 
 ```sh
 make cli
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
+swift run --package-path Examples OfflineDemo
 ```
 
-`oneclick --check` reports whether a change is needed without writing output. In Swift, import `OneclickCore` and call `try TextPipeline([.cleanSpacing, .uniqueLines]).apply(to: text)`. [Installation, exit codes and SwiftPM setup](docs/CLI.md) · [Runnable Swift example](Examples/OfflineDemo.swift)
+Use `oneclick --check` for a read-only check. In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. [SwiftPM setup and exit codes](docs/CLI.md) · [Example source](Examples/OfflineDemo.swift)
 
-## Review the edits
+## Clean up pasted text
 
-A rewrite can improve the wording and change a fact. In the example below, **uncheck the last edit** to keep the meeting at 3 pm. The right pane shows exactly what **Copy result** will put on the clipboard. **Use as input** brings the reviewed text back to the workbench. **Undo** restores the previous input.
+**Join lines** repairs wrapped prose while keeping paragraph breaks. **Combine** can run **Clean spaces → Deduplicate** on the original text, save the sequence or copy the equivalent shell command. Press **⇧⌘D** to keep a particular line break.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
-  <img src="docs/images/review.png" width="100%" alt="Review offers three edits. Keep the two wording changes and uncheck the time change to preserve 3 pm.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workbench-dark.png">
+  <img src="docs/images/workbench.png" width="100%" alt="Join lines turns six lines of English and Chinese text into three, retaining the paragraph break.">
 </picture>
 
-Review runs locally on completed drafts up to 128 KiB per side. Large changes may be grouped. You can still work with longer local documents outside Review. Workbench drafts stay in memory until you close the window.
-
 <details>
-<summary><strong>Build a reusable cleanup or jump straight to a JSON error</strong></summary>
+<summary><strong>See a two-step cleanup and fix a trailing JSON comma</strong></summary>
 
-**Combine** starts a sequence. Change the order from each step's menu, save a favorite or copy the equivalent shell command. Every preview starts from the original input.
+<img src="docs/images/pipeline.png" width="100%" alt="Cleaning spaces before deduplication turns five lines into three.">
 
-<img src="docs/images/pipeline.png" width="100%" alt="Cleaning spaces before deduplication turns five lines into three">
+**Format JSON** runs separately. It preserves key order, duplicate keys, escapes and numbers such as `1e9000`. Try `{"items":[1,2,]}`. **Go to error** selects the comma. **Remove comma** deletes just that character. Press **⌘Z** to undo.
 
-**Format JSON** runs separately. It preserves key order, duplicate keys, escape spelling and numbers such as `1e9000`. **Go to error** selects the offending text. Remove the comma from `{"items":[1,2,]}` to see a valid preview.
-
-<img src="docs/images/json-error.png" width="100%" alt="JSON syntax feedback offers to select a trailing comma at line 2, column 17">
+<img src="docs/images/json-error.png" width="100%" alt="An invalid JSON preview offers to locate or remove one trailing comma.">
 </details>
 
 ## Choose where text goes
@@ -78,11 +118,13 @@ Review runs locally on completed drafts up to 128 KiB per side. Large changes ma
 | Provider AI | Choose a provider in the workbench and press **⌘↩** | Only that configuration receives the prepared input, prompt and parameters. |
 | HTTP workflow | Try the [offline example](docs/WORKFLOWS.md), then configure your own request and response fields | Preview stays local. A live action sends the configured headers and rendered body to the specified URL. |
 
-On-device AI needs an eligible Apple Silicon Mac, macOS 26+, a build with the Foundation Models SDK and an available Apple Intelligence model. Both AI modes have a 12,000-character input limit. A model may have a smaller context. The workbench never adds history.
+On-device AI needs an eligible Apple Silicon Mac, macOS 26+, a build with the Foundation Models SDK and an available Apple Intelligence model. Both AI modes have a 12,000-character input limit. A model may have a smaller context. If a stream stops early, the workbench leaves the preview selectable and disables whole-result actions. Workbench runs never add history.
 
 ### Stay in your editor
 
-Select text in another app and choose a menu bar action. Cross-app reading and write-back use Accessibility. Local tools show a preview. New installations default to review for Agents and workflows too. Copy, append or replace after checking the result. If your target or selection changes, write-back may be blocked.
+Select text in another app and choose a menu bar action. Cross-app reading and write-back use Accessibility. Local tools show a preview. New installations default to review for Agents and workflows too. Choose **Compare** on a completed floating result to open the original selection and proposed replacement side by side. The editor stays unchanged. You can also copy, append or replace from the panel. A changed destination, editor or selection can block the action.
+
+For a workflow with two fields, **Copy** uses the visible tab. **Compare write-back**, **Append** and **Replace** use the mapped write-back text. [See both fields](docs/WORKFLOWS.md)
 
 <p align="center"><img src="docs/images/comparison.png" width="566" alt="Two sample translations in a floating panel, with controls to switch the chosen result, revise, copy, append or replace"></p>
 
@@ -102,19 +144,11 @@ The client speaks OpenAI-compatible Chat Completions. Presets include Ollama, vL
 Edit prompts, provider overrides, shortcuts and per-app completion actions. Single-Fn rules may require Input Monitoring. The menu works without any global shortcuts.
 </details>
 
-## Keyboard and privacy
+## History and privacy
 
-<img align="right" src="docs/images/menu.png" width="196" alt="Menu bar actions with optional history enabled and sample activity">
+<img align="right" src="docs/images/menu.png" width="196" alt="Menu bar actions with optional history enabled and sample activity.">
 
-| Shortcut while OneclickAI is active | Action |
-| --- | --- |
-| **⌘1** / **⌘,** | Workbench / Settings |
-| **⇧⌘D** | Review a completed result |
-| **⇧⌘C** | Copy the result or reviewed text |
-| **⌘↩** | Run the chosen AI mode |
-| **⌘F** | Search a supported settings list |
-
-History is off on new installs. When enabled, it retains up to 100 successful cross-app Agent or workflow runs, including source and output. Search or reopen a result in the workbench. Pausing preserves earlier entries.
+History is off on new installs. When enabled, it retains up to 100 successful cross-app Agent or workflow runs, including source and output. Search entries or compare a saved result with its source. Pausing keeps earlier entries. Pausing or clearing also stops pending requests from adding records.
 
 Saved provider keys and workflow header values use Keychain. URLs, prompts, templates and enabled history live in preferences. Keep secrets out of them. Full-text variables can send more than your selection. Clipboard managers may retain temporary copies. [Data flow and permissions](PRIVACY.md) · [Report a vulnerability privately](SECURITY.md)
 
@@ -134,9 +168,9 @@ Three runs on one Mac. Every stream preview and each text fixture was checked fo
 ## Build and contribute
 
 ```sh
-make test check-cli check-package    # macOS and Linux
-make verify integration              # macOS app and loopback HTTP
-make universal                       # arm64 + x86_64 with a supported Mac SDK
+make test check-cli check-package check-replays  # macOS and Linux
+make verify integration                          # macOS app and loopback HTTP
+make universal                                   # arm64 + x86_64 with a supported Mac SDK
 ```
 
 Use macOS 14+ with Swift Testing for app tests. Images show real views rendered with fictional data and illustrative model replies. [Contributing](CONTRIBUTING.md) · [Report a bug or propose a feature](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [Changes](CHANGELOG.md) · [Release checks](docs/RELEASE_CHECKLIST.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Third-party licenses](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)
