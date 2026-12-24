@@ -14,7 +14,7 @@ enum ReviewFields {
     /// also replace any token matches that would cross those separators.
     static func boundaries(
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
-        coarse: Bool, matches: inout [(Int, Int)]
+        coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair]
     ) throws -> [Pair] {
         let limit = min(before.count, after.count)
         if !coarse, limit > 1,
@@ -28,8 +28,19 @@ enum ReviewFields {
                 matches.removeAll()
                 return rows
             }
-            if !matches.isEmpty, movedValue(a, b, before[first..<(before.count - shared)],
-                                            after[first..<(after.count - shared)], matches: &matches) { return [] }
+            let left = before[first..<(before.count - shared)]
+            let right = after[first..<(after.count - shared)]
+            let exchange = left.count == right.count &&
+                (a.utf8.count <= 1_024 || matches.contains(where: { $0.0 != $0.1 }))
+                ? exchangedPair(a, b, left, right) : nil
+            // When the intervening text contains a fixed time or list
+            // number, it belongs to the row, not to the moving task.
+            if exchange?.hasLabel != true, !matches.isEmpty,
+               movedValue(a, b, left, right, matches: &matches, moved: &moved) { return [] }
+            if let exchange {
+                matches.removeAll { left.indices.contains($0.0) }
+                return [exchange.gap]
+            }
         }
         if let rows = try readingRows(a, b, before, after, coarse: coarse) {
             matches.removeAll()
@@ -39,27 +50,6 @@ enum ReviewFields {
         if matches.contains(where: { $0.0 != $0.1 }),
            try fixedValues(a, b, before, after) || alignedReadings(a, b, before, after, matches) {
             matches = before.indices.compactMap { before[$0].id == after[$0].id ? ($0, $0) : nil }
-        }
-        // An exact exchange can move the separator to a different token
-        // position, e.g. two numbered tasks of different lengths. A matching
-        // separator may include the unchanged title of the second row.
-        if let i = before.indices.first(where: { before[$0].id != after[$0].id }),
-           let j = before.indices.last(where: { before[$0].id != after[$0].id }), i < j,
-           a.utf8.count <= 1_024 || matches.contains(where: { $0.0 != $0.1 }) {
-            let x = a[before[i].range.lowerBound..<before[j].range.upperBound]
-            let y = b[after[i].range.lowerBound..<after[j].range.upperBound]
-            // Text before or after a repeated separator can be part of
-            // a URL, amount or code. Never cut inside either token.
-            func wholeTokens(_ gap: Range<String.Index>, _ tokens: [Token]) -> Bool {
-                let span = tokens[i...j]
-                return span.contains { $0.range.upperBound == gap.lowerBound }
-                    && span.contains { $0.range.lowerBound == gap.upperBound }
-            }
-            if let pair = exchangedPair(x, y),
-               wholeTokens(pair.0, before), wholeTokens(pair.1, after) {
-                matches.removeAll { (i...j).contains($0.0) }
-                return [pair]
-            }
         }
 
         var cuts = [Pair]()
@@ -106,11 +96,11 @@ enum ReviewFields {
     /// and insertion so neither the time nor the city is lost or repeated.
     private static func movedValue(
         _ a: Substring, _ b: Substring, _ before: ArraySlice<Token>, _ after: ArraySlice<Token>,
-        matches: inout [(Int, Int)]
+        matches: inout [(Int, Int)], moved: inout [Pair]
     ) -> Bool {
         // In a short sentence a clock, link, price or reference can
         // travel with another number. Only join if both drafts contain
-        // exactly the same values. A table or schedule can have two
+        // the same values. A table or schedule can have two
         // independent entries of the same kind.
         func facts(_ text: Substring, _ tokens: ArraySlice<Token>) -> [Int]? {
             guard let first = tokens.first, let last = tokens.last else { return nil }
@@ -145,8 +135,26 @@ enum ReviewFields {
         }
         guard let old = facts(a, before), let new = facts(b, after), old.count == new.count else { return false }
         let pairs = zip(old, new)
-        guard pairs.allSatisfy({ before[$0].id == after[$1].id }) else { return false }
-        var changed = false
+        // A final comma or period may belong to a URL. Pair the
+        // decisions without stripping any punctuation from either draft.
+        guard pairs.allSatisfy({ i, j in
+            if before[i].id == after[j].id { return true }
+            guard isLink(a, before[i]), isLink(b, after[j]) else { return false }
+            func stem(_ url: Substring) -> Substring {
+                url.last == "." || url.last == "," ? url.dropLast() : url
+            }
+            return stem(a[before[i].range]).utf8.elementsEqual(stem(b[after[j].range]).utf8)
+        }) else { return false }
+        // When a link and a PIN change order, either may have been
+        // chosen as the alignment anchor. Mark both parts of the swap.
+        let reversed = old.count == 2 && (old[0] < old[1]) != (new[0] < new[1])
+        // Alignment may instead keep the clock in place and split the
+        // city into two decisions. Join unique words that cross the
+        // value in either direction as well.
+        func positions(_ tokens: ArraySlice<Token>) -> [Int: Int] {
+            Dictionary(tokens.indices.map { (tokens[$0].id, $0) }, uniquingKeysWith: { _, _ in -1 })
+        }
+        let left = positions(before), right = positions(after)
         for (x, y) in pairs {
             if x == y {
                 // A fixed header such as “13:00” stays at the same position.
@@ -157,14 +165,28 @@ enum ReviewFields {
                 }
                 if let i = slot(a, before), i == slot(b, after) { continue }
             }
-            guard let begin = matches.firstIndex(where: { $0.0 >= x || $0.1 >= y }),
-                  matches[begin].0 != x else { continue }
-            let end = matches[begin...].firstIndex { $0.0 > x && $0.1 > y } ?? matches.endIndex
-            guard begin < end else { continue }
-            matches.removeSubrange(begin..<end)
-            changed = true
+            if matches.contains(where: { i, j in i < x && y < j || x < i && j < y }) {
+                if reversed {
+                    matches.removeAll { i, j in i < x && y < j || x < i && j < y }
+                }
+                moved.append((before[x].range, after[y].range))
+            }
+            for i in before.indices where i != x {
+                let id = before[i].id
+                guard left[id] == i, let j = right[id], j >= 0,
+                      (i < x && y < j) || (x < i && j < y) else { continue }
+                let word = a[before[i].range]
+                guard word.utf8.count >= 3, word.first?.isLetter == true else { continue }
+                if word.count == 1 {
+                    // A lone ideograph can occur in unrelated words.
+                    guard i + 1 < before.endIndex, j + 1 < after.endIndex,
+                          before[i + 1].id == after[j + 1].id,
+                          a[before[i + 1].range].first?.isLetter == true else { continue }
+                }
+                moved.append((before[i].range, after[j].range))
+            }
         }
-        return changed
+        return !moved.isEmpty
     }
 
     /// Keep unchanged list markers in place when a task moves, including
@@ -391,26 +413,40 @@ enum ReviewFields {
         return hasValue && a[x...].utf8.elementsEqual(b[y...].utf8)
     }
 
-    /// Recognize X + separator + Y and Y + separator + X. Compare
-    /// both fields and the entire intervening text by exact bytes.
+    /// Recognize X + separator + Y and Y + separator + X. Only cut
+    /// at token boundaries. The fixed part can include a starting or
+    /// ending time, row label or another unchanged field.
     private static func exchangedPair(
-        _ a: Substring, _ b: Substring
-    ) -> Pair? {
-        guard a.utf8.count == b.utf8.count else { return nil }
-        func head(_ text: Substring) -> Substring? {
-            guard let end = text.firstIndex(where: { $0.isNewline || $0 == "\t" || "，；|｜;至".contains($0) }),
-                  let last = text[..<end].lastIndex(where: { !$0.isWhitespace }) else { return nil }
-            if text[end] == "至" && text.index(after: last) == end { return nil }
-            return text[...last]
+        _ a: Substring, _ b: Substring, _ left: ArraySlice<Token>, _ right: ArraySlice<Token>
+    ) -> (gap: Pair, hasLabel: Bool)? {
+        guard let x = left.first, let y = right.first, let last = left.last, let final = right.last,
+              a.utf8[x.range.lowerBound..<last.range.upperBound].count
+                == b.utf8[y.range.lowerBound..<final.range.upperBound].count,
+              let i = left.lastIndex(where: { $0.id == y.id }),
+              let j = right.lastIndex(where: { $0.id == x.id }) else { return nil }
+        let m = right.endIndex - j, n = left.endIndex - i
+        guard m + n <= left.count else { return nil }
+        let p = left[left.startIndex + m - 1].range.upperBound
+        let q = right[right.startIndex + n - 1].range.upperBound
+        let old = p..<left[i].range.lowerBound, new = q..<right[j].range.lowerBound
+        func separated(_ text: Substring) -> Bool {
+            var space = false
+            for c in text {
+                if delimiter(c) || "，；|｜;".contains(c) || (space && c == "至") { return true }
+                space = c.isWhitespace
+            }
+            return false
         }
-        guard let x = head(a), let y = head(b), x.utf8.count + y.utf8.count < a.utf8.count,
-              a.utf8.suffix(y.utf8.count).elementsEqual(y.utf8),
-              b.utf8.suffix(x.utf8.count).elementsEqual(x.utf8),
-              let p = String.Index(a.utf8.index(a.endIndex, offsetBy: -y.utf8.count), within: a.base),
-              let q = String.Index(b.utf8.index(b.endIndex, offsetBy: -x.utf8.count), within: b.base)
+        // A rotation of three values also looks like a swap of two
+        // blocks. Never cut through a run of independent slots.
+        let gap = a[old], first = a[x.range.lowerBound..<p], second = b[y.range.lowerBound..<q]
+        guard separated(gap), !separated(first), !separated(second),
+              gap.utf8.elementsEqual(b[new].utf8),
+              first.utf8.elementsEqual(b[new.upperBound..<final.range.upperBound].utf8),
+              second.utf8.elementsEqual(a[old.upperBound..<last.range.upperBound].utf8)
         else { return nil }
-        let left = x.endIndex..<p, right = y.endIndex..<q
-        return a[left].utf8.elementsEqual(b[right].utf8) ? (left, right) : nil
+        let between = left[(left.startIndex + m)..<i]
+        return ((old, new), between.contains { number(a, $0) })
     }
 
     private static func delimiter(_ c: Character) -> Bool { c.isNewline || c == "\t" }

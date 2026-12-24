@@ -215,8 +215,9 @@ public struct DraftReview: Sendable {
                 left = x.upperBound
                 right = y.upperBound
             }
-            var cuts = try ReviewFields.boundaries(old, new, before, after,
-                                                    coarse: coarse, matches: &alignment.matches)[...]
+            var moved = [ReviewFields.Pair]()
+            var cuts = try ReviewFields.boundaries(old, new, before, after, coarse: coarse,
+                                                    matches: &alignment.matches, moved: &moved)[...]
             for (offset, (i, j)) in alignment.matches.enumerated() {
                 if offset.isMultiple(of: 1_024) { try Task.checkCancellation() }
                 let x = before[i].range, y = after[j].range
@@ -232,6 +233,18 @@ public struct DraftReview: Sendable {
                 anchor(pair.0, pair.1)
             }
             visit(left..<old.endIndex, right..<new.endIndex)
+            // Two choices can move a word across a stable time or
+            // address. Keep the choice atomic, retaining only cues from
+            // actual edits on each side of the unchanged value.
+            for (x, y) in moved where ranges.count <= groupLimit {
+                guard let i = ranges.firstIndex(where: { $0.0.contains(x.lowerBound) }),
+                      let j = ranges.firstIndex(where: { $0.1.contains(y.lowerBound) }), i != j else { continue }
+                let start = min(i, j), end = max(i, j)
+                let first = ranges[start], last = ranges[end]
+                let cues = ranges[start...end].reduce(into: ReviewDetails()) { $0.formUnion($1.2) }
+                ranges[start] = (first.0.lowerBound..<last.0.upperBound, first.1.lowerBound..<last.1.upperBound, cues)
+                ranges.removeSubrange((start + 1)...end)
+            }
         }
         try Task.checkCancellation()
 
