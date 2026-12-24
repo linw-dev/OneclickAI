@@ -15,7 +15,7 @@ enum CredentialError: LocalizedError {
         case .missing: tr("钥匙串中找不到已保存的凭据，请重新保存。")
         case .changedDestination: tr("请求地址的域名、协议或端口已更改。请确认新地址后重新保存凭据。")
         case .migrationRequired: tr("请先在设置中将旧版凭据迁移至钥匙串。")
-        case .damagedPreferences: tr("无法读取已有配置。原数据已保留，请检查版本和备份。")
+        case .damagedPreferences: tr("无法读取已有配置。原数据已保留。请核对应用版本和备份，修复后重新打开 OneclickAI。")
         case .verificationFailed: tr("钥匙串写入后校验失败，请重试。")
         }
     }

@@ -210,8 +210,8 @@ final class AppState: ObservableObject {
         if let localAction { return .init(action: .local(localAction), autoSelection: autoSelection) }
         let mode = resultHandlingManager.mode(for: application)
         if case .workflow(let id) = trigger {
-            if customWorkflowManager.needsMigration {
-                throw .init(CredentialError.migrationRequired.localizedDescription, settings: .workflows)
+            if let issue = customWorkflowManager.blockingIssue {
+                throw .init(issue.localizedDescription, settings: .workflows)
             }
             guard let workflow = customWorkflowManager.workflows.first(where: { $0.id == id }) else {
                 throw .init(tr("指定的工作流不存在，请前往工作流页检查配置"), settings: .workflows)
@@ -663,12 +663,12 @@ final class AppState: ObservableObject {
     private func providerConfiguration(
         for agent: AIAgent, mode: AIResultHandlingMode
     ) throws(SelectionPlan.Failure) -> ProviderQuery.Configuration {
+        if let issue = serviceRegistry.blockingIssue {
+            throw .init(issue.localizedDescription, settings: .services)
+        }
         let services = serviceRegistry.enabledServices
         guard !services.isEmpty else {
-            let message = serviceRegistry.needsMigration
-                ? CredentialError.migrationRequired.localizedDescription
-                : tr("请先在设置中启用至少一个 AI 服务")
-            throw .init(message, settings: .services)
+            throw .init(tr("请先在设置中启用至少一个 AI 服务"), settings: .services)
         }
         let defaults = UserDefaultsStore.shared
         return .init(

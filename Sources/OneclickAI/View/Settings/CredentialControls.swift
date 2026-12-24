@@ -4,6 +4,18 @@ struct CredentialStatus<Item: SecuredConfiguration>: ViewModifier {
     @ObservedObject var store: SecureConfigurations<Item>
 
     func body(content: Content) -> some View {
+        if store.isDamaged {
+            SettingsEmptyStateView(
+                title: tr("此页已暂停编辑"),
+                systemImage: "exclamationmark.triangle",
+                message: CredentialError.damagedPreferences.localizedDescription
+            )
+        } else {
+            editor(content)
+        }
+    }
+
+    private func editor(_ content: Content) -> some View {
         VStack(spacing: 10) {
             if store.isSaving {
                 HStack {
@@ -11,7 +23,7 @@ struct CredentialStatus<Item: SecuredConfiguration>: ViewModifier {
                     Text(tr("正在更新登录钥匙串…"))
                     Spacer()
                 }
-            } else if let issue = store.storageIssue {
+            } else if let issue = store.storageIssue ?? store.blockingIssue?.localizedDescription {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(issue + (store.needsMigration ? tr(" 已保留旧配置，迁移成功前暂停使用。") : ""))
@@ -19,7 +31,7 @@ struct CredentialStatus<Item: SecuredConfiguration>: ViewModifier {
                     Spacer()
                     if store.needsMigration {
                         Button(tr("重新迁移")) { Task { await store.migrateIfNeeded() } }
-                    } else if !store.isDamaged {
+                    } else {
                         Button(tr("关闭")) { store.dismissIssue() }
                     }
                 }

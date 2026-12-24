@@ -285,7 +285,13 @@
 "钥匙串中找不到已保存的凭据，请重新保存。" = "Credential missing from Keychain. Save it again.";
 "请求地址的域名、协议或端口已更改。请确认新地址后重新保存凭据。" = "The scheme, host or port changed. Verify the destination and save the credential again.";
 "请先在设置中将旧版凭据迁移至钥匙串。" = "Migrate existing credentials to Keychain in Settings first.";
-"无法读取已有配置。原数据已保留，请检查版本和备份。" = "Couldn’t read the saved settings. The original data is intact. Check your version and backups.";
+"无法读取已有配置。原数据已保留。请核对应用版本和备份，修复后重新打开 OneclickAI。" = "Couldn’t read the saved settings. The original data was preserved. Check your app version and backups, then reopen OneclickAI after restoring the settings.";
+"此页已暂停编辑" = "Editing is paused";
+"供应商已暂停使用" = "Providers are paused";
+"调用已暂停，工作台不记录历史" = "Requests paused · No workbench history";
+"检查供应商设置" = "Check provider settings";
+"检查工作流设置" = "Check workflow settings";
+"检查 Agent 设置" = "Check Agent settings";
 "钥匙串写入后校验失败，请重试。" = "Couldn’t verify the Keychain write. Please retry.";
 
 /* Shortcuts, permissions and text tools */

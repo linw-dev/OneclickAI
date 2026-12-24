@@ -8,7 +8,13 @@ struct AgentServiceBindingsSplitView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            if sidebarItems.isEmpty {
+            if let issue = serviceRegistry.blockingIssue {
+                SettingsEmptyStateView(
+                    title: tr("供应商已暂停使用"),
+                    systemImage: "exclamationmark.triangle",
+                    message: issue.localizedDescription
+                )
+            } else if sidebarItems.isEmpty {
                 SettingsEmptyStateView(
                     title: tr("暂无已启用供应商"),
                     systemImage: "shippingbox",
@@ -45,6 +51,10 @@ struct AgentServiceBindingsSplitView: View {
             synchronizeSelectedBinding()
         }
         .onChange(of: serviceRegistry.services) { _ in
+            normalizeServiceBindings()
+            synchronizeSelectedBinding()
+        }
+        .onChange(of: serviceRegistry.needsMigration) { _ in
             normalizeServiceBindings()
             synchronizeSelectedBinding()
         }

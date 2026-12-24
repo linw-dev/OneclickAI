@@ -92,6 +92,7 @@ struct PreferenceFixture {
     defer { fixture.cleanUp() }
     let registry = fixture.registry()
     #expect(registry.enabledServices.isEmpty)
+    #expect(registry.blockingIssue == nil)
     let ids = registry.services.map(\.id)
     let restarted = AIServiceRegistry(store: UserDefaultsStore(defaults: fixture.defaults), vault: fixture.vault)
     #expect(restarted.services.map(\.id) == ids)
@@ -138,6 +139,14 @@ struct PreferenceFixture {
     fixture.defaults.set(original, forKey: key)
     let registry = fixture.registry()
     #expect(registry.needsMigration)
+    let message = CredentialError.migrationRequired.localizedDescription
+    #expect(registry.blockingIssue?.localizedDescription == message)
+    let savedBinding = AgentServiceBinding(serviceID: UUID())
+    let preserved = registry.reconciledBindings([savedBinding]) { _, _ in
+        Issue.record("Overrides must not change until migration completes")
+        return savedBinding
+    }
+    #expect(preserved == [savedBinding])
     #expect(registry.enabledServices.isEmpty)
     #expect(registry.services.first?.apiKey.isEmpty == true)
     for failure in [MemoryCredentials.Failure.read, .write, .ignoreWrite] {
@@ -146,11 +155,13 @@ struct PreferenceFixture {
         registry.setEnabled(false, for: service.id)
         #expect(registry.needsMigration && !registry.canEdit)
         #expect(registry.storageIssue != nil)
+        #expect(registry.blockingIssue?.localizedDescription == message)
         #expect(fixture.defaults.data(forKey: key) == original)
     }
     fixture.backend.simulate(.none)
     await registry.migrateIfNeeded()
     #expect(registry.canEdit && !registry.needsMigration)
+    #expect(registry.blockingIssue == nil)
     #expect(registry.storageIssue == nil)
     let disk = try #require(fixture.defaults.data(forKey: key))
     #expect(!String(decoding: disk, as: UTF8.self).contains(service.apiKey))
@@ -184,6 +195,7 @@ struct PreferenceFixture {
     fixture.backend.simulate(.write)
     let deleted = await registry.delete(config)
     #expect(!deleted)
+    #expect(registry.storageIssue != nil && registry.blockingIssue == nil)
     #expect(registry.services.contains { $0.id == config.id })
     fixture.backend.simulate(.none)
     registry.setEnabled(true, for: config.id)
@@ -204,7 +216,9 @@ struct PreferenceFixture {
     fixture.defaults.set(Data(original.utf8), forKey: key)
     let manager = fixture.manager()
     #expect(manager.needsMigration)
+    #expect(manager.blockingIssue?.localizedDescription == CredentialError.migrationRequired.localizedDescription)
     await manager.migrateIfNeeded()
+    #expect(manager.blockingIssue == nil)
     var workflow = try #require(manager.workflows.first)
     let header = try #require(workflow.customHeaders.first)
     #expect(header.value.isEmpty)
@@ -239,7 +253,40 @@ struct PreferenceFixture {
     fixture.defaults.set(damaged, forKey: PreferenceKeys.serviceConfigs)
     let registry = fixture.registry()
     #expect(registry.isDamaged && !registry.canEdit)
+    #expect(registry.blockingIssue?.localizedDescription == CredentialError.damagedPreferences.localizedDescription)
     await registry.resetToDefaults()
     #expect(fixture.defaults.data(forKey: PreferenceKeys.serviceConfigs) == damaged)
     #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
+@Test func oneUnreadableArchiveDoesNotDisableIndependentSettings() async {
+    let bad = Data("unknown settings format".utf8)
+    let providerKey = PreferenceKeys.serviceConfigs
+    let workflowKey = PreferenceKeys.customWorkflows
+    for key in [providerKey, workflowKey] {
+        let fixture = PreferenceFixture()
+        defer { fixture.cleanUp() }
+        fixture.defaults.set(bad, forKey: key)
+        let registry = fixture.registry()
+        let manager = fixture.manager()
+        await registry.migrateIfNeeded()
+        await manager.migrateIfNeeded()
+        registry.dismissIssue()
+        manager.dismissIssue()
+        #expect((registry.blockingIssue == nil) == (key != providerKey))
+        #expect((manager.blockingIssue == nil) == (key != workflowKey))
+        let reason = CredentialError.damagedPreferences.localizedDescription
+        if key == providerKey {
+            #expect(registry.storageIssue == reason && registry.enabledServices.isEmpty)
+            let workflow = CustomWorkflow(name: "Local example")
+            manager.upsert(workflow)
+            #expect(fixture.manager().workflows == [workflow])
+        } else {
+            #expect(manager.storageIssue == reason && manager.workflows.isEmpty)
+            let provider = registry.addCustomService()
+            #expect(fixture.registry().services.first == provider)
+        }
+        #expect(fixture.defaults.data(forKey: key) == bad && fixture.backend.accessCount == 0)
+    }
 }

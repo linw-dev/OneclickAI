@@ -248,9 +248,9 @@ struct StatusBarMenu: View {
             Button {
                 if appState.isProcessing {
                     appState.cancelCurrentProcessing()
-                } else if serviceRegistry.enabledServices.isEmpty {
+                } else if let setup = quickSetup {
                     StatusBarController.shared.closePopover()
-                    appState.openSettings(.services)
+                    appState.openSettings(setup.tab)
                 } else {
                     let target = menuAgent.map { ExecutionTriggerTarget.agent($0.id) }
                     runSelection(target)
@@ -268,14 +268,26 @@ struct StatusBarMenu: View {
             }
             .buttonStyle(.plain)
             Menu {
-                Section(tr("用 Agent 处理选区")) {
-                    ForEach(agentManager.agents) { agent in
-                        Button(String(agent.name.prefix(26))) {
-                            runSelection(.agent(agent.id))
+                if let setup = quickSetup {
+                    Button(setup.title) {
+                        StatusBarController.shared.closePopover()
+                        appState.openSettings(setup.tab)
+                    }
+                } else {
+                    Section(tr("用 Agent 处理选区")) {
+                        ForEach(agentManager.agents) { agent in
+                            Button(String(agent.name.prefix(26))) {
+                                runSelection(.agent(agent.id))
+                            }
                         }
                     }
                 }
-                if !workflowManager.workflows.isEmpty {
+                if workflowManager.blockingIssue != nil {
+                    Button(tr("检查工作流设置")) {
+                        StatusBarController.shared.closePopover()
+                        appState.openSettings(.workflows)
+                    }
+                } else if !workflowManager.workflows.isEmpty {
                     Section(tr("执行 HTTP 工作流")) {
                         ForEach(workflowManager.workflows) { workflow in
                             Button(String(workflow.resolvedName.prefix(26))) {
@@ -296,9 +308,16 @@ struct StatusBarMenu: View {
         }
     }
 
+    private var quickSetup: (title: String, tab: SettingsTab)? {
+        if agentManager.isDamaged { return (tr("检查 Agent 设置"), .agents) }
+        if serviceRegistry.blockingIssue != nil { return (tr("检查供应商设置"), .services) }
+        if serviceRegistry.enabledServices.isEmpty { return (tr("配置 AI 供应商"), .services) }
+        return nil
+    }
+
     private var quickTitle: String {
         if appState.isProcessing { return tr("取消当前请求") }
-        if serviceRegistry.enabledServices.isEmpty { return tr("配置 AI 供应商") }
+        if let setup = quickSetup { return setup.title }
         let name = menuAgent?.name ?? tr("选择 Agent")
         return tr("处理选区 · \(name)")
     }

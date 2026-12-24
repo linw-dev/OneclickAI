@@ -40,7 +40,13 @@ class SecureConfigurations<Item: SecuredConfiguration>: ObservableObject {
     @Published private(set) var storageIssue: String?
     @Published private(set) var needsMigration = false
     private(set) var isDamaged = false
-    var canEdit: Bool { !isSaving && !needsMigration && !isDamaged }
+    // A failed edit can leave the last saved configuration usable. Only an
+    // unreadable archive or a pending migration blocks the whole category.
+    var blockingIssue: CredentialError? {
+        if isDamaged { return .damagedPreferences }
+        return needsMigration ? .migrationRequired : nil
+    }
+    var canEdit: Bool { !isSaving && blockingIssue == nil }
 
     private let store: UserDefaultsStore
     private let preferenceKey: String

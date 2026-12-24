@@ -6,7 +6,7 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
     static let shared = AIServiceRegistry()
 
     var services: [AIServiceConfig] { items }
-    var enabledServices: [AIServiceConfig] { needsMigration ? [] : services.filter(\.isEnabled) }
+    var enabledServices: [AIServiceConfig] { blockingIssue == nil ? services.filter(\.isEnabled) : [] }
 
     init(store: UserDefaultsStore = .shared, vault: CredentialVault = .shared) {
         super.init(
@@ -34,7 +34,7 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
         _ bindings: [AgentServiceBinding],
         normalize: (AgentServiceBinding, AIServiceConfig) -> AgentServiceBinding
     ) -> [AgentServiceBinding] {
-        guard !isDamaged else { return bindings }
+        guard blockingIssue == nil else { return bindings }
         let byID = Dictionary(uniqueKeysWithValues: services.map { ($0.id, $0) })
         var seen = Set<UUID>()
         return bindings.compactMap { binding in

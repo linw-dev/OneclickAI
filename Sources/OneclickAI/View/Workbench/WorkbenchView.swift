@@ -48,6 +48,7 @@ struct WorkbenchView: View {
         guard model.isAIMode else { return nil }
         if agents.isDamaged { return (tr("无法读取 Agent 配置，已暂停调用。"), .agents) }
         guard model.mode == .agent else { return nil }
+        if let issue = registry.blockingIssue { return (issue.localizedDescription, .services) }
         guard let service, let agent else {
             if registry.enabledServices.isEmpty { return (tr("配置供应商后即可在这里试用 Agent"), .services) }
             return (tr("当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置"), .agents)
@@ -174,6 +175,7 @@ struct WorkbenchView: View {
         if model.mode == .compare { return tr("仅在本机对比，不联网，也不记录历史") }
         if isLocal { return tr("在本机实时处理，不联网，也不记录历史") }
         if isDevice { return tr("仅使用 Apple 本机模型，不转发给供应商") }
+        if agents.isDamaged || registry.blockingIssue != nil { return tr("调用已暂停，工作台不记录历史") }
         guard let service else { return tr("选择供应商后即可使用，工作台不记录历史") }
         guard let address = HTTPTransport.displayOrigin(service.endpointURLString) else {
             return tr("请检查地址、协议和端口。")
@@ -209,6 +211,10 @@ struct WorkbenchView: View {
                 Label("Apple Foundation Models", systemImage: "cpu")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+            } else if registry.blockingIssue != nil {
+                Label(tr("供应商已暂停使用"), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                Button(tr("检查供应商设置")) { appState.openSettings(.services) }
             } else if services.isEmpty {
                 Text(registry.enabledServices.isEmpty ? tr("尚未启用供应商") : tr("此 Agent 未选用任何供应商"))
                     .foregroundStyle(.secondary)
