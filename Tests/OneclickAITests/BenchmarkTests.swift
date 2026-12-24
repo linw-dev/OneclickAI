@@ -165,6 +165,8 @@ func benchmarkWorkbenchText() {
 /// Measure one edit snapshot and the next unchanged AppKit update. The
 /// v1.2.0 coordinator held view.string directly. Depending on the OS and
 /// document, TextKit may back that String with noncontiguous UTF-16.
+/// Compare only the choice of snapshot. Both paths use today's view,
+/// font handling and editor update, without laying out a visible window.
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
 func benchmarkTextKitEdit() throws {
@@ -175,7 +177,9 @@ func benchmarkTextKitEdit() throws {
     view.delegate = coordinator
     editor.view = view
     defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
-    for line in ["Please send\nthe draft.\n\n", "今天交付\n设计文稿。\n\n", "👩🏽‍💻 cafe\u{301}  提案\r\n"] {
+    for (script, line) in [("English", "Please send\nthe draft.\n\n"),
+                           ("Chinese", "今天交付\n设计文稿。\n\n"),
+                           ("Mixed", "👩🏽‍💻 cafe\u{301}  提案\r\n")] {
         let input = String(repeating: line, count: 768_000 / line.utf8.count)
         NativeTextPane(text: "", monospaced: false, editor: editor)
             .apply(to: scroll, coordinator: coordinator)
@@ -196,8 +200,8 @@ func benchmarkTextKitEdit() throws {
                 if bulk { current.append(elapsed) } else { baseline.append(elapsed) }
             }
         }
-        print("TextKit \(input.utf8.count) bytes, contiguous \(contiguous) | capture + refresh, median of 11 | "
-              + "v1.2.0 \(Double(baseline.sorted()[5]) / 1e6) ms | current \(Double(current.sorted()[5]) / 1e6) ms")
+        print("TextKit \(script) \(input.utf8.count) bytes, contiguous \(contiguous) | capture + refresh, median of 11 | "
+              + "direct \(Double(baseline.sorted()[5]) / 1e6) ms | snapshot \(Double(current.sorted()[5]) / 1e6) ms")
     }
 }
 
@@ -207,7 +211,9 @@ func benchmarkTextKitEdit() throws {
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
 func benchmarkChoosingOneEdit() async throws {
-    for line in ["Please check the draft.\n", "这是第十个例子，请仔细审阅。\n", "↳ 👩🏽‍💻 café cafe\u{301}\r\n"] {
+    for (script, line) in [("English", "Please check the draft.\n"),
+                           ("Chinese", "这是第十个例子，请仔细审阅。\n"),
+                           ("Mixed", "↳ 👩🏽‍💻 café cafe\u{301}\r\n")] {
         let text = String(repeating: line, count: 119_000 / 64 / line.utf8.count)
         let original = String(repeating: "Starts at 15:00\n" + text, count: 64)
         let revision = String(repeating: "Starts at 16:00\n" + text, count: 64)
@@ -237,7 +243,7 @@ func benchmarkChoosingOneEdit() async throws {
             }
             session.move(.next)
         }
-        print("Review \(original.utf8.count) bytes, 64 edits | TextKit update, median of 11 | "
+        print("Review \(script) \(original.utf8.count) bytes, 64 edits | TextKit update, median of 11 | "
               + "full \(Double(full.sorted()[5]) / 1e6) ms | one choice \(Double(single.sorted()[5]) / 1e6) ms")
     }
 }
