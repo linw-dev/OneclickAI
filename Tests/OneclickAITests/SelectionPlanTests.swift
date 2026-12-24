@@ -93,10 +93,23 @@ private func plan(
     var otherPath = a
     otherPath.baseURL = "https://a.invalid/e\u{301}"
     #expect(a.baseURL == otherPath.baseURL && a != otherPath)
+    let composed = "café", decomposed = "cafe\u{301}"
     var model = a
-    model.model = "café"
+    model.model = composed
     var otherModel = model
-    otherModel.model = "cafe\u{301}"
+    otherModel.model = decomposed
+    var custom = a
+    let parameter = AIModelParameterDefinition(key: composed, valueType: .string, stringValue: composed)
+    custom.modelParameters = [parameter]
+    var otherKey = custom, otherValue = custom
+    otherKey.modelParameters[0].key = decomposed
+    otherValue.modelParameters[0].stringValue = decomposed
+    var agent = AIAgent.defaults[0]
+    agent.systemPrompt = composed
+    agent.serviceBindings = [.init(serviceID: custom.id, parameterOverrides: [.fromDefinition(parameter)])]
+    var otherPrompt = agent, otherOverride = agent
+    otherPrompt.systemPrompt = decomposed
+    otherOverride.serviceBindings[0].parameterOverrides[0].stringValue = decomposed
     let original = plan([a, b])
     var workflow = CustomWorkflow(name: "Test", endpointURL: a.baseURL)
     let before = SelectionPlan(action: .workflow(workflow, .showFloatingPanel), autoSelection: .currentLine)
@@ -110,6 +123,9 @@ private func plan(
     let changes: [(SelectionPlan, SelectionPlan?)] = [
         (original, nil), (original, plan([a])), (original, plan([b, a])), (original, plan([otherPath, b])),
         (plan([model]), plan([otherModel])), (before, rewritten),
+        (plan([custom]), plan([otherKey])), (plan([custom]), plan([otherValue])),
+        (plan([custom], agent: agent), plan([custom], agent: otherPrompt)),
+        (plan([custom], agent: agent), plan([custom], agent: otherOverride)),
         (original, plan([a, b], mode: .replaceSelection)), (original, plan([a, b], compare: true)),
         (original, .init(action: original.action, autoSelection: .currentParagraph)),
         (before, expanded), (expanded, redirected), (expanded, nil)

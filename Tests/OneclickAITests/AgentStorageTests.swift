@@ -59,6 +59,46 @@ import Testing
 }
 
 @MainActor
+@Test func exactAgentParametersSurviveRestartAndKeepTheOriginalStringFormat() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    let before = "café", after = "cafe\u{301}"
+    let registry = fixture.registry()
+    var service = try #require(registry.services.first)
+    let parameter = AIModelParameterDefinition(key: before, valueType: .string, stringValue: before)
+    service.modelParameters = [parameter]
+    registry.update(service)
+    var agent = AIAgent.defaults[0]
+    agent.systemPrompt = before
+    agent.serviceBindings = [.init(serviceID: service.id, parameterOverrides: [.fromDefinition(parameter)])]
+    let manager = AIAgentManager(store: fixture.store)
+    manager.update(agent)
+
+    service.modelParameters[0].key = after
+    registry.update(service)
+    #expect(registry.services.first?.modelParameters.first?.key.utf8.elementsEqual(after.utf8) == true)
+    service.modelParameters[0].stringValue = after
+    registry.update(service)
+    agent.systemPrompt = after
+    manager.update(agent)
+    #expect(manager.agents.first?.systemPrompt.utf8.elementsEqual(after.utf8) == true)
+    agent.serviceBindings[0].parameterOverrides[0].stringValue = after
+    manager.update(agent)
+
+    let saved = try #require(fixture.registry().services.first?.modelParameters.first)
+    let restored = try #require(AIAgentManager(store: fixture.store).agents.first)
+    let override = try #require(restored.serviceBindings.first?.parameterOverrides.first)
+    struct Legacy: Decodable { let key: String?, stringValue: String }
+    let definition = try JSONDecoder().decode(Legacy.self, from: JSONEncoder().encode(saved))
+    let value = try JSONDecoder().decode(Legacy.self, from: JSONEncoder().encode(override))
+    #expect(definition.key?.utf8.elementsEqual(after.utf8) == true)
+    #expect(definition.stringValue.utf8.elementsEqual(after.utf8))
+    #expect(value.stringValue.utf8.elementsEqual(after.utf8))
+    #expect(restored.systemPrompt.utf8.elementsEqual(after.utf8))
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@MainActor
 @Test func damagedAgentSettingsNeverCreateUnrestrictedDefaultsOrOverwriteData() throws {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }

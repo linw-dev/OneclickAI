@@ -24,13 +24,13 @@ enum AIModelParameterValueType: String, Codable, CaseIterable, Identifiable, Sen
 
 struct AIModelParameterDefinition: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
-    var key: String
+    @RequestString var key: String
     var displayName: String
     var valueType: AIModelParameterValueType
     var defaultEnabled: Bool
     var doubleValue: Double
     var integerValue: Int
-    var stringValue: String
+    @RequestString var stringValue: String
     var boolValue: Bool
 
     init(

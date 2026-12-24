@@ -3,7 +3,7 @@ import Foundation
 struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var name: String
-    var systemPrompt: String
+    @RequestString var systemPrompt: String
     var temperatureEnabled: Bool
     var temperature: Double
     var maxTokensEnabled: Bool
@@ -249,7 +249,7 @@ struct AgentServiceParameterOverride: Identifiable, Codable, Hashable, Sendable 
     var isEnabled: Bool
     var doubleValue: Double
     var integerValue: Int
-    var stringValue: String
+    @RequestString var stringValue: String
     var boolValue: Bool
 
     init(
