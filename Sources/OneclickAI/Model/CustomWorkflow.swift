@@ -72,19 +72,19 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        id = try container.decode(.id, defaultIfMissing: UUID())
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
-        endpointURL = try container.decodeIfPresent(String.self, forKey: .endpointURL) ?? ""
-        httpMethod = try container.decodeIfPresent(CustomWorkflowHTTPMethod.self, forKey: .httpMethod) ?? .post
-        requestBodyMode = try container.decodeIfPresent(CustomWorkflowRequestBodyMode.self, forKey: .requestBodyMode) ?? .json
-        responseBodyMode = try container.decodeIfPresent(CustomWorkflowResponseBodyMode.self, forKey: .responseBodyMode) ?? .json
-        responseTextExtractionMode = try container.decodeIfPresent(CustomWorkflowTextExtractionMode.self, forKey: .responseTextExtractionMode) ?? .fullText
-        allowsInsecureTLS = try container.decodeIfPresent(Bool.self, forKey: .allowsInsecureTLS) ?? false
-        customHeaders = try container.decodeIfPresent([CustomWorkflowHeader].self, forKey: .customHeaders) ?? []
-        requestBodyTemplate = try container.decodeIfPresent(String.self, forKey: .requestBodyTemplate) ?? CustomWorkflow.defaultBodyTemplate
-        responseDisplayPath = try container.decodeIfPresent(String.self, forKey: .responseDisplayPath) ?? ""
-        responseApplyPath = try container.decodeIfPresent(String.self, forKey: .responseApplyPath) ?? ""
-        responseErrorPath = try container.decodeIfPresent(String.self, forKey: .responseErrorPath) ?? ""
+        endpointURL = try container.decode(.endpointURL, defaultIfMissing: "")
+        httpMethod = try container.decode(.httpMethod, defaultIfMissing: .post)
+        requestBodyMode = try container.decode(.requestBodyMode, defaultIfMissing: .json)
+        responseBodyMode = try container.decode(.responseBodyMode, defaultIfMissing: .json)
+        responseTextExtractionMode = try container.decode(.responseTextExtractionMode, defaultIfMissing: .fullText)
+        allowsInsecureTLS = try container.decode(.allowsInsecureTLS, defaultIfMissing: false)
+        customHeaders = try container.decode(.customHeaders, defaultIfMissing: [])
+        requestBodyTemplate = try container.decode(.requestBodyTemplate, defaultIfMissing: Self.defaultBodyTemplate)
+        responseDisplayPath = try container.decode(.responseDisplayPath, defaultIfMissing: "")
+        responseApplyPath = try container.decode(.responseApplyPath, defaultIfMissing: "")
+        responseErrorPath = try container.decode(.responseErrorPath, defaultIfMissing: "")
 
         if customHeaders.isEmpty {
             let legacyHeaderName = try container.decodeIfPresent(String.self, forKey: .apiKeyHeaderName)?

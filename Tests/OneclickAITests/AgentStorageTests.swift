@@ -99,6 +99,77 @@ import Testing
 }
 
 @MainActor
+@Test func malformedAllowListsAndNullRequestFieldsPreserveTheEntireArchive() throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    func archive<T: Encodable>(_ first: T, _ second: T, replacing key: String, with value: Any) throws -> Data {
+        let data = try JSONEncoder().encode([first, second])
+        var rows = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        rows[0][key] = value
+        return try JSONSerialization.data(withJSONObject: rows)
+    }
+
+    let agents = AIAgent.defaults
+    var sibling = agents[1]
+    sibling.name = "Edited sibling"
+    let damagedLists: [Any] = [NSNull(), ["unreadable"], [UUID().uuidString, "unreadable"], ["future": true]]
+    for key in ["allowedServiceIDs", "serviceBindings", "temperatureEnabled", "maxTokensEnabled"] {
+        for value in (key == "allowedServiceIDs" ? damagedLists : [NSNull()]) {
+            let data = try archive(agents[0], agents[1], replacing: key, with: value)
+            fixture.defaults.set(data, forKey: PreferenceKeys.agents)
+            let manager = AIAgentManager(store: fixture.store)
+            #expect(manager.isDamaged && manager.agents.isEmpty, "\(key)")
+            manager.update(sibling)
+            manager.retryLoading()
+            #expect(manager.isDamaged && manager.agents.isEmpty, "\(key)")
+            #expect(fixture.defaults.data(forKey: PreferenceKeys.agents) == data, "\(key)")
+        }
+    }
+
+    let provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    let providers = try archive(provider, .preset(kind: .openAI, priority: 1), replacing: "modelParameters", with: NSNull())
+    fixture.defaults.set(providers, forKey: PreferenceKeys.serviceConfigs)
+    let registry = fixture.registry()
+    #expect(registry.isDamaged && registry.enabledServices.isEmpty)
+    registry.setEnabled(true, for: provider.id)
+    #expect(fixture.defaults.data(forKey: PreferenceKeys.serviceConfigs) == providers)
+
+    let workflow = CustomWorkflow(name: "PATCH", endpointURL: "https://workflow.invalid", httpMethod: .patch)
+    for key in ["id", "endpointURL", "httpMethod", "requestBodyMode", "responseBodyMode",
+                "responseTextExtractionMode", "allowsInsecureTLS", "customHeaders", "requestBodyTemplate",
+                "responseDisplayPath", "responseApplyPath", "responseErrorPath"] {
+        let data = try archive(workflow, CustomWorkflow(name: "Other"), replacing: key, with: NSNull())
+        fixture.defaults.set(data, forKey: PreferenceKeys.customWorkflows)
+        let manager = fixture.manager()
+        #expect(manager.isDamaged && !manager.canEdit && manager.workflows.isEmpty, "\(key)")
+        manager.upsert(CustomWorkflow(name: "Ignored"))
+        #expect(fixture.defaults.data(forKey: PreferenceKeys.customWorkflows) == data, "\(key)")
+    }
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@Test func missingLegacyFieldsAndOptionalCredentialsRemainReadable() throws {
+    let workflow = try JSONDecoder().decode(CustomWorkflow.self, from: Data(#"{"apiKey":null}"#.utf8))
+    #expect(workflow.httpMethod == .post && workflow.customHeaders.isEmpty && !workflow.allowsInsecureTLS)
+    #expect(workflow.requestBodyTemplate == CustomWorkflow.defaultBodyTemplate)
+    let header = CustomWorkflowHeader(name: "X-Optional")
+    let encoded = try JSONEncoder().encode(header)
+    var fields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    fields["credential"] = NSNull()
+    let restored = try JSONDecoder().decode(CustomWorkflowHeader.self, from: JSONSerialization.data(withJSONObject: fields))
+    #expect(restored.credential == nil && restored == header)
+
+    let agent = try JSONEncoder().encode(AIAgent.defaults[0])
+    var row = try #require(JSONSerialization.jsonObject(with: agent) as? [String: Any])
+    for key in ["serviceBindings", "excludedServiceIDs", "allowedServiceIDs", "temperatureEnabled", "maxTokensEnabled"] {
+        row.removeValue(forKey: key)
+    }
+    let legacy = try JSONDecoder().decode(AIAgent.self, from: JSONSerialization.data(withJSONObject: row))
+    #expect(legacy.temperatureEnabled && legacy.maxTokensEnabled && legacy.serviceBindings.isEmpty)
+    #expect(legacy.isServiceIncluded(UUID()))
+}
+
+@MainActor
 @Test func damagedAgentSettingsNeverCreateUnrestrictedDefaultsOrOverwriteData() throws {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }

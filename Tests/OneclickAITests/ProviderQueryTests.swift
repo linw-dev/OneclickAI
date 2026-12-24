@@ -188,7 +188,10 @@ func comparisonLimitsConcurrencyAndKeepsPriorityOrder(configured: Int) async thr
     #expect(json["allowedServiceIDs"] == nil)
     json["allowedServiceIDs"] = ["unreadable identifier"]
     let damaged = try JSONSerialization.data(withJSONObject: json)
-    let restricted = try JSONDecoder().decode(AIAgent.self, from: damaged)
+    #expect(throws: DecodingError.self) { try JSONDecoder().decode(AIAgent.self, from: damaged) }
+    json["allowedServiceIDs"] = [String]()
+    let empty = try JSONSerialization.data(withJSONObject: json)
+    let restricted = try JSONDecoder().decode(AIAgent.self, from: empty)
     #expect(all.allSatisfy { !restricted.isServiceIncluded($0.id) })
 }
 

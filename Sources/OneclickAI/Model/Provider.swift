@@ -211,7 +211,7 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
         streamResponses = try container.decode(Bool.self, forKey: .streamResponses)
         apiKeyHeaderName = try container.decode(String.self, forKey: .apiKeyHeaderName)
         apiKeyPrefix = try container.decode(String.self, forKey: .apiKeyPrefix)
-        modelParameters = try container.decodeIfPresent([AIModelParameterDefinition].self, forKey: .modelParameters) ?? AIModelParameterDefinition.defaultTemplates()
+        modelParameters = try container.decode(.modelParameters, defaultIfMissing: AIModelParameterDefinition.defaultTemplates())
         guard Set(modelParameters.map(\.id)).count == modelParameters.count else {
             throw DecodingError.dataCorruptedError(forKey: .modelParameters, in: container,
                                                   debugDescription: "Duplicate model parameter ID")

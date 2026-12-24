@@ -1,5 +1,13 @@
 import Foundation
 
+extension KeyedDecodingContainer {
+    /// Older preferences may predate a field. An explicit null in a required
+    /// request setting is damage, and must not silently change the request.
+    func decode<T: Decodable>(_ key: Key, defaultIfMissing fallback: @autoclosure () -> T) throws -> T {
+        contains(key) ? try decode(T.self, forKey: key) : fallback()
+    }
+}
+
 enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case workbench
     case general

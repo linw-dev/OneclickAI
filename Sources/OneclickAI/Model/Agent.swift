@@ -65,11 +65,11 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         systemPrompt = try container.decode(String.self, forKey: .systemPrompt)
-        temperatureEnabled = try container.decodeIfPresent(Bool.self, forKey: .temperatureEnabled) ?? true
+        temperatureEnabled = try container.decode(.temperatureEnabled, defaultIfMissing: true)
         temperature = try container.decode(Double.self, forKey: .temperature)
-        maxTokensEnabled = try container.decodeIfPresent(Bool.self, forKey: .maxTokensEnabled) ?? true
+        maxTokensEnabled = try container.decode(.maxTokensEnabled, defaultIfMissing: true)
         maxTokens = try container.decode(Int.self, forKey: .maxTokens)
-        serviceBindings = try container.decodeIfPresent([AgentServiceBinding].self, forKey: .serviceBindings) ?? []
+        serviceBindings = try container.decode(.serviceBindings, defaultIfMissing: [])
         for binding in serviceBindings {
             let overrides = binding.parameterOverrides
             guard Set(overrides.map(\.parameterID)).count == overrides.count else {
@@ -77,18 +77,14 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
                                                       debugDescription: "Duplicate parameter override ID")
             }
         }
-        // A missing field belongs to the legacy format. A present but
-        // unreadable restriction must never silently enable every provider.
-        excludedServiceIDs = container.contains(.excludedServiceIDs)
-            ? try container.decode([UUID].self, forKey: .excludedServiceIDs) : []
+        excludedServiceIDs = try container.decode(.excludedServiceIDs, defaultIfMissing: [])
         iconText = Self.sanitizedIconText(try container.decodeIfPresent(String.self, forKey: .iconText) ?? "")
         iconImagePNGData = try container.decodeIfPresent(Data.self, forKey: .iconImagePNGData)
-        // A damaged or explicitly empty restriction must never enable every provider.
-        if container.contains(.allowedServiceIDs) {
-            allowedServiceIDs = (try? container.decode([UUID].self, forKey: .allowedServiceIDs)) ?? []
-        } else {
-            allowedServiceIDs = nil
-        }
+        // Replacing a damaged list with [] blocked requests but erased the
+        // original restriction on the next edit to any agent. Reject the
+        // archive instead. Only an absent key denotes the legacy policy.
+        allowedServiceIDs = container.contains(.allowedServiceIDs)
+            ? try container.decode([UUID].self, forKey: .allowedServiceIDs) : nil
         usesLegacyServiceBindingSelectionModel = !container.contains(.excludedServiceIDs) &&
             allowedServiceIDs == nil && !serviceBindings.isEmpty
     }
