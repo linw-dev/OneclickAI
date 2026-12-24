@@ -1,8 +1,9 @@
 import AppKit
 import Carbon.HIToolbox
 
+@MainActor
 struct PasteboardSnapshot {
-    var items: [[NSPasteboard.PasteboardType: Data]]
+    fileprivate let items: [NSPasteboardItem]
     let changeCount: Int
 }
 
@@ -17,6 +18,9 @@ final class PasteboardManager {
 
     var changeCount: Int { pasteboard.changeCount }
 
+    private static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    private static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+
     @discardableResult
     func copy(_ text: String) -> Bool {
         guard !text.isEmpty else { return false }
@@ -24,70 +28,99 @@ final class PasteboardManager {
         return pasteboard.setString(text, forType: .string)
     }
 
-    /// Don't disturb promised, concealed, or very large items that cannot be restored reliably.
+    /// Never treat an unreadable pasteboard as empty. Check every item's
+    /// markers before requesting data, including lazy representations.
     func capture() -> PasteboardSnapshot? {
+        #if compiler(>=6.1)
+        if #available(macOS 15.4, *), pasteboard.accessBehavior == .alwaysDeny { return nil }
+        #endif
         let initial = changeCount
-        var items = [[NSPasteboard.PasteboardType: Data]]()
+        guard let contents = pasteboard.pasteboardItems,
+              contents.allSatisfy({ Self.canUse($0) }) else { return nil }
+        var items = [NSPasteboardItem]()
         var remaining = 16 * 1_024 * 1_024
-        for item in pasteboard.pasteboardItems ?? [] {
-            guard !item.types.contains(.init("org.nspasteboard.ConcealedType")) else { return nil }
-            var data = [NSPasteboard.PasteboardType: Data]()
+        for item in contents {
+            // Readers may prefer the first supported type. Build a new item
+            // in the original order before disturbing the clipboard.
+            let copy = NSPasteboardItem()
             for type in item.types {
-                guard let payload = item.data(forType: type), payload.count <= remaining else { return nil }
+                guard let payload = item.data(forType: type), payload.count <= remaining,
+                      copy.setData(payload, forType: type) else { return nil }
                 remaining -= payload.count
-                data[type] = payload
             }
-            items.append(data)
+            items.append(copy)
         }
         guard changeCount == initial else { return nil }
         return PasteboardSnapshot(items: items, changeCount: initial)
     }
 
+    private static func canUse(_ item: NSPasteboardItem) -> Bool {
+        let types = item.types
+        return !types.isEmpty && !types.contains(concealed) && !types.contains(transient)
+    }
+
     func writeTemporary(_ string: String, replacing snapshot: PasteboardSnapshot) -> Int? {
         let item = NSPasteboardItem()
         guard item.setString(string, forType: .string),
-              item.setData(Data(), forType: .init("org.nspasteboard.TransientType")),
+              item.setData(Data(), forType: Self.transient),
               changeCount == snapshot.changeCount else { return nil }
-        let cleared = pasteboard.clearContents()
+        let cleared = pasteboard.prepareForNewContents(with: .currentHostOnly)
         guard pasteboard.writeObjects([item]) else {
             restore(snapshot, ifUnchangedSince: cleared)
             return nil
         }
-        return changeCount
+        return changeCount == cleared ? cleared : nil
     }
 
     @discardableResult
     func restore(_ snapshot: PasteboardSnapshot, ifUnchangedSince expectedChangeCount: Int) -> Bool {
-        let restored = snapshot.items.map { payloads in
-            let item = NSPasteboardItem()
-            for (type, data) in payloads { item.setData(data, forType: type) }
-            return item
-        }
         guard changeCount == expectedChangeCount else { return false }
-        pasteboard.clearContents()
-        return restored.isEmpty || pasteboard.writeObjects(restored)
+        pasteboard.prepareForNewContents(with: .currentHostOnly)
+        return snapshot.items.isEmpty || pasteboard.writeObjects(snapshot.items)
     }
 
-    func copySelection(in application: FrontmostApplicationInfo) async -> String? {
+    func copySelection(in application: FrontmostApplicationInfo, expectedLength: Int?) async -> String? {
         guard let original = capture(), sendCommand(kVK_ANSI_C, to: application) else { return nil }
         let deadline = ContinuousClock.now + .milliseconds(250)
         while changeCount == original.changeCount, ContinuousClock.now < deadline {
             do { try await Task.sleep(for: .milliseconds(8)) } catch { return nil }
         }
+        guard !Task.isCancelled, FrontmostApplication.isCurrent(application) else { return nil }
+        return consumeSelection(replacing: original, expectedLength: expectedLength)
+    }
+
+    /// A change alone doesn't prove it was our copy command. Leave ambiguous
+    /// writes intact and keep their contents out of subsequent requests.
+    func consumeSelection(replacing original: PasteboardSnapshot, expectedLength: Int?) -> String? {
         let copiedAt = changeCount
-        guard copiedAt != original.changeCount, FrontmostApplication.isCurrent(application) else { return nil }
-        let copied = pasteboard.string(forType: .string)
-        guard restore(original, ifUnchangedSince: copiedAt) else { return nil }
+        guard copiedAt == original.changeCount &+ 1,
+              let items = pasteboard.pasteboardItems, items.count == 1, Self.canUse(items[0]),
+              let copied = items[0].string(forType: .string), !copied.isEmpty,
+              expectedLength == nil || copied.utf16.count == expectedLength,
+              restore(original, ifUnchangedSince: copiedAt) else { return nil }
         return copied
     }
 
     func paste(_ replacement: String, replacing original: PasteboardSnapshot, in application: FrontmostApplicationInfo) async -> Bool {
-        guard let temporary = writeTemporary(replacement, replacing: original) else { return false }
-        defer { restore(original, ifUnchangedSince: temporary) }
-        guard sendCommand(kVK_ANSI_V, to: application) else { return false }
-        // Paste is asynchronous. Keep the temporary item alive while the target reads it.
-        try? await Task.sleep(for: .milliseconds(250))
-        return changeCount == temporary
+        await paste(replacement, replacing: original) {
+            sendCommand(kVK_ANSI_V, to: application)
+        }
+    }
+
+    func paste(_ replacement: String, replacing original: PasteboardSnapshot, send: () -> Bool) async -> Bool {
+        guard !Task.isCancelled, let temporary = writeTemporary(replacement, replacing: original) else { return false }
+        guard !Task.isCancelled, changeCount == temporary, send() else {
+            restore(original, ifUnchangedSince: temporary)
+            return false
+        }
+        // A posted paste can't be recalled. Even if our task is cancelled, do
+        // not restore unrelated data while the target may still be reading.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) {
+                continuation.resume()
+            }
+        }
+        return restore(original, ifUnchangedSince: temporary)
     }
 
     private func sendCommand(_ key: Int, to application: FrontmostApplicationInfo) -> Bool {

@@ -77,7 +77,7 @@ final class AccessibilityHelper: ObservableObject {
         // A known empty range is a caret. Some IDEs copy a whole line when ⌘C
         // is pressed there, even with automatic selection disabled.
         if selected == nil, range?.length != 0 {
-            selected = await pasteboardManager.copySelection(in: application)
+            selected = await pasteboardManager.copySelection(in: application, expectedLength: range?.length)
         }
         guard let selected, !selected.isEmpty, !Task.isCancelled, FrontmostApplication.isCurrent(application) else { return nil }
         var selectionBounds: CGRect?
