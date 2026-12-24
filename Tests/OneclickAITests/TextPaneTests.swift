@@ -397,3 +397,40 @@ import Testing
         update(session)
     }
 }
+
+@MainActor
+@Test func reviewRevealsTheLatestDeletionAfterJoiningAWindow() async throws {
+    let middle = String(repeating: "Keep 👩🏽‍💻 here.\n", count: 60)
+    let found = try await DraftReview.compare("Before.\n" + middle + "End REMOVE", "After.\n" + middle + "End")
+    var session = DraftReviewSession(try #require(found))
+    try #require(session.preview.ranges.count == 2 && session.preview.ranges[1].length == 0)
+    let scroll = NativeTextPane.makeScrollView()
+    scroll.frame = NSRect(x: 0, y: 0, width: 360, height: 190)
+    let view = try #require(scroll.documentView as? NSTextView)
+    let coordinator = ReviewTextPane.Coordinator()
+    func render() {
+        ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
+                       reveal: session.reveal, monospaced: false).apply(to: scroll, coordinator: coordinator)
+    }
+    func flush() async {
+        await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
+    }
+    render()
+    session.move(.next)
+    render()
+    await flush()
+    try #require(view.window == nil)
+    let window = NSWindow(contentRect: scroll.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = scroll
+    defer { window.close() }
+    scroll.layoutSubtreeIfNeeded()
+    await flush()
+    let caret = try #require(view.subviews.first { $0.frame.width == 2 && $0.frame.height > 0 })
+    #expect(view.visibleRect.intersects(caret.frame) && view.visibleRect.minY > 0)
+    #expect(!window.isVisible && view.string == session.preview.text)
+    session.move(.previous)
+    render()
+    await flush()
+    #expect(caret.superview == nil && view.visibleRect.minY == 0)
+}
