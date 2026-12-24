@@ -17,6 +17,7 @@ struct NativeTextPane: NSViewRepresentable {
     final class Editor {
         weak var view: NSTextView?
         fileprivate var position: ReadingPosition?
+        private var navigationRevision: UInt64 = 0
 
         // Compare removes this view. Share its immutable draft until the next
         // mount so we can verify UTF-16 ranges without keeping TextKit alive.
@@ -55,10 +56,12 @@ struct NativeTextPane: NSViewRepresentable {
             }
 
             func restore(in view: NSTextView, coordinator: Coordinator) {
+                let navigation = coordinator.editor?.navigationRevision
                 view.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
                 // The newly created view can still have zero width here.
                 DispatchQueue.main.async { [weak view, weak coordinator] in
                     guard let view, let coordinator, coordinator.editor?.view === view,
+                          coordinator.editor?.navigationRevision == navigation,
                           !view.hasMarkedText(), view.selectedRanges == ranges,
                           let current = coordinator.rendered, WorkbenchText.equal(current, text),
                           NSMaxRange(anchor) <= (view.textStorage?.length ?? 0) else { return }
@@ -97,8 +100,15 @@ struct NativeTextPane: NSViewRepresentable {
             view.window?.makeFirstResponder(view)
             guard let range, range.location != NSNotFound,
                   NSMaxRange(range) <= (view.textStorage?.length ?? 0) else { return }
+            // An explicit jump wins even when it reselects the saved range.
+            navigationRevision &+= 1
             view.setSelectedRange(range)
-            view.scrollRangeToVisible(range)
+            if range.location == 0 {
+                // The first glyph can be visible while the top inset is clipped.
+                view.scroll(.zero)
+            } else {
+                view.scrollRangeToVisible(range)
+            }
             if view.window?.isVisible == true, range.length > 0 { view.showFindIndicator(for: range) }
         }
     }

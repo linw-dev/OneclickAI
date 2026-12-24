@@ -37,6 +37,16 @@ private struct DraftPane {
         NSLocationInRange(index, visibleCharacters())
     }
 
+    func checkTopSelection(_ target: NSRange, sourceLocation: SourceLocation = #_sourceLocation) {
+        let visible = visibleCharacters()
+        let rect = view.visibleRect
+        let state = "selection \(view.selectedRange()), visible UTF-16 \(visible), viewport \(rect), " +
+            "clip \(scroll.contentView.bounds), text origin \(view.textContainerOrigin)"
+        #expect(view.selectedRange() == target, "\(state)", sourceLocation: sourceLocation)
+        #expect(NSLocationInRange(target.location, visible), "\(state)", sourceLocation: sourceLocation)
+        #expect(rect.minY == 0, "\(state)", sourceLocation: sourceLocation)
+    }
+
     func close() {
         NativeTextPane.dismantleNSView(scroll, coordinator: coordinator)
         window.contentView = nil
@@ -120,8 +130,46 @@ private struct DraftPane {
     await withCheckedContinuation { continuation in
         DispatchQueue.main.async { continuation.resume() }
     }
+    // Keep the final geometry in the failure report even on a timeout.
+    defer { second.checkTopSelection(next) }
     try await waitForAppState { second.shows(next.location) && second.view.visibleRect.minY == 0 }
-    #expect(second.view.selectedRange() == next && second.view.visibleRect.minY == 0)
+}
+
+@MainActor
+@Test func selectingAnAlreadyVisibleFirstWordRestoresTheTopInset() throws {
+    let editor = NativeTextPane.Editor()
+    let pane = try DraftPane(String(repeating: "Review this draft\n", count: 100), editor: editor)
+    defer { pane.close() }
+    let first = NSRange(location: 0, length: 6)
+    try #require(pane.shows(first.location))
+    pane.view.scroll(NSPoint(x: 0, y: 5))
+    try #require(pane.shows(first.location) && pane.view.visibleRect.minY > 0)
+    editor.focus(selecting: first)
+    pane.checkTopSelection(first)
+}
+
+@MainActor
+@Test func explicitlyReselectingTheSameRangeCancelsTheOldReadingAnchor() async throws {
+    let text = String(repeating: "Review 👩🏽‍💻\n", count: 800) + "End"
+    let editor = NativeTextPane.Editor()
+    let start = NSRange(location: 0, length: 6)
+    let end = (text as NSString).range(of: "End")
+    do {
+        let first = try DraftPane(text, editor: editor)
+        defer { first.close() }
+        first.view.setSelectedRange(start)
+        first.view.scrollRangeToVisible(end)
+        try await waitForAppState { first.shows(end.location) && !first.shows(start.location) }
+    }
+
+    let second = try DraftPane(text, editor: editor)
+    defer { second.close() }
+    try #require(second.view.selectedRange() == start)
+    editor.focus(selecting: start)
+    await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
+    }
+    second.checkTopSelection(start)
 }
 
 @MainActor
