@@ -65,19 +65,41 @@ public struct ReviewDetails: OptionSet, Sendable {
         let link = tail.prefix(while: belongs)
         guard link.utf8.count > schemeLength else { return nil }
 
-        // A single Unicode host label may use an ideographic full stop as
-        // its domain separator. Require a letter suffix and an explicit
-        // path, so a sentence or a date following a URL stays independent.
-        let end = link.endIndex
-        guard end < tail.endIndex, tail[end] == "。", !link.utf8.dropFirst(schemeLength).contains(47)
-        else { return end }
-        let host = link.dropFirst(schemeLength)
-        guard host.contains(where: { !$0.isASCII }), host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
-        else { return end }
-        let rest = tail[tail.index(after: end)...]
-        let suffix = rest.prefix(63).prefix { $0.isLetter && !$0.isNumber }
-        guard suffix.count >= 2, suffix.endIndex < tail.endIndex, tail[suffix.endIndex] == "/" else { return end }
-        return tail[suffix.endIndex...].prefix(while: belongs).endIndex
+        var end = link.endIndex
+        guard end < tail.endIndex else { return end }
+        if tail[end] == "。", !link.utf8.dropFirst(schemeLength).contains(47) {
+            // Allow ideographic full stops in a Unicode domain. Require
+            // letter labels followed by an explicit path. Do not cross a
+            // sentence after a regular dotted host or an existing path.
+            let host = link.dropFirst(schemeLength)
+            guard host.contains(where: { !$0.isASCII }), host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
+            else { return end }
+            var dot = end
+            while tail[dot] == "。" {
+                let rest = tail[tail.index(after: dot)...]
+                let label = rest.prefix(63).prefix { $0.isLetter && !$0.isNumber }
+                guard label.count >= 2, label.endIndex < tail.endIndex else { return end }
+                dot = label.endIndex
+            }
+            guard tail[dot] == "/" else { return end }
+            end = tail[dot...].prefix(while: belongs).endIndex
+        }
+        // In a path, a short full-width parenthesis followed by another
+        // path component can be part of a filename. Leave prose alone.
+        guard end < tail.endIndex, tail[end] == "（",
+              tail.utf8[..<end].dropFirst(schemeLength).contains(47) else { return end }
+        while end < tail.endIndex, tail[end] == "（" {
+            let part = tail[tail.index(after: end)...].prefix(64).prefix {
+                $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "."
+            }
+            guard !part.isEmpty, part.endIndex < tail.endIndex, tail[part.endIndex] == "）" else { break }
+            let slash = tail.index(after: part.endIndex)
+            guard slash < tail.endIndex, tail[slash] == "/" else { break }
+            let next = tail.index(after: slash)
+            guard next < tail.endIndex, belongs(tail[next]), tail[next] != "/" else { break }
+            end = tail[next...].prefix(while: belongs).endIndex
+        }
+        return end
     }
 
     /// Signed values, percentages, common dates, times and decimal numbers.

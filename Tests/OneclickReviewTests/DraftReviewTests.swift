@@ -269,3 +269,32 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
         #expect(pair.edits.dropFirst().allSatisfy { !$0.details.contains(.link) })
     }
 }
+
+@Test func reviewKeepsWholeUnicodePathsAndSeveralHostLabels() async throws {
+    for (old, new) in [
+        ("https://例子。测试。无效/手册?doc=1", "https://网址。站点。无效/指南?doc=2"),
+        ("https://a.invalid/目录（旧）/v1", "https://b.invalid/章节（新）/v2"),
+        ("HTTPS://例子。测试/报告（甲）/附录（草稿）/1", "http://网址。站点/清单（乙）/图表（复核）/2")
+    ] {
+        let value = try await review(old + "。周五见。", new + "。周六见。")
+        #expect(value.edits.map(\.details) == [[.link, .number], []])
+        #expect(value.preview(rejecting: [0]).text == old + "。周六见。")
+        #expect(value.preview(rejecting: [1]).text == new + "。周五见。")
+    }
+}
+
+@Test func reviewLeavesParentheticalProseOutOfLinks() async throws {
+    for (old, new, suffix) in [
+        ("https://a.invalid", "https://b.invalid", "（说明）/备注"),
+        ("https://a.invalid/说明", "https://b.invalid/介绍", "（草稿）"),
+        ("https://a.invalid/说明", "https://b.invalid/介绍", "（旧版）/ 备注"),
+        ("https://a.invalid/说明", "https://b.invalid/介绍", "（未闭合/附录"),
+        ("https://例子", "https://网址", "。记录。2026/11"),
+        ("https://例子", "https://网址", "。记录。第二节/草稿")
+    ] {
+        let value = try await review(old + suffix, new + suffix)
+        #expect(value.edits.map(\.original) == [Substring(old)])
+        #expect(value.edits.map(\.proposed) == [Substring(new)])
+        #expect(value.edits.map(\.details) == [.link])
+    }
+}
