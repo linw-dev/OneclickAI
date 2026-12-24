@@ -90,13 +90,13 @@ extension ReviewDetails {
         switch name {
         case "night", "week", "month", "year", "session", "item", "unit", "seat", "user", "person", "guest",
              "room", "trip", "visit", "order", "page", "request", "ride", "ticket", "class",
-             "pack", "box", "course", "lesson", "entry", "vehicle", "delivery", "transaction",
+             "parcel", "package", "shipment", "pack", "box", "course", "lesson", "entry", "vehicle", "delivery", "transaction",
              "table", "desk", "group", "participant", "account", "license", "word", "character", "token", "message",
-             "km", "mi", "kg", "GB", "MB", "L", "kWh",
+             "km", "mi", "g", "kg", "lb", "oz", "ton", "tonne", "GB", "MB", "L", "kWh",
              "夜", "晚", "周", "週", "月", "年", "次", "件", "份", "人", "位", "个", "個",
              "场", "場", "单", "單", "趟", "台", "间", "間", "节", "節", "工时", "工時",
              "桌", "组", "組", "席", "套", "辆", "輛", "箱", "户", "戶", "账号", "帳號", "账户", "帳戶", "字",
-             "公里", "千米", "公斤", "千克", "升", "度", "页", "頁", "人次", "课时", "課時": return true
+             "公里", "千米", "公斤", "千克", "克", "斤", "磅", "吨", "噸", "升", "度", "页", "頁", "人次", "课时", "課時": return true
         default: return timeUnit(name)
         }
     }

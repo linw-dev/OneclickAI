@@ -44,8 +44,26 @@ private func reviewParts(
     }
 }
 
+@Test func shippingAndWeightPricesKeepTheWholeDenominator() async throws {
+    for (old, new) in [
+        ("$6 per parcel", "$15 per order"), ("$6 per package", "$6 per shipment"),
+        ("€15/kg", "€7/lb"), ("$2/oz", "$2/g"), ("USD 40/ton", "USD 41/tonne")
+    ] {
+        try await reviewParts(["Delivery is " + old, "this week."], ["Delivery is " + new, "through Friday."],
+                              details: [.number, []])
+    }
+    for (old, new) in [
+        ("9.80 元/公斤", "6.50 元/斤"), ("9.80 元/公斤", "9.80 元/斤"),
+        ("3元／斤", "7元／磅"), ("2元/克", "7元/千克"), ("￥14/吨", "￥18/噸")
+    ] {
+        try await reviewParts(["小米 " + old + "，", "自提。"], ["小米 " + new + "，", "送货。"],
+                              details: [.number, []], separator: "")
+    }
+}
+
 @Test func anAddressOrPathAfterASlashIsNotABillingUnit() async throws {
     for (a, b) in [
+        ("parcel/fee", "package/cost"), ("shipment.csv", "order.txt"), ("lb@a.invalid", "kg@b.invalid"),
         ("token.json", "message.txt"), ("account/user", "license/team"),
         ("token@a.invalid", "message@b.invalid"), ("account+qa@a.invalid", "license+ops@b.invalid"),
         ("account_qa", "license_rare"), ("word#preview", "page#release"),
