@@ -75,3 +75,27 @@ import Testing
         #expect(DraftReviewSheet.whitespaceRun(mixed[...]) == nil)
     }
 }
+
+@MainActor
+@Test func mixedSpacingShowsTheFirstDifferentMarkEvenAfterALongIndent() async throws {
+    for (unit, count, original, proposed) in [
+        (" ", 64, "\t", "\u{a0}"),
+        (" \t", 38, "\t", " "),
+        ("\u{a0}", 10, " ", "\t"),
+        (" ", 64, "", "\t")
+    ] {
+        let common = String(repeating: unit, count: count)
+        let value = try await DraftReview.compare(common + original, common + proposed)
+        let review = try #require(value)
+        let session = DraftReviewSession(review)
+        let edit = try #require(review.edits.first)
+        let offset = session.focusOffsets[0]
+        #expect(offset == common.utf16.count)
+        let before = DraftReviewSheet.visible(edit.original, offset: offset)
+        let after = DraftReviewSheet.visible(edit.proposed, offset: offset)
+        #expect(before.prefix(16) != after.prefix(16))
+        let label = DraftReviewSheet.choiceLabel(edit)
+        #expect(label.contains(before) && label.contains(after))
+        if original.isEmpty { #expect(before.contains("64")) }
+    }
+}

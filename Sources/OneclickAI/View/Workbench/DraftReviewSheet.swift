@@ -150,17 +150,7 @@ struct DraftReviewSheet: View {
     /// The full count matters when two different runs would both truncate to
     /// the same row of dots. Keep this description out of the selectable text.
     static func whitespaceRun(_ value: Substring) -> String? {
-        guard let first = value.first, first.isWhitespace else { return nil }
-        // A uniform run matches itself shifted by one complete grapheme.
-        // Check the bytes in bulk on redraws, counting CRLF as one unit.
-        let width = first.utf8.count
-        var slice = value
-        let count: Int? = slice.withUTF8 { bytes in
-            guard bytes.count.isMultiple(of: width), let start = bytes.baseAddress,
-                  memcmp(start, start.advanced(by: width), bytes.count - width) == 0 else { return nil }
-            return bytes.count / width
-        }
-        guard let count else { return nil }
+        guard let (first, count) = DraftReviewSession.uniformSpacing(value) else { return nil }
         switch first {
         case " ": return tr("空格数 \(count)")
         case "\t": return tr("制表符数 \(count)")
@@ -261,16 +251,19 @@ struct DraftReviewSheet: View {
     /// Whitespace markers are presentation only. The clipboard always receives
     /// the exact accepted slices, including tabs and original line endings.
     static func visible(_ value: Substring, offset: Int = 0) -> String {
-        if offset > 0 {
-            let change = String.Index(utf16Offset: offset, in: value)
-            let start = value[..<change].suffix(4).startIndex
-            return "…" + visible(value[start...])
-        }
         if value.isEmpty { return "∅" }
-        let sample = value.prefix(fragmentLimit)
-        let spaces = sample.allSatisfy(\.isWhitespace)
-        if spaces, sample.count > 8, let summary = whitespaceRun(value) { return summary }
         var text = ""
+        var fragment = value
+        if offset > 0 {
+            if let run = whitespaceRun(value) { return run }
+            let change = String.Index(utf16Offset: offset, in: value)
+            let context = value.first?.isWhitespace == true ? 1 : 4
+            fragment = value[value[..<change].suffix(context).startIndex...]
+            text = "…"
+        }
+        let sample = fragment.prefix(fragmentLimit)
+        let spaces = sample.allSatisfy(\.isWhitespace)
+        if offset == 0, spaces, sample.count > 8, let summary = whitespaceRun(value) { return summary }
         for character in sample {
             if character.isWhitespace && (spaces || character != " ") { text += whitespaceMark(character) }
             else { text.append(character) }

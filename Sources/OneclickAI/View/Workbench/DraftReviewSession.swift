@@ -1,3 +1,4 @@
+import Foundation
 import OneclickReview
 
 /// A sheet owns one session. Its history holds only choices and a location,
@@ -28,12 +29,29 @@ struct DraftReviewSession {
         focus = review.edits.indices.first
     }
 
+    /// A uniform run matches itself shifted by one complete grapheme.
+    /// Check the bytes in bulk on redraws, counting CRLF as one unit.
+    static func uniformSpacing(_ value: Substring) -> (unit: Character, count: Int)? {
+        guard let first = value.first, first.isWhitespace else { return nil }
+        let width = first.utf8.count
+        var slice = value
+        return slice.withUTF8 { bytes in
+            if bytes.count == width { return (first, 1) }
+            guard bytes.count.isMultiple(of: width), let start = bytes.baseAddress,
+                  memcmp(start, start.advanced(by: width), bytes.count - width) == 0 else { return nil }
+            return (first, bytes.count / width)
+        }
+    }
+
     /// A URL or identifier can be one change even when only its tail differs.
     /// Locate the first distinct grapheme once, in the UTF-16 units TextKit uses.
-    /// Short edits and spacing runs keep their full context.
+    /// Uniform spacing uses counts. Mixed whitespace needs a shorter excerpt
+    /// since a single mark such as ⟨NBSP⟩ can take up several columns.
     static func focusOffset(_ edit: DraftReview.Edit) -> Int {
         let a = edit.original, b = edit.proposed
-        guard max(a.utf8.count, b.utf8.count) > 32, a.first?.isWhitespace == false else { return 0 }
+        let spacing = a.first?.isWhitespace == true
+        guard max(a.utf8.count, b.utf8.count) > (spacing ? 4 : 32) else { return 0 }
+        if spacing, uniformSpacing(a) != nil, uniformSpacing(b) != nil { return 0 }
         var i = a.startIndex, j = b.startIndex
         var shared = 0
         while i < a.endIndex, j < b.endIndex, a[i].utf8.elementsEqual(b[j].utf8) {
@@ -41,7 +59,7 @@ struct DraftReviewSession {
             b.formIndex(after: &j)
             shared += 1
         }
-        return shared >= 12 ? a[..<i].utf16.count : 0
+        return shared >= (spacing ? 4 : 12) ? a[..<i].utf16.count : 0
     }
 
     var canUndo: Bool { position > 0 }
