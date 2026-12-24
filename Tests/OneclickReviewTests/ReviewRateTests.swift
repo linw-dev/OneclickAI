@@ -1,0 +1,128 @@
+import Foundation
+import OneclickReview
+import Testing
+
+// Exercise the same bulk choice as the workbench, then every manual
+// combination. Keeping a price must not change the adjoining sentence.
+private func reviewParts(
+    _ old: [String], _ new: [String], details: [ReviewDetails], separator: String = " "
+) async throws {
+    for (original, proposed) in [(old, new), (new, old)] {
+        let a = original.joined(separator: separator), b = proposed.joined(separator: separator)
+        let label = Comment(rawValue: "\(a.debugDescription) → \(b.debugDescription)")
+        let result = try await DraftReview.compare(a, b)
+        let review = try #require(result)
+        try #require(review.edits.count == details.count, label)
+        #expect(review.edits.map(\.details) == details, label)
+        let marked = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+        let expected = details.indices.map { details[$0].isEmpty ? proposed[$0] : original[$0] }
+        #expect(review.preview(rejecting: marked).text.utf8.elementsEqual(expected.joined(separator: separator).utf8), label)
+        for mask in 0..<(1 << details.count) {
+            let keep = Set(details.indices.filter { mask & (1 << $0) != 0 })
+            let parts = details.indices.map { keep.contains($0) ? original[$0] : proposed[$0] }
+            let preview = review.preview(rejecting: keep)
+            #expect(preview.text.utf8.elementsEqual(parts.joined(separator: separator).utf8), label)
+            for edit in review.edits {
+                let slice = (preview.text as NSString).substring(with: preview.ranges[edit.id])
+                let choice = keep.contains(edit.id) ? edit.original : edit.proposed
+                #expect(slice.utf8.elementsEqual(choice.utf8), label)
+            }
+        }
+    }
+}
+
+@Test func billingAndEventUnitsStayWithTheValueButNotTheNextWord() async throws {
+    for (old, new) in [
+        ("￥16/人", "￥48/桌"), ("11 元／账户", "27 元／账号"), ("¥89/人", "¥720/组"),
+        ("USD 0.08 per GB", "USD 7.90 per account"), ("US$0.15/word", "US$18/page"),
+        ("€13.50/user", "€13.50/license"), ("300 件/小时", "6 件/分钟"),
+        ("42 requests/min", "2 requests/s"), ("8 scans/s", "440 scans/min"),
+        ("12°/s", "680°/min"), ("20°C/h", "68°F/min"), ("5°C/h", "5°F/min"),
+        ("16 transactions per second", "16 transactions per minute"), ("12 pt", "12 px")
+    ] {
+        try await reviewParts(["Old:", old, "today."], ["New:", new, "later."], details: [[], .number, []])
+    }
+}
+
+@Test func anAddressOrPathAfterASlashIsNotABillingUnit() async throws {
+    for (a, b) in [
+        ("token.json", "message.txt"), ("account/user", "license/team"),
+        ("token@a.invalid", "message@b.invalid"), ("account+qa@a.invalid", "license+ops@b.invalid"),
+        ("account_qa", "license_rare"), ("word#preview", "page#release"),
+        ("account?from=home", "license?from=work"), ("token-log", "message-list")
+    ] {
+        for (x, y) in [(a, b), (b, a)] {
+            for cost in ["120", "150"] {
+                let result = try await DraftReview.compare("Budget $120 / " + x, "Budget $" + cost + " / " + y)
+                let review = try #require(result)
+                let held = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+                #expect(review.preview(rejecting: held).text == "Budget $120 / " + y)
+                #expect(held.count == (cost == "120" ? 0 : 1))
+            }
+        }
+    }
+    for (old, new) in [("min.csv", "hour.tsv"), ("min/log", "hour/audit"), ("min+old", "hour+new")] {
+        let result = try await DraftReview.compare("12 requests/" + old, "24 requests/" + new)
+        let review = try #require(result)
+        let held = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+        #expect(review.preview(rejecting: held).text == "12 requests/" + new)
+    }
+}
+
+@Test func switchColumnsDoNotMoveBetweenRepeatedAmounts() async throws {
+    for (on, off) in [("ON", "OFF"), ("true", "false"), ("yes", "no"), ("enabled", "disabled"), ("开", "关")] {
+        for padding in ["", " ", "\u{a0}"] {
+            let a = padding + on + padding, b = padding + off + padding
+            try await reviewParts(["12", a, "12", b], ["24", b, "24", a],
+                                  details: [.number, [], .number, []], separator: "\t")
+            try await reviewParts([a, "12", b, "12"], [b, "24", a, "24"],
+                                  details: [[], .number, [], .number], separator: "\t")
+        }
+    }
+    try await reviewParts(["12", "true", "12 kg"], ["24", "false", "24 lb"],
+                          details: [.number, [], .number], separator: "\t")
+}
+
+@Test func sizesRemainWholeWhenAComponentOrAUnitMoves() async throws {
+    for (a, b) in [
+        ("800 X 600 pixels", "1280 X 720 pixels"), ("24 by 36 inches", "18 by 24 inches"),
+        ("90 cm × 180 cm", "95 cm × 210 cm"), ("640 × 480 px", "480 × 720 px"),
+        ("4 in by 4 in", "6 ft by 4 ft"), ("4 cm by 6 cm", "6 mm by 8 mm by 10 mm"),
+        ("4 cm x 6 cm", "4 mm x 6 mm"), ("４×６厘米", "６×８厘米"),
+        ("4\u{a0}inches\u{a0}by\u{a0}6\u{a0}inches", "6\u{a0}inches\u{a0}by\u{a0}8\u{a0}inches")
+    ] {
+        try await reviewParts([a], [b], details: [.number])
+        try await reviewParts(["Qty 4", a, "6 kg"], ["Pack 6", b, "8 lb"],
+                              details: [.number, .number, .number], separator: "\t")
+        try await reviewParts(["Size", a, "today."], ["Print", b, "later."], details: [[], .number, []])
+    }
+}
+
+@Test func sizeBoundariesLeaveOtherChoicesAvailable() async throws {
+    try await reviewParts(["4×6mm", "and", "2×3mm"], ["6×8mm", "or", "3×4mm"], details: [.number, [], .number])
+    try await reviewParts(["12", "on", "4×6 cm", "3", "no"], ["14", "off", "6×8 cm", "7", "yes"],
+                          details: [.number, [], .number, .number, []], separator: "\t")
+    try await reviewParts(["1", "ON", "4 × 6 cm", "ON", "1", "ON"],
+                          ["2", "OFF", "6 × 8 cm", "OFF", "3", "OFF"],
+                          details: [.number, [], .number, [], .number, []], separator: "\t")
+    for suffix in [" USD", " items"] {
+        let rows = (["5", "4" + suffix], ["6", "8" + suffix])
+        try await reviewParts(rows.0, rows.1, details: [.number, .number], separator: " by ")
+    }
+}
+
+@Test func aSingleWidthChangeHasTheSameRangeAcrossSparseDrafts() async throws {
+    let a = "42 cm × 35 cm × 19 cm", b = "42 cm × 31 cm × 19 cm"
+    for length in [2, 60] {
+        let pad = String(repeating: "Spacious " + String(repeating: "l", count: 63) + " \n", count: length)
+        let prefix = "📄 Cafe\u{301}\r\n"
+        let before = prefix + "From 46 " + pad + a, after = prefix + "From 18 " + pad + b
+        let result = try await DraftReview.compare(before, after)
+        let review = try #require(result)
+        #expect(review.edits.map(\.original) == ["46", a[...]])
+        #expect(review.edits.map(\.proposed) == ["18", b[...]])
+        let preview = review.preview(rejecting: [1])
+        #expect(preview.text.utf8.elementsEqual((prefix + "From 18 " + pad + a).utf8))
+        #expect(preview.ranges.last == NSRange(location: (prefix + "From 18 " + pad).utf16.count, length: a.utf16.count))
+    }
+}

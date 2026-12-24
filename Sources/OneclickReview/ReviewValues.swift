@@ -241,41 +241,72 @@ extension ReviewDetails {
         return a.startIndex
     }
 
-    // Treat “148 × 210 mm” as one size. Require a unit after the
-    // last component and plain numbers on both sides of the separator.
-    // Keep unrelated counts, products and identifiers independent.
-    private static func dimension(at component: Substring) -> String.Index? {
-        func divider(_ c: Character?) -> Bool { c == "×" || c == "x" || c == "X" }
-        func valid(_ part: Substring) -> Bool {
-            guard let first = part.first, first.isNumber, part.last?.isNumber == true else { return false }
-            return part.allSatisfy { $0.isNumber || $0 == "." || $0 == "," }
+    static func mayContainSize(_ edit: Substring, within reach: Int = 40) -> Bool {
+        let bytes = edit.base.utf8
+        let lower = bytes[..<edit.startIndex].suffix(reach).startIndex
+        let upper = bytes[edit.endIndex...].prefix(reach).endIndex
+        return hasDimensionSeparator(bytes[lower..<upper])
+    }
+
+    static func hasDimensionSeparator(_ bytes: Substring.UTF8View) -> Bool {
+        var previous: UInt8 = 0
+        for byte in bytes {
+            if byte == 0x97 && previous == 0xc3 || byte == 121 && previous == 98 { return true }
+            if byte | 32 == 120, previous == 32 || previous >= 128 || (48...57).contains(previous) { return true }
+            previous = byte
         }
-        var start = component.startIndex
-        for _ in 0..<2 {
-            let head = dropTrailingSpace(component.base[..<start])
-            guard divider(head.last) else { break }
-            let digits = dropTrailingSpace(withoutLast(head)).suffix(17)
-            let end = digits.lastIndex { !$0.isNumber && $0 != "." && $0 != "," }
-            let earlier = end.map { digits.index(after: $0) } ?? digits.startIndex
-            guard component.base[..<earlier].last.map(isWord) != true, valid(digits[earlier...]) else { return nil }
-            start = earlier
-        }
-        guard start < component.startIndex else { return nil }
-        var tail = component
-        for _ in 0..<2 {
-            guard let end = numberEnd(tail), valid(tail[..<end]) else { return nil }
-            tail = dropLeadingSpace(tail[end...])
-            if !divider(tail.first) { break }
-            tail = dropLeadingSpace(tail.dropFirst())
-        }
-        switch unitName(tail) {
-        case "mm", "cm", "m", "km", "px", "pt", "in", "ft", "毫米", "厘米", "公分", "米", "英寸", "英尺": return start
-        default: return nil
+        return false
+    }
+
+    private static func lengthUnit(_ unit: Substring) -> Bool {
+        switch unit {
+        case "mm", "cm", "m", "km", "px", "pt", "in", "ft", "毫米", "厘米", "公分", "米", "英寸", "英尺",
+             "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet", "meter", "meters",
+             "metre", "metres", "centimeter", "centimeters", "centimetre", "centimetres": return true
+        default: return false
         }
     }
 
+    // Match a 2D or 3D size with a unit on the final component,
+    // optionally repeated on every component. A count by itself or
+    // a product such as “5 × 12 USD” is not evidence of a size.
+    static func dimension(_ value: Substring) -> Range<String.Index>? {
+        var tail = value
+        var repeated: Substring?
+        var spelled = false
+        for i in 0..<3 {
+            guard let first = tail.first, first.isNumber, let end = numberEnd(tail) else { return nil }
+            let digits = tail[..<end]
+            guard digits.utf8.count <= 24, digits.last?.isNumber == true,
+                  digits.allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }) else { return nil }
+            tail = dropLeadingSpace(tail[end...])
+            var word = unitName(tail)
+            if i > 0, word.first?.isASCII == false {
+                if lengthUnit(word.prefix(2)) { word = word.prefix(2) }
+                else if word.first == "米" { word = word.prefix(1) }
+            }
+            let hasUnit = lengthUnit(word)
+            if hasUnit { tail = dropLeadingSpace(tail[word.endIndex...]) }
+            let before = hasUnit ? word.endIndex : end
+            if tail.first == "×" || tail.first == "x" || tail.first == "X" {
+                tail = dropLeadingSpace(tail.dropFirst())
+            } else if tail.startIndex > before, tail.prefix(2) == "by", space(tail.dropFirst(2).first) {
+                spelled = true
+                tail = tail.dropFirst(3)
+            } else {
+                guard i > 0, hasUnit, repeated == nil || repeated == word,
+                      unitBoundary(value[word.endIndex...]) else { return nil }
+                // “4 by 6 in April” may name a day or destination.
+                if spelled && repeated == nil && word == "in", tail.first?.isUppercase == true { return nil }
+                return value.startIndex..<word.endIndex
+            }
+            if i == 0, hasUnit { repeated = word }
+            if (hasUnit ? word : nil) != repeated { return nil }
+        }
+        return nil
+    }
+
     private enum Field {
-        case size(String.Index)
         case date(String.Index)
         case price(String.Index)
         case clock(String.Index)
@@ -332,9 +363,6 @@ extension ReviewDetails {
         }
         let time = value.base[start...]
         let nearby = time.base.utf8[..<start]
-        if nearby.suffix(5).contains(where: { $0 == 0x97 || $0 | 32 == 120 }), let size = dimension(at: time) {
-            return .size(size)
-        }
         if nearby.suffix(4).contains(47), let date = spacedDate(at: time) { return .date(date) }
         let first = time.prefix(3).prefix(while: decimal)
         if first.utf8.count == 3, space(time.base[..<start].last),
@@ -457,7 +485,7 @@ extension ReviewDetails {
     ) -> (String.Index, String.Index)? {
         guard let a = field(old), let b = field(new) else { return nil }
         switch (a, b) {
-        case let (.date(x), .date(y)), let (.price(x), .price(y)), let (.size(x), .size(y)):
+        case let (.date(x), .date(y)), let (.price(x), .price(y)):
             guard left.endIndex >= x, right.endIndex >= y else { return nil }
             return (x, y)
         case let (.clock(x), .clock(y)):

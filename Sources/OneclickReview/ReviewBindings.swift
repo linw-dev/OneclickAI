@@ -33,11 +33,35 @@ extension ReviewDetails {
     // A slash alone can separate unrelated fields. Require a recognized
     // denominator and either a currency or a matching physical unit.
     static func unitName(_ text: Substring) -> Substring {
-        let prefix = text.prefix(12)
-        if let first = prefix.first, isWord(first) { return prefix.prefix(while: isWord) }
-        let word = prefix.prefix { $0.isLetter && !isWord($0) }
+        // Stop at the first separator. Taking a fixed Character
+        // prefix can scan a large combining sequence in the next word.
+        guard let first = text.first else { return text }
+        let plain = isWord(first)
+        var end = text.startIndex
+        for _ in 0..<13 {
+            guard end < text.endIndex else { break }
+            let c = text[end]
+            guard plain ? isWord(c) : (c.isLetter && !isWord(c)) else { break }
+            text.formIndex(after: &end)
+        }
+        let word = text[..<end]
+        if plain { return word }
         if word.last == "起", billingUnit(withoutLast(word)) { return withoutLast(word) }
         return word
+    }
+
+    // A short label can also be the start of a path, email address
+    // or file name. Leave the whole name out of the unit decision.
+    static func unitBoundary(_ rest: Substring) -> Bool {
+        guard let c = rest.first else { return true }
+        if c == "/" || c == "／" {
+            return rest.dropFirst().first?.unicodeScalars.first?.properties.generalCategory == .currencySymbol
+        }
+        if isWord(c) || c == "@" || c == "\\" { return false }
+        if ".-+#?".contains(c), let next = rest.dropFirst().first {
+            return !isWord(next) && !next.isLetter && !next.isNumber
+        }
+        return true
     }
 
     private static func timeUnit(_ name: Substring) -> Bool {
@@ -48,14 +72,30 @@ extension ReviewDetails {
         }
     }
 
+    // Only countable events with an explicit time denominator.
+    // Words following a bare slash may instead name a table column.
+    private static func eventUnit(_ name: Substring) -> Bool {
+        switch name {
+        case "request", "requests", "call", "calls", "scan", "scans", "event", "events",
+             "packet", "packets", "frame", "frames", "sample", "samples", "transaction", "transactions",
+             "message", "messages", "record", "records", "query", "queries", "token", "tokens",
+             "page", "pages", "word", "words", "operation", "operations", "req", "ops",
+             "次", "件", "条", "條", "单", "單", "张", "張", "页", "頁", "字", "个", "個", "帧", "幀", "转", "轉":
+            return true
+        default: return false
+        }
+    }
+
     private static func billingUnit(_ name: Substring) -> Bool {
         switch name {
         case "night", "week", "month", "year", "session", "item", "unit", "seat", "user", "person", "guest",
              "room", "trip", "visit", "order", "page", "request", "ride", "ticket", "class",
              "pack", "box", "course", "lesson", "entry", "vehicle", "delivery", "transaction",
+             "table", "desk", "group", "participant", "account", "license", "word", "character", "token", "message",
              "km", "mi", "kg", "GB", "MB", "L", "kWh",
              "夜", "晚", "周", "週", "月", "年", "次", "件", "份", "人", "位", "个", "個",
              "场", "場", "单", "單", "趟", "台", "间", "間", "节", "節", "工时", "工時",
+             "桌", "组", "組", "席", "套", "辆", "輛", "箱", "户", "戶", "账号", "帳號", "账户", "帳戶", "字",
              "公里", "千米", "公斤", "千克", "升", "度", "页", "頁", "人次", "课时", "課時": return true
         default: return timeUnit(name)
         }
@@ -121,7 +161,7 @@ extension ReviewDetails {
             return numberEnd(word) == word.endIndex && !word.dropFirst().contains { ":：-/年月".contains($0) }
         }
         let gap = dropTrailingSpace(dropLeadingSpace(value.base[prior.endIndex..<value.startIndex]))
-        guard gap.utf8.count <= 12 else { return false }
+        guard gap.utf8.count <= 20 else { return false }
         let scale = gap.first == "\t" ? gap.drop(while: { $0 == "\t" || space($0) }) : gap
         if scale.startIndex != gap.startIndex && !quantity(prior) { return false }
         let tail = value.base[value.startIndex...]
@@ -136,7 +176,13 @@ extension ReviewDetails {
         guard let first = value.first else { return false }
         func symbol() -> Substring { tail.prefix(4).prefix(while: isWord) }
         if first == "C" || first == "F" {
-            return scale == "°" && symbol().count == 1 && prior.last?.isNumber == true
+            guard scale == "°", symbol().count == 1, prior.last?.isNumber == true else { return false }
+            let rest = tail.dropFirst()
+            if rest.first == "/" || rest.first == "／" {
+                let unit = unitName(dropLeadingSpace(rest.dropFirst()))
+                return timeUnit(unit) && unitBoundary(tail[unit.endIndex...])
+            }
+            return unitBoundary(rest)
         }
         let slash = gap.last == "/" || gap.last == "／"
         if slash || gap.hasSuffix("per") {
@@ -148,7 +194,7 @@ extension ReviewDetails {
             var digits = head[...end]
             while let c = digits.last, c == "\t" || space(c) { digits = withoutLast(digits) }
             let degrees = ((numerator == "C" || numerator == "F") && digits.last == "°")
-                || (numerator.isEmpty && (digits.last == "℃" || digits.last == "℉"))
+                || (numerator.isEmpty && (digits.last == "°" || digits.last == "℃" || digits.last == "℉"))
             let symbol = numerator.isEmpty && digits.last?.unicodeScalars.first?.properties.generalCategory == .currencySymbol
             if degrees || symbol {
                 digits = withoutLast(digits)
@@ -158,10 +204,12 @@ extension ReviewDetails {
                   digits.last?.isNumber == true else { return false }
             if head[digits.endIndex...].contains("\t"), !quantity(prior[..<digits.endIndex]) { return false }
             let unit = unitName(tail)
+            guard unitBoundary(tail[unit.endIndex...]) else { return false }
             if numerator.isEmpty && !degrees {
                 return billingUnit(unit) && (symbol || hasCurrencyPrefix(prior[..<digits.endIndex]))
             }
             if isCurrencyUnit(numerator) { return billingUnit(unit) }
+            if eventUnit(numerator) { return timeUnit(unit) }
             guard slash else { return false }
             let length = ["mm", "cm", "m", "km", "ft", "mi", "米", "千米", "公里"].contains(numerator)
             if unit == "s²" || unit == "h²" { return degrees || length }

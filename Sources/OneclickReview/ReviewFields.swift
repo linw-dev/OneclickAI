@@ -17,6 +17,10 @@ enum ReviewFields {
         coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair]
     ) throws -> [Pair] {
         let limit = min(before.count, after.count)
+        if !coarse, limit > 1, max(before.count, after.count) <= DraftReview.groupLimit * 2,
+           let gaps = sizeBoundaries(a, b, before, after, matches: &matches) {
+            return gaps
+        }
         if !coarse, limit > 1,
            let first = (0..<limit).first(where: { before[$0].id != after[$0].id }) {
             var shared = 0
@@ -360,6 +364,73 @@ enum ReviewFields {
         }
     }
 
+    // A height can become a width, or recur in an adjacent column.
+    // Fix the two ends of each explicitly labeled size before allowing
+    // token matches. Only do so when both drafts agree on the order
+    // of sizes and row or column breaks.
+    private static func sizeBoundaries(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
+        matches: inout [(Int, Int)]
+    ) -> [Pair]? {
+        guard ReviewDetails.hasDimensionSeparator(a.utf8) else { return nil }
+        struct Point {
+            let gap: Range<String.Index>
+            let column: Int?
+            let inside: Bool
+        }
+        func points(_ text: Substring, _ tokens: [Token]) -> [Point] {
+            var marks = [Point]()
+            var resume = text.startIndex
+            for i in tokens.indices {
+                let start = tokens[i].range.lowerBound
+                if start < resume { continue }
+                if i > 0 {
+                    let gap = tokens[i - 1].range.upperBound..<start
+                    if text[gap].contains(where: delimiter) {
+                        marks.append(Point(gap: gap, column: i, inside: false))
+                    }
+                }
+                guard number(text, tokens[i]), text.base[..<start].last.map(ReviewDetails.isWord) != true,
+                      let size = ReviewDetails.dimension(text[start...]) else { continue }
+                resume = size.upperBound
+                marks.append(Point(gap: start..<start, column: nil, inside: true))
+                marks.append(Point(gap: resume..<resume, column: nil, inside: false))
+            }
+            return marks
+        }
+        let old = points(a, before)
+        guard old.contains(where: \.inside) else { return nil }
+        let new = points(b, after)
+        guard old.count == new.count else { return nil }
+        var changed = false
+        var cuts = [Pair]()
+        var inside = [false]
+        for (x, y) in zip(old, new) {
+            guard x.inside == y.inside, a[x.gap].utf8.elementsEqual(b[y.gap].utf8) else { return nil }
+            if let i = x.column, let j = y.column,
+               !a[x.gap].contains(where: \.isNewline) &&
+                !(betweenValues(i, in: a, tokens: before) && betweenValues(j, in: b, tokens: after)) {
+                continue
+            }
+            if inside.last == true, let (l, r) = cuts.last,
+               !a[l.upperBound..<x.gap.lowerBound].utf8.elementsEqual(b[r.upperBound..<y.gap.lowerBound].utf8) {
+                changed = true
+            }
+            cuts.append((x.gap, y.gap))
+            inside.append(x.inside)
+        }
+        guard changed else { return nil }
+        // Both token indices increase, so each cut is visited at
+        // most once on either side. Never anchor inside a size.
+        var left = 0, right = 0
+        matches.removeAll { l, r in
+            while left < cuts.count && before[l].range.lowerBound >= cuts[left].0.upperBound { left += 1 }
+            while right < cuts.count && after[r].range.lowerBound >= cuts[right].1.upperBound { right += 1 }
+            return inside[left] || left != right
+        }
+        return cuts
+    }
+
     /// With a column of measurements, “100 毫升” and “0.1 公升”
     /// need not have the same token count as the following row.
     /// A shared unit must not pull a number into an adjacent reading.
@@ -561,6 +632,20 @@ enum ReviewFields {
             let label = next.prefix { !$0.isWhitespace }
             return !timeLabel(label) || clock(ReviewDetails.dropLeadingSpace(next[label.endIndex...]))
         }
+        // An explicit switch state next to a numeric column is a
+        // separate field. Continue treating “12<TAB>kg” as one value.
+        func state(_ field: Substring) -> Bool {
+            var cell = field
+            while ReviewDetails.space(cell.first) { cell = cell.dropFirst() }
+            while ReviewDetails.space(cell.last) { cell = ReviewDetails.withoutLast(cell) }
+            guard cell.utf8.count <= 8 else { return false }
+            switch cell.lowercased() {
+            case "on", "off", "yes", "no", "true", "false", "enabled", "disabled", "开", "关", "開", "關", "是", "否":
+                return true
+            default: return false
+            }
+        }
+        if first.contains(.number) && state(next) || second.contains(.number) && state(field) { return true }
         if first.isEmpty || second.isEmpty { return first.isEmpty == second.isEmpty }
         func startsAmount(_ t: Substring) -> Bool {
             let sign = t.first == "-" || t.first == "+" || t.first == "−"

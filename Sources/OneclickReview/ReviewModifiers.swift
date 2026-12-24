@@ -50,7 +50,9 @@ extension ReviewDetails {
         while i < edits.count {
             defer { i += 1 }
             let first = edits[i]
-            guard first.2.isEmpty, let (x, y) = labeledChange(a[first.0], b[first.1]),
+            let numeric = first.2 == .number
+            guard first.2.isEmpty || numeric,
+                  let (x, y) = labeledChange(a[first.0], b[first.1], numeric: numeric),
                   i == 0 || (x.lowerBound >= edits[i - 1].0.upperBound && y.lowerBound >= edits[i - 1].1.upperBound)
             else { continue }
 
@@ -69,6 +71,9 @@ extension ReviewDetails {
             guard j + 1 == edits.count ||
                     (x.upperBound <= edits[j + 1].0.lowerBound && y.upperBound <= edits[j + 1].1.lowerBound)
             else { continue }
+            if numeric && i == j && x.upperBound >= first.0.upperBound && y.upperBound >= first.1.upperBound {
+                continue
+            }
             let last = edits[j]
             let startA = min(x.lowerBound, first.0.lowerBound), startB = min(y.lowerBound, first.1.lowerBound)
             let endA = max(x.upperBound, last.0.upperBound), endB = max(y.upperBound, last.1.upperBound)
@@ -141,16 +146,75 @@ extension ReviewDetails {
             }
             return false
         }
-        return possible(bytes[..<edit.startIndex].suffix(16).reversed()) || possible(bytes[edit.endIndex...].prefix(8))
+        return possible(bytes[..<edit.startIndex].suffix(22).reversed()) || possible(bytes[edit.endIndex...].prefix(8))
     }
 
-    private static func labeledChange(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
-        guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first, !first.isWhitespace,
-              nearDigits(a), let left = Window(a), let right = Window(b),
-              let (x, y) = labels(left.local, right.local),
+    // A shared width, height or unit can move within an aligned size.
+    // Look up the whole figure before treating its pieces as separate
+    // measurements. The window already bounds all of this work.
+    private static func changedSize(_ edit: Substring) -> Range<String.Index>? {
+        let text = edit.base
+        let position = edit.startIndex
+        var count = 0
+        let left = text[..<position].suffix(60)
+        for i in text[left.startIndex...].indices {
+            if i > position { break }
+            guard text[i].isNumber else { continue }
+            if let last = text[..<i].last, isWord(last) || "./-".contains(last) { continue }
+            count += 1
+            if count > 8 { return nil }
+            if let size = dimension(text[i...]), size.upperBound > position {
+                return size
+            }
+        }
+        return nil
+    }
+
+    private static func labeledChange(_ a: Substring, _ b: Substring, numeric: Bool) -> ReviewFields.Pair? {
+        guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first, !first.isWhitespace else { return nil }
+        if !numeric && !nearDigits(a) { return nil }
+        let size = mayContainSize(a)
+        if numeric, size, let range = dimension(a), range.upperBound == a.endIndex,
+           let other = dimension(b), other.upperBound == b.endIndex { return nil }
+        if numeric && !size {
+            // Most plain digit replacements have no unit or other word.
+            guard a.utf8.contains(where: { $0 == 32 || $0 >= 128 || $0 == 47 }) ||
+                  b.utf8.contains(where: { $0 == 32 || $0 >= 128 || $0 == 47 }) ||
+                  a.base.utf8[a.endIndex...].prefix(18).contains(where: { $0 == 47 || $0 == 0xef || $0 == 112 }) else { return nil }
+        }
+        guard let left = Window(a), let right = Window(b) else { return nil }
+        func pair() -> ReviewFields.Pair? {
+            if size, let x = changedSize(left.local), let y = changedSize(right.local),
+               !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
+            return numeric ? changedAmounts(left.local, right.local) : labels(left.local, right.local)
+        }
+        guard let (x, y) = pair(),
               let old = left.restore(x), let new = right.restore(y)
         else { return nil }
         return (old, new)
+    }
+
+    // A rate and the next words can be a single replacement, or the
+    // changed label can start after shared text such as the first
+    // character in “账户”. Only split off ordinary words when both
+    // amounts start the edit and each has a complete unit.
+    private static func changedAmounts(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        func amount(_ edit: Substring) -> Value? {
+            guard let first = edit.prefix(8).firstIndex(where: { $0.unicodeScalars.first.map(isDigit) == true }) else { return nil }
+            let part = edit.base[first...].prefix(25)
+            guard let end = numberEnd(part), end < part.endIndex, let value = measurement(at: part[..<end]),
+                  value.range.lowerBound <= edit.startIndex, value.range.upperBound > end else { return nil }
+            if value.range.upperBound < edit.endIndex {
+                let rest = edit[value.range.upperBound...]
+                guard rest.first?.isWhitespace == true, inChange(rest).isEmpty else { return nil }
+            }
+            return value
+        }
+        guard let x = amount(a), let y = amount(b) else { return nil }
+        switch (x.kind, y.kind) {
+        case (.price, .price), (.measure, .measure): return (x.range, y.range)
+        default: return nil
+        }
     }
 
     private static func labels(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
@@ -236,7 +300,7 @@ extension ReviewDetails {
         }
         let left = dropTrailingSpace(text[..<change.startIndex])
         if let last = left.last, !last.isWhitespace, last != ".", last != ",", last != ":",
-           let hit = left.suffix(16).lastIndex(where: decimal), let previous = value(near: hit) {
+           let hit = left.suffix(22).lastIndex(where: decimal), let previous = value(near: hit) {
             return previous
         }
         let right = dropLeadingSpace(text[change.endIndex...])
@@ -396,7 +460,10 @@ extension ReviewDetails {
         let name: Substring
         if label.first?.unicodeScalars.first?.properties.generalCategory == .currencySymbol,
            dropLeadingSpace(label.dropFirst()).first?.isNumber != true { name = label.prefix(1) }
-        else if label.first == "°" { name = label.prefix(2) }
+        else if label.first == "°" {
+            let next = label.dropFirst().first
+            name = label.prefix(next == "C" || next == "F" ? 2 : 1)
+        }
         else if label.first == "℃" || label.first == "℉" { name = label.prefix(1) }
         else if label.prefix(3) == "per", space(label.dropFirst(3).first) { name = label.prefix(0) }
         else {
@@ -432,7 +499,9 @@ extension ReviewDetails {
             if prefix { end = digits.endIndex }
         } else if !rate {
             switch name {
-            case "°C", "°F", "℃", "℉", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
+            case "°C", "°F", "℃", "℉", "µm", "μm", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
+                 "px", "pt", "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet",
+                 "kilogram", "kilograms", "pound", "pounds",
                  "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "h", "W", "kW", "Wh", "kWh",
                  "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
                  "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
@@ -440,9 +509,7 @@ extension ReviewDetails {
             default: return nil
             }
         }
-        let rest = text[end...]
-        if let c = rest.first, isWord(c) || c == "@" ||
-            ((c == "." || c == "-") && rest.dropFirst().first.map(isWord) == true) { return nil }
+        guard unitBoundary(text[end...]) else { return nil }
         return Value(kind: currency ? .price : .measure, number: digits, range: start..<end)
     }
 }
