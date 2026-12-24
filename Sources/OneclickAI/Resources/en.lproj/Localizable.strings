@@ -841,3 +841,17 @@
 /* JSON diagnostics */
 "移除多余逗号" = "Remove comma";
 "只删除这一处逗号，可按 ⌘Z 撤销" = "Remove just this comma. Press ⌘Z to undo.";
+
+/* Review navigation */
+"重做" = "Redo";
+"撤销上一次选择 (⌘Z)" = "Undo last choice (⌘Z)";
+"重做选择 (⇧⌘Z)" = "Redo choice (⇧⌘Z)";
+"采用第 %lld 处改动" = "Accept edit %lld";
+"在右侧文本中定位，不改变勾选状态。" = "Show this edit in the reviewed text without changing your choice.";
+"第 %lld 处改动，共 %lld 处" = "Edit %lld of %lld";
+"上一处改动" = "Previous edit";
+"下一处改动" = "Next edit";
+"上一处改动 (⌥⌘↑)" = "Previous edit (⌥⌘↑)";
+"下一处改动 (⌥⌘↓)" = "Next edit (⌥⌘↓)";
+"采用此处改动" = "Accept this edit";
+"此处保留原文" = "Keep original here";

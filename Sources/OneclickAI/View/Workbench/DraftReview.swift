@@ -21,15 +21,23 @@ struct DraftReview: Sendable {
         input.utf8.count <= byteLimit && result.utf8.count <= byteLimit
     }
 
-    struct Preview: Sendable {
+    /// Navigation reuses the same immutable preview. TextKit can distinguish
+    /// a new choice from a cursor move without reading the entire document.
+    final class Preview: Sendable {
         let text: String
         /// TextKit positions, including zero-length ranges for deletions.
         let ranges: [NSRange]
+
+        init(text: String, ranges: [NSRange]) {
+            self.text = text
+            self.ranges = ranges
+        }
     }
 
     func preview(rejecting exclusions: Set<Int>) -> Preview {
         var value = ""
         var ranges = [NSRange]()
+        ranges.reserveCapacity(edits.count)
         var offset = 0
         for edit in edits {
             let prefix = unchanged[edit.id]
@@ -60,9 +68,24 @@ struct DraftReview: Sendable {
         var ranges = [(Range<String.Index>, Range<String.Index>)]()
         var left = input.startIndex, right = result.startIndex
         func visit(_ end: String.Index, _ next: String.Index) {
-            if (left != end || right != next) && !input[left..<end].utf8.elementsEqual(result[right..<next].utf8) {
-                ranges.append((left..<end, right..<next))
+            guard left != end || right != next else { return }
+            var original = input[left..<end], proposed = result[right..<next]
+            guard !original.utf8.elementsEqual(proposed.utf8) else { return }
+            // A shared newline belongs to the preceding text. Including it
+            // in the change would report the previous line and highlight it.
+            // For spacing edits keep the full run of dots or tabs visible.
+            let spacing = original.allSatisfy(\.isWhitespace) && proposed.allSatisfy(\.isWhitespace)
+            while let first = original.first, spacing ? first.isNewline : first.isWhitespace, let other = proposed.first,
+                  first.utf8.elementsEqual(other.utf8) {
+                original.removeFirst()
+                proposed.removeFirst()
             }
+            while let last = original.last, spacing ? last.isNewline : last.isWhitespace, let other = proposed.last,
+                  last.utf8.elementsEqual(other.utf8) {
+                original.removeLast()
+                proposed.removeLast()
+            }
+            ranges.append((original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex))
         }
         for (i, j) in alignment.matches {
             visit(before[i].range.lowerBound, after[j].range.lowerBound)
@@ -104,29 +127,57 @@ struct DraftReview: Sendable {
     private static func tokens(_ text: String, identifiers: inout [[UInt8]: Int]) throws -> [Token] {
         var result = [Token]()
         var cursor = text.startIndex
+        let bytes = text.utf8
+        let ascii = bytes.allSatisfy { $0 < 128 }
         func isWord(_ character: Character) -> Bool {
             guard let scalar = character.unicodeScalars.first, scalar.value < 0x2000 else { return false }
             return character.isLetter || character.isNumber || character == "_"
         }
+        func isWord(_ byte: UInt8) -> Bool {
+            byte == 95 || (48...57).contains(byte) || (97...122).contains(byte | 32)
+        }
+        var scanned = 0
         while cursor < text.endIndex {
-            if result.count.isMultiple(of: 512) { try Task.checkCancellation() }
-            let first = cursor, character = text[cursor]
-            cursor = text.index(after: cursor)
-            if character.isWhitespace { continue }
-            if isWord(character) {
-                while cursor < text.endIndex && isWord(text[cursor]) { cursor = text.index(after: cursor) }
+            if scanned.isMultiple(of: 512) { try Task.checkCancellation() }
+            scanned += 1
+            let first = cursor
+            if ascii {
+                // CR and LF are both skipped. Every other ASCII byte is
+                // already a whole character, including punctuation and NUL.
+                let byte = bytes[cursor]
+                bytes.formIndex(after: &cursor)
+                if byte == 32 || (9...13).contains(byte) { continue }
+                if isWord(byte) {
+                    while cursor < text.endIndex && isWord(bytes[cursor]) { bytes.formIndex(after: &cursor) }
+                }
+            } else {
+                let character = text[cursor]
+                cursor = text.index(after: cursor)
+                if character.isWhitespace { continue }
+                if isWord(character) {
+                    while cursor < text.endIndex && isWord(text[cursor]) { cursor = text.index(after: cursor) }
+                }
             }
             let range = first..<cursor
-            let bytes = Array(text[range].utf8)
-            let id = identifiers[bytes] ?? identifiers.count
-            identifiers[bytes] = id
+            let spelling = bytes[range]
+            let id: Int
+            if spelling.count < MemoryLayout<Int>.size {
+                // Pack short spellings directly. The leading 1 distinguishes
+                // embedded zeroes, and only long tokens get negative IDs.
+                id = spelling.reduce(1) { ($0 << 8) | Int($1) }
+            } else {
+                let key = Array(spelling)
+                id = identifiers[key] ?? (-1 - identifiers.count)
+                identifiers[key] = id
+            }
             result.append(Token(id: id, range: range))
         }
         return result
     }
 
-    /// Trim identical edges first, then align the changed middle with a bounded
-    /// longest-common-subsequence table. Large rewrites stay a single edit.
+    /// Trim identical edges first. For long drafts try sparse alignment before
+    /// treating the entire middle as one rewrite. Keep the small LCS table
+    /// for short, densely edited passages.
     private static func anchors(_ a: [Token], _ b: [Token]) throws -> (matches: [(Int, Int)], coarse: Bool) {
         var matches = [(Int, Int)]()
         var start = 0, left = a.count, right = b.count
@@ -139,8 +190,15 @@ struct DraftReview: Sendable {
             right -= 1
         }
         let rows = left - start, cols = right - start
-        let coarse = rows * cols > alignmentBudget
-        if !coarse, rows > 0, cols > 0 {
+        let cells = rows * cols
+        let fitsTable = cells <= alignmentBudget
+        // Above a 128 KiB UInt16 table, try a short search first. If a table
+        // is still affordable, limit the probe to 64 steps (2,144 diagonals)
+        // so dense edits can fall back to the exact table at little extra cost.
+        let aligned = try cells > 65_536 && appendSparseMatches(
+            a, b, start: start, rows: rows, cols: cols, limit: fitsTable ? 64 : 2 * groupLimit, to: &matches
+        )
+        if !aligned, fitsTable, rows > 0, cols > 0 {
             // min(rows, cols) <= 1000 under the budget, so UInt16 is ample.
             let width = cols + 1
             var lengths = [UInt16](repeating: 0, count: (rows + 1) * width)
@@ -168,6 +226,66 @@ struct DraftReview: Sendable {
             }
         }
         for i in 0..<(a.count - left) { matches.append((left + i, right + i)) }
-        return (matches, coarse)
+        return (matches, !aligned && !fitsTable)
+    }
+
+    /// Bounded Myers search. Each row stores the furthest input position
+    /// reached with d edits, indexed by the number of deletions. A word
+    /// replacement costs one deletion and one insertion. No partial alignment
+    /// escapes when either the trace or comparison budget runs out.
+    private static func appendSparseMatches(
+        _ a: [Token], _ b: [Token], start: Int, rows: Int, cols: Int, limit: Int, to matches: inout [(Int, Int)]
+    ) throws -> Bool {
+        guard abs(rows - cols) <= limit else { return false }
+        // The common prefix has already been consumed. Row d has d + 1
+        // entries, so even the longest trace takes about 1 MiB.
+        var trace = [[0]]
+        var budget = alignmentBudget
+
+        func predecessor(_ column: Int, in previous: [Int]) -> Int {
+            if column == 0 || (column < previous.count && previous[column] > previous[column - 1]) {
+                return column // insert
+            }
+            return column - 1 // delete
+        }
+
+        for distance in 1...limit {
+            try Task.checkCancellation()
+            let previous = trace[distance - 1]
+            var next = [Int](repeating: 0, count: distance + 1)
+            for column in 0...distance {
+                let prior = predecessor(column, in: previous)
+                var x = previous[prior] + (column - prior)
+                var y = x + distance - 2 * column
+                while x < rows, y < cols {
+                    guard budget > 0 else { return false }
+                    budget -= 1
+                    guard a[start + x].id == b[start + y].id else { break }
+                    x += 1
+                    y += 1
+                }
+                next[column] = x
+                guard x == rows, y == cols else { continue }
+
+                let offset = matches.count
+                var cursor = column
+                for row in trace.reversed() {
+                    let parent = predecessor(cursor, in: row)
+                    let oldX = row[parent], oldY = oldX + row.count - 1 - 2 * parent
+                    while x > oldX, y > oldY {
+                        x -= 1
+                        y -= 1
+                        matches.append((start + x, start + y))
+                    }
+                    x = oldX
+                    y = oldY
+                    cursor = parent
+                }
+                matches[offset...].reverse()
+                return true
+            }
+            trace.append(next)
+        }
+        return false
     }
 }

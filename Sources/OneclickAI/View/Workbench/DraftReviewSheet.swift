@@ -7,22 +7,19 @@ struct DraftReviewSheet: View {
     let useAsInput: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @ViewState private var review: DraftReview?
-    @ViewState private var excluded = Set<Int>()
-    @ViewState private var lastChanged: Int?
+    @ViewState private var session: DraftReviewSession?
     @ViewState private var copied = false
     @ViewState private var copyFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            if let review {
-                let preview = review.preview(rejecting: excluded)
-                header(review)
+            if let session {
+                header(session)
                 HStack(alignment: .top, spacing: 14) {
-                    choices(review)
-                    reviewedOutput(preview)
+                    choices(session)
+                    reviewedOutput(session)
                 }
-                footer(preview.text)
+                footer(session)
             } else {
                 ProgressView(tr("正在本机对比文本…"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -33,8 +30,9 @@ struct DraftReviewSheet: View {
         .task {
             let comparison = try? await DraftReview.compare(input, result)
             guard !Task.isCancelled else { return }
-            if let comparison { review = comparison } else { dismiss() }
+            if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
         }
+        .onChange(of: session?.excluded) { _ in copied = false }
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -45,49 +43,81 @@ struct DraftReviewSheet: View {
         }
     }
 
-    private func header(_ review: DraftReview) -> some View {
-        HStack(spacing: 10) {
+    private func header(_ state: DraftReviewSession) -> some View {
+        let total = state.review.edits.count
+        return HStack(spacing: 10) {
             Label(tr("审阅改动"), systemImage: "checklist").font(.title2.weight(.semibold))
-            Text(tr("已采用 \(review.edits.count - excluded.count) / \(review.edits.count)"))
+            Text(tr("已采用 \(total - state.excluded.count) / \(total)"))
                 .foregroundStyle(.secondary).monospacedDigit()
             Spacer()
-            Button(tr("采用全部")) { choose([], at: nil) }.disabled(excluded.isEmpty)
-            Button(tr("保留原文")) { choose(Set(review.edits.indices), at: nil) }
-                .disabled(excluded.count == review.edits.count)
+            // Keep these as separate buttons. A segmented control can consume
+            // Redo's shortcut even when it doesn't invoke the enabled segment.
+            HStack(spacing: 4) {
+                Button { session?.undo() } label: { Label(tr("撤销"), systemImage: "arrow.uturn.backward") }
+                    .keyboardShortcut("z", modifiers: .command)
+                    .help(tr("撤销上一次选择 (⌘Z)"))
+                    .disabled(!state.canUndo)
+                Button { session?.redo() } label: { Label(tr("重做"), systemImage: "arrow.uturn.forward") }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .help(tr("重做选择 (⇧⌘Z)"))
+                    .disabled(!state.canRedo)
+            }
+            .labelStyle(.iconOnly)
+            Button(tr("采用全部")) { session?.chooseAll(true) }.disabled(state.excluded.isEmpty)
+            Button(tr("保留原文")) { session?.chooseAll(false) }.disabled(state.excluded.count == total)
         }
     }
 
-    private func choices(_ review: DraftReview) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func choices(_ state: DraftReviewSession) -> some View {
+        let review = state.review
+        return VStack(alignment: .leading, spacing: 0) {
             Text(review.grouped ? tr("改动已分组，取消勾选可保留原文") : tr("取消勾选可保留该处原文"))
                 .font(.callout).foregroundStyle(.secondary)
                 .padding(.horizontal, 14).frame(height: 36)
             Divider()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(review.edits) { edit in
-                        let context = review.context(for: edit)
-                        Toggle(isOn: Binding(
-                            get: { !excluded.contains(edit.id) },
-                            set: { use in
-                                var updated = excluded
-                                if use { updated.remove(edit.id) } else { updated.insert(edit.id) }
-                                choose(updated, at: edit.id)
-                            }
-                        )) {
-                            change(edit, context: context)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(review.edits) { edit in
+                            choice(edit, state: state)
+                                .id(edit.id)
                         }
-                        .toggleStyle(.checkbox)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 11)
-                        .background(lastChanged == edit.id ? Color.accentColor.opacity(0.07) : Color.clear)
-                        if edit.id != review.edits.count - 1 { Divider().padding(.leading, 38) }
                     }
+                }
+                .onChange(of: state.reveal) { _ in
+                    if let focus = session?.focus { proxy.scrollTo(focus) }
                 }
             }
         }
         .frame(width: 340)
         .reviewPanel()
+    }
+
+    private func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
+        let focused = state.focus == edit.id
+        return HStack(alignment: .top, spacing: 6) {
+            Toggle(tr("采用第 \(edit.id + 1) 处改动"), isOn: Binding(
+                get: { !state.excluded.contains(edit.id) },
+                set: { session?.choose($0, at: edit.id) }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            Button { session?.select(edit.id) } label: {
+                change(edit, context: state.review.context(for: edit))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(focused ? .isSelected : [])
+            .accessibilityHint(tr("在右侧文本中定位，不改变勾选状态。"))
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .background(focused ? Color.accentColor.opacity(0.10) : Color.clear)
+        .overlay(alignment: .leading) {
+            if focused { Rectangle().fill(Color.accentColor).frame(width: 3) }
+        }
+        .overlay(alignment: .bottom) {
+            if edit.id != state.review.edits.count - 1 { Divider().padding(.leading, 38) }
+        }
     }
 
     private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring)) -> some View {
@@ -156,33 +186,66 @@ struct DraftReviewSheet: View {
         return text
     }
 
-    private func reviewedOutput(_ preview: DraftReview.Preview) -> some View {
+    private func reviewedOutput(_ state: DraftReviewSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label(tr("采用后的文本"), systemImage: "doc.plaintext")
-                .font(.headline).padding(.horizontal, 14).frame(height: 36)
+            HStack(spacing: 10) {
+                Label(tr("采用后的文本"), systemImage: "doc.plaintext").font(.headline)
+                Spacer()
+                if let focus = state.focus {
+                    let total = state.review.edits.count
+                    Text(verbatim: "\(focus + 1) / \(total)")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(tr("第 \(focus + 1) 处改动，共 \(total) 处"))
+                    HStack(spacing: 4) {
+                        Button { session?.move(.previous) } label: {
+                            Label(tr("上一处改动"), systemImage: "chevron.up")
+                        }
+                        .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                        .help(tr("上一处改动 (⌥⌘↑)"))
+                        .disabled(!state.canGoBack)
+                        Button { session?.move(.next) } label: {
+                            Label(tr("下一处改动"), systemImage: "chevron.down")
+                        }
+                        .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                        .help(tr("下一处改动 (⌥⌘↓)"))
+                        .disabled(!state.canGoForward)
+                    }
+                    .labelStyle(.iconOnly)
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 36)
             Divider()
-            ReviewTextPane(preview: preview, excluded: excluded, focus: lastChanged, monospaced: monospaced)
+            ReviewTextPane(preview: state.preview, excluded: state.excluded, focus: state.focus,
+                           reveal: state.reveal, monospaced: monospaced)
         }
         .frame(maxWidth: .infinity)
         .reviewPanel()
     }
 
-    private func choose(_ changes: Set<Int>, at index: Int?) {
-        excluded = changes
-        lastChanged = index
-        copied = false
-    }
-
-    private func footer(_ text: String) -> some View {
-        HStack {
+    private func footer(_ state: DraftReviewSession) -> some View {
+        let text = state.preview.text
+        return HStack {
             Button(tr("关闭")) { dismiss() }.keyboardShortcut(.cancelAction)
+            if let focus = state.focus {
+                let use = state.excluded.contains(focus)
+                Button { session?.toggleFocused() } label: {
+                    HStack(spacing: 6) {
+                        Text(use ? tr("采用此处改动") : tr("此处保留原文"))
+                        Text(verbatim: "⌘K").foregroundStyle(.secondary)
+                    }
+                }
+                .keyboardShortcut("k", modifiers: .command)
+            }
             Spacer()
             Button(tr("用作原文")) {
+                guard let text = session?.preview.text, !text.isEmpty, !WorkbenchText.equal(text, input) else { return }
                 dismiss()
                 useAsInput(text)
             }
             .disabled(WorkbenchText.equal(text, input) || text.isEmpty)
             Button {
+                guard let text = session?.preview.text, !text.isEmpty else { return }
                 copied = PasteboardManager.shared.copy(text)
                 copyFailed = !copied
             } label: {
@@ -201,31 +264,5 @@ private extension View {
         return background(Color(nsColor: .textBackgroundColor), in: shape)
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color.secondary.opacity(0.20)))
-    }
-}
-
-/// Temporary TextKit attributes never become part of copied or edited text.
-private struct ReviewTextPane: NSViewRepresentable {
-    let preview: DraftReview.Preview
-    let excluded: Set<Int>
-    let focus: Int?
-    let monospaced: Bool
-
-    func makeNSView(context: Context) -> NSScrollView { NativeTextPane.makeScrollView() }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? NSTextView,
-              let manager = view.layoutManager, let storage = view.textStorage else { return }
-        if WorkbenchText.equal(view.string, preview.text), !view.isEditable { return }
-        manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
-        NativeTextPane(text: preview.text, monospaced: monospaced, label: tr("采用后的文本"), pointSize: 14)
-            .apply(to: scroll)
-        for (index, range) in preview.ranges.enumerated() where !excluded.contains(index) && range.length > 0 {
-            manager.addTemporaryAttribute(.backgroundColor, value: NSColor.systemGreen.withAlphaComponent(0.18),
-                                          forCharacterRange: range)
-        }
-        if let focus, preview.ranges.indices.contains(focus) {
-            view.scrollRangeToVisible(preview.ranges[focus])
-        }
     }
 }
