@@ -13,7 +13,9 @@ struct ExerciseReview {
     enum Failure: Error { case comparison(Int), range(Int), details(Int), cancellation(Int) }
 
     private static func drafts(_ step: Int) -> (String, String) {
-        let line = ["\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\u{2029}"][step % 6]
+        let breaks = ["\n", "\r\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"]
+        // Rotate the separator even for patterns that recur every 80 steps.
+        let line = breaks[(step + step / 10 + step / 80) % breaks.count]
         let word = ["🍵", "الجمعة", "设计", "संशोधन", "👩🏽‍💻", "金曜日", "cafe\u{301}"][step % 7]
         switch step % 10 {
         case 0:
@@ -21,6 +23,19 @@ struct ExerciseReview {
             if step.isMultiple(of: 80) {
                 return ("Send the draft (a.m. 09:00) · -$12.34 · https://a.invalid/one" + suffix,
                         "Share the draft (p.m. 01:00) · +$56.78 · https://b.invalid/two" + suffix)
+            }
+            if step % 80 == 10 {
+                let before = ["Send", "上午9点30分", "20°C", "US$ 12.45"]
+                let after = ["Share", "下午2点45分", "68°F", "CA$ 23.56"]
+                return (before.joined(separator: line) + suffix, after.joined(separator: line) + suffix)
+            }
+            if step % 80 == 30 {
+                return ("Send · 12 km/h · 美元\t12.50 · 2026 年 12 月 24 日" + suffix,
+                        "Share · 3.3 m/s · 欧元\t23.45 · 2027 年 11 月 23 日" + suffix)
+            }
+            if step % 80 == 50 {
+                return ("Send · 20\t°C · 3 千米 · https://a.invalid/手册（旧）/1" + suffix,
+                        "Share · 68\t°F · 4 千码 · https://b.invalid/说明（新）/2" + suffix)
             }
             if (step / 10).isMultiple(of: 2) {
                 let period = (step / 10).isMultiple(of: 4) ? ("上午 09:00", "下午 01:00") : ("a.m. 9:00", "p.m. 1:00")
@@ -43,6 +58,10 @@ struct ExerciseReview {
                 return ("Send title" + line + String(repeating: "上午 09:00 end" + line, count: count),
                         "Edit title" + line + String(repeating: "下午 01:00 end" + line, count: count))
             }
+            if step % 400 == 65 {
+                return (String(repeating: "20°C" + line, count: 1_000),
+                        String(repeating: "68°F" + line, count: 1_000))
+            }
             let count = step % 100 == 5 ? 640 : 1 + step % 32
             return (String(repeating: "Old " + word + " text" + line, count: count),
                     String(repeating: "New " + word + " text" + line, count: count))
@@ -57,6 +76,16 @@ struct ExerciseReview {
             let prefix = String(repeating: "x", count: length)
             return (prefix + "!", prefix + "?")
         case 7:
+            if step % 40 == 7 {
+                // Three isolated substitutions separated by long unchanged spans.
+                let notes = " " + String(repeating: "Record " + word + " 草稿" + line, count: 180)
+                return ("Send" + notes + "15:00" + notes + "today",
+                        "Share" + notes + "16:30" + notes + "soon")
+            }
+            if step % 40 == 27 {
+                return ("1. Check delivery status" + line + "2. Ship today",
+                        "1. Ship today" + line + "2. Check delivery status")
+            }
             if step % 40 == 17 {
                 let echo = String(repeating: "echo ", count: 180)
                 return ("start " + echo, "start  echo " + echo)
@@ -102,6 +131,24 @@ struct ExerciseReview {
                   review.edits.dropFirst().allSatisfy({
                       $0.original == "上午 09:00" && $0.proposed == "下午 01:00" && $0.details == .number
                   }) else { throw Failure.details(step) }
+        }
+        if step % 400 == 65 {
+            let rows = mixed.text.split(whereSeparator: \.isNewline)
+            guard review.grouped, rows.count == 1_000, rows.contains("20°C"), rows.contains("68°F"),
+                  rows.allSatisfy({ $0 == "20°C" || $0 == "68°F" }) else { throw Failure.details(step) }
+        }
+        if step % 40 == 7 {
+            guard review.edits.map(\.line) == [1, 181, 361],
+                  review.edits.map(\.details) == [[], .number, []],
+                  review.edits.map(\.original) == ["Send", "15:00", "today"],
+                  review.edits.map(\.proposed) == ["Share", "16:30", "soon"]
+            else { throw Failure.details(step) }
+        }
+        if step % 40 == 27 {
+            guard review.edits.map(\.line) == [1, 2], review.edits.allSatisfy({ $0.details.isEmpty }),
+                  review.edits.map(\.original) == ["Check delivery status", "Ship today"],
+                  review.edits.map(\.proposed) == ["Ship today", "Check delivery status"]
+            else { throw Failure.details(step) }
         }
         if step % 20 == 16 {
             let changes = review.edits
@@ -150,7 +197,7 @@ struct ExerciseReview {
         let start = ContinuousClock.now
         let arguments = CommandLine.arguments.dropFirst()
         if arguments == ["--check"] {
-            // One full cycle of 6 separators, 7 scripts and 10 edit patterns.
+            // Exercise all eight line breaks, seven scripts and ten edit patterns.
             var edits = 0
             for step in 0..<210 { edits += try await check(step) }
             report("PASS", since: start, pairs: 210, edits: edits)
