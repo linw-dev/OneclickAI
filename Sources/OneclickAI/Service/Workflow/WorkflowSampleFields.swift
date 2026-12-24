@@ -5,6 +5,7 @@ import Foundation
 enum WorkflowSampleFields {
     static let inputLimit = 256 * 1_024
     static let pathLimit = 48
+    private static let reserved = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: ".[]"))
 
     static func paths(in sample: String) async -> [String] {
         guard !Task.isCancelled, !sample.isEmpty, sample.utf8.count <= inputLimit,
@@ -13,18 +14,25 @@ enum WorkflowSampleFields {
 
         func visit(_ object: Any, path: String, depth: Int) {
             guard paths.count < pathLimit, depth <= 12, path.utf8.count <= 192, !Task.isCancelled else { return }
-            if !path.isEmpty { paths.append(path) }
+            if !path.isEmpty {
+                // An adjacent combining mark can absorb a separator into a
+                // single Character. Only offer paths the projector can split.
+                guard ResponseProjector.canReplay(path, depth: depth) else { return }
+                paths.append(path)
+            }
 
-            if let dictionary = object as? [String: Any] {
-                for key in dictionary.keys.sorted() {
+            if let dictionary = object as? NSDictionary {
+                let keys = dictionary.allKeys.compactMap { $0 as? String }.sorted()
+                for (index, key) in keys.enumerated() {
                     guard !Task.isCancelled, paths.count < pathLimit else { return }
-                    // Do not suggest lossy or ambiguous keys. Paths use "." and
-                    // "[n]" as operators and trim whitespace at each boundary.
+                    // SwiftUI picker tags use String equality. Omit both
+                    // spellings if two distinct JSON keys would share a tag.
                     guard !key.isEmpty, key.utf8.count <= 128,
-                          !key.contains(where: { ".[]".contains($0) }),
+                          index == 0 || keys[index - 1] != key,
+                          index + 1 == keys.count || keys[index + 1] != key,
+                          key.rangeOfCharacter(from: reserved) == nil,
                           key == key.trimmingCharacters(in: .whitespacesAndNewlines),
-                          key.rangeOfCharacter(from: .controlCharacters) == nil,
-                          let value = dictionary[key] else { continue }
+                          let value = dictionary.object(forKey: key) else { continue }
                     visit(value, path: path.isEmpty ? key : path + "." + key, depth: depth + 1)
                 }
             } else if let array = object as? [Any] {

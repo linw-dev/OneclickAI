@@ -11,21 +11,44 @@ enum ResponseProjector {
         guard !trimmedPath.isEmpty else { return root }
 
         let tokens = parse(path: trimmedPath)
-        guard !tokens.isEmpty else { throw AIServiceError.message(tr("字段路径无效，请使用 data[0].text 这样的格式。")) }
+        guard !tokens.isEmpty else { throw invalidPath }
 
         var current: Any? = root
         for token in tokens {
             guard let currentValue = current else { return nil }
             switch token {
             case .key(let key):
-                guard let dictionary = currentValue as? [String: Any] else { return nil }
-                current = dictionary[key]
+                guard let dictionary = currentValue as? NSDictionary else { return nil }
+                current = try field(key, in: dictionary)
             case .index(let index):
                 guard let array = currentValue as? [Any], array.indices.contains(index) else { return nil }
                 current = array[index]
             }
         }
         return current
+    }
+
+    private static var invalidPath: AIServiceError {
+        .message(tr("字段路径无效，请使用 data[0].text 这样的格式。"))
+    }
+
+    // JSONSerialization preserves distinct Unicode spellings. Converting to
+    // [String: Any] would merge them before we could look up the exact key.
+    private static func field(_ key: String, in dictionary: NSDictionary) throws -> Any? {
+        if let exact = dictionary.object(forKey: key) { return exact }
+
+        // Preserve older paths that differ only in normalization. Never guess
+        // between equivalent siblings, including for an optional error field.
+        var match: String?
+        for case let candidate as String in dictionary.keyEnumerator() where candidate == key {
+            guard match == nil else { throw invalidPath }
+            match = candidate
+        }
+        return match.flatMap { dictionary.object(forKey: $0) }
+    }
+
+    static func canReplay(_ path: String, depth: Int) -> Bool {
+        parse(path: path).count == depth
     }
 
     static func stringify(_ value: Any, prettyPrinted: Bool) throws -> String {
@@ -39,13 +62,9 @@ enum ResponseProjector {
             return number.stringValue
         case _ as NSNull:
             return ""
-        case let dictionary as [String: Any]:
+        case is NSDictionary, is NSArray:
             let options: JSONSerialization.WritingOptions = prettyPrinted ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
-            let data = try JSONSerialization.data(withJSONObject: dictionary, options: options)
-            return String(data: data, encoding: .utf8) ?? ""
-        case let array as [Any]:
-            let options: JSONSerialization.WritingOptions = prettyPrinted ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
-            let data = try JSONSerialization.data(withJSONObject: array, options: options)
+            let data = try JSONSerialization.data(withJSONObject: value, options: options)
             return String(data: data, encoding: .utf8) ?? ""
         default:
             return String(describing: value)

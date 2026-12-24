@@ -31,6 +31,29 @@ import Testing
 }
 
 @MainActor
+@Test func editingOfflineSampleInvalidatesThePreviousMappingEvenForEquivalentUnicode() async throws {
+    let mock = MockTransport([])
+    let workflow = CustomWorkflow(name: "Draft", responseDisplayPath: "text")
+    let service = CustomWorkflowService(workflow: workflow, session: mock.session,
+                                        vault: CredentialVault(backend: MemoryCredentials()))
+    let model = WorkflowTestModel()
+    model.sample = #"{"text":"Café"}"#
+    model.start(service)
+    try await waitForAppState { !model.isRunning }
+    let first = try #require(model.response)
+    let revision = model.sampleRevision
+    model.sample = "{\"text\":\"Cafe\u{301}\"}"
+    #expect(model.sampleRevision > revision)
+    #expect(model.status == nil && model.requestBody == nil && model.rawResponse == nil && model.response == nil)
+    model.start(service)
+    try await waitForAppState { !model.isRunning }
+    let second = try #require(model.response)
+    #expect(!first.displayText.utf8.elementsEqual(second.displayText.utf8))
+    #expect(second.applyText.utf8.elementsEqual("Cafe\u{301}".utf8))
+    #expect(mock.calls.isEmpty)
+}
+
+@MainActor
 @Test func simulationReportsFailuresAndUsesTheSameWritebackRules() async throws {
     let mock = MockTransport([])
     var workflow = CustomWorkflow(name: "Demo", responseDisplayPath: "text", responseErrorPath: "error")

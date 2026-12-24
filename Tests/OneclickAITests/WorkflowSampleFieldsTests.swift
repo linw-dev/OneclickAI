@@ -27,6 +27,31 @@ import Testing
     }
 }
 
+@Test func samplePathsNeverMergeDelimitersWithAdjacentUnicode() async throws {
+    // A leading accent can combine with a separator. A literal dot followed
+    // by the same accent must not become a second, identical picker entry.
+    let source = #"{"data":{"\u0301标签":"nested","普通":"ok"},"data.\u0301标签":"literal","rows":[{"\u093e":"vowel","e\u0301":"cafe\u0301"}],"x[\ufe0f":"bracket","y]\ufe0f":0,"z\u0d4e":[1]}"#
+    let paths = await WorkflowSampleFields.paths(in: source)
+    let expected = ["data", "data.普通", "rows", "rows[0]", "rows[0].e\u{301}", "z\u{d4e}"]
+    #expect(paths.map { Data($0.utf8) } == expected.map { Data($0.utf8) })
+    let root = try JSONSerialization.jsonObject(with: Data(source.utf8))
+    for path in paths {
+        #expect(try ResponseProjector.value(at: path, in: root) != nil)
+    }
+}
+
+@Test func samplePathsSkipIndistinguishableSiblingsButKeepExactNestedKeys() async throws {
+    let source = #"[{"é":"one","e\u0301":"two","\"标题\"":{"x":[null,["可用"]]}},{"e\u0301":"Café"}]"#
+    let paths = await WorkflowSampleFields.paths(in: source)
+    let expected = ["[0]", #"[0]."标题""#, #"[0]."标题".x"#, #"[0]."标题".x[0]"#,
+                    #"[0]."标题".x[1]"#, #"[0]."标题".x[1][0]"#, "[1]", "[1].e\u{301}"]
+    #expect(paths.map { Data($0.utf8) } == expected.map { Data($0.utf8) })
+    let root = try JSONSerialization.jsonObject(with: Data(source.utf8))
+    #expect(try ResponseProjector.value(at: #"[0]."标题".x[0]"#, in: root) is NSNull)
+    #expect(try ResponseProjector.value(at: #"[0]."标题".x[1][0]"#, in: root) as? String == "可用")
+    #expect(try ResponseProjector.value(at: "[1].é", in: root) as? String == "Café")
+}
+
 @MainActor
 @Test func temporaryExampleAlwaysStaysOfflineAndExcludesFixtureContent() async throws {
     let credentials = MemoryCredentials()

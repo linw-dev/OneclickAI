@@ -77,6 +77,58 @@ import Testing
 }
 
 @MainActor
+@Test func workflowReplayKeepsDistinctUnicodeKeysAndTheirParent() async throws {
+    let source = #"{"rows":[{"é":"display","e\u0301":"write","error":null}]}"#
+    let mock = MockTransport([.init(200, source)])
+    let workflow = CustomWorkflow(name: "Review", endpointURL: mock.endpoint, responseDisplayPath: "rows[0].é",
+                                  responseApplyPath: "rows[0].e\u{301}", responseErrorPath: "rows[0].error")
+    let service = CustomWorkflowService(workflow: workflow, session: mock.session,
+                                        vault: CredentialVault(backend: MemoryCredentials()))
+    let input = sampleSelection(raw: "Draft")
+    let live = try await service.execute(selection: input)
+    let replay = try await service.simulate(selection: input, response: live.rawText)
+    try replay.validateForExecution()
+    #expect(live.displayText == "display" && live.applyText == "write")
+    #expect(replay.displayText == live.displayText && replay.applyText == live.applyText)
+    #expect(replay.errorText == nil && replay.rawResponseText.utf8.elementsEqual(source.utf8))
+    #expect(mock.calls.count == 1)
+
+    let root = try JSONSerialization.jsonObject(with: Data(source.utf8))
+    let parent = try #require(try ResponseProjector.value(at: "rows[0]", in: root))
+    for pretty in [true, false] {
+        let text = try ResponseProjector.stringify(parent, prettyPrinted: pretty)
+        let decoded = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSDictionary)
+        #expect(decoded.count == 3)
+        #expect(decoded.object(forKey: "é") as? String == "display")
+        #expect(decoded.object(forKey: "e\u{301}") as? String == "write")
+    }
+}
+
+@Test func workflowErrorPathDoesNotGuessBetweenEquivalentKeys() throws {
+    let source = #"{"Å":"blocked","A\u030a":false}"#
+    let payload = try WorkflowResponsePayload.parseJSON(from: Data(source.utf8))
+    // The Angstrom sign is canonically equal to both keys, but neither is
+    // an exact match. Treating a random sibling as false could allow a write.
+    #expect(throws: AIServiceError.self) {
+        _ = try payload.extractOptionalString(path: "\u{212B}", extractionMode: .fullText, prettyPrintedObjects: false)
+    }
+}
+
+@Test func workflowEditsNoticeChangesToTheExactSpellingOfExpressions() throws {
+    for field in [\CustomWorkflow.responseDisplayPath, \.responseApplyPath, \.responseErrorPath, \.requestBodyTemplate] {
+        var before = CustomWorkflow(name: "Draft")
+        before[keyPath: field] = "rows[0].é"
+        var edited = before
+        edited[keyPath: field] = "rows[0].e\u{301}"
+        // The settings store and the preview both compare whole workflows.
+        #expect(before != edited)
+        let bytes = try JSONEncoder().encode(edited)
+        let saved = try JSONDecoder().decode(CustomWorkflow.self, from: bytes)
+        #expect(saved == edited && saved[keyPath: field].utf8.elementsEqual(edited[keyPath: field].utf8))
+    }
+}
+
+@MainActor
 @Test func workflowPlainTextReplayKeepsLiteralQuotesAndWhitespace() async throws {
     let text = "  \"Friday 🌱\"\\n\r\n"
     let mock = MockTransport([.init(200, text)])
