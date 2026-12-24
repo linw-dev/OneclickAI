@@ -857,4 +857,13 @@
 "此处保留原文" = "Keep original here";
 "原稿仍是示例，请确认后再审阅。" = "The original is still a sample. Check it before reviewing.";
 "修订稿仍是示例，请确认后再审阅。" = "The revision is still a sample. Check it before reviewing.";
-"请先完成输入法选字，再重试" = "Finish composing text and try again";
+"请先完成输入法选字，再重试" = "Finish composing, then retry";
+"定位到下一处数字或链接" = "Go to next number or link";
+"标记处保留原文" = "Keep original for flagged edits";
+"仅提示可能有改动的数字和链接，请自行核对。" = "Flags suggest numbers and links to check. Verify them yourself.";
+"核对 %lld 处" = "%lld flagged";
+"数字" = "Number";
+"链接" = "Link";
+"查看完整改动" = "Show full edit";
+"查看完整改动 (⌘I)" = "Show full edit (⌘I)";
+"此处没有文本" = "No text here";

@@ -8,6 +8,7 @@ struct DraftReview: Sendable {
         let line: Int
         let original: Substring
         let proposed: Substring
+        let details: ReviewDetails
     }
 
     static let byteLimit = 128 * 1_024
@@ -65,7 +66,7 @@ struct DraftReview: Sendable {
         let before = try tokens(input, identifiers: &identifiers)
         let after = try tokens(result, identifiers: &identifiers)
         let alignment = try anchors(before, after)
-        var ranges = [(Range<String.Index>, Range<String.Index>)]()
+        var ranges = [(Range<String.Index>, Range<String.Index>, ReviewDetails)]()
         var left = input.startIndex, right = result.startIndex
         func visit(_ end: String.Index, _ next: String.Index) {
             guard left != end || right != next else { return }
@@ -85,7 +86,9 @@ struct DraftReview: Sendable {
                 original.removeLast()
                 proposed.removeLast()
             }
-            ranges.append((original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex))
+            let details: ReviewDetails = spacing ? [] :
+                ReviewDetails.inChange(original).union(ReviewDetails.inChange(proposed))
+            ranges.append((original.startIndex..<original.endIndex, proposed.startIndex..<proposed.endIndex, details))
         }
         for (i, j) in alignment.matches {
             visit(before[i].range.lowerBound, after[j].range.lowerBound)
@@ -108,7 +111,11 @@ struct DraftReview: Sendable {
             let proposed = result[first.1.lowerBound..<last.1.upperBound]
             line += prefix.lazy.filter(\.isNewline).count
             shared.append(prefix)
-            edits.append(Edit(id: edits.count, line: line, original: original, proposed: proposed))
+            // Group only the signals from actual edits. An unchanged date
+            // between two grouped whitespace edits needs no extra check.
+            var details = ReviewDetails()
+            for change in ranges[index..<min(index + size, ranges.count)] { details.formUnion(change.2) }
+            edits.append(Edit(id: edits.count, line: line, original: original, proposed: proposed, details: details))
             line += original.lazy.filter(\.isNewline).count
             cursor = last.0.upperBound
         }
@@ -129,6 +136,7 @@ struct DraftReview: Sendable {
         var cursor = text.startIndex
         let bytes = text.utf8
         let ascii = bytes.allSatisfy { $0 < 128 }
+        let links = bytes.contains(58) && text.contains("://")
         func isWord(_ character: Character) -> Bool {
             guard let scalar = character.unicodeScalars.first, scalar.value < 0x2000 else { return false }
             return character.isLetter || character.isNumber || character == "_"
@@ -141,10 +149,17 @@ struct DraftReview: Sendable {
             if scanned.isMultiple(of: 512) { try Task.checkCancellation() }
             scanned += 1
             let first = cursor
-            if ascii {
+            let byte = bytes[cursor]
+            if links, byte == 104 || byte == 72, let end = ReviewDetails.linkEnd(text[first...]) {
+                cursor = end
+            } else if (48...57).contains(byte) || byte == 43 || byte == 45 ||
+                        (byte >= 128 && (ReviewDetails.isDigit(text.unicodeScalars[cursor]) ||
+                                        text.unicodeScalars[cursor] == "−")),
+                      let end = ReviewDetails.numberEnd(text[first...]) {
+                cursor = end
+            } else if ascii {
                 // CR and LF are both skipped. Every other ASCII byte is
                 // already a whole character, including punctuation and NUL.
-                let byte = bytes[cursor]
                 bytes.formIndex(after: &cursor)
                 if byte == 32 || (9...13).contains(byte) { continue }
                 if isWord(byte) {

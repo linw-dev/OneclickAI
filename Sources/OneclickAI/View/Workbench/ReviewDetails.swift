@@ -1,0 +1,94 @@
+import Foundation
+
+/// Local cues for edits worth double-checking. The scanner never opens a
+/// link. Matching whole tokens prevents a new host from being combined with
+/// an old path, or the whole part of one price with another price's cents.
+struct ReviewDetails: OptionSet, Sendable {
+    let rawValue: UInt8
+    static let number = Self(rawValue: 1)
+    static let link = Self(rawValue: 2)
+
+    static func inChange(_ value: Substring) -> Self {
+        var result = Self()
+        if value.unicodeScalars.contains(where: isDigit) {
+            result.insert(.number)
+        }
+        if value.utf8.contains(58),
+           value.range(of: "https://", options: .caseInsensitive) != nil ||
+           value.range(of: "http://", options: .caseInsensitive) != nil {
+            result.insert(.link)
+        }
+        return result
+    }
+
+    static func isDigit(_ scalar: Unicode.Scalar) -> Bool {
+        // Avoid a Unicode property lookup for ordinary prose. The first
+        // non-ASCII decimal digits are Arabic-Indic digits at U+0660.
+        switch scalar.value {
+        case 48...57: return true
+        case 0..<0x660, 0x3400...0x9fff: return false
+        default: return scalar.properties.numericType == .decimal
+        }
+    }
+
+    /// Recognize explicit HTTP(S) links in prose, including Unicode hosts.
+    /// Keep adjacent ASCII punctuation with the address if ambiguous.
+    static func linkEnd(_ tail: Substring) -> String.Index? {
+        func matches(_ byte: UInt8, _ expected: UInt8) -> Bool {
+            byte == expected || ((65...90).contains(byte) && byte + 32 == expected)
+        }
+        let prefix = tail.utf8.prefix(8)
+        let schemeLength: Int
+        if prefix.starts(with: "https://".utf8, by: matches) { schemeLength = 8 }
+        else if prefix.starts(with: "http://".utf8, by: matches) { schemeLength = 7 }
+        else { return nil }
+        let link = tail.prefix { character in
+            guard !character.isWhitespace else { return false }
+            switch character {
+            case "<", ">", "\"", "`", "“", "”", "‘", "’", "「", "」", "《", "》", "（", "）", "，", "。", "；", "！", "？", "、": return false
+            default: return true
+            }
+        }
+        return link.utf8.count > schemeLength ? link.endIndex : nil
+    }
+
+    /// Signed values, percentages, common dates, times and decimal numbers.
+    /// A separator only joins a value when it has digits on both sides.
+    static func numberEnd(_ tail: Substring) -> String.Index? {
+        guard !tail.isEmpty else { return nil }
+        func digit(_ c: Character) -> Bool { c.unicodeScalars.first.map(isDigit) == true }
+        var index = tail.startIndex
+        let first = tail[index]
+        let signed = first == "-" || first == "+" || first == "−"
+        if signed { tail.formIndex(after: &index) }
+        guard index < tail.endIndex && digit(tail[index]) else { return nil }
+        while index < tail.endIndex {
+            let character = tail[index]
+            if digit(character) {
+                tail.formIndex(after: &index)
+                continue
+            }
+            switch character {
+            case "%", "％", "‰": return tail.index(after: index)
+            case ".", ",", ":", "/", "-", "٫", "٬", "：", "．", "\u{202f}", "\u{a0}", "年", "月":
+                let next = tail.index(after: index)
+                if next < tail.endIndex && digit(tail[next]) {
+                    index = next
+                    continue
+                }
+            case "E", "e":
+                var next = tail.index(after: index)
+                if next < tail.endIndex && (tail[next] == "-" || tail[next] == "+") {
+                    tail.formIndex(after: &next)
+                }
+                if next < tail.endIndex && digit(tail[next]) {
+                    index = next
+                    continue
+                }
+            default: break
+            }
+            break
+        }
+        return index
+    }
+}

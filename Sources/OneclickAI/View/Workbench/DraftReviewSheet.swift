@@ -10,6 +10,7 @@ struct DraftReviewSheet: View {
     @ViewState private var session: DraftReviewSession?
     @ViewState private var copied = false
     @ViewState private var copyFailed = false
+    @ViewState private var showingDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -45,11 +46,29 @@ struct DraftReviewSheet: View {
 
     private func header(_ state: DraftReviewSession) -> some View {
         let total = state.review.edits.count
+        let selected = total - state.excluded.count
+        let summary = tr("已采用 \(selected) / \(total)")
         return HStack(spacing: 10) {
-            Label(tr("审阅改动"), systemImage: "checklist").font(.title2.weight(.semibold))
-            Text(tr("已采用 \(total - state.excluded.count) / \(total)"))
-                .foregroundStyle(.secondary).monospacedDigit()
-            Spacer()
+            Label(tr("审阅改动"), systemImage: "checklist").font(.title2.weight(.semibold)).fixedSize()
+            ViewThatFits(in: .horizontal) {
+                Text(summary).fixedSize()
+                Text(verbatim: "\(selected) / \(total)").accessibilityLabel(summary)
+            }
+            .foregroundStyle(.secondary).monospacedDigit()
+            Spacer(minLength: 0)
+            if !state.marked.isEmpty {
+                Menu {
+                    Button(tr("定位到下一处数字或链接")) { session?.nextMarked() }
+                    Button(tr("标记处保留原文")) { session?.keepMarked() }
+                        .disabled(!state.canKeepMarked)
+                    Divider()
+                    Text(tr("仅提示可能有改动的数字和链接，请自行核对。"))
+                } label: {
+                    Label(tr("核对 \(state.marked.count) 处"), systemImage: "flag")
+                }
+                .fixedSize()
+                .help(tr("仅提示可能有改动的数字和链接，请自行核对。"))
+            }
             // Keep these as separate buttons. A segmented control can consume
             // Redo's shortcut even when it doesn't invoke the enabled segment.
             HStack(spacing: 4) {
@@ -124,7 +143,12 @@ struct DraftReviewSheet: View {
         let left = context.left.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? ""
         let right = context.right.prefix(while: { !$0.isNewline })
         return VStack(alignment: .leading, spacing: 4) {
-            Text(tr("第 \(edit.line) 行")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text(tr("第 \(edit.line) 行")).foregroundStyle(.secondary)
+                if edit.details.contains(.number) { Label(tr("数字"), systemImage: "number") }
+                if edit.details.contains(.link) { Label(tr("链接"), systemImage: "link") }
+            }
+            .font(.caption.monospacedDigit())
             fragment(edit.original, left: left, right: right, added: false)
             fragment(edit.proposed, left: left, right: right, added: true)
         }
@@ -198,6 +222,14 @@ struct DraftReviewSheet: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(tr("第 \(focus + 1) 处改动，共 \(total) 处"))
                     HStack(spacing: 4) {
+                        Button { showingDetails.toggle() } label: {
+                            Label(tr("查看完整改动"), systemImage: "info.circle")
+                        }
+                        .keyboardShortcut("i", modifiers: .command)
+                        .help(tr("查看完整改动 (⌘I)"))
+                        .popover(isPresented: $showingDetails) {
+                            ReviewDetailView(edit: state.review.edits[focus], monospaced: monospaced)
+                        }
                         Button { session?.move(.previous) } label: {
                             Label(tr("上一处改动"), systemImage: "chevron.up")
                         }
@@ -254,6 +286,39 @@ struct DraftReviewSheet: View {
             .buttonStyle(.borderedProminent)
             .keyboardShortcut("c", modifiers: [.command, .shift])
             .disabled(text.isEmpty)
+        }
+    }
+}
+
+/// Show the complete selected slices, including any words in a grouped
+/// change. Use selectable plain text with link detection turned off.
+struct ReviewDetailView: View {
+    let edit: DraftReview.Edit
+    let monospaced: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            part(tr("修改前"), edit.original)
+            part(tr("修改后"), edit.proposed)
+        }
+        .padding(16)
+        .frame(width: 448, height: 306)
+    }
+
+    private func part(_ title: String, _ value: Substring) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            if value.isEmpty {
+                Text(tr("此处没有文本")).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .reviewPanel()
+            } else {
+                NativeTextPane(text: String(value), monospaced: monospaced, label: title,
+                               pointSize: 14, inset: NSSize(width: 8, height: 10))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .reviewPanel()
+            }
         }
     }
 }

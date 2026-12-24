@@ -94,6 +94,16 @@ func renderDocumentationImages() async throws {
         let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false) { _ in }
         try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark)
     }
+    let many = DraftReviewSheet(input: String(repeating: "15:00 start\n", count: DraftReview.groupLimit),
+                                result: String(repeating: "16:00 start\n", count: DraftReview.groupLimit),
+                                monospaced: false) { _ in }
+    try await capture(many, name: "review-many", width: 752, height: 448, dark: false)
+    let common = String(repeating: "reference/", count: 7)
+    let links = try await DraftReview.compare("https://example.invalid/\(common)original?time=15",
+                                              "https://example.invalid/\(common)revision?time=16")
+    let detail = try #require(links?.edits.first)
+    try await capture(ReviewDetailView(edit: detail, monospaced: false),
+                      name: "review-detail", width: 448, height: 306, dark: true)
     let invalid = WorkbenchModel()
     invalid.select(.formatJSON)
     invalid.edit("{\n  \"items\": [1,2,]\n}")

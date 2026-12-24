@@ -2,6 +2,7 @@
 /// never prior copies of the text or the host window's undo manager.
 struct DraftReviewSession {
     let review: DraftReview
+    let marked: [Int]
     private(set) var preview: DraftReview.Preview
     private(set) var excluded = Set<Int>()
     private(set) var focus: Int?
@@ -18,6 +19,7 @@ struct DraftReviewSession {
 
     init(_ review: DraftReview) {
         self.review = review
+        marked = review.edits.compactMap { $0.details.isEmpty ? nil : $0.id }
         preview = review.preview(rejecting: [])
         focus = review.edits.indices.first
     }
@@ -26,12 +28,26 @@ struct DraftReviewSession {
     var canRedo: Bool { position < history.count }
     var canGoBack: Bool { (focus ?? 0) > 0 }
     var canGoForward: Bool { (focus ?? 0) + 1 < review.edits.count }
+    var canKeepMarked: Bool { marked.contains { !excluded.contains($0) } }
 
     enum Direction { case previous, next }
 
     mutating func move(_ direction: Direction) {
         guard let focus else { return }
         select(direction == .next ? focus + 1 : focus - 1)
+    }
+
+    mutating func nextMarked() {
+        guard let first = marked.first else { return }
+        let current = focus ?? -1
+        select(marked.first { $0 > current } ?? first)
+    }
+
+    /// A grouped change is always accepted or kept in full, including words
+    /// around a number. Preserve unrelated choices and undo this as one step.
+    mutating func keepMarked() {
+        guard let first = marked.first(where: { !excluded.contains($0) }) else { return }
+        record(excluded.union(marked), at: first)
     }
 
     mutating func toggleFocused() {

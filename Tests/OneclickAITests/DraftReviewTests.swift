@@ -243,3 +243,77 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
     #expect(DraftReviewSheet.snippet("before Friday’s design review", length: 10, leading: false) == "before…")
     #expect(DraftReviewSheet.snippet("周五评审前", length: 3, leading: true) == "…评审前")
 }
+
+@Test func reviewKeepsAChangedLinkWholeAndDoesNotFollowIt() async throws {
+    let old = "HTTPS://例子.example/a/guide?team=blue#draft"
+    let new = "https://docs.example/b/plan?team=red#note"
+    let value = try await review("参阅「\(old)」，时间不变。", "参阅「\(new)」，时间不变。")
+    let entry = try #require(value.edits.first)
+    #expect(value.edits.count == 1 && entry.details == .link)
+    #expect(entry.original == old && entry.proposed == new)
+    let changed = try await review("Send the file via http://a.invalid/old?item=1 anytime.",
+                                   "Share the file via https://b.invalid/new?item=2 anytime.")
+    #expect(changed.edits.map(\.details) == [[], [.number, .link]])
+    #expect(changed.preview(rejecting: [1]).text == "Share the file via http://a.invalid/old?item=1 anytime.")
+}
+
+@Test func reviewTreatsCompoundAmountsTimesAndDatesAsUnits() async throws {
+    for (old, new) in [
+        ("18.25", "19.75"), ("−0.45%", "+1.35%"), ("1,200.50", "2,599.99"),
+        ("1\u{202f}234,50", "4\u{202f}567,10"), ("0.1e-2", "3.8e+5"),
+        ("15:45", "16:30"), ("2026-04-17", "2027-05-18"), ("12/06", "10/09"),
+        ("2026年12月23", "2027年11月24"), ("１２３４", "１５３６"), ("١٢٫٣٤", "٥٦٫٧٨")
+    ] {
+        let pair = try await review("A \(old) Z", "A \(new) Z")
+        #expect(pair.edits.map(\.original) == [Substring(old)])
+        #expect(pair.edits.map(\.proposed) == [Substring(new)])
+        #expect(pair.edits.map(\.details) == [.number])
+    }
+}
+
+@Test func reviewFlagsOnlyChangedRunsInsideAGroup() async throws {
+    let before = String(repeating: "x   15:00   https://docs.example/1\n", count: 300)
+    let after = String(repeating: "x 15:00 https://docs.example/1\n", count: 300)
+    let review = try await review(before, after)
+    #expect(review.grouped)
+    #expect(review.edits.allSatisfy { $0.details.isEmpty })
+    var session = DraftReviewSession(review)
+    session.nextMarked()
+    session.keepMarked()
+    #expect(session.marked.isEmpty && !session.canKeepMarked)
+    #expect(!session.canUndo && session.reveal == 0)
+}
+
+@Test func reviewCanNavigateAndKeepFlaggedEditsInOneUndoStep() async throws {
+    let input = "Send the memo at 15:45 using https://old.example/guide for review."
+    let result = "Share the note at 16:30 using https://new.example/notes for review."
+    var session = DraftReviewSession(try await review(input, result))
+    try #require(session.marked == [2, 3])
+    let preview = session.preview
+    session.nextMarked()
+    #expect(session.focus == 2 && session.preview === preview)
+    session.nextMarked()
+    #expect(session.focus == 3 && session.preview === preview)
+    session.nextMarked()
+    #expect(session.focus == 2 && !session.canUndo)
+    session.choose(false, at: 1)
+    session.keepMarked()
+    #expect(session.excluded == [1, 2, 3] && !session.canKeepMarked)
+    #expect(session.preview.text == "Share the memo at 15:45 using https://old.example/guide for review.")
+    session.keepMarked()
+    session.undo()
+    #expect(session.excluded == [1] && session.canKeepMarked)
+    session.redo()
+    #expect(session.excluded == [1, 2, 3])
+}
+
+@Test func reviewFlagsInsertionsAndDeletionsAndPreservesTheOriginalUnicode() async throws {
+    let input = "e\u{301} 🧑🏽‍💻\r\nRead https://old.example/a now.\r\nBudget due."
+    let result = "e\u{301} 🧑🏽‍💻\r\nRead now.\r\nBudget 15.45 due."
+    var session = DraftReviewSession(try await review(input, result))
+    #expect(session.review.edits.map(\.details) == [.link, .number])
+    session.keepMarked()
+    #expect(session.preview.text.utf8.elementsEqual(input.utf8))
+    session.undo()
+    #expect(session.preview.text.utf8.elementsEqual(result.utf8))
+}
