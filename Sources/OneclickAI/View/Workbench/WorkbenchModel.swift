@@ -85,6 +85,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     enum OfflineDestination {
+        case input(String)
         case tool(TextTool)
         case compare
         case drafts(original: String, revision: String)
@@ -96,6 +97,11 @@ final class WorkbenchModel: ObservableObject {
     func openOffline(_ destination: OfflineDestination) -> Bool {
         guard !isRunning, comparison.readingFile == nil, readyForAction() else { return false }
         switch destination {
+        case .input(let text):
+            guard !text.isEmpty else { return false }
+            mode = .local
+            statusCheck += 1
+            replaceInput(with: text)
         case .tool(let action):
             if mode == .local {
                 select(action)
@@ -113,8 +119,7 @@ final class WorkbenchModel: ObservableObject {
         return true
     }
 
-    /// Keep the exact source and generation together for the lifetime of
-    /// the sheet. Services can import another draft even during a review.
+    /// A delayed action from an older sheet must never replace a newer draft.
     struct ResultReview: Identifiable {
         let id: Int
         let input: String
@@ -203,11 +208,7 @@ final class WorkbenchModel: ObservableObject {
     /// A macOS Service is an explicit import, never an instruction to submit or write back.
     @discardableResult
     func receiveSelection(_ text: String) -> Bool {
-        guard !text.isEmpty, readyForAction() else { return false }
-        mode = .local
-        statusCheck += 1
-        replaceInput(with: text)
-        return true
+        openOffline(.input(text))
     }
 
     func restoreInput() {

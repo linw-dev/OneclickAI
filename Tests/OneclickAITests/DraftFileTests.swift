@@ -84,6 +84,8 @@ private func fixtureDirectory() throws -> URL {
                 #expect(drafts.readingFile == .original)
                 #expect(!model.openOffline(.tool(.formatJSON)))
                 #expect(!model.openOffline(.drafts(original: "X", revision: "Y")))
+                #expect(!model.receiveSelection("Late selection"))
+                #expect(model.mode == .compare && drafts.version == version && model.showingExample)
                 drafts.swap()
                 drafts.undo()
             }

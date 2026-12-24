@@ -57,8 +57,7 @@ struct HistorySettingsTab: View {
                                            message: tr("原数据仍在本机。请先检查备份和版本。清空全部会永久删除原记录。"))
                 } else if let selected {
                     HistoryRecordDetailView(item: selected, open: { text in
-                        appState.openSettings(.workbench)
-                        SettingsWindowController.shared.receiveSelection(text)
+                        appState.openWorkbench(.input(text))
                     }, compare: {
                         appState.openWorkbench(.drafts(original: selected.sourceText, revision: selected.outputText))
                     }, onDelete: removeSelectedHistory)

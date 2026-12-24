@@ -21,7 +21,7 @@ final class SelectionService: NSObject {
             return
         }
         if !deliver(text) {
-            error.pointee = tr("选区未导入。请检查工作台，完成输入法选字后重试。") as NSString
+            error.pointee = tr("选区未导入。请先完成工作台中的审阅、文件导入、生成或输入法选字，再重试。") as NSString
         }
     }
 }

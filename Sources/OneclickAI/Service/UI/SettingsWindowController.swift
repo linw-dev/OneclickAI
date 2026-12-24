@@ -8,11 +8,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var windowController: NSWindowController?
     private var workbench: WorkbenchModel?
 
-    @discardableResult
-    func receiveSelection(_ text: String) -> Bool {
-        workbench?.receiveSelection(text) ?? false
-    }
-
     func openOffline(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
         show()
         // An open review or file picker owns its drafts until dismissed.

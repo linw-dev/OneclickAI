@@ -286,13 +286,15 @@ final class AppState: ObservableObject {
         { [weak self] revision in self?.openWorkbench(.drafts(original: original, revision: revision)) }
     }
 
-    func openWorkbench(_ destination: WorkbenchModel.OfflineDestination) {
+    @discardableResult
+    func openWorkbench(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
         guard SettingsWindowController.shared.openOffline(destination) else {
             lastStatusMessage = tr("请先完成工作台中的操作，再重试。")
             floatingPanel.showHint(text: lastStatusMessage)
-            return
+            return false
         }
         selectedSettingsTab = .workbench
+        return true
     }
 
     private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> (String) -> Void {

@@ -197,9 +197,27 @@ func deviceModelHardwareCheck() async throws {
     #expect(!workbench.openOffline(.drafts(original: "Other", revision: "Pending")))
     #expect(!workbench.openOffline(.compare))
     #expect(!workbench.openOffline(.tool(.cleanSpacing)))
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let selection = "Private selection"
+    try #require(board.setString(selection, forType: .string))
+    let count = board.changeCount
+    let service = SelectionService { workbench.receiveSelection($0) }
+    var error: NSString?
+    service.openSelection(board, userData: nil, error: &error)
+    let message = try #require(error as String?)
+    #expect(!message.isEmpty && !message.contains(selection) && !message.contains("Original"))
+    #expect(workbench.result == "Some" && !workbench.canRestore && board.changeCount == count)
     #expect(workbench.mode == .onDevice && workbench.isRunning && workbench.input == "Original")
     workbench.select(.compare)
     #expect(!workbench.isRunning && workbench.comparison.pair.revision.isEmpty)
     #expect(workbench.comparison.pair.original == "Original")
     #expect(workbench.reviewResult() == nil)
+    error = nil
+    service.openSelection(board, userData: nil, error: &error)
+    #expect(error == nil && workbench.input == selection && workbench.mode == .local)
+    #expect(workbench.comparison.pair.original == "Original" && board.changeCount == count)
+    workbench.restoreInput()
+    #expect(workbench.input == "Original")
+    workbench.stop()
 }

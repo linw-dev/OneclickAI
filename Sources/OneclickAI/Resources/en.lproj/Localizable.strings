@@ -309,7 +309,7 @@
 "待确认" = "Not checked";
 "OneclickAI 权限引导" = "OneclickAI permissions";
 "请选择文本后再打开 OneclickAI。" = "Select text before opening OneclickAI.";
-"选区未导入。请检查工作台，完成输入法选字后重试。" = "Selection not imported. Finish composing any text in the workbench, then try again.";
+"选区未导入。请先完成工作台中的审阅、文件导入、生成或输入法选字，再重试。" = "Selection not imported. Finish reviewing, opening a file, generating a result or composing text in the workbench, then try again.";
 "修复断行" = "Join lines";
 "逐行去重" = "Deduplicate";
 "整理空格" = "Clean spaces";
