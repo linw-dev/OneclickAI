@@ -3,20 +3,48 @@ set -euo pipefail
 
 APP="${1:-Build/OneclickAI.app}"
 CONTENTS="$APP/Contents"
+BINARY="$CONTENTS/MacOS/OneclickAI"
 plutil -lint "$CONTENTS/Info.plist"
-codesign --verify --deep --strict --verbose=2 "$APP"
-test -x "$CONTENTS/MacOS/OneclickAI"
+codesign --verify --all-architectures --deep --strict --verbose=2 "$APP"
+test -x "$BINARY"
 test -s "$CONTENTS/Resources/OneclickAI.icns"
 test -s "$CONTENTS/Resources/OneclickAI-LICENSE.txt"
 test -s "$CONTENTS/Resources/ThirdPartyNotices.txt"
 VERSION="$(cat VERSION)"
+MINIMUM="$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$CONTENTS/Info.plist")"
+test "$MINIMUM" = 13.0
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$CONTENTS/Info.plist")" = OneclickAI
+IDENTITY="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$CONTENTS/Info.plist")"
+case "$IDENTITY" in
+  com.oneclickai.menubar|com.oneclickai.preview) ;;
+  *) echo "Unexpected application identity" >&2; exit 1 ;;
+esac
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$CONTENTS/Info.plist")" = "$VERSION"
 # The preview builds use 110, 120, 130 for 1.1.0, 1.2.0 and 1.3.0.
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$CONTENTS/Info.plist")" = "${VERSION//./}"
-if LC_ALL=C grep -aFq "$PWD/" "$CONTENTS/MacOS/OneclickAI"; then
+if LC_ALL=C grep -aFq "$PWD/" "$BINARY"; then
   echo "Local build paths found in the packaged executable" >&2
   exit 1
 fi
+
+# The executable can require a newer OS than its Info.plist promises. Check
+# every slice and make sure older systems can launch without Foundation Models.
+ARCHS="$(xcrun lipo -archs "$BINARY")"
+test -n "$ARCHS"
+for ARCH in $ARCHS; do
+  xcrun otool -arch "$ARCH" -l "$BINARY" | awk -v arch="$ARCH" -v target="$MINIMUM" '
+    $1 == "cmd" { load = $2 }
+    load == "LC_BUILD_VERSION" && $1 == "minos" { minimum = $2 }
+    $1 == "name" && $2 ~ /\/FoundationModels\.framework\// && load != "LC_LOAD_WEAK_DYLIB" { required = 1 }
+    END {
+      if (minimum != target || required) {
+        print "Check deployment target and optional frameworks for " arch > "/dev/stderr"
+        exit 1
+      }
+      print "Verified " arch " deployment target " minimum " and optional framework linkage."
+    }
+  '
+done
 
 for LANGUAGE in en zh-Hans; do
   LOCALIZED="$CONTENTS/Resources/$LANGUAGE.lproj/InfoPlist.strings"
@@ -24,7 +52,7 @@ for LANGUAGE in en zh-Hans; do
   test -n "$(plutil -extract NSLocalNetworkUsageDescription raw "$LOCALIZED")"
 done
 
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$CONTENTS/Info.plist")" == "com.oneclickai.menubar" ]]; then
+if [[ "$IDENTITY" == "com.oneclickai.menubar" ]]; then
   test "$(/usr/libexec/PlistBuddy -c 'Print NSServices:0:NSMessage' "$CONTENTS/Info.plist")" = openSelection
   for LANGUAGE in en zh-Hans; do
     plutil -lint "$CONTENTS/Resources/$LANGUAGE.lproj/ServicesMenu.strings"
