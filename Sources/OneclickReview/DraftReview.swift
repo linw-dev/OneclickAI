@@ -12,6 +12,9 @@ public struct DraftReview: Sendable {
         public let original: Substring
         public let proposed: Substring
         public let details: ReviewDetails
+        fileprivate let prefixUnits: Int
+        fileprivate let originalUnits: Int
+        fileprivate let proposedUnits: Int
     }
 
     /// Maximum UTF-8 byte count of each draft.
@@ -23,6 +26,7 @@ public struct DraftReview: Sendable {
     public let edits: [Edit]
     /// True when the alignment or edit budget required coarser changes.
     public let grouped: Bool
+    // One prefix per edit followed by the final tail, all sliced from the original.
     private let unchanged: [Substring]
 
     public static func supported(_ input: String, _ result: String) -> Bool {
@@ -41,25 +45,61 @@ public struct DraftReview: Sendable {
         }
     }
 
+    // A UTF-16 count on a short slice can build an index for the entire
+    // document. Count just this slice once when constructing each edit.
+    private static func utf16Length(_ value: Substring) -> Int {
+        value.utf8.withContiguousStorageIfAvailable { bytes in
+            // Each byte except a continuation (10xxxxxx) starts a scalar
+            // worth one UTF-16 unit. Four-byte scalars (11110xxx) need two.
+            let buffer = UnsafeRawBufferPointer(bytes)
+            var count = bytes.count, offset = 0
+            while offset <= bytes.count - 8 {
+                let word = buffer.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+                // Count the high bit of each byte whose prefix matches.
+                let high = word & 0x8080_8080_8080_8080
+                let continuation = high & ~(word << 1)
+                let supplementary = high & (word << 1) & (word << 2) & (word << 3)
+                count -= continuation.nonzeroBitCount
+                count += supplementary.nonzeroBitCount
+                offset += 8
+            }
+            for byte in bytes[offset...] {
+                if byte & 0xc0 == 0x80 { count -= 1 }
+                if byte >= 0xf0 { count += 1 }
+            }
+            return count
+        } ?? value.utf16.count
+    }
+
     /// Keep the original slices for the specified local edit IDs and accept
     /// the remaining changes. IDs outside this review's bounds are ignored.
     public func preview(rejecting exclusions: Set<Int> = []) -> Preview {
+        // A uniform decision already has the exact string in one of the two drafts.
+        let intact: String?
+        if exclusions.isEmpty {
+            intact = edits.first?.proposed.base ?? unchanged[0].base
+        } else if exclusions.count >= edits.count && edits.indices.allSatisfy(exclusions.contains) {
+            intact = unchanged[0].base
+        } else {
+            intact = nil
+        }
         var value = ""
         var ranges = [NSRange]()
         ranges.reserveCapacity(edits.count)
         var offset = 0
         for edit in edits {
-            let prefix = unchanged[edit.id]
-            let part = exclusions.contains(edit.id) ? edit.original : edit.proposed
-            value.append(contentsOf: prefix)
-            value.append(contentsOf: part)
-            offset += prefix.utf16.count
-            let range = NSRange(location: offset, length: part.utf16.count)
+            let keep = exclusions.contains(edit.id)
+            if intact == nil {
+                value.append(contentsOf: unchanged[edit.id])
+                value.append(contentsOf: keep ? edit.original : edit.proposed)
+            }
+            offset += edit.prefixUnits
+            let range = NSRange(location: offset, length: keep ? edit.originalUnits : edit.proposedUnits)
             ranges.append(range)
             offset = NSMaxRange(range)
         }
-        if let tail = unchanged.last { value.append(contentsOf: tail) }
-        return Preview(text: value, ranges: ranges)
+        if intact == nil, let tail = unchanged.last { value.append(contentsOf: tail) }
+        return Preview(text: intact ?? value, ranges: ranges)
     }
 
     /// Up to 20 unchanged characters on each side, or nil for an unknown index.
@@ -162,7 +202,9 @@ public struct DraftReview: Sendable {
             // between two grouped whitespace edits needs no extra check.
             var details = ReviewDetails()
             for change in ranges[index..<end] { details.formUnion(change.2) }
-            edits.append(Edit(id: edits.count, line: line, original: original, proposed: proposed, details: details))
+            edits.append(Edit(id: edits.count, line: line, original: original, proposed: proposed, details: details,
+                              prefixUnits: utf16Length(prefix), originalUnits: utf16Length(original),
+                              proposedUnits: utf16Length(proposed)))
             if end < ranges.count { line += lineBreaks(original) }
             cursor = last.0.upperBound
         }

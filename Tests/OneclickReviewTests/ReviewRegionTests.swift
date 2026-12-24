@@ -75,3 +75,30 @@ private func compare(_ original: String, _ proposal: String) async throws -> Dra
         }
     }
 }
+
+@Test func previewMatchesUTF16AcrossEveryByteAlignment() async throws {
+    // Place each scalar width on both sides of an eight-byte boundary.
+    let scalars = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{10ffff}👩🏽‍💻e\u{301}\r\n"
+    for leading in 0..<8 {
+        for trailing in 0..<8 {
+            let body = String(repeating: "x", count: leading) + scalars + String(repeating: "y", count: trailing)
+            let insertion = try await compare("", body)
+            #expect(insertion.preview().ranges == [NSRange(location: 0, length: body.utf16.count)])
+            #expect(insertion.preview(rejecting: [0, .max]).ranges == [NSRange()])
+            let deletion = try await compare(body, "")
+            #expect(deletion.preview(rejecting: [0]).ranges == [NSRange(location: 0, length: body.utf16.count)])
+            #expect(deletion.preview().ranges == [NSRange()])
+
+            let prefix = body + " start "
+            let middle = " end " + body + " next "
+            let view = try await compare(prefix + "old" + middle + "now", prefix + "newer" + middle + "then")
+            try #require(view.edits.count == 2)
+            let mixed = view.preview(rejecting: [1, .max])
+            #expect(mixed.text.utf8.elementsEqual((prefix + "newer" + middle + "now").utf8))
+            #expect(mixed.ranges == [
+                NSRange(location: prefix.utf16.count, length: 5),
+                NSRange(location: prefix.utf16.count + 5 + middle.utf16.count, length: 3)
+            ])
+        }
+    }
+}
