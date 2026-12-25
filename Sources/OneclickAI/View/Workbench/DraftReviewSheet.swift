@@ -96,19 +96,25 @@ struct DraftReviewSheet: View {
                 .fixedSize()
                 .help(tr("仅提示可能有改动的数字和链接，请自行核对。"))
             }
-            // Keep these as separate buttons. A segmented control can consume
-            // Redo's shortcut even when it doesn't invoke the enabled segment.
             HStack(spacing: 4) {
                 Button { updateReview { $0.undo() } } label: { Label(tr("撤销"), systemImage: "arrow.uturn.backward") }
-                    .keyboardShortcut("z", modifiers: .command)
                     .help(tr("撤销上一次选择 (⌘Z)"))
                     .disabled(!state.canUndo)
                 Button { updateReview { $0.redo() } } label: { Label(tr("重做"), systemImage: "arrow.uturn.forward") }
-                    .keyboardShortcut("z", modifiers: [.command, .shift])
                     .help(tr("重做选择 (⇧⌘Z)"))
                     .disabled(!state.canRedo)
             }
             .labelStyle(.iconOnly)
+            .background(ReviewHistoryKeys { action in
+                guard reviewing, !copyFailed, !showingDetails, var current = session else { return false }
+                switch action {
+                case .undo where current.canUndo: current.undo()
+                case .redo where current.canRedo: current.redo()
+                default: return false
+                }
+                session = current
+                return true
+            })
             Button(tr("采用全部")) { updateReview { $0.chooseAll(true) } }
                 .help(tr("勾选所有改动，按 ⌘Z 可一次撤销。"))
                 .disabled(state.excluded.isEmpty)
@@ -528,4 +534,41 @@ extension View {
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color.secondary.opacity(0.20)))
     }
+}
+
+// Route history inside the review window. SwiftUI can match either "z"
+// shortcut when Undo and Redo are both enabled. Never install an event
+// monitor or replace the application's standard text-editing commands.
+private struct ReviewHistoryKeys: NSViewRepresentable {
+    enum Action { case undo, redo }
+    let perform: (Action) -> Bool
+
+    final class KeyView: NSView {
+        var perform: ((Action) -> Bool)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard event.type == .keyDown, let window, event.window === window,
+                  !isHiddenOrHasHiddenAncestor, window.attachedSheet == nil,
+                  !window.isVisible || window.isKeyWindow,
+                  event.charactersIgnoringModifiers?.lowercased() == "z" else { return false }
+            if let editor = window.firstResponder as? NSTextView, editor.isEditable || editor.hasMarkedText() {
+                return false
+            }
+            switch event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) {
+            case .command: return perform?(.undo) == true
+            case [.command, .shift]: return perform?(.redo) == true
+            default: return false
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> KeyView { KeyView(frame: .zero) }
+
+    func updateNSView(_ view: KeyView, context: Context) {
+        view.perform = context.environment.isEnabled ? perform : nil
+    }
+
+    static func dismantleNSView(_ view: KeyView, coordinator: ()) { view.perform = nil }
 }

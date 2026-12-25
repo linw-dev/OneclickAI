@@ -13,14 +13,14 @@ private final class ReviewHost {
     let review: DraftReview
     let candidate: String
 
-    init() async throws {
+    init(isCurrent: @escaping () -> Bool = { true }) async throws {
         let input = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}."
         let candidate = "Share the draft at 16:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}."
         self.candidate = candidate
         let comparison = try await DraftReview.compare(input, candidate)
         review = try #require(comparison)
         try #require(review.edits.count == 2)
-        let sheet = DraftReviewSheet(input: input, result: candidate, monospaced: false) { _ in
+        let sheet = DraftReviewSheet(input: input, result: candidate, monospaced: false, isCurrent: isCurrent) { _ in
             Issue.record("A navigation action should never replace text")
         }
         let area = NSRect(x: 0, y: 0, width: 752, height: 448)
@@ -55,12 +55,18 @@ private final class ReviewHost {
         return try #require(editors().first)
     }
 
-    @discardableResult
-    func send(_ code: UInt16, _ value: String, _ flags: NSEvent.ModifierFlags) throws -> Bool {
+    func event(_ code: UInt16, _ value: String, _ flags: NSEvent.ModifierFlags,
+               ignoring: String? = nil) throws -> NSEvent {
         let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
                                   windowNumber: window.windowNumber, context: nil, characters: value,
-                                  charactersIgnoringModifiers: value, isARepeat: false, keyCode: code)
-        return window.performKeyEquivalent(with: try #require(key))
+                                  charactersIgnoringModifiers: ignoring ?? value, isARepeat: false, keyCode: code)
+        return try #require(key)
+    }
+
+    @discardableResult
+    func send(_ code: UInt16, _ value: String, _ flags: NSEvent.ModifierFlags,
+              ignoring: String? = nil) throws -> Bool {
+        window.performKeyEquivalent(with: try event(code, value, flags, ignoring: ignoring))
     }
 }
 
@@ -102,4 +108,99 @@ private final class ReviewHost {
     try await waitForAppState { host.window.firstResponder === restored }
     #expect(restored.selectedRange() == range)
     #expect(restored.responds(to: #selector(NSText.copy(_:))))
+}
+
+@MainActor
+@Test func reviewHistoryUsesModifiersWhenBothDirectionsAreAvailable() async throws {
+    let host = try await ReviewHost()
+    defer { host.close() }
+    _ = try await host.reading(host.candidate)
+    let one = host.review.preview(rejecting: [0]).text
+    let both = host.review.preview(rejecting: [0, 1]).text
+    try #require(try host.send(40, "k", .command))
+    _ = try await host.reading(one)
+    try #require(try host.send(125, "\u{f701}", [.command, .option, .function, .numericPad]))
+    try #require(try host.send(40, "k", .command))
+    _ = try await host.reading(both)
+    try #require(try host.send(6, "z", .command))
+    let reader = try await host.reading(one)
+    try #require(host.window.makeFirstResponder(reader))
+    for (typed, ignoringModifiers) in [("Z", "Z"), ("z", "Z"), ("z", "z"), ("Z", "z")] {
+        try #require(try host.send(6, typed, [.command, .shift], ignoring: ignoringModifiers))
+        _ = try await host.reading(both)
+        try #require(try host.send(6, "z", .command))
+        _ = try await host.reading(one)
+        try #require(try host.send(6, "z", .command))
+        _ = try await host.reading(host.candidate)
+        try #require(try host.send(6, typed, [.command, .shift], ignoring: ignoringModifiers))
+        _ = try await host.reading(one)
+    }
+    try #require(try host.send(6, "Z", [.capsLock, .command]))
+    _ = try await host.reading(host.candidate)
+    try #require(try host.send(6, "z", [.capsLock, .command, .shift]))
+    _ = try await host.reading(one)
+}
+
+@MainActor
+@Test func reviewHistoryDoesNotBorrowOtherShortcutsOrConsumeAnEmptyStack() async throws {
+    let host = try await ReviewHost()
+    defer { host.close() }
+    _ = try await host.reading(host.candidate)
+    #expect(try !host.send(6, "z", .command))
+    #expect(try !host.send(6, "Z", [.command, .shift]))
+    try #require(try host.send(40, "k", .command))
+    _ = try await host.reading(host.review.preview(rejecting: [0]).text)
+    for flags: NSEvent.ModifierFlags in [[], .control, [.command, .option], [.command, .control],
+                                          [.command, .shift, .option], [.command, .function]] {
+        #expect(try !host.send(6, "z", flags))
+    }
+    #expect(try !host.send(6, "x", .command))
+    #expect(try !host.send(6, "z", [.command, .shift]))
+    try #require(try host.send(6, "z", .command))
+    _ = try await host.reading(host.candidate)
+}
+
+@MainActor
+@Test func reviewHistoryStaysWithTheLiveReviewAndOutOfTextEditors() async throws {
+    final class Current { var active = true }
+    let scope = Current()
+    let host = try await ReviewHost(isCurrent: { scope.active })
+    defer { host.close() }
+    _ = try await host.reading(host.candidate)
+    try #require(try host.send(40, "k", .command))
+    let one = host.review.preview(rejecting: [0]).text
+    let reader = try await host.reading(one)
+
+    let other = try await ReviewHost()
+    defer { other.close() }
+    _ = try await other.reading(other.candidate)
+    let wrongWindow = try other.event(6, "z", .command)
+    try #require(wrongWindow.window === other.window)
+    #expect(!host.host.performKeyEquivalent(with: wrongWindow))
+
+    let key = try host.event(6, "z", .command)
+    let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 80, height: 20))
+    host.host.addSubview(field)
+    try #require(host.window.makeFirstResponder(field))
+    #expect(!host.host.performKeyEquivalent(with: key))
+    field.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0),
+                        replacementRange: NSRange(location: NSNotFound, length: 0))
+    try #require(field.hasMarkedText())
+    #expect(!host.host.performKeyEquivalent(with: key))
+    #expect(field.hasMarkedText())
+    field.unmarkText()
+    try #require(host.window.makeFirstResponder(reader))
+    field.removeFromSuperview()
+
+    scope.active = false
+    #expect(!host.host.performKeyEquivalent(with: key))
+    scope.active = true
+    try #require(try host.send(14, "e", [.command, .shift]))
+    #expect(!host.host.performKeyEquivalent(with: key))
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    #expect(host.editors().first { $0.isEditable }?.string == one)
+    try #require(try host.send(53, "\u{1b}", []))
+    _ = try await host.reading(one)
+    try #require(try host.send(6, "z", .command))
+    _ = try await host.reading(host.candidate)
 }
