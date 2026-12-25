@@ -233,11 +233,13 @@ func renderDocumentationImages() async throws {
         primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in }, secondaryActionTitle: tr("增添"),
         onSecondaryAction: { _ in }, onCompare: { _ in }, onClose: {}, serviceGroups: [first, second]))
     panel.preferredWidth = 566
+    panel.actionBarPreferredCenterXFromLeading = panel.preferredWidth / 2
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison", width: 566, height: 262, dark: true)
 
     let mapped = try #require(tester.response)
     let workflowPanel = ResultPanelState()
     workflowPanel.preferredWidth = 460
+    workflowPanel.actionBarPreferredCenterXFromLeading = workflowPanel.preferredWidth / 2
     workflowPanel.apply(snapshot: .init(
         title: example.resolvedName, subtitle: example.resolvedName, providerName: tr("工作流调用"),
         text: mapped.displayText, actionText: mapped.applyText,
