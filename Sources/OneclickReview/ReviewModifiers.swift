@@ -89,15 +89,19 @@ extension ReviewDetails {
             let suffix = choice(x.upperBound..<endA, y.upperBound..<endB)
             var parts = [Change]()
             if let prefix { parts.append(prefix) }
-            parts.append((x, y, .number))
+            // A phrase can move past an unchanged value. Keep the
+            // wording choices and skip the redundant number cue.
+            let changed = !a[x].utf8.elementsEqual(b[y].utf8)
+            if changed { parts.append((x, y, .number)) }
             if var suffix {
                 if !last.2.isEmpty {
                     suffix.2 = inChange(a[suffix.0]).union(inChange(b[suffix.1]))
                 }
                 parts.append(suffix)
             }
+            guard !parts.isEmpty else { continue }
             edits.replaceSubrange(i...j, with: parts)
-            if prefix != nil { i += 1 }
+            if changed && prefix != nil { i += 1 }
         }
     }
 

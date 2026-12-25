@@ -90,6 +90,25 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     }
 }
 
+@Test func movingWordsAcrossAStableDateDoesNotCreateAnIdenticalNumberChoice() async throws {
+    for field in ["2027-05-15", "PM9:12"] {
+        for (a, b) in [("5 x 6 cm", "4 x 8 cm"), ("7x6m", "2x3in")] {
+            let old = a + "\n" + field + " call"
+            let new = b + " call me\n" + field
+            for (x, y, expected) in [(old, new, a + " call me\n" + field), (new, old, b + "\n" + field + " call")] {
+                let value = try await DraftReview.compare(x, y)
+                let review = try #require(value)
+                #expect(review.edits.allSatisfy { !$0.original.utf8.elementsEqual($0.proposed.utf8) })
+                let marked = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+                #expect(marked.count == 1)
+                #expect(review.preview(rejecting: marked).text.utf8.elementsEqual(expected.utf8))
+                #expect(review.preview().text.utf8.elementsEqual(y.utf8))
+                #expect(review.preview(rejecting: Set(review.edits.indices)).text.utf8.elementsEqual(x.utf8))
+            }
+        }
+    }
+}
+
 @Test func aWordEndingBesideAValueDoesNotMoveWithTheNumber() async throws {
     for (old, new, x, y) in [
         ("目标均速", "建议速度", "16 km/h", "5 m/s"),
