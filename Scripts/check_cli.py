@@ -100,6 +100,16 @@ def output_examples():
         yield options, b'["private sample 9 AM","private sample 9 PM"]'
 
 
+def check_unreadable_files(binary):
+    # TemporaryFile may grant read access even with "wb". Open the file directly.
+    with tempfile.TemporaryDirectory() as folder:
+        with (Path(folder) / "stream").open("wb", buffering=0) as sink:
+            for chunk in (b"", b"private sample"):
+                sink.write(chunk)  # Remain at EOF for both the empty and nonempty file.
+                for args in (["--check", "clean-spacing"], ["review"]):
+                    check(binary, args, sink, code=74, message=b"text stream")
+
+
 def check_pipe_errors(binary):
     # The write end is unreadable and has no downstream reader.
     reader, writer = os.pipe()
@@ -311,6 +321,7 @@ def main():
     long_value = ("提案  🌍  demo\n" * 5_000).encode()
     check(binary, ["clean-spacing"], long_value, expected=("提案 🌍 demo\n" * 5_000).encode())
     check_stream_limits(binary)
+    check_unreadable_files(binary)
     check_pipe_errors(binary)
     check_delayed_reader(binary)
     check_nonblocking_input(binary)

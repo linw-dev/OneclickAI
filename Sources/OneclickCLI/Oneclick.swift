@@ -129,6 +129,9 @@ struct Oneclick {
         guard isatty(STDIN_FILENO) == 0 else {
             fail("Pipe UTF-8 text into oneclick, or use < input.txt. Run oneclick --help for examples.", code: 64)
         }
+        // A write-only regular file at EOF can look empty to FileHandle.
+        let flags = fcntl(STDIN_FILENO, F_GETFL)
+        guard flags >= 0, flags & O_ACCMODE != O_WRONLY else { throw POSIXError(.EBADF) }
         let handle = FileHandle.standardInput
         let limit = limitMiB * 1_024 * 1_024
         var data = Data()
