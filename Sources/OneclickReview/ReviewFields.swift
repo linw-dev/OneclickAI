@@ -17,12 +17,32 @@ enum ReviewFields {
     /// short moves, labeled rows and possible dimension changes on the
     /// full field path, including in other changed windows.
     static func independentSubstitutions(
-        _ a: Substring, _ changes: [(Token, Token)], nearSize: Bool
+        _ a: Substring, _ b: Substring, _ changes: [(Token, Token)], nearSize: Bool
     ) -> Bool {
-        guard let first = changes.first?.0.range.lowerBound, let last = changes.last?.0.range.upperBound,
-              a.utf8[first..<last].count > moveByteLimit, !mayHaveRows(a, from: first, to: last)
-        else { return false }
+        guard let first = changes.first, let last = changes.last else { return false }
+        let start = first.0.range.lowerBound, end = last.0.range.upperBound
+        guard !mayHaveRows(a, from: start, to: end) else { return false }
+        if hasMoveCue(a.utf8[start..<end]),
+           hasMoveCue(b.utf8[first.1.range.lowerBound..<last.1.range.upperBound]) {
+            // A move needs at least one matching value. A number contains
+            // a decimal digit and every link has a colon and a slash.
+            // If none can occur in the identical gaps, only the changed
+            // tokens can provide that pair. Include URL punctuation rules.
+            var cursor = start
+            for (old, _) in changes {
+                let gap = a[cursor..<old.range.lowerBound]
+                if gap.unicodeScalars.contains(where: ReviewDetails.isDigit) ||
+                    gap.utf8.contains(58) && gap.utf8.contains(47) { return false }
+                if number(a, old) || isLink(a, old),
+                   changes.contains(where: { sameFact(a, old, b, $0.1) }) { return false }
+                cursor = old.range.upperBound
+            }
+        }
         return !nearSize || exceedsSizeLimit(a)
+    }
+
+    private static func hasMoveCue(_ bytes: Substring.UTF8View) -> Bool {
+        bytes.count <= moveByteLimit && bytes.contains(where: { $0 == 58 || $0 == 36 || $0 == 45 || $0 >= 128 })
     }
 
     // A separator like "by" is common in ordinary text. When in doubt,
@@ -216,8 +236,7 @@ enum ReviewFields {
         func facts(_ text: Substring, _ tokens: ArraySlice<Token>) -> [Int]? {
             guard let first = tokens.first, let last = tokens.last else { return nil }
             let passage = text.utf8[first.range.lowerBound..<last.range.upperBound]
-            guard passage.count <= moveByteLimit, passage.contains(where: { $0 == 58 || $0 == 36 || $0 == 45 || $0 >= 128 })
-            else { return nil }
+            guard hasMoveCue(passage) else { return nil }
             var primary: Int?, second: Int?
             for i in tokens.indices {
                 let token = tokens[i]

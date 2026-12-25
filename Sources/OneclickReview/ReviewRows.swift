@@ -36,8 +36,9 @@ extension ReviewFields {
         guard let line = labelStart(in: text, before: first) else { return false }
         let rest = text.base[line...].drop { $0 == " " || $0 == "\t" }
         guard let label = rowNumber(rest) else { return false }
-        if rest[label.endIndex] == ":" { return text.base.utf8[line..<last].count <= scheduleLimit }
-        guard isListMark(rest[label.endIndex...]) else { return false }
+        if rest[label.endIndex] == ":" {
+            guard text.base.utf8[line..<last].count <= scheduleLimit else { return false }
+        } else if !isListMark(rest[label.endIndex...]) { return false }
         // Skip the ASCII part of a long first line. Leave Unicode line
         // breaks and their exact grapheme boundaries to the original reader.
         guard let possible = text.utf8[first..<last].firstIndex(where: { $0 >= 128 || (10...13).contains($0) })

@@ -572,7 +572,7 @@ public struct DraftReview: Sendable {
             changes.append((left, right))
         }
         try Task.checkCancellation()
-        guard ReviewFields.independentSubstitutions(a, changes, nearSize: nearSize) else { return nil }
+        guard ReviewFields.independentSubstitutions(a, b, changes, nearSize: nearSize) else { return nil }
         return changes
     }
 

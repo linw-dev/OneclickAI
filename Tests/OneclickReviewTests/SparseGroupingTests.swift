@@ -74,3 +74,57 @@ private func checkSparseMove(_ a: String, _ b: String, mark: ReviewDetails) asyn
     })
     #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual(draft("Dan", "Dan", "Amy").utf8))
 }
+
+@Test func unchangedValueBetweenNamesCanTieTheirDecisionsTogether() async throws {
+    for fact in ["09:30", "£154", "￥９９", "X-4532", "https://a.invalid/join"] {
+        let gap = " reserved the room for the first planning session at \(fact). "
+            + "The final copy of the minutes and all attachments will be sent to "
+        let old = "Noa" + gap + "Lee" + sparseTail
+        let new = "Lee" + gap + "Noa" + sparseTail
+        let value = try await DraftReview.compare(old, new)
+        let review = try #require(value)
+        // The value itself was not edited.
+        #expect(review.edits.map(\.details) == [[]])
+        #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(old.utf8))
+        #expect(review.preview().text.utf8.elementsEqual(new.utf8))
+    }
+}
+
+@Test func movingALinkPreservesItsIdentityAcrossSentencePunctuation() async throws {
+    let link = "https://a.example.invalid/登记"
+    let gap = " see the updated visitor information and the registration procedure "
+        + "for the next planning meeting at our new venue in "
+    for (start, end) in [(",", "."), (".", ","), ("", "."), (".", "")] {
+        let old = link + start + gap + "London" + sparseTail
+        let new = "London" + gap + link + end + sparseTail
+        let value = try await DraftReview.compare(old, new)
+        let review = try #require(value)
+        #expect(review.edits.map(\.details) == [.link])
+        #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(old.utf8))
+        #expect(review.preview().text.utf8.elementsEqual(new.utf8))
+    }
+}
+
+@Test func newTimeAndDestinationInALongDraftRemainIndependent() async throws {
+    let gap = " departure after closing remarks and a short break for refreshments. "
+        + "Our next stop will be the main office in "
+    let old = "09:30" + gap + "Paris" + sparseTail
+    let new = "16:45" + gap + "London" + sparseTail
+    let value = try await DraftReview.compare(old, new)
+    let review = try #require(value)
+    #expect(review.edits.map(\.details) == [.number, []])
+    #expect(review.preview(rejecting: [0]).text == "09:30" + gap + "London" + sparseTail)
+    #expect(review.preview(rejecting: [1]).text == "16:45" + gap + "Paris" + sparseTail)
+}
+
+@Test func changingTwoClocksKeepsBothChoices() async throws {
+    let gap = " departure after the morning session and a break to visit the nearby gallery. "
+        + "The group returns to the hotel by "
+    let old = "09:30" + gap + "17:20" + sparseTail
+    let new = "12:30" + gap + "18:10" + sparseTail
+    let value = try await DraftReview.compare(old, new)
+    let review = try #require(value)
+    #expect(review.edits.map(\.details) == [.number, .number])
+    #expect(review.preview(rejecting: [0]).text == "09:30" + gap + "18:10" + sparseTail)
+    #expect(review.preview(rejecting: [1]).text == "12:30" + gap + "17:20" + sparseTail)
+}
