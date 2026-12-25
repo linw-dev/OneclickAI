@@ -9,8 +9,10 @@
 ### Finish a draft · 微调成稿
 
 - Press **⇧⌘E** to edit a separate copy. Switch the left pane between the original and revision. Use **⌘Z** to undo typing. **Esc** returns to the review with your decisions intact and asks before discarding manual changes. 两份草稿保持原样，右侧可单独编辑。手动修改后，返回审阅前会提示确认。需要保留成稿时，先用 **⇧⌘C** 复制或用 **⌥⌘↩** 带回工作台。
-- Keep track of selected text when applying a JSON format change or undoing a draft replacement. Preserve other selections when extending a streamed result joins the last characters into one. 格式化 JSON 时，选区能跟随同一个值。撤销成稿替换可恢复先前的选区。流式追加改变末尾字素边界时，避免选中半个字符。
+- Keep track of selected text when applying a JSON format change or undoing a draft replacement. When a streaming update extends the last grapheme, adjust the selection at that boundary and preserve the others. 格式化 JSON 时，选区能跟随同一个值。撤销成稿替换可恢复先前的选区。流式追加改变末尾字素边界时，避免选中半个字符。
 - Group more moves together when reviewing times, prices, links or repeated words far apart. Read the combined text before copying. Flags can miss changes and a reorder can still yield missing or repeated items. 改善长稿中调序的分组。标记可能漏掉改动，混合取舍后仍要核对条目是否完整、是否重复。
+- Keep more prices and their billing units together. A change from `20°C` to `20 °F` now flags the temperature even when a space is added. 全角数字报价从 `２５．５元/公斤` 改到 `４０．７元/斤` 时，可一并保留金额与计价单位。
+- Keep structured previews moving when every incoming fragment ends partway through a JSON escape. 如果连续多段响应都截在转义字符中间，预览会逐步显示已解码的正文。完整响应仍需通过最终校验。
 
 ### Compare two files · 命令行对比
 

@@ -86,6 +86,16 @@ The first command returns a single line of JSON. It describes two edits and flag
 
 `--check review` 只比较解码后的 UTF-8 字节，任何差异都会返回 1，包括未标记的改动。仅 JSON 转义写法不同时可返回 0。`review --keep-flagged` 会输出完整成稿，所有带标记的**整处改动**保留原文，其余采用修订。标记可能包含相邻词，也可能遗漏重要变化，请通读后再使用。两种选项不能同时使用。
 
+**Check a price with its billing unit.** A change from 25.5 yuan per kilogram to 40.7 yuan per jin also changes the unit. Here the filter keeps the original rate and accepts delivery in place of pickup.
+
+**连同计价单位一起核对。** 下面的例子把每公斤的报价改成了按斤计价。保留原报价，接受送货方式的修改。
+
+```sh
+printf '%s' '["价格为２５．５元/公斤，自提。","价格为４０．７元/斤，送货。"]' | Build/bin/oneclick review --keep-flagged
+```
+
+Output · 输出 `价格为２５．５元/公斤，送货。`
+
 If you feed the result back into `review`, check its UTF-8 byte count first. Keeping some original edits and accepting others can produce a draft larger than the **128 KiB input limit**.
 
 若要将成稿再次送入 `review`，请先检查 UTF-8 字节数。混合保留原文和采用修订后，成稿可能超过 **128 KiB 的单稿输入上限**。

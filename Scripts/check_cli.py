@@ -216,6 +216,10 @@ def check_reviews(binary):
     inspect("https://a.example.invalid", "https://b.example.invalid",
             "https://a.example.invalid", [["link"]])
     inspect("上午八点二十分", "下午两点五十分", "上午八点二十分", [["number"]])
+    inspect("Store at 20°C.", "Keep at 20 °F.", "Keep at 20°C.", [[], ["number"]])
+    inspect("Store at 20°C.", "Keep at 20 °C.", "Keep at 20 °C.", [[], []])
+    inspect("价格为２５．５元/公斤，自提。", "价格为４０．７元/斤，送货。",
+            "价格为２５．５元/公斤，送货。", [["number"], []])
     inspect("café", "cafe\u0301", "cafe\u0301", [[]])
     inspect("", "", "", [])
     inspect("draft", "", "")
@@ -331,6 +335,13 @@ def check_documented_pipe(binary, root):
     if len(reports) != 1 or json.loads(reports[0]) != json.loads(raw):
         raise SystemExit("Update the sample draft report in docs/CLI.md")
     check(binary, ["review", "--keep-flagged"], draft.encode(), expected=b"Share the draft at 15:00.")
+
+    rate = '["价格为２５．５元/公斤，自提。","价格为４０．７元/斤，送货。"]'
+    command = f"printf '%s' '{rate}' | Build/bin/oneclick review --keep-flagged"
+    expected_rate = "价格为２５．５元/公斤，送货。"
+    if command not in guides["docs/CLI.md"].splitlines() or f"`{expected_rate}`" not in guides["docs/CLI.md"]:
+        raise SystemExit("Check the rate example in docs/CLI.md")
+    check(binary, ["review", "--keep-flagged"], rate.encode(), expected=expected_rate.encode())
 
     # The bilingual example is also safe to open in the Mac comparison window.
     paths = ["Demo/original.txt", "Demo/revision.txt"]
