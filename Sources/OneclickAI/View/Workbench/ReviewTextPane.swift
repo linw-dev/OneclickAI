@@ -78,8 +78,15 @@ struct ReviewTextPane: NSViewRepresentable {
             marker.removeFromSuperview()
             marker.isReference = isReference
             guard let range, let preview else { return }
+            let awaitingWidth = view.bounds.width == 0
             ReviewTextPane.whenAttached(view) { [weak self, weak preview, reveal] view, _ in
                 guard let self, let preview, self.preview === preview, self.reveal == reveal else { return }
+                // TextKit may scroll past the top inset while sizing a new
+                // highlighted pane. Start both columns at the same margin.
+                if awaitingWidth, view.visibleRect.minY == view.textContainerInset.height,
+                   view.selectedRanges.count == 1, view.selectedRange() == NSRange() {
+                    view.scroll(.zero)
+                }
                 self.show(range, offset: offset, in: view)
             }
         }

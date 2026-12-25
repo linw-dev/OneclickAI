@@ -405,6 +405,44 @@ import Testing
 }
 
 @MainActor
+@Test(arguments: [false, true])
+func initialReviewLayoutKeepsTheTopInset(reference: Bool) async throws {
+    let tail = String(repeating: "क्षेत्र में कार्य। ", count: 42) + "\nEnd"
+    let review = try await DraftReview.compare("A\nB\n09:00 " + tail, "A\nB\n10:45 " + tail)
+    let session = DraftReviewSession(try #require(review))
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let coordinator = ReviewTextPane.Coordinator()
+    let excluded: Set<Int> = reference ? Set(session.review.edits.indices) : []
+    ReviewTextPane(preview: session.preview, excluded: excluded, focus: session.focus,
+                   reveal: 0, monospaced: false, sessionID: reference ? nil : session.id,
+                   isReference: reference).apply(to: scroll, coordinator: coordinator)
+    try #require(scroll.contentView.bounds.isEmpty)
+
+    let area = NSRect(x: 0, y: 0, width: 340, height: 295)
+    let window = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.contentView = scroll
+    scroll.layoutSubtreeIfNeeded()
+    await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
+    #expect(!window.isVisible && view.visibleRect.width > 0)
+    #expect(view.visibleRect.minY == 0)
+    #expect(view.selectedRange() == NSRange() && view.string == session.preview.text)
+
+    // A reader can deliberately reach the same offset after mounting.
+    // Revealing an already visible time should preserve that position.
+    let margin = view.textContainerInset.height
+    view.scroll(NSPoint(x: 0, y: margin))
+    try #require(margin > 0 && view.visibleRect.minY == margin)
+    ReviewTextPane(preview: session.preview, excluded: excluded, focus: session.focus,
+                   reveal: 1, monospaced: false, sessionID: reference ? nil : session.id,
+                   isReference: reference).apply(to: scroll, coordinator: coordinator)
+    await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
+    #expect(view.visibleRect.minY == margin)
+}
+
+@MainActor
 @Test func reviewRevealsTheLatestDeletionAfterJoiningAWindow() async throws {
     let middle = String(repeating: "Keep 👩🏽‍💻 here.\n", count: 60)
     let found = try await DraftReview.compare("Before.\n" + middle + "End REMOVE", "After.\n" + middle + "End")
