@@ -70,6 +70,27 @@ struct ProviderQuery: Sendable {
         AIServiceConfig, String, AIAgent, @escaping OpenAICompatibleService.Preview
     ) async throws -> AIServiceExecutionResult
 
+    // A request can retain its preview beyond completion. Keep the active
+    // rows on the same actor as the observer, with one owner per query.
+    @MainActor
+    private final class PreviewRelay {
+        private let observer: Observer
+        private var active = Set<Int>()
+
+        init(_ observer: @escaping Observer) { self.observer = observer }
+
+        func open(_ index: Int) -> OpenAICompatibleService.Preview {
+            active.insert(index)
+            return { [weak self] partial in
+                guard !Task.isCancelled, let self, self.active.contains(index) else { return }
+                self.observer(index, .preview(partial))
+            }
+        }
+
+        func close(_ index: Int) { active.remove(index) }
+        func closeAll() { active.removeAll() }
+    }
+
     private struct Reply: Sendable {
         let index: Int
         let result: Result<AIServiceExecutionResult, Error>
@@ -137,10 +158,8 @@ struct ProviderQuery: Sendable {
             var ordered = [AIServiceParallelResult?](repeating: nil, count: services.count)
             var finished = 0
             var next = 0
-            // A provider can retain its callback and invoke it from an uncancelled
-            // task. Retire each row before publishing its result or starting a fallback.
-            var previewObservers = [Int: Observer]()
-            defer { previewObservers.removeAll() }
+            let previews = PreviewRelay(onUpdate)
+            defer { previews.closeAll() }
 
             @MainActor func startNext() throws {
                 try Task.checkCancellation()
@@ -148,10 +167,7 @@ struct ProviderQuery: Sendable {
                 next += 1
                 let service = services[index]
                 onUpdate(index, .started)
-                previewObservers[index] = onUpdate
-                let preview: OpenAICompatibleService.Preview = { partial in
-                    if !Task.isCancelled { previewObservers[index]?(index, .preview(partial)) }
-                }
+                let preview = previews.open(index)
                 group.addTask { [agent] in
                     try Task.checkCancellation()
                     do {
@@ -169,7 +185,8 @@ struct ProviderQuery: Sendable {
             while next < limit { try startNext() }
             while let reply = try await group.next() {
                 try Task.checkCancellation()
-                previewObservers[reply.index] = nil
+                // Retire this row before notifying the UI or starting a fallback.
+                previews.close(reply.index)
                 let row: AIServiceParallelResult
                 switch reply.result {
                 case .success(let result):
