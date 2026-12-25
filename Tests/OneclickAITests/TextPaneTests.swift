@@ -405,8 +405,8 @@ import Testing
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func initialReviewLayoutKeepsTheTopInset(reference: Bool) async throws {
+@Test(arguments: [false, true], [0, 14, 15])
+func initialReviewLayoutKeepsTheTopInset(reference: Bool, initialShift: Int) async throws {
     let tail = String(repeating: "क्षेत्र में कार्य। ", count: 42) + "\nEnd"
     let review = try await DraftReview.compare("A\nB\n09:00 " + tail, "A\nB\n10:45 " + tail)
     let session = DraftReviewSession(try #require(review))
@@ -425,6 +425,13 @@ func initialReviewLayoutKeepsTheTopInset(reference: Bool) async throws {
     defer { window.close() }
     window.contentView = scroll
     scroll.layoutSubtreeIfNeeded()
+    // Preserve the natural first layout and replay the partial top inset
+    // offsets seen on other macOS versions before the queued reveal.
+    if initialShift != 0 {
+        let y = CGFloat(initialShift)
+        view.scroll(NSPoint(x: 0, y: y))
+        try #require(view.visibleRect.minY == y)
+    }
     await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
     #expect(!window.isVisible && view.visibleRect.width > 0)
     #expect(view.visibleRect.minY == 0)

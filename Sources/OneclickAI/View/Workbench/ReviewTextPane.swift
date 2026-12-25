@@ -83,7 +83,8 @@ struct ReviewTextPane: NSViewRepresentable {
                 guard let self, let preview, self.preview === preview, self.reveal == reveal else { return }
                 // TextKit may scroll past the top inset while sizing a new
                 // highlighted pane. Start both columns at the same margin.
-                if awaitingWidth, view.visibleRect.minY == view.textContainerInset.height,
+                if awaitingWidth, view.visibleRect.minY > 0,
+                   view.visibleRect.minY <= view.textContainerInset.height,
                    view.selectedRanges.count == 1, view.selectedRange() == NSRange() {
                     view.scroll(.zero)
                 }
