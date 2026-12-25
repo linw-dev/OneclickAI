@@ -943,3 +943,16 @@
 "对比回填内容" = "Compare write-back";
 "替换与增添使用写回内容" = "Edits use Write-back";
 "在工作台对比原文和将要回填的内容，不修改原应用。" = "Compare the original and proposed write-back in the workbench. The source stays unchanged.";
+
+"微调成稿" = "Edit final text";
+"对照" = "Reference";
+"成稿" = "Final text";
+"放弃对成稿的手动修改？" = "Discard your manual edits?";
+"继续编辑" = "Keep editing";
+"放弃修改" = "Discard edits";
+"返回后仍会保留所有审阅选择。" = "All your review choices will be kept.";
+"可直接编辑右侧副本。两份草稿和审阅选择均会保留。" = "Edit the copy on the right. Both drafts and your review choices stay intact.";
+"已手动修改" = "Edited";
+"返回审阅" = "Back to review";
+"用成稿替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。" = "Replace the workbench input with the final text (⌥⌘↩). Undo with ⌥⌘Z.";
+"编辑成稿副本，保留审阅选择 (⇧⌘E)" = "Edit a copy without changing your choices (⇧⌘E)";

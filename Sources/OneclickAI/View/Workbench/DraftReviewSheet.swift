@@ -16,10 +16,24 @@ struct DraftReviewSheet: View {
     @ViewState private var copyFeedback = ResultCopyFeedback<Set<Int>>()
     @ViewState private var copyFailed = false
     @ViewState private var showingDetails = false
+    @ViewState private var finalCopy: ReviewFinalCopy?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            if let session {
+            if let finalCopy {
+                ReviewFinalEditor(draft: finalCopy, monospaced: monospaced,
+                                  destination: workbenchInput ?? input,
+                                  replacesInput: workbenchInput?.isEmpty == false,
+                                  isCurrent: { self.finalCopy === finalCopy && isCurrent() },
+                                  back: {
+                    guard self.finalCopy === finalCopy, isCurrent() else { return }
+                    self.finalCopy = nil
+                }, use: { text in
+                    guard self.finalCopy === finalCopy, isCurrent(), canUseAsInput(text) else { return }
+                    close()
+                    useAsInput(text)
+                })
+            } else if let session {
                 header(session)
                 HStack(alignment: .top, spacing: 14) {
                     choices(session)
@@ -117,6 +131,14 @@ struct DraftReviewSheet: View {
                                 .id(edit.id)
                         }
                     }
+                }
+                .task {
+                    // Returning from the editable copy recreates the list,
+                    // but does not change the current navigation request.
+                    guard let focus = state.focus, focus > 0 else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, finalCopy == nil, session?.focus == focus else { return }
+                    proxy.scrollTo(focus, anchor: .center)
                 }
                 .onChange(of: state.reveal) { _ in
                     if let focus = session?.focus { proxy.scrollTo(focus) }
@@ -347,6 +369,7 @@ struct DraftReviewSheet: View {
 
     private func close() {
         // A late button or key event must not export text after dismissal.
+        finalCopy = nil
         session = nil
         dismiss()
     }
@@ -372,7 +395,6 @@ struct DraftReviewSheet: View {
     private func footer(_ state: DraftReviewSession) -> some View {
         let text = state.preview.text
         let copied = copyFeedback.confirmed == state.excluded
-        let inputTitle = inputActionTitle
         return HStack {
             Button(tr("关闭"), action: close).keyboardShortcut(.cancelAction)
             if let focus = state.focus {
@@ -388,33 +410,59 @@ struct DraftReviewSheet: View {
                 .keyboardShortcut("k", modifiers: .command)
                 .help(tr("切换当前改动的选择 (⌘K)"))
             }
-            Spacer()
             Button {
-                guard isCurrent(), let text = session?.preview.text, canUseAsInput(text) else { return }
+                guard isCurrent(), finalCopy == nil, let session else { return }
+                copyFeedback.invalidateUnlessCurrent(nil)
+                showingDetails = false
+                finalCopy = ReviewFinalCopy(session)
+            } label: {
+                Label(tr("微调成稿"), systemImage: "pencil")
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .help(tr("编辑成稿副本，保留审阅选择 (⇧⌘E)"))
+            Spacer()
+            ReviewOutputActions(title: inputActionTitle, hint: inputActionHelp(state),
+                                canUse: canUseAsInput(text), canCopy: !text.isEmpty, copied: copied,
+                                use: {
+                guard isCurrent(), finalCopy == nil, let text = session?.preview.text, canUseAsInput(text) else { return }
                 close()
                 useAsInput(text)
-            } label: {
-                HStack(spacing: 6) {
-                    Text(inputTitle)
-                    Text(verbatim: "⌥⌘↩").foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityLabel(inputTitle)
-            .keyboardShortcut(.return, modifiers: [.option, .command])
-            .help(inputActionHelp(state))
-            .disabled(!canUseAsInput(text))
-            Button {
-                guard isCurrent(), let session, !session.preview.text.isEmpty else { return }
+            }, copy: {
+                guard isCurrent(), finalCopy == nil, let session, !session.preview.text.isEmpty else { return }
                 let success = PasteboardManager.shared.copy(session.preview.text)
                 copyFeedback.record(session.excluded, succeeded: success)
                 copyFailed = !success
-            } label: {
-                ResultCopyLabel(copied: copied)
-            }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut("c", modifiers: [.command, .shift])
-            .disabled(text.isEmpty)
+            })
         }
+    }
+}
+
+struct ReviewOutputActions: View {
+    let title: String
+    let hint: String
+    let canUse: Bool
+    let canCopy: Bool
+    let copied: Bool
+    let use: () -> Void
+    let copy: () -> Void
+
+    var body: some View {
+        Button(action: use) {
+            HStack(spacing: 6) {
+                Text(title)
+                Text(verbatim: "⌥⌘↩").foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityLabel(title)
+        .keyboardShortcut(.return, modifiers: [.option, .command])
+        .help(hint)
+        .disabled(!canUse)
+        Button(action: copy) {
+            ResultCopyLabel(copied: copied)
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut("c", modifiers: [.command, .shift])
+        .disabled(!canCopy)
     }
 }
 
@@ -459,7 +507,7 @@ struct ReviewDetailView: View {
     }
 }
 
-private extension View {
+extension View {
     func reviewPanel() -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return background(Color(nsColor: .textBackgroundColor), in: shape)

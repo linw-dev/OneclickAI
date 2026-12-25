@@ -10,6 +10,7 @@ struct ReviewTextPane: NSViewRepresentable {
     let reveal: Int
     let monospaced: Bool
     var focusOffset = 0
+    var label = tr("采用后的文本")
 
     @MainActor
     final class Coordinator {
@@ -125,7 +126,7 @@ struct ReviewTextPane: NSViewRepresentable {
             let incremental = replaceOneEdit(in: storage, manager: manager, coordinator: coordinator)
             if !incremental {
                 manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
-                NativeTextPane(text: preview.text, monospaced: monospaced, label: tr("采用后的文本"), pointSize: 14)
+                NativeTextPane(text: preview.text, monospaced: monospaced, label: label, pointSize: 14)
                     .apply(to: scroll)
             }
 
