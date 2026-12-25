@@ -7,7 +7,7 @@ public struct ReviewDetails: OptionSet, Sendable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
 
-    /// A changed slice contains decimal digits.
+    /// A changed slice contains decimal digits or a recognized written Chinese clock time.
     public static let number = Self(rawValue: 1)
     /// A changed slice contains an HTTP or HTTPS scheme.
     public static let link = Self(rawValue: 2)
@@ -18,7 +18,7 @@ public struct ReviewDetails: OptionSet, Sendable {
         if value.utf8.count >= 64, let plain = value.utf8.withContiguousStorageIfAvailable(asciiDetails),
            let plain { return plain }
         var result = Self()
-        if value.unicodeScalars.contains(where: isDigit) {
+        if value.unicodeScalars.contains(where: isDigit) || isWrittenClock(value) {
             result.insert(.number)
         }
         if value.utf8.contains(58), value.utf8.contains(47),

@@ -37,6 +37,30 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     try await checkLabel("9:30 AM", "9:30 PM", tail: " 12 July 2026")
 }
 
+@Test func writtenClocksRequireAPeriodAndACompleteHour() async throws {
+    for (old, new) in [
+        ("上午八点半", "下午三点整"), ("中午十二点", "晚上十一点半"),
+        ("上午八点", "早上七点半"), ("上午十点", "上午十二点"),
+        ("下午两点", "下午两点半"), ("清晨五点", "凌晨兩點半")
+    ] {
+        try await checkLabel(old, new, lead: "📓\r\n补课时间为", tail: "。")
+        try await checkLabel(old, new, lead: "老地点，", tail: "开会。")
+    }
+    let result = try await DraftReview.compare("上午八点半，请带书。", "下午三点整，请带伞。")
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [.number, []])
+    #expect(review.preview(rejecting: [0]).text == "上午八点半，请带伞。")
+}
+
+@Test func nearbyHanWordsAndPathsAreNotWrittenClocks() async throws {
+    for suffix in ["八点心", "两点击", "一点点", "十点半径", "三点整理", "十二点菜",
+                   "一二点", "十三点", "三点.txt", "三点/笔记", "九点@name.test", "三\n点整"] {
+        let result = try await DraftReview.compare("上午" + suffix, "下午" + suffix)
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(suffix)")
+    }
+}
+
 @Test func aBuildingLetterAndRoomNumberAreOneChoice() async throws {
     for (old, new) in [
         ("B座305室", "C座218室"), ("A栋702室", "D栋702室"), ("B棟６０２室", "C棟２２０１室"),

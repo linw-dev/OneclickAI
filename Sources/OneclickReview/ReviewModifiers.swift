@@ -65,7 +65,11 @@ extension ReviewDetails {
                 let left = next.0.lowerBound, right = next.1.lowerBound
                 let offset = next.2 == .number && left <= x.upperBound && right <= y.upperBound
                     && (left < x.upperBound || right < y.upperBound)
-                guard offset || (next.2.isEmpty && left < x.upperBound && right < y.upperBound) else { break }
+                // The last marker in a written time can be optional
+                // (八点半 → 三点). Its other side is an empty slice.
+                let label = next.2.isEmpty && (left < x.upperBound && right < y.upperBound ||
+                    (next.0.upperBound <= x.upperBound && next.1.upperBound <= y.upperBound))
+                guard offset || label else { break }
                 j += 1
             }
             guard j + 1 == edits.count ||
@@ -183,6 +187,46 @@ extension ReviewDetails {
         return false
     }
 
+    // Only a full clock qualifies by itself. Look outside the slice to
+    // distinguish “上午八点” from the prefix of e.g. “上午八点心”.
+    static func isWrittenClock(_ text: Substring) -> Bool {
+        guard (12...18).contains(text.utf8.count),
+              text.utf8.first.map({ $0 >= 0xe0 }) == true,
+              isChinesePeriod(text.prefix(2)), let window = Window(text) else { return false }
+        let part = window.local
+        return writtenClock(part) == part.startIndex..<part.endIndex
+    }
+
+    // Do not treat individual Han numerals as numbers in ordinary
+    // words. Require a day period, a written hour and an explicit 点.
+    private static func writtenClock(_ edit: Substring) -> Range<String.Index>? {
+        guard edit.utf8.count <= 18,
+              edit.utf8.first.map({ $0 >= 0xe0 }) ?? true else { return nil }
+        let text = edit.base
+        // An insertion can be at the start of a clock or after 点.
+        // A preceding word such as 地点 may contain its own 点.
+        let left = text[..<edit.startIndex].suffix(1).startIndex
+        let right = text[edit.startIndex...].prefix(5).endIndex
+        for point in text[left..<right].indices where text[point] == "点" || text[point] == "點" {
+            let head = text[..<point]
+            let last = head.suffix(2)
+            let hour = ["十一", "十二"].contains(last) ? last : head.suffix(1)
+            guard let digit = hour.first, "一二三四五六七八九十两兩".contains(digit) else { continue }
+            let period = text[..<hour.startIndex].suffix(2)
+            guard isChinesePeriod(period), period.startIndex <= edit.startIndex else { continue }
+            if let c = text[..<period.startIndex].last, isWord(c) || "/\\@_.".contains(c) { continue }
+            var end = text.index(after: point)
+            if let c = text[end...].first, c == "半" || c == "整" { text.formIndex(after: &end) }
+            guard end >= edit.endIndex else { continue }
+            let tail = text[end...]
+            if let c = tail.first, !c.isWhitespace && !"，。；、！？,;!?」』”）)".contains(c) && !schedule(tail) {
+                continue
+            }
+            return period.startIndex..<end
+        }
+        return nil
+    }
+
     // A building letter and a room number can be two independent
     // edits on either side of 座. Require a complete address in both
     // drafts, excluding identifiers, paths and adjacent fields.
@@ -223,6 +267,8 @@ extension ReviewDetails {
         guard let left = Window(a), let right = Window(b) else { return nil }
         func pair() -> ReviewFields.Pair? {
             if size, let x = changedSize(left.local), let y = changedSize(right.local),
+               !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
+            if let x = writtenClock(left.local), let y = writtenClock(right.local),
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
             if let x = room(left.local), let y = room(right.local),
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
