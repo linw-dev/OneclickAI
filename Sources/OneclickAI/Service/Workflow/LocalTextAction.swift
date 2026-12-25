@@ -67,6 +67,7 @@ extension JSONIssue {
         case .depth: tr("嵌套超过 512 层")
         case .expansion: tr("缩进新增空白超过 64 MiB，请分段处理")
         }
-        return tr("JSON 第 \(line) 行，第 \(column) 列 · \(hint)")
+        // Editor positions use consecutive digits regardless of grouping preferences.
+        return tr("JSON 第 \(String(line)) 行，第 \(String(column)) 列 · \(hint)")
     }
 }

@@ -434,3 +434,94 @@ import Testing
     await flush()
     #expect(caret.superview == nil && view.visibleRect.minY == 0)
 }
+
+@MainActor
+@Test func batchReviewShiftsUntouchedSelectionsThroughUndoAndRedo() async throws {
+    let anchors = ["👩🏽‍💻 工单", "Cafe\u{301}"]
+    let old = "Draft £5\r\n\(anchors[0])\r\nMeet at 9:30.\n\(anchors[1])"
+    let new = "Published £320\r\n\(anchors[0])\r\nMeet at 14:30.\n\(anchors[1])"
+    let review = try await DraftReview.compare(old, new)
+    var session = DraftReviewSession(try #require(review))
+    try #require(session.marked.count >= 2)
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let coordinator = ReviewTextPane.Coordinator()
+    func update() {
+        ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
+                       reveal: session.reveal, monospaced: false, sessionID: session.id)
+            .apply(to: scroll, coordinator: coordinator)
+    }
+    func selections() -> [NSValue] {
+        anchors.map { NSValue(range: (session.preview.text as NSString).range(of: $0)) }
+    }
+    update()
+    view.setSelectedRanges(selections(), affinity: .upstream, stillSelecting: false)
+    try #require(view.selectedRanges == selections())
+    let affinity = view.selectionAffinity
+    func verify() {
+        update()
+        #expect(view.selectedRanges == selections())
+        #expect(view.selectionAffinity == affinity)
+        #expect(view.string.utf8.elementsEqual(session.preview.text.utf8))
+    }
+    session.keepMarked()
+    verify()
+    session.undo()
+    verify()
+    session.redo()
+    verify()
+    session.chooseAll(true)
+    verify()
+    session.chooseAll(false)
+    verify()
+
+    // A changed selection or another session must not inherit a stale range.
+    view.setSelectedRange(session.preview.ranges[0])
+    session.chooseAll(true)
+    update()
+    #expect(view.selectedRange().length == 0)
+    view.setSelectedRanges(selections(), affinity: .downstream, stillSelecting: false)
+    session = DraftReviewSession(try #require(review))
+    session.chooseAll(false)
+    update()
+    #expect(view.selectedRange().length == 0)
+}
+
+@MainActor
+@Test func aDifferentReviewCannotReuseASelectionEvenIfTheNewPreviewHasTheSamePrefix() async throws {
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let coordinator = ReviewTextPane.Coordinator()
+    let phrase = "📔 Agenda"
+    let new = "Updated \(phrase) at 10:30"
+    func render(_ state: DraftReviewSession) {
+        ReviewTextPane(preview: state.preview, excluded: state.excluded, focus: state.focus,
+                       reveal: state.reveal, monospaced: false, sessionID: state.id)
+            .apply(to: scroll, coordinator: coordinator)
+    }
+    for revision in [new, new + " with the team."] {
+        let first = try await DraftReview.compare("Share \(phrase) at 9:00.", new)
+        let next = try await DraftReview.compare("Print \(phrase) at 8:00.", revision)
+        let initial = DraftReviewSession(try #require(first))
+        render(initial)
+        let range = (new as NSString).range(of: phrase)
+        view.setSelectedRange(range)
+        render(initial)
+        try #require(view.selectedRange() == range)
+        render(DraftReviewSession(try #require(next)))
+        #expect(view.string == revision)
+        #expect(view.selectedRange() == NSRange())
+    }
+}
+
+@Test func jsonLocationsUseUnbrokenEditorCoordinates() throws {
+    let input = String(repeating: "\r\n", count: 2015) + String(repeating: " ", count: 3013) + "?"
+    do {
+        _ = try TextTool.formatJSON.apply(to: input)
+        Issue.record("Expected invalid JSON")
+    } catch let issue as JSONIssue {
+        #expect(issue.line == 2016 && issue.column == 3014)
+        #expect(issue.userMessage.contains("2016"))
+        #expect(issue.userMessage.contains("3014"))
+    }
+}

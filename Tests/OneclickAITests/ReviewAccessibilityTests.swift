@@ -37,7 +37,7 @@ private func withReviewControls(
                 let label = try #require(button.accessibilityLabel?())
                 let decision: String? = button.accessibilityValue?()
                 let checked: NSNumber? = checkbox.accessibilityValue?()
-                #expect(label.contains(tr("定位第 \(edit.id + 1) 处改动，第 \(edit.line) 行")))
+                #expect(label.contains(tr("定位第 \(edit.id + 1) 处改动，第 \(String(edit.line)) 行")))
                 #expect(label.contains("15:00") && label.contains("16:00") && label.contains(tr("数字")))
                 #expect(decision == (keep ? tr("已保留原文") : tr("已采用改动")))
                 #expect(button.isAccessibilitySelected?() == (edit.id == session.focus))
@@ -68,5 +68,21 @@ private func withReviewControls(
                 #expect(label.contains(before) && label.contains(after))
             }
         }
+    }
+}
+
+@MainActor
+@Test func reviewNavigationDescribesTheUnbrokenLineNumberInALongDraft() async throws {
+    let prefix = String(repeating: "Notes\r\n", count: 2015)
+    let old = prefix + "Workshop at 15:00."
+    let new = prefix + "Workshop at 16:00."
+    let comparison = try await DraftReview.compare(old, new)
+    let review = try #require(comparison)
+    let edit = try #require(review.edits.first)
+    #expect(edit.line == 2016)
+    let sheet = DraftReviewSheet(input: old, result: new, monospaced: false) { _ in }
+    try withReviewControls(sheet, DraftReviewSession(review), edit) { button, _ in
+        let label = try #require(button.accessibilityLabel?())
+        #expect(label.contains("2016"))
     }
 }

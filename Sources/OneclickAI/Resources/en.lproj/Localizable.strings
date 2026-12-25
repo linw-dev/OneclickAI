@@ -334,7 +334,7 @@
 "数字格式有误" = "Check the number format";
 "嵌套超过 512 层" = "Nesting exceeds 512 levels";
 "缩进新增空白超过 64 MiB，请分段处理" = "Indentation adds over 64 MiB. Format a smaller section";
-"JSON 第 %lld 行，第 %lld 列 · %@" = "JSON line %lld, column %lld · %@";
+"JSON 第 %@ 行，第 %@ 列 · %@" = "JSON line %@, column %@ · %@";
 
 /* Editor, panels and setup */
 "基础信息" = "Details";
@@ -805,10 +805,10 @@
 "切换当前改动的选择 (⌘K)" = "Toggle the current edit (⌘K)";
 "已保留原文" = "Original kept";
 "已采用改动" = "Edit accepted";
-"定位第 %lld 处改动，第 %lld 行" = "Show edit %lld on line %lld";
+"定位第 %lld 处改动，第 %@ 行" = "Show edit %lld on line %@";
 "改动已分组，取消勾选可保留原文" = "Edits grouped. Uncheck to keep the original.";
 "取消勾选可保留该处原文" = "Uncheck an edit to keep the original.";
-"第 %lld 行" = "Line %lld";
+"第 %@ 行" = "Line %@";
 "修改后" = "After";
 "修改前" = "Before";
 "采用后的文本" = "Reviewed text";

@@ -220,8 +220,8 @@ struct DraftReviewSheet: View {
         let right = context.right.prefix(while: { !$0.isNewline })
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text(tr("第 \(edit.line) 行")).foregroundStyle(.secondary)
-                    .accessibilityLabel(tr("定位第 \(edit.id + 1) 处改动，第 \(edit.line) 行"))
+                Text(tr("第 \(String(edit.line)) 行")).foregroundStyle(.secondary)
+                    .accessibilityLabel(tr("定位第 \(edit.id + 1) 处改动，第 \(String(edit.line)) 行"))
                 if edit.details.contains(.number) { Label(tr("数字"), systemImage: "number") }
                 if edit.details.contains(.link) { Label(tr("链接"), systemImage: "link") }
                 if keptOriginal {
@@ -361,7 +361,7 @@ struct DraftReviewSheet: View {
             Divider()
             ReviewTextPane(preview: state.preview, excluded: state.excluded, focus: state.focus,
                            reveal: state.reveal, monospaced: monospaced,
-                           focusOffset: state.focus.map { state.focusOffsets[$0] } ?? 0)
+                           focusOffset: state.focus.map { state.focusOffsets[$0] } ?? 0, sessionID: state.id)
         }
         .frame(maxWidth: .infinity)
         .reviewPanel()

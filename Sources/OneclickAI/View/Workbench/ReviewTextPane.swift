@@ -10,12 +10,14 @@ struct ReviewTextPane: NSViewRepresentable {
     let reveal: Int
     let monospaced: Bool
     var focusOffset = 0
+    var sessionID: UUID?
     var label = tr("采用后的文本")
 
     @MainActor
     final class Coordinator {
         var excluded = Set<Int>()
         var preview: DraftReview.Preview?
+        var sessionID: UUID?
         var focusedRange: NSRange?
         var reveal: Int?
         var monospaced: Bool?
@@ -112,10 +114,38 @@ struct ReviewTextPane: NSViewRepresentable {
         return true
     }
 
+    // A bulk change can replace the entire text storage. Shift each selection
+    // past earlier edits only if its bytes still match in the same review.
+    private func preservedSelection(in view: NSTextView, from coordinator: Coordinator) -> [NSValue]? {
+        guard let sessionID, sessionID == coordinator.sessionID, let old = coordinator.preview,
+              view.selectedRange().length > 0, !view.hasMarkedText() else { return nil }
+        let changes = coordinator.excluded.symmetricDifference(excluded)
+        guard old.ranges.count == preview.ranges.count, changes.allSatisfy(old.ranges.indices.contains) else { return nil }
+        var updated = [NSValue]()
+        for value in view.selectedRanges {
+            let selection = value.rangeValue
+            guard selection.length > 0, let before = Range(selection, in: old.text) else { return nil }
+            var shifted = selection
+            for i in changes {
+                let edit = old.ranges[i]
+                if NSMaxRange(edit) <= selection.location {
+                    shifted.location += preview.ranges[i].length - edit.length
+                } else if edit.location < NSMaxRange(selection) {
+                    return nil
+                }
+            }
+            guard let after = Range(shifted, in: preview.text),
+                  old.text[before].utf8.elementsEqual(preview.text[after].utf8) else { return nil }
+            updated.append(NSValue(range: shifted))
+        }
+        return updated
+    }
+
     func apply(to scroll: NSScrollView, coordinator: Coordinator) {
         guard let view = scroll.documentView as? NSTextView,
               let manager = view.layoutManager, let storage = view.textStorage else { return }
         let changed = coordinator.preview !== preview || coordinator.monospaced != monospaced
+            || sessionID != coordinator.sessionID
         guard changed || coordinator.reveal != reveal else { return }
 
         if let old = coordinator.focusedRange, old.length > 0 {
@@ -123,11 +153,21 @@ struct ReviewTextPane: NSViewRepresentable {
             manager.removeTemporaryAttribute(.underlineColor, forCharacterRange: old)
         }
         if changed {
-            let incremental = replaceOneEdit(in: storage, manager: manager, coordinator: coordinator)
+            // A fresh comparison may start with the previous preview or a
+            // longer version of it. Neither should inherit the old selection.
+            if sessionID != coordinator.sessionID, coordinator.preview != nil,
+               !view.hasMarkedText(), view.selectedRange() != NSRange() {
+                view.setSelectedRange(NSRange())
+            }
+            let incremental = sessionID == coordinator.sessionID
+                && replaceOneEdit(in: storage, manager: manager, coordinator: coordinator)
             if !incremental {
+                let selection = preservedSelection(in: view, from: coordinator)
+                let affinity = view.selectionAffinity
                 manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
                 NativeTextPane(text: preview.text, monospaced: monospaced, label: label, pointSize: 14)
                     .apply(to: scroll)
+                if let selection { view.setSelectedRanges(selection, affinity: affinity, stillSelecting: false) }
             }
 
             // TextKit can discard temporary attributes when replacing a run.
@@ -144,6 +184,7 @@ struct ReviewTextPane: NSViewRepresentable {
             }
             coordinator.excluded = excluded
             coordinator.preview = preview
+            coordinator.sessionID = sessionID
             coordinator.monospaced = monospaced
         }
 
