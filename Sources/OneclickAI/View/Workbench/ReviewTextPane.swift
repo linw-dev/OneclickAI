@@ -11,7 +11,43 @@ struct ReviewTextPane: NSViewRepresentable {
     let monospaced: Bool
     var focusOffset = 0
     var sessionID: UUID?
+    var readingSelection: ReadingSelection?
     var label = tr("采用后的文本")
+
+    // Refining a copy temporarily removes this pane. Keep only the native
+    // ranges for one return to this exact, immutable preview.
+    @MainActor
+    final class ReadingSelection {
+        private weak var view: NSTextView?
+        private weak var savedPreview: DraftReview.Preview?
+        private var ranges = [NSValue]()
+        private var affinity = NSSelectionAffinity.downstream
+
+        func remember(_ preview: DraftReview.Preview) {
+            savedPreview = nil
+            ranges.removeAll()
+            guard let view, !view.hasMarkedText(), view.selectedRange().length > 0,
+                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), preview.text) else { return }
+            let selected = view.selectedRanges
+            guard selected.allSatisfy({ Range($0.rangeValue, in: preview.text) != nil }) else { return }
+            ranges = selected
+            affinity = view.selectionAffinity
+            savedPreview = preview
+        }
+
+        func attach(_ next: NSTextView, preview: DraftReview.Preview) {
+            guard view !== next else { return }
+            view = next
+            defer {
+                savedPreview = nil
+                ranges.removeAll()
+            }
+            guard savedPreview === preview, !ranges.isEmpty, !next.hasMarkedText(),
+                  next.selectedRange() == NSRange(),
+                  WorkbenchText.equal(WorkbenchText.snapshot(next.string), preview.text) else { return }
+            next.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
+        }
+    }
 
     @MainActor
     final class Coordinator {
@@ -182,6 +218,7 @@ struct ReviewTextPane: NSViewRepresentable {
                 }
                 manager.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
             }
+            readingSelection?.attach(view, preview: preview)
             coordinator.excluded = excluded
             coordinator.preview = preview
             coordinator.sessionID = sessionID

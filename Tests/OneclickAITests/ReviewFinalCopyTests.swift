@@ -110,3 +110,54 @@ import Testing
     model.select(.compare)
     #expect(model.comparison.pair.original == old && model.comparison.pair.revision == new)
 }
+
+@MainActor
+@Test func finalCopyRoundTripKeepsOnlyTheCurrentPreviewsSelection() async throws {
+    let book = "📔 周三"
+    let ending = "Cafe\u{301}."
+    let old = "Cost £5.\r\n\(book)\r\nCall at 8:30. \(ending)"
+    let revision = "Cost £300.\r\n\(book)\r\nCall at 10:30. \(ending)"
+    let comparison = try await DraftReview.compare(old, revision)
+    let review = try #require(comparison)
+    var state = DraftReviewSession(review)
+    let selection = ReviewTextPane.ReadingSelection()
+    func mount(_ session: DraftReviewSession) throws -> (NSScrollView, NSTextView) {
+        let scroll = NativeTextPane.makeScrollView()
+        let pane = ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
+                                  reveal: session.reveal, monospaced: false, sessionID: session.id,
+                                  readingSelection: selection)
+        pane.apply(to: scroll, coordinator: pane.makeCoordinator())
+        let text = try #require(scroll.documentView as? NSTextView)
+        return (scroll, text)
+    }
+    state.keepMarked()
+    try #require(state.excluded.count >= 2)
+    let ranges = [book, ending].map { NSValue(range: (state.preview.text as NSString).range(of: $0)) }
+    weak var released: NSTextView?
+    let affinity: NSSelectionAffinity = try autoreleasepool {
+        let (scroll, first) = try mount(state)
+        first.setSelectedRanges(ranges, affinity: .upstream, stillSelecting: false)
+        selection.remember(state.preview)
+        released = first
+        return withExtendedLifetime(scroll) { first.selectionAffinity }
+    }
+    try await waitForAppState { released == nil }
+    let copy = ReviewFinalCopy(state)
+    copy.edit("Fictional change")
+    let (secondParent, second) = try mount(state)
+    defer { withExtendedLifetime(secondParent) {} }
+    #expect(second.selectedRanges == ranges && second.selectionAffinity == affinity)
+    #expect(second.string.utf8.elementsEqual(old.utf8))
+    let (_, third) = try mount(state)
+    #expect(third.selectedRange() == NSRange())
+    third.setSelectedRange(ranges[0].rangeValue)
+    selection.remember(state.preview)
+    var other = DraftReviewSession(review)
+    other.keepMarked()
+    #expect(other.preview !== state.preview)
+    #expect(other.preview.text.utf8.elementsEqual(state.preview.text.utf8))
+    let (_, different) = try mount(other)
+    #expect(different.selectedRange() == NSRange())
+    state.undo()
+    #expect(state.preview.text.utf8.elementsEqual(revision.utf8))
+}

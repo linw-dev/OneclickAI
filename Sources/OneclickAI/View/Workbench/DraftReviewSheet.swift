@@ -17,6 +17,7 @@ struct DraftReviewSheet: View {
     @ViewState private var copyFailed = false
     @ViewState private var showingDetails = false
     @ViewState private var finalCopy: ReviewFinalCopy?
+    @ViewState private var readingSelection = ReviewTextPane.ReadingSelection()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -361,7 +362,8 @@ struct DraftReviewSheet: View {
             Divider()
             ReviewTextPane(preview: state.preview, excluded: state.excluded, focus: state.focus,
                            reveal: state.reveal, monospaced: monospaced,
-                           focusOffset: state.focus.map { state.focusOffsets[$0] } ?? 0, sessionID: state.id)
+                           focusOffset: state.focus.map { state.focusOffsets[$0] } ?? 0,
+                           sessionID: state.id, readingSelection: readingSelection)
         }
         .frame(maxWidth: .infinity)
         .reviewPanel()
@@ -414,6 +416,7 @@ struct DraftReviewSheet: View {
                 guard isCurrent(), finalCopy == nil, let session else { return }
                 copyFeedback.invalidateUnlessCurrent(nil)
                 showingDetails = false
+                readingSelection.remember(session.preview)
                 finalCopy = ReviewFinalCopy(session)
             } label: {
                 Label(tr("微调成稿"), systemImage: "pencil")
