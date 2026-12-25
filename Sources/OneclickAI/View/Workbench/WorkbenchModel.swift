@@ -25,7 +25,13 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var showingExample = true
     @Published private(set) var changeSummary = ""
     @Published private(set) var deviceStatus = DeviceModelStatus.checking
-    @Published private var previousInput: (text: String, example: Bool, replacement: String)?
+    private struct PreviousInput {
+        let text: String
+        let example: Bool
+        var replacement: String
+        let position: NativeTextPane.Editor.ReadingPosition?
+    }
+    @Published private var previousInput: PreviousInput?
 
     var tool: TextTool { steps[0] }
     var canRestore: Bool {
@@ -144,7 +150,8 @@ final class WorkbenchModel: ObservableObject {
     @discardableResult
     func useResultAsInput() -> Bool {
         guard hasCompletedChanges, readyForAction() else { return false }
-        replaceInput(with: result)
+        let formatting = mode == .local && tool == .formatJSON && !showingExample
+        replaceInput(with: result, preservingJSONPosition: formatting)
         return true
     }
 
@@ -191,13 +198,15 @@ final class WorkbenchModel: ObservableObject {
         refresh(debounce: typing)
     }
 
-    func replaceInput(with text: String, isExample: Bool = false) {
+    func replaceInput(with text: String, isExample: Bool = false, preservingJSONPosition: Bool = false) {
         guard readyForAction() else { return }
         let text = WorkbenchText.snapshot(text)
         // A repeated import must invalidate pending work without spending
         // the only undo point on another copy of the same document.
         if !WorkbenchText.equal(input, text) || (isExample && !showingExample) {
-            previousInput = (input, showingExample, text)
+            let output = preservingJSONPosition ? text : nil
+            let position = inputEditor.prepareReplacement(from: input, formattingAs: output)
+            previousInput = PreviousInput(text: input, example: showingExample, replacement: text, position: position)
         } else if showingExample {
             // Switching tools may have changed the example since it was loaded.
             previousInput?.replacement = text
@@ -215,6 +224,7 @@ final class WorkbenchModel: ObservableObject {
 
     func restoreInput() {
         guard let previousInput, canRestore, readyForAction() else { return }
+        inputEditor.prepareRestore(previousInput.position)
         self.previousInput = nil
         showingExample = previousInput.example
         input = previousInput.example ? example : previousInput.text

@@ -22,7 +22,7 @@ struct NativeTextPane: NSViewRepresentable {
         // Compare removes this view. Share its immutable draft until the next
         // mount so we can verify UTF-16 ranges without keeping TextKit alive.
         @MainActor
-        fileprivate struct ReadingPosition {
+        struct ReadingPosition {
             let text: String
             let ranges: [NSValue]
             let affinity: NSSelectionAffinity
@@ -55,6 +55,22 @@ struct NativeTextPane: NSViewRepresentable {
                 } ?? NSRange(location: view.characterIndexForInsertion(at: NSPoint(x: rect.midX, y: rect.midY)), length: 0)
             }
 
+            fileprivate init?(formatting old: Self, as output: String) {
+                let points = old.ranges.map(\.rangeValue) + [old.anchor]
+                guard let mapped = JSONSelection.formatted(points, from: old.text, to: output),
+                      let anchor = mapped.last else { return nil }
+                text = output
+                // Separate selections of deleted whitespace may collapse to
+                // the same insertion point. Pass each point to TextKit once.
+                var projected = [NSValue]()
+                for range in mapped.dropLast() where projected.last?.rangeValue != range {
+                    projected.append(NSValue(range: range))
+                }
+                ranges = projected
+                affinity = old.affinity
+                self.anchor = anchor
+            }
+
             func restore(in view: NSTextView, coordinator: Coordinator) {
                 let navigation = coordinator.editor?.navigationRevision
                 view.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
@@ -68,6 +84,21 @@ struct NativeTextPane: NSViewRepresentable {
                     view.scrollRangeToVisible(anchor)
                 }
             }
+        }
+
+        /// The model keeps the original bookmark with its one-step restore
+        /// command. The next native update can consume the mapped one once.
+        func prepareReplacement(from input: String, formattingAs output: String?) -> ReadingPosition? {
+            position = nil
+            guard let output, let view, view.isEditable, let saved = ReadingPosition(view, text: input),
+                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), input),
+                  let formatted = ReadingPosition(formatting: saved, as: output) else { return nil }
+            position = formatted
+            return saved
+        }
+
+        func prepareRestore(_ saved: ReadingPosition?) {
+            position = saved
         }
 
         var isComposing: Bool { view?.hasMarkedText() == true }
@@ -217,7 +248,11 @@ struct NativeTextPane: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         if let editor = coordinator.editor, let view = scroll.documentView as? NSTextView, editor.view === view {
-            editor.position = Editor.ReadingPosition(view, text: coordinator.rendered)
+            // A format or restore can be waiting for the next layout when
+            // Compare removes this still-outdated editor.
+            if editor.position == nil {
+                editor.position = Editor.ReadingPosition(view, text: coordinator.rendered)
+            }
             editor.view = nil
         }
         coordinator.editor = nil
@@ -249,8 +284,13 @@ struct NativeTextPane: NSViewRepresentable {
         let deferFont = needsFont && changed && editable && !composing
             && previous.utf8.count >= Self.largeResultThreshold
         if needsFont && !deferFont { view.font = font }
-        let position = coordinator?.rendered == nil && editor?.view === view ? editor?.position : nil
-        if position != nil { editor?.position = nil }
+        let position = editor?.view === view ? editor?.position : nil
+        // Consume the bookmark on a new mount (even for an empty draft).
+        // A refresh of the old text in an existing view can still precede
+        // its promised replacement.
+        if let position, coordinator?.rendered == nil || changed || WorkbenchText.equal(position.text, text) {
+            editor?.position = nil
+        }
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
         guard changed else { return }

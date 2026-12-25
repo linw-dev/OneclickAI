@@ -1,4 +1,5 @@
 import AppKit
+import OneclickCore
 import Testing
 @testable import OneclickAI
 
@@ -196,4 +197,129 @@ private struct DraftPane {
     NativeTextPane(text: text, monospaced: false, editor: editor)
         .apply(to: empty.scroll, coordinator: empty.coordinator)
     #expect(empty.view.selectedRange() == NSRange())
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func adoptingFormattedJSONPreservesTheExactOccurrenceAndRestoresTheDraft(caret: Bool) async throws {
+    let value = "👩🏾‍💻  e\u{301}"
+    let row = "{\"k\":1.20e+03,\"k\":\"" + value + "\",\"escaped\":\"\\u0041\"},"
+    let input = "\u{feff}[\r\n" + String(repeating: row, count: 180) + "false ]"
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    model.select(.formatJSON)
+    model.replaceInput(with: input)
+    try await waitForAppState { model.hasCompletedChanges }
+    let output = model.result
+    let pane = try DraftPane(input, editor: model.inputEditor)
+    defer { pane.close() }
+    func draw() {
+        NativeTextPane(text: model.input, monospaced: true, inset: .zero, editor: model.inputEditor, onEdit: model.edit)
+            .apply(to: pane.scroll, coordinator: pane.coordinator)
+    }
+    func lastOccurrence(_ text: String) -> NSRange {
+        var range = (text as NSString).range(of: value, options: [.backwards, .literal])
+        if caret { range.length = 0 }
+        return range
+    }
+    let before = lastOccurrence(input), after = lastOccurrence(output)
+    try #require(before.location != NSNotFound && after.location != NSNotFound && before != after)
+    draw()
+    model.inputEditor.focus(selecting: before)
+    try await waitForAppState { pane.shows(before.location) }
+    try #require(model.useResultAsInput())
+    draw()
+    try #require(pane.view.selectedRange() == after)
+    try await waitForAppState { pane.shows(after.location) }
+    #expect(pane.view.accessibilitySelectedTextRange() == after)
+    #expect(WorkbenchText.equal(WorkbenchText.snapshot(pane.view.string), output))
+    #expect(model.canRestore && !pane.coordinator.undo.canUndo)
+    model.restoreInput()
+    draw()
+    try #require(pane.view.selectedRange() == before)
+    try await waitForAppState { pane.shows(before.location) }
+    #expect(WorkbenchText.equal(WorkbenchText.snapshot(pane.view.string), input))
+    #expect(!model.canRestore && !pane.window.isVisible)
+}
+
+@MainActor
+@Test func aNewImportCannotInheritPendingJSONNavigation() async throws {
+    let input = #"{"item":[1,2,3],"note":"same"}"#
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    model.select(.formatJSON)
+    model.replaceInput(with: input)
+    try await waitForAppState { model.hasCompletedChanges }
+    let output = model.result
+    let pane = try DraftPane(input, editor: model.inputEditor)
+    defer { pane.close() }
+    model.inputEditor.focus(selecting: (input as NSString).range(of: "same"))
+    try #require(model.useResultAsInput())
+    model.replaceInput(with: "another draft")
+    model.replaceInput(with: output)
+    NativeTextPane(text: model.input, monospaced: true, editor: model.inputEditor)
+        .apply(to: pane.scroll, coordinator: pane.coordinator)
+    #expect(pane.view.selectedRange() == NSRange())
+    #expect(WorkbenchText.equal(WorkbenchText.snapshot(pane.view.string), output))
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func jsonNavigationKeepsTheNewBookmarkWhenCompareOpensBeforeRedraw(staleRefresh: Bool) async throws {
+    let input = #"[{"title":"repeat"},{"title":"repeat"}]"#
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    model.select(.formatJSON)
+    model.replaceInput(with: input)
+    try await waitForAppState { model.hasCompletedChanges }
+    let output = model.result
+    func target(_ value: String) -> NSRange {
+        (value as NSString).range(of: "repeat", options: [.literal, .backwards])
+    }
+    let pane = try DraftPane(input, editor: model.inputEditor)
+    model.inputEditor.focus(selecting: target(input))
+    try #require(model.useResultAsInput())
+    if staleRefresh {
+        NativeTextPane(text: input, monospaced: true, editor: model.inputEditor)
+            .apply(to: pane.scroll, coordinator: pane.coordinator)
+    }
+    // Dismantle the editor before it renders the formatted replacement.
+    model.select(.compare)
+    pane.close()
+    model.select(.local)
+    let formatted = try DraftPane(model.input, editor: model.inputEditor)
+    #expect(formatted.view.selectedRange() == target(output))
+
+    model.restoreInput()
+    if staleRefresh {
+        NativeTextPane(text: output, monospaced: true, editor: model.inputEditor)
+            .apply(to: formatted.scroll, coordinator: formatted.coordinator)
+    }
+    model.select(.compare)
+    formatted.close()
+    model.select(.local)
+    let restored = try DraftPane(model.input, editor: model.inputEditor)
+    defer { restored.close() }
+    #expect(restored.view.selectedRange() == target(input))
+    #expect(WorkbenchText.equal(WorkbenchText.snapshot(restored.view.string), input))
+}
+
+@MainActor
+@Test func jsonNavigationMapsUnsortedTokensAndRejectsInvalidOffsets() throws {
+    let before = "\u{feff}" + #"{"a":["x  y","Café","👩🏽‍💻","x  y"]}"#
+    let raw = try TextTool.formatJSON.apply(to: before)
+    func fields(_ text: String) -> [NSRange] {
+        let string = text as NSString
+        let title = string.range(of: #""a""#)
+        let end = string.range(of: "x  y", options: [.literal, .backwards])
+        let open = string.range(of: "[")
+        let emoji = string.range(of: "👩🏽‍💻", options: .literal)
+        return [end, title, open, emoji, NSRange(location: emoji.location, length: 0),
+                NSRange(location: string.length, length: 0)]
+    }
+    #expect(JSONSelection.formatted(fields(before), from: before, to: raw) == fields(raw))
+    for bad in [NSRange(location: NSNotFound, length: 0), NSRange(location: -1, length: 0),
+                NSRange(location: before.utf16.count, length: 1), NSRange(location: 2, length: Int.max)] {
+        #expect(JSONSelection.formatted([bad], from: before, to: raw) == nil)
+    }
 }
