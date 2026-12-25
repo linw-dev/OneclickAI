@@ -260,7 +260,7 @@ enum ReviewFields {
         first: Int, shared: Int
     ) throws -> [Pair]? {
         typealias Item = (header: Range<String.Index>, body: Substring)
-        func items(_ text: Substring, _ tokens: [Token]) throws -> [Item]? {
+        func items(_ text: Substring, _ tokens: [Token]) throws -> ([Item], Bool)? {
             // A trimmed common prefix can end just after the first "1.".
             let head = text.base[..<tokens[first].range.lowerBound].suffix(48)
             var line = head.lastIndex(where: \.isNewline).map { head.index(after: $0) } ?? text.base.startIndex
@@ -271,33 +271,49 @@ enum ReviewFields {
             let stop = text[end...].firstIndex(where: \.isNewline) ?? text.endIndex
             var result = [Item]()
             var start = text.startIndex, previous: Int?
+            var lastClock: Substring?
             while line < stop {
                 if result.count.isMultiple(of: 256) { try Task.checkCancellation() }
                 let rest = text.base[line..<stop].drop { $0 == " " || $0 == "\t" }
                 let label = rest.prefix(5).prefix(while: \.isNumber)
-                guard (1...4).contains(label.count), label.endIndex < rest.endIndex,
-                      ".)、．）".contains(rest[label.endIndex]) else { return nil }
-                var n = 0
-                for c in label {
-                    guard let digit = c.wholeNumberValue, digit < 10 else { return nil }
-                    n = 10 * n + digit
+                guard (1...4).contains(label.count), label.endIndex < rest.endIndex else { return nil }
+                let mark = rest[label.endIndex], tail: Substring
+                if mark == ":" {
+                    let stamp = rest.prefix(5)
+                    var clock = ReviewDetails.Clock(rest: stamp)
+                    guard previous == nil, stamp.utf8.count == 5, clock.time(short: false), clock.rest.isEmpty,
+                          text.base.utf8[line..<stop].count <= 2_048 else { return nil }
+                    if let lastClock, !lastClock.utf8.lexicographicallyPrecedes(stamp.utf8) { return nil }
+                    lastClock = stamp
+                    tail = rest[stamp.endIndex...]
+                    guard tail.first == " " || tail.first == "\t" else { return nil }
+                } else {
+                    guard lastClock == nil, ".)、．）".contains(mark) else { return nil }
+                    var n = 0
+                    for c in label {
+                        guard let digit = c.wholeNumberValue, digit < 10 else { return nil }
+                        n = 10 * n + digit
+                    }
+                    if let previous, previous >= n { return nil }
+                    previous = n
+                    tail = rest[label.endIndex...].dropFirst()
+                    if mark == "." && tail.first?.isWhitespace != true { return nil }
+                    if mark == "．" && tail.first?.isNumber == true { return nil }
                 }
-                if let previous, previous >= n { return nil }
-                previous = n
-                let tail = rest[label.endIndex...].dropFirst()
-                let mark = rest[label.endIndex]
-                if mark == "." && tail.first?.isWhitespace != true { return nil }
-                if mark == "．" && tail.first?.isNumber == true { return nil }
                 let body = tail.drop { $0 == " " || $0 == "\t" }.prefix { !$0.isNewline }
                 guard !body.isEmpty, body.endIndex > start else { return nil }
+                if lastClock != nil {
+                    guard body.startIndex >= text.startIndex,
+                          body.endIndex == text.base.endIndex || text.base[body.endIndex].isNewline else { return nil }
+                }
                 result.append((start..<max(start, body.startIndex), body))
                 start = body.endIndex
                 if start == stop { break }
                 line = text.index(after: start)
             }
-            return result.count > 1 ? result : nil
+            return result.count > 1 ? (result, lastClock != nil) : nil
         }
-        guard let old = try items(a, before), let new = try items(b, after),
+        guard let (old, timed) = try items(a, before), let (new, alsoTimed) = try items(b, after), timed == alsoTimed,
               let x = old.last, let y = new.last else { return nil }
         let tail = (x.body.endIndex..<a.endIndex, y.body.endIndex..<b.endIndex)
         guard a[tail.0].utf8.elementsEqual(b[tail.1].utf8) else { return nil }
@@ -305,6 +321,30 @@ enum ReviewFields {
         guard (0..<common).allSatisfy({ a[old[$0].header].utf8.elementsEqual(b[new[$0].header].utf8) })
         else { return nil }
         func changed(_ i: Int) -> Bool { i >= common || !old[i].body.utf8.elementsEqual(new[i].body.utf8) }
+        // A three-way rotation can align the tasks instead of their fixed
+        // times. Reserve these labels only for a permutation of plain tasks.
+        if timed {
+            guard old.count == new.count, old.indices.lazy.filter(changed).prefix(3).count == 3 else { return nil }
+            func plain(_ task: Substring) -> Bool {
+                let head = task.prefix(4).lowercased()
+                let word = head.prefix(while: ReviewDetails.isWord)
+                return task.first?.isLetter == true && task.last?.isWhitespace != true && !task.contains("\t")
+                    && !head.hasPrefix("a.m") && !head.hasPrefix("p.m")
+                    && !["am", "pm", "gmt", "utc"].contains(word)
+                    && ReviewDetails.zoneName(task, allowingCode: true) == nil
+                    && !ReviewDetails.isChinesePeriod(task.prefix(2)) && ReviewDetails.inChange(task).isEmpty
+            }
+            var tasks = Set<[UInt8]>()
+            for row in old {
+                guard plain(row.body), tasks.insert(Array(row.body.utf8)).inserted else { return nil }
+            }
+            for row in new {
+                guard tasks.remove(Array(row.body.utf8)) != nil else { return nil }
+            }
+            var cuts = old.indices.map { (old[$0].header, new[$0].header) }
+            if !tail.0.isEmpty { cuts.append(tail) }
+            return cuts
+        }
         // Group only if the same task would move across marked and
         // unmarked decisions. An unrelated price change stays independent.
         func marked(_ i: Int) -> Bool {

@@ -73,6 +73,29 @@ import Testing
     #expect(result.edits.allSatisfy { $0.details.isEmpty })
 }
 
+@Test func rotatingTasksAcrossThreeFixedTimesPreservesAllLabels() async throws {
+    let tasks = ["领取车钥匙", "Call the studio", "打包纸箱"]
+    let rotated = [tasks[2], tasks[0], tasks[1]]
+    for gap in ["\n", "\r\n", "\u{2028}"] {
+        func schedule(_ labels: [String]) -> String {
+            ["周六 · errands", "08:20 " + labels[0], "09:40 " + labels[1], "11:15 " + labels[2]].joined(separator: gap)
+        }
+        for (old, new) in [(tasks, rotated), (rotated, tasks)] {
+            let value = try await DraftReview.compare(schedule(old), schedule(new))
+            let review = try #require(value)
+            try #require(review.edits.map(\.line) == [2, 3, 4])
+            #expect(review.edits.map { String($0.original) } == old)
+            #expect(review.edits.map { String($0.proposed) } == new)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty })
+            for mask in 0..<8 {
+                let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
+                let expected = schedule(old.indices.map { keep.contains($0) ? old[$0] : new[$0] })
+                #expect(review.preview(rejecting: keep).text.utf8.elementsEqual(expected.utf8))
+            }
+        }
+    }
+}
+
 @Test func swappedTasksCanDifferInLengthOnEitherSideOfAFixedTime() async throws {
     let short = "Review", long = "Ship final proposal today"
     for gap in ["\n", "\r\n", "\u{2028}", "\t", " | ", "；"] {
