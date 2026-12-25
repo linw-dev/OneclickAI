@@ -38,14 +38,11 @@ test -x "$EXECUTABLE"
 test -s Build/OneclickAI.icns
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
-cp "$EXECUTABLE" "$MACOS_DIR/$APP_NAME"
+# Strip directly from the SwiftPM product into staging. Removing its linker
+# signature first can leave __LINKEDIT padding that Xcode 16.4 strip rejects.
+# Keep the product and dSYM intact and sign the finished bundle below.
+xcrun strip -S -x -o "$MACOS_DIR/$APP_NAME" "$EXECUTABLE"
 chmod +x "$MACOS_DIR/$APP_NAME"
-# Strip debug paths and local symbols from the staged copy only. Leave the
-# SwiftPM product and dSYM intact for debugging, then sign the finished bundle.
-if codesign -d "$MACOS_DIR/$APP_NAME" >/dev/null 2>&1; then
-  codesign --remove-signature "$MACOS_DIR/$APP_NAME"
-fi
-xcrun strip -S -x "$MACOS_DIR/$APP_NAME"
 
 for name in OneclickAI_OneclickAI OneclickAI_KeyboardShortcuts; do
   cp -R "$BIN_DIR/$name.bundle" "$RESOURCES_DIR/"
