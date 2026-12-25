@@ -112,7 +112,8 @@ func renderDocumentationImages() async throws {
     try #require(sampleReview.edits.filter { !$0.details.isEmpty }.map(\.id) == [time.id])
     try #require(sampleReview.preview(rejecting: [time.id]).text.utf8.elementsEqual(expected.utf8))
     for dark in [true, false] {
-        let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false) { _ in }
+        let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false,
+                                     workbenchInput: compare.input) { _ in }
         try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark) { window in
             @MainActor func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) async throws {
                 let key = NSEvent.keyEvent(
