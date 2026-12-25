@@ -107,6 +107,18 @@ struct ExerciseReview {
                     : String(repeating: word + line, count: 350)
                 return (edge + "上午09:00" + edge, edge + "下午01:00" + edge)
             }
+            if step % 100 == 86 {
+                // A short move can sit in a much longer document. These
+                // indents keep the common tail inside the comparison.
+                let index = step / 100
+                let (value, other) = [("09:40", "Utrecht"), ("€125", "€TBD"),
+                                      ("https://a.invalid/join", "Paris")][index % 3]
+                let indent = ["\u{a0}", "\u{202f}", "　", "\u{2003}"][(index / 3) % 4]
+                let gap = " — 讨论五个门店的交接流程以及接下来两周的供货安排。请携带上次会谈的材料和确认单。 — "
+                let rest = "。" + line + indent + String(repeating: "Record " + word + " 草稿" + line, count: 320)
+                let a = value + gap + other + rest, b = other + gap + value + rest
+                return index.isMultiple(of: 2) ? (a, b) : (b, a)
+            }
             let length = step % 100 == 6 ? DraftReview.byteLimit - 1 : 1 + step % 512
             let prefix = String(repeating: "x", count: length)
             return (prefix + "!", prefix + "?")
@@ -119,7 +131,8 @@ struct ExerciseReview {
             if step % 160 == 37 { return ("12\ttrue", "24\tfalse") }
             if step % 40 == 7 {
                 // Three isolated substitutions separated by long unchanged spans.
-                let notes = " " + String(repeating: "Record " + word + " 草稿" + line, count: 180)
+                let echo = step % 80 == 47 ? " (Send a copy) " : " "
+                let notes = echo + String(repeating: "Record " + word + " 草稿" + line, count: 180)
                 return ("Send" + notes + "15:00" + notes + "today",
                         "Share" + notes + "16:30" + notes + "soon")
             }
@@ -195,6 +208,12 @@ struct ExerciseReview {
         }
         if step % 100 == 26 || step % 100 == 66 {
             guard review.edits.map(\.details) == [[.number, .link]] else { throw Failure.details(step) }
+        }
+        if step % 100 == 86 {
+            let expectedMark: ReviewDetails = (step / 100) % 3 == 2 ? .link : .number
+            guard review.edits.map(\.details) == [expectedMark],
+                  review.preview(rejecting: [0]).text.utf8.elementsEqual(before.utf8)
+            else { throw Failure.details(step) }
         }
         if step % 100 == 46 {
             guard review.edits.map(\.details) == [.number],
