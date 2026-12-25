@@ -76,25 +76,36 @@ The first command returns a single line of JSON. It describes two edits and flag
 }
 ```
 
-- **`review`** reports one-based original line numbers. Each `offset` is zero-based and each `length` counts UTF-16 code units in the corresponding decoded draft. A zero length marks a gap. The offsets can differ between drafts and do not index the JSON envelope. Up to 256 edits are reported. `grouped` indicates coarser decisions. `flagged` counts edits marked with `number`, `link` or both. The report omits excerpts, but ranges and flags still reveal information.
+- **`review`** reports one-based original line numbers. Each `offset` is zero-based and each `length` counts UTF-16 code units in the corresponding decoded draft. A zero length marks a gap. The offsets can differ between drafts and do not index the JSON envelope. Up to 256 edits are reported. `grouped` is true if the work or edit limit required coarser decisions. A single edit can span several words even when it is false. `flagged` counts edits marked with `number`, `link` or both. The report omits excerpts, but ranges and flags still reveal information.
 - **`--check review`** writes nothing. It exits with 1 for *any* byte difference between the decoded drafts, even an unflagged change. Different JSON escapes that decode to the same bytes compare equal.
 - **`review --keep-flagged`** writes a full draft. It keeps the original at every **whole flagged edit** and accepts all other edits. A flag may cover neighboring words. Some important changes will have no flag. Read the result before using it. This option cannot be combined with `--check`.
 
-默认报告中的 `line` 是原稿行号，从 1 开始。`offset` 从 0 开始，和 `length` 一样，单位是对应稿件解码后的 UTF-16 码元。长度为 0 表示插入位置。最多显示 256 处改动，`grouped` 表示有合并，`flagged` 统计数字、链接或两类都标记的改动处数。报告省略正文，但仍会暴露位置、长度和标记类型。
+默认报告中的 `line` 是原稿行号，从 1 开始。`offset` 从 0 开始，和 `length` 一样，单位是对应稿件解码后的 UTF-16 码元。长度为 0 表示插入位置。最多显示 256 处改动。`grouped` 为真表示对比触及计算量或改动数上限。即便为假，一处改动也可能包含多个词。`flagged` 统计数字、链接或两类都标记的改动处数。报告省略正文，但仍会暴露位置、长度和标记类型。
 
 `--check review` 只比较解码后的 UTF-8 字节，任何差异都会返回 1，包括未标记的改动。仅 JSON 转义写法不同时可返回 0。`review --keep-flagged` 会输出完整成稿，所有带标记的**整处改动**保留原文，其余采用修订。标记可能包含相邻词，也可能遗漏重要变化，请通读后再使用。两种选项不能同时使用。
 
 ### Read two text files · 读取两份文本文件
 
-This optional Python 3 example reads the bytes locally and preserves CRLF. Replace the two file paths with your own. Only the producer sees file names. Use a separate destination for any output.
+Use the two fictional notices included in the source tree. You can also open [the original](../Demo/original.txt) and [the revision](../Demo/revision.txt) in **Compare** on the Mac.
 
-下面的可选示例用 Python 3 按字节读取两份文本，保留 CRLF。替换其中的两个文件名即可。只有 Python 读取文件名，正文通过管道传给命令行工具。请把输出写到其他文件。
+以下命令使用源码中的两份虚构通知。也可以在 Mac 的**对比**页打开[原稿](../Demo/original.txt)和[修订稿](../Demo/revision.txt)。
 
 ```sh
-python3 -c 'import json, pathlib, sys
-print(json.dumps([pathlib.Path(p).read_bytes().decode("utf-8") for p in sys.argv[1:]]))' \
-  original.txt revision.txt | Build/bin/oneclick review
+Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt
+Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt
+Build/bin/oneclick --check review --files Demo/original.txt Demo/revision.txt
 ```
+
+The report contains **six edits**. Four are flagged because the time moved to 16:00 and the unit changed to °F in each language. The second command prints both notices with **share** and **分享** while keeping **15:00** and **20°C**. The last command exits with **1** because the drafts differ.
+
+报告显示 **6 处改动**。时间和温标在两种语言中都变了，共 **4 处标记**。第二条命令采用 **share** 和**分享**，保留 **15:00** 和 **20°C**。两稿内容有差异，最后一条命令返回 **1**。
+
+- Put `--files ORIGINAL REVISION` last. Both inputs must be readable regular files containing UTF-8, at most 128 KiB each. Empty files, a UTF-8 BOM, CRLF and final newlines are preserved. Prefix a name starting with a dash with `./`. An unreadable file or directory returns 74. Bad UTF-8 and size errors return 65.
+- This mode opens files read-only and does not consume stdin. The OS can resolve symbolic links or download cloud files. Paths may be visible in shell history and process listings. Only pass trusted paths. **Redirect to a separate file**, since the shell can truncate an input before the program starts.
+
+将 `--files 原稿路径 修订稿路径` 放在最后。要求两份可读的 UTF-8 普通文件，每份最多 128 KiB。支持空稿，保留 BOM、CRLF 和末尾换行。文件名以短横线开头时加上 `./`。文件无法读取或路径指向目录时返回 74，编码错误或超限返回 65。
+
+文件模式只读两份文件，不读取标准输入。系统可能解析符号链接或下载云端文件。文件路径可能出现在命令历史和进程列表中，请仅使用可信路径。**重定向时另存到新文件**，避免 Shell 在命令启动前清空原稿。
 
 ## Check a file without writing · 检查文件但不改写
 
@@ -178,7 +189,7 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 **读取审阅结果**
 
 - `OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动。取消会抛出 `CancellationError`。
-- 传给 `preview(rejecting:)` 的 ID 仅对本轮有效。该方法保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。
+- 传给 `preview(rejecting:)` 的 ID 仅对本轮有效。该方法保留对应**整处改动**的原文，其余采用修订。最多 256 处，触及计算量或改动数上限而合并时 `grouped` 为真。
 - `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。带时段的汉字时刻如“上午八点二十分”也可能得到提示。HTTP(S) 标记 `.link` 不会打开链接。两类提示都可能漏标，调序后还要核对成稿中是否有遗漏或重复。
 - 行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
 

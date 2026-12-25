@@ -89,10 +89,11 @@ make run
 
 ### 命令行与 Swift
 
-在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。第一条管道保留原定时间，输出 `Share the draft at 15:00.`。接着整理双语清单，再用 Swift 示例了解怎样在自己的应用中逐项选择。
+在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)，两个语言版本都将保留 **15:00** 和 **20°C**。第一条管道用一句邀请函演示同一操作，输出 `Share the draft at 15:00.`。
 
 ```sh
 make cli
+Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt
 printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
 printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
@@ -100,9 +101,9 @@ printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`review` 默认输出改动范围和标记的 JSON 报告，省略正文。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。`--check` 不输出正文，示例空格已规范，退出码为 0。
+`review` 默认输出含改动范围和标记的 JSON 报告，省略正文。用 `--files` 指定两份文件，也可从管道传入两个字符串组成的数组。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。`--check` 不输出正文，示例空格已规范，退出码为 0。[文件注意事项和退出码](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
-Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。[SwiftPM 接入和退出码](docs/CLI.md) · [示例源码](Examples/OfflineDemo.swift)
+Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。[SwiftPM 接入](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [示例源码](Examples/OfflineDemo.swift)
 
 ## 整理粘贴的文字
 

@@ -1,4 +1,4 @@
-"""Exercise the compiled oneclick filter with synthetic stdin and closed pipes."""
+"""Exercise the compiled oneclick filter with synthetic files, stdin and closed pipes."""
 from pathlib import Path
 import json
 import os
@@ -247,6 +247,68 @@ def check_reviews(binary):
             raise SystemExit("Read past the review envelope limit")
 
 
+def check_review_files(binary):
+    """Compare the explicit read-only file mode with the original JSON pipe."""
+    report = ["review"]
+    keep = ["review", "--keep-flagged"]
+    verify = ["--check", "review"]
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as unused:
+        path = Path(folder) / "private sample"
+        path.mkdir()
+        left, right = path / "原稿 1.txt", path / "-draft 2.txt"
+        names = ["--files", left, right]
+        unused.write(b"private sample")
+        unused.seek(0)
+
+        def snapshot():
+            return [(p.read_bytes(), p.stat().st_mtime_ns) for p in (left, right)]
+
+        maximum = b"\0" * (128 * 1024)
+        for a, b in [
+            (b"Send at 15:00.\r\n", b"Share at 16:00.\r\n"),
+            ("\ufeff草稿 e\u0301 🪴\x00\r\n".encode(), "\ufeff草稿 é 🪴\x00\n".encode()),
+            (b"", b""), (b"", b"draft"), (b"draft", b""),
+            (maximum, maximum),
+        ]:
+            left.write_bytes(a)
+            right.write_bytes(b)
+            before = snapshot()
+            data = json.dumps([a.decode(), b.decode()]).encode()
+            for mode in (report, keep, verify):
+                status = int(mode == verify and a != b)
+                expected = check(binary, mode, data, code=status, expected=None)
+                check(binary, mode + names, unused, code=status, expected=expected)
+            if snapshot() != before or unused.tell():
+                raise SystemExit("Modified a source draft or consumed stdin in --files mode")
+
+        # A FIFO with no writer must fail immediately. Paths and excerpts stay private.
+        fifo = path / "fifo"
+        os.mkfifo(fifo)
+        for mode in (report, keep, verify):
+            for bad in (path, fifo, path / "missing"):
+                check(binary, mode + ["--files", bad, right], unused, code=74, message=b"original")
+                check(binary, mode + ["--files", left, bad], unused, code=74, message=b"revision")
+            for bad, message in [(maximum + b"x", b"128 KiB"), (b"private sample\xff", b"UTF-8")]:
+                invalid = path / "invalid"
+                invalid.write_bytes(bad)
+                check(binary, mode + ["--files", invalid, right], unused, code=65, message=message)
+                check(binary, mode + ["--files", left, invalid], unused, code=65, message=message)
+        for args in (names, report + [left, right], report + names[:-1], report + names + [right],
+                     ["--check", *keep, *names], ["review", "--files", "--check", right]):
+            check(binary, args, unused, code=64, message=b"Usage")
+        # A combining mark can join the first dash into one grapheme.
+        # Prefix every such path with ./ to distinguish it from an option.
+        for name in ("-name", "-\u0301name"):
+            (path / name).write_bytes(b"same")
+            for value, code in [(name, 64), ("./" + name, 0)]:
+                run = subprocess.run([binary, *verify, "--files", value, value],
+                                     cwd=path, stdin=unused, capture_output=True, timeout=5)
+                if run.returncode != code or run.stdout or (b"Usage" in run.stderr) != bool(code):
+                    raise SystemExit("Unexpected handling of a dash-prefixed path")
+        if unused.tell():
+            raise SystemExit("An invalid file request consumed stdin")
+
+
 def check_documented_pipe(binary, root):
     # Derive the copyable example without executing commands from Markdown.
     draft = '["Send the draft at 15:00.","Share the draft at 16:00."]'
@@ -263,6 +325,23 @@ def check_documented_pipe(binary, root):
     if len(reports) != 1 or json.loads(reports[0]) != json.loads(raw):
         raise SystemExit("Update the sample draft report in docs/CLI.md")
     check(binary, ["review", "--keep-flagged"], draft.encode(), expected=b"Share the draft at 15:00.")
+
+    # The bilingual example is also safe to open in the Mac comparison window.
+    paths = ["Demo/original.txt", "Demo/revision.txt"]
+    command = "Build/bin/oneclick review --keep-flagged --files " + " ".join(paths)
+    for guide, body in guides.items():
+        if command not in body.splitlines():
+            raise SystemExit(f"Check the two-file example in {guide}")
+    source = (root / paths[0]).read_bytes().decode("utf-8")
+    expected = source.replace("send", "share").replace("发送", "分享")
+    if expected.count("15:00") != 2 or expected.count("20°C") != 2:
+        raise SystemExit("Check the original invitation")
+    files = ["--files", *(root / p for p in paths)]
+    report = json.loads(check(binary, ["review", *files], b"", expected=None))
+    if len(report["edits"]) != 6 or report["flagged"] != 4 or report["grouped"]:
+        raise SystemExit("Check the flagged times and units in the sample files")
+    check(binary, ["review", "--keep-flagged", *files], b"", expected=expected.encode())
+    check(binary, ["--check", "review", *files], b"", code=1)
 
     examples = [
         (" green   tea\ngreen tea\n茶\n", ["clean-spacing", "unique-lines"], "green tea\n茶\n"),
@@ -284,6 +363,7 @@ def main():
     check(binary, ["--version"], b"", expected=f"oneclick {version}\n".encode())
     check_documented_pipe(binary, root)
     check_reviews(binary)
+    check_review_files(binary)
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
@@ -326,7 +406,7 @@ def main():
     check_delayed_reader(binary)
     check_nonblocking_input(binary)
     check_output_limits(binary)
-    print("Verified CLI version, UTF-8, size limits, pipelines, review reports, --check, diagnostics, pipes and exit statuses.")
+    print("Verified CLI version, UTF-8, size limits, pipelines, review reports and files, --check, diagnostics, pipes and exit statuses.")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ OneclickAI runs on your Mac. This source tree contains no project-operated accou
 | --- | --- |
 | [Browser demo](Demo/README.md) | GitHub Pages receives a normal web request when you open the hosted page. The demo uses only fictional drafts, keeps choices in page memory and has no analytics or text input. Review needs no further requests. Documentation links open GitHub. The locally built HTML works offline. |
 | Local tools, Compare drafts, review, CLI and Swift libraries | In-memory text processing. No external request or history entry. Number and link flags use local rules. Links are never opened by the scanner. A shell or app using a library controls its own files and logs. |
-| `oneclick review` | Reads both drafts from standard input. The default report includes line numbers, offsets, lengths and flags. `--check review` omits the report. `review --keep-flagged` writes the full draft to standard output. Shell history, logs and redirected files can expose private text. |
+| `oneclick review` | Reads a pair from stdin or opens two regular files read-only with `--files`. File paths can appear in process listings or shell history. The OS may resolve links or download cloud files. The default report includes line numbers, offsets, lengths and flags. `--check review` omits the report. `review --keep-flagged` writes the full draft to standard output. Shell history, logs and redirected files can expose private text. |
 | Open original or revision | The app reads a copy of the chosen UTF-8 text file, up to 128 KiB per side. It keeps no bookmark and never writes to the source file. The system file picker or a cloud file provider may remember your choice or download a cloud file. |
 | Services → Open in OneclickAI | macOS passes the selected text to the local workbench. Import does not submit it or write it back. |
 | On-device AI | Uses Apple's system language model on eligible Macs. A new session receives the Agent instructions and prepared text for each run. There is no HTTP provider fallback. macOS manages model availability and downloads. |
@@ -67,7 +67,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 | --- | --- |
 | [网页演示](Demo/README.md) | 打开在线页面时，GitHub Pages 会收到常规网页请求。演示只用虚构草稿，不接收用户文本，不做统计，选择仅保留在页面内存中。审阅无需继续联网。点击文档链接会打开 GitHub。本地生成的 HTML 可离线使用 |
 | 本地工具、双稿对比、逐处审阅、命令行和 Swift 库 | 在内存中处理，不发送请求，不写历史。数字和链接由本地规则标记，扫描时不会打开链接。外部程序或 Shell 自行决定文件与日志的处理方式 |
-| `oneclick review` | 两份草稿均从标准输入读取。默认报告含行号、偏移、长度和标记。`--check review` 不输出报告。`review --keep-flagged` 会把整篇成稿写到标准输出。请留意 Shell 命令历史、日志和重定向文件对隐私的影响 |
+| `oneclick review` | 从标准输入读取两稿，或用 `--files` 以只读方式打开两份普通文件。路径可能留在进程列表和命令历史中。系统可能解析符号链接或下载云端文件。默认报告含行号、偏移、长度和标记。`--check review` 不输出报告。`review --keep-flagged` 会把整篇成稿写到标准输出。请留意 Shell 命令历史、日志和重定向文件对隐私的影响 |
 | 打开原稿或修订稿 | 每侧读取一份自选 UTF-8 纯文本副本，最多 128 KiB。应用不保留文件访问书签，不改源文件。系统文件选择器或云盘提供商可能记录选择或下载云端文件 |
 | 服务 → 用 OneclickAI 打开选中文本 | macOS 将选区带入本地工作台，导入动作不会发送或回写内容 |
 | 本机 AI | 支持的 Mac 使用 Apple 系统语言模型，每次创建独立会话，传入提示词和准备好的输入。没有远程回退。模型的下载和可用性由系统管理 |

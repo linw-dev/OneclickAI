@@ -89,10 +89,11 @@ Run `./script/build_and_run.sh --preview` for a separate app identity and prefer
 
 ### Terminal and Swift
 
-On macOS or Linux with Swift 6, run these from the source directory. The first pipe prints `Share the draft at 15:00.` and keeps the original meeting time. The next cleans up a bilingual list. The Swift demo shows how to choose edits in your own app.
+On macOS or Linux with Swift 6, run these commands from the source directory. Compare the [original](Demo/original.txt) and [revision](Demo/revision.txt) to keep **15:00** and **20°C** in both languages. The first pipe does the same for a short invitation and prints `Share the draft at 15:00.`.
 
 ```sh
 make cli
+Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt
 printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
 printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
@@ -100,9 +101,9 @@ printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`review` alone reports ranges and flags in JSON without excerpts. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample above.
+`review` reports ranges and flags in JSON without excerpts. Supply two files explicitly with `--files`, or pipe in a pair of strings. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample. [File safety and exit codes](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
-In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. [SwiftPM setup and exit codes](docs/CLI.md) · [Example source](Examples/OfflineDemo.swift)
+In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. [SwiftPM setup](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [Example source](Examples/OfflineDemo.swift)
 
 ## Clean up pasted text
 

@@ -16,6 +16,7 @@ FIXED = """
     .github/ISSUE_TEMPLATE/feature_request.yml .github/PULL_REQUEST_TEMPLATE.md
     .github/workflows/verify.yml
     Demo/README.md Demo/Samples.swift Demo/build.py Demo/index.html.in Demo/review.css Demo/review.js
+    Demo/original.txt Demo/revision.txt
     Scripts/BenchmarkStream.swift Scripts/benchmark_stream.sh
     Scripts/BenchmarkWorkbench.swift Scripts/benchmark_workbench.py Scripts/benchmark_draft.py
     Scripts/ExerciseText.swift Scripts/ExerciseReview.swift

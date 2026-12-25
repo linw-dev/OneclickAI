@@ -8,8 +8,8 @@ import Darwin
 import Glibc
 #endif
 
-/// A UTF-8 filter for shell pipes, Shortcuts and Automator. No file names,
-/// credentials or selected text are accepted as command-line arguments.
+/// A UTF-8 filter for shell pipes, Shortcuts and Automator. Only the
+/// explicit review --files mode takes paths. Draft text stays out of argv.
 @main
 struct Oneclick {
     // Kept in sync with VERSION by check_cli.py. The executable runs on its own.
@@ -18,6 +18,8 @@ struct Oneclick {
     Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
            oneclick [--check] review < drafts.json
            oneclick review --keep-flagged < drafts.json
+           oneclick [--check] review --files ORIGINAL REVISION
+           oneclick review --keep-flagged --files ORIGINAL REVISION
 
     Text tools read up to 64 MiB of UTF-8 from stdin and write to stdout.
     Tools run in order, entirely offline. Use format-json on its own to protect
@@ -35,6 +37,9 @@ struct Oneclick {
       review          Read ["original","revision"] as UTF-8 JSON (2 MiB maximum,
                       up to 128 KiB per decoded draft). Report changed ranges
                       and number or link flags in JSON without the draft text.
+      --files         Read two regular UTF-8 files (128 KiB each), original
+                      first. Paths may appear in process lists and shell history.
+                      For names starting with a dash, use ./-name.
       --keep-flagged  With review, output the revision keeping whole flagged
                       edits from the original. Flags can miss changes. Reread it.
 
@@ -42,6 +47,7 @@ struct Oneclick {
       printf 'red   tea\\nred tea\\n' | oneclick clean-spacing unique-lines
       oneclick format-json < response.json > formatted.json
       oneclick --check format-json < formatted.json
+      oneclick review --files original.txt revision.txt
       printf '["Send at 15:00","Share at 16:00"]' | oneclick review
     """
 
@@ -75,13 +81,13 @@ struct Oneclick {
         }
         let check = args.first == "--check"
         if check { args = args.dropFirst() }
-        if args == ["review"] || (!check && args == ["review", "--keep-flagged"]) {
+        if args.first == "review" {
             // Only review needs a task. Let the four synchronous filters
             // and information commands complete directly on the entry thread.
-            let keep = args.count == 2
+            let options = args.dropFirst()
             Task {
                 do {
-                    try await review(check: check, keepFlagged: keep)
+                    try await review(check: check, options: options)
                     exit(0)
                 } catch {
                     report(error)
@@ -132,8 +138,12 @@ struct Oneclick {
         // A write-only regular file at EOF can look empty to FileHandle.
         let flags = fcntl(STDIN_FILENO, F_GETFL)
         guard flags >= 0, flags & O_ACCMODE != O_WRONLY else { throw POSIXError(.EBADF) }
-        let handle = FileHandle.standardInput
-        let limit = limitMiB * 1_024 * 1_024
+        return try readUTF8(.standardInput, limit: limitMiB * 1_024 * 1_024,
+                            excess: "Input exceeds \(limitMiB) MiB. Split the input before running oneclick.",
+                            invalid: "Expected UTF-8 text on standard input.")
+    }
+
+    static func readUTF8(_ handle: FileHandle, limit: Int, excess: String, invalid: String) throws -> String {
         var data = Data()
         func readChunk() throws -> Data? {
             // Reject the first excess byte without waiting for a full chunk or EOF.
@@ -148,12 +158,12 @@ struct Oneclick {
 
         while let chunk = try readChunk(), !chunk.isEmpty {
             guard data.count <= limit - chunk.count else {
-                fail("Input exceeds \(limitMiB) MiB. Split the input before running oneclick.", code: 65)
+                fail(excess, code: 65)
             }
             data.append(chunk)
         }
         guard let input = data.withUnsafeBytes(validUTF8) else {
-            fail("Expected UTF-8 text on standard input.", code: 65)
+            fail(invalid, code: 65)
         }
         return input
     }

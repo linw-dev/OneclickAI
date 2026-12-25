@@ -2,18 +2,38 @@ import Foundation
 import OneclickCore
 import OneclickReview
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 extension Oneclick {
-    static func review(check: Bool, keepFlagged: Bool) async throws {
-        // A pair has an unambiguous order even with embedded line breaks,
-        // NUL bytes or repeated text. Never echo a decoder error or an excerpt.
-        let input = try readInput(limitMiB: 2)
-        guard let drafts = try? JSONDecoder().decode(DraftPair.self, from: Data(input.utf8)) else {
-            fail("Expected a JSON array of two strings [\"original\", \"revision\"].", code: 65)
-        }
-        // Foundation also accepts trailing commas and other UTF encodings.
-        // Enforce the same syntax as format-json before using either string.
-        _ = try TextTool.formatJSON.apply(to: input)
+    static func review(check: Bool, options: ArraySlice<String>) async throws {
+        let keepFlagged = options.first == "--keep-flagged"
+        guard !keepFlagged || !check else { fail(usage, code: 64) }
+        let source = keepFlagged ? options.dropFirst() : options
         let tooLarge = "Each draft must fit in 128 KiB of UTF-8."
+        let drafts: DraftPair
+        if source.isEmpty {
+            // A pair has an unambiguous order even with embedded line breaks,
+            // NUL bytes or repeated text. Never echo a decoder error or excerpt.
+            let input = try readInput(limitMiB: 2)
+            guard let pair = try? JSONDecoder().decode(DraftPair.self, from: Data(input.utf8)) else {
+                fail("Expected a JSON array of two strings [\"original\", \"revision\"].", code: 65)
+            }
+            // Foundation also accepts trailing commas and other UTF encodings.
+            _ = try TextTool.formatJSON.apply(to: input)
+            drafts = pair
+        } else {
+            guard source.count == 3, source.first == "--files",
+                  source.dropFirst().allSatisfy({ !$0.isEmpty && $0.utf8.first != 0x2D }) else {
+                fail(usage, code: 64)
+            }
+            let first = source.startIndex + 1
+            drafts = DraftPair(original: readDraft(at: first, role: "original", excess: tooLarge),
+                               revision: readDraft(at: first + 1, role: "revision", excess: tooLarge))
+        }
         if check {
             guard DraftReview.supported(drafts.original, drafts.revision) else { fail(tooLarge, code: 65) }
             if !drafts.original.utf8.elementsEqual(drafts.revision.utf8) { exit(1) }
@@ -32,12 +52,43 @@ extension Oneclick {
             try write(String(decoding: json, as: UTF8.self) + "\n")
         }
     }
+
+    // Argument slices preserve argv indices. Use the exact path bytes a caller
+    // supplied, even if a file name cannot round-trip through a Swift String.
+    private static func readDraft(at index: Int, role: String, excess: String) -> String {
+        let message = "Could not read the \(role) file. Choose a readable regular file."
+        guard index > 0, index < Int(CommandLine.argc), let path = CommandLine.unsafeArgv[index] else {
+            fail(message, code: 74)
+        }
+        // Opening a named pipe in blocking mode can hang before fstat.
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY)
+        guard descriptor >= 0 else { fail(message, code: 74) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            fail(message, code: 74)
+        }
+        // Bound real reads independently of the reported size.
+        guard info.st_size <= DraftReview.byteLimit else { fail(excess, code: 65) }
+        do {
+            return try readUTF8(file, limit: DraftReview.byteLimit, excess: excess,
+                                invalid: "Expected UTF-8 text in the \(role) file.")
+        } catch {
+            fail(message, code: 74)
+        }
+    }
 }
 
 // Bound decoding to two values even if stdin contains a large array.
 private struct DraftPair: Decodable {
     let original: String
     let revision: String
+
+    init(original: String, revision: String) {
+        self.original = original
+        self.revision = revision
+    }
 
     init(from decoder: any Decoder) throws {
         var pair = try decoder.unkeyedContainer()
