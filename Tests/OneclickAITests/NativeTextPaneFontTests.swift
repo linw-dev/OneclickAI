@@ -96,3 +96,37 @@ private final class AttributeEditCounter: NSObject, NSTextStorageDelegate {
         #expect(view.selectedRange() == selection)
     }
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func appendingAModifierKeepsOnlySelectionsOfWholeCharacters(multiple: Bool) throws {
+    for (last, suffix, joins) in [
+        ("e", "\u{301}", true), ("👩", "🏽‍💻", true), ("🇳", "🇱", true),
+        ("\r", "\nNext", true), ("ᄒ", "ᅡᆫ!", true), ("🙂", "!", false), ("🇳🇱", "🇨", false)
+    ] {
+        let scroll = NativeTextPane.makeScrollView()
+        let view = try #require(scroll.documentView as? NSTextView)
+        let input = "Keep " + last
+        NativeTextPane(text: input, monospaced: false).apply(to: scroll)
+        let kept = NSValue(range: NSRange(location: 0, length: 4))
+        let tail = NSValue(range: NSRange(location: 5, length: last.utf16.count))
+        let selected = multiple ? [kept, tail] : [tail]
+        view.setSelectedRanges(selected, affinity: .upstream, stillSelecting: false)
+        try #require(view.selectedRanges == selected)
+        let affinity = view.selectionAffinity
+        let result = input + suffix
+        NativeTextPane(text: result, monospaced: false).apply(to: scroll)
+        #expect(view.string.utf8.elementsEqual(result.utf8))
+        #expect(view.selectionAffinity == affinity)
+        if !joins {
+            #expect(view.selectedRanges == selected)
+        } else if multiple {
+            #expect(view.selectedRanges == [kept])
+        } else {
+            let caret = view.selectedRange()
+            #expect(caret == NSRange(location: 5, length: 0))
+            let index = String.Index(utf16Offset: caret.location, in: result)
+            #expect(String.Index(index, within: result) != nil)
+        }
+    }
+}

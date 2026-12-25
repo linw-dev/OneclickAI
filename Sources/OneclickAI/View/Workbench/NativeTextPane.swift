@@ -319,13 +319,26 @@ struct NativeTextPane: NSViewRepresentable {
         }
         if !editable, !previous.isEmpty, text.utf8.count > previous.utf8.count,
            WorkbenchText.hasPrefix(text, prefix: previous), let storage = view.textStorage {
-            // The new scalar may extend the last grapheme (an accent, emoji
-            // modifier, etc.). Slice on an exact UTF-8 boundary, not by Character.
-            let suffix = String(decoding: text.utf8.dropFirst(previous.utf8.count), as: UTF8.self)
-            let selection = view.selectedRange()
+            // Only the last character can grow when more scalars arrive.
+            // A selection ending inside it would copy just part of a glyph.
+            let split = text.utf8.index(text.utf8.startIndex, offsetBy: previous.utf8.count)
+            let suffix = String(decoding: text.utf8[split...], as: UTF8.self)
+            let end = storage.length
+            let affinity = view.selectionAffinity
+            var selected = view.selectedRanges
+            if let last = selected.last, NSMaxRange(last.rangeValue) == end,
+               String.Index(split, within: text) == nil {
+                selected.removeAll { NSMaxRange($0.rangeValue) == end }
+                if selected.isEmpty {
+                    let start = end - previous.suffix(1).utf16.count
+                    selected = [NSValue(range: NSRange(location: start, length: 0))]
+                }
+            }
             // Plain replacement would inherit the last glyph's fallback face.
             storage.append(attributed(suffix))
-            if view.selectedRange() != selection { view.setSelectedRange(selection) }
+            if !selected.isEmpty, view.selectedRanges != selected || view.selectionAffinity != affinity {
+                view.setSelectedRanges(selected, affinity: affinity, stillSelecting: false)
+            }
             return
         }
         // A paste, a tool example or a new result starts an independent draft.

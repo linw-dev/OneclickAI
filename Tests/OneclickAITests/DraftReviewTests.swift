@@ -202,3 +202,55 @@ private func review(_ before: String, _ after: String) async throws -> DraftRevi
     session.redo()
     #expect(session.preview.text.utf8.elementsEqual(expected.utf8))
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func aReviewDecisionKeepsOtherSelectedPassages(bulk: Bool) async throws {
+    let original = (bulk ? "Updated" : "Start") + " · safe.\r\nMode e\u{301}"
+    let revision = "Start · safe.\r\nMode e"
+    var state = DraftReviewSession(try await review(original, revision))
+    try #require(state.review.edits.count == (bulk ? 2 : 1))
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let coordinator = ReviewTextPane.Coordinator()
+    func draw() {
+        ReviewTextPane(preview: state.preview, excluded: state.excluded, focus: state.focus,
+                       reveal: state.reveal, monospaced: false, sessionID: state.id)
+            .apply(to: scroll, coordinator: coordinator)
+    }
+    func stable(_ text: String) -> NSValue { NSValue(range: (text as NSString).range(of: "safe")) }
+    draw()
+    let tail = NSValue(range: NSRange(location: revision.utf16.count - 1, length: 1))
+    view.setSelectedRanges([stable(revision), tail], affinity: .downstream, stillSelecting: false)
+    try #require(view.selectedRanges.count == 2)
+    state.chooseAll(false)
+    draw()
+    #expect(view.string.utf8.elementsEqual(original.utf8))
+    #expect(view.selectedRanges == [stable(original)])
+}
+
+@MainActor
+@Test func changingReferenceNeverSplitsTheSelectedCharacter() async throws {
+    for (last, suffix) in [("e", "\u{301}"), ("👩", "🏽‍💻"), ("🇳", "🇱")] {
+        let revision = "Draft " + last
+        let original = revision + suffix
+        let state = DraftReviewSession(try await review(original, revision))
+        let copy = ReviewFinalCopy(state)
+        let scroll = NativeTextPane.makeScrollView()
+        let view = try #require(scroll.documentView as? NSTextView)
+        let coordinator = ReviewTextPane.Coordinator()
+        func render(_ preview: DraftReview.Preview) {
+            ReviewTextPane(preview: preview, excluded: copy.indices, focus: copy.focus, reveal: 0,
+                           monospaced: false, isReference: true)
+                .apply(to: scroll, coordinator: coordinator)
+        }
+        render(copy.revision)
+        let range = NSRange(location: 6, length: last.utf16.count)
+        view.setSelectedRange(range)
+        try #require(view.selectedRange() == range)
+        render(copy.original)
+        #expect(view.string.utf8.elementsEqual(original.utf8))
+        #expect(view.selectedRange() == NSRange(location: 6, length: 0))
+        #expect(copy.text.utf8.elementsEqual(revision.utf8))
+    }
+}

@@ -189,15 +189,14 @@ struct ReviewTextPane: NSViewRepresentable {
         return true
     }
 
-    // A bulk change can replace the entire text storage. Shift each selection
-    // past earlier edits only if its bytes still match in the same review.
+    // TextKit can collapse all selections if even one intersects an edit.
+    // Keep each unchanged passage independently within the same review.
     private func preservedSelection(in view: NSTextView, from coordinator: Coordinator) -> [NSValue]? {
         guard let sessionID, sessionID == coordinator.sessionID, let old = coordinator.preview,
               view.selectedRange().length > 0, !view.hasMarkedText() else { return nil }
         let changes = coordinator.excluded.symmetricDifference(excluded)
         guard old.ranges.count == preview.ranges.count, changes.allSatisfy(old.ranges.indices.contains) else { return nil }
-        var updated = [NSValue]()
-        for value in view.selectedRanges {
+        let updated = view.selectedRanges.compactMap { value -> NSValue? in
             let selection = value.rangeValue
             guard selection.length > 0, let before = Range(selection, in: old.text) else { return nil }
             var shifted = selection
@@ -210,10 +209,12 @@ struct ReviewTextPane: NSViewRepresentable {
                 }
             }
             guard let after = Range(shifted, in: preview.text),
+                  String.Index(after.lowerBound, within: preview.text) != nil,
+                  String.Index(after.upperBound, within: preview.text) != nil,
                   old.text[before].utf8.elementsEqual(preview.text[after].utf8) else { return nil }
-            updated.append(NSValue(range: shifted))
+            return NSValue(range: shifted)
         }
-        return updated
+        return updated.isEmpty ? nil : updated
     }
 
     func apply(to scroll: NSScrollView, coordinator: Coordinator) {
@@ -235,15 +236,21 @@ struct ReviewTextPane: NSViewRepresentable {
                !view.hasMarkedText(), view.selectedRange() != NSRange() {
                 view.setSelectedRange(NSRange())
             }
+            // For an incremental edit TextKit already handles a single
+            // selection. Snapshot multiple ranges before changing the storage.
+            let multiple = view.selectedRange().length > 0 && view.selectedRanges.count > 1
+            var selection = multiple ? preservedSelection(in: view, from: coordinator) : nil
+            let affinity = view.selectionAffinity
             let incremental = sameRole && sessionID == coordinator.sessionID
                 && replaceOneEdit(in: storage, manager: manager, coordinator: coordinator)
             if !incremental {
-                let selection = preservedSelection(in: view, from: coordinator)
-                let affinity = view.selectionAffinity
+                if !multiple { selection = preservedSelection(in: view, from: coordinator) }
                 manager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
                 NativeTextPane(text: preview.text, monospaced: monospaced, label: label, pointSize: 14)
                     .apply(to: scroll)
-                if let selection { view.setSelectedRanges(selection, affinity: affinity, stillSelecting: false) }
+            }
+            if let selection, view.selectedRanges != selection || view.selectionAffinity != affinity {
+                view.setSelectedRanges(selection, affinity: affinity, stillSelecting: false)
             }
 
             // TextKit can discard temporary attributes when replacing a run.
