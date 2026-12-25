@@ -32,7 +32,7 @@ FIXED = """
     docs/benchmarks-v1.3.1.csv docs/benchmarks-v1.3.1-vs-1.2.0.csv docs/draft-import-v1.3.1.csv
 """.split()
 SCREENSHOTS = """
-    workbench workbench-dark drafts drafts-dark review review-dark pipeline json-error mapping
+    workbench workbench-dark drafts drafts-dark review review-dark final final-dark pipeline json-error mapping
     comparison provider menu menu-empty workflow-display workflow-write social-preview
 """.split()
 FIXED.extend(f"docs/images/{language}{name}.png"

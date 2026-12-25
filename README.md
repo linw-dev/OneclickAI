@@ -12,9 +12,11 @@
   <a href="docs/PERFORMANCE.md">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
-A rewrite improves the wording but moves your meeting from **15:00** to **16:00**. Uncheck that edit. The right pane shows what you’ll copy, with the original time intact.
+A rewrite moves your meeting from **15:00** to **16:00**. Uncheck the time change, keep the new wording and add a reminder to bring sketches. Both drafts stay intact.
 
-**[Try the meeting in your browser](https://linw-dev.github.io/OneclickAI/#en)** · Or spot [20°C changing to 20°F](https://linw-dev.github.io/OneclickAI/#en/units). No installation or personal text needed.
+**[Try the meeting in your browser](https://linw-dev.github.io/OneclickAI/#en)** · [Spot a change from 20°C to 20°F](https://linw-dev.github.io/OneclickAI/#en/units) · [Compare two files in Terminal](#terminal-and-swift)
+
+The browser demo uses fictional drafts and a preset sentence. You can try it without installing anything.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
@@ -40,7 +42,21 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
-3. Press **⇧⌘C** to copy the reviewed text or **⌥⌘↩** to continue in Tools. If the workbench already contains text, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately after replacing it to undo. Both drafts stay in Compare until you close the window.
+3. Press **⇧⌘E** to edit a separate copy. Add “Please bring your latest sketches.” You can switch the reference on the left between Original and Revision while you write.
+4. Press **⇧⌘C** to copy the full text or **⌥⌘↩** to use it in Tools. If there’s already text in Tools, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately afterward to restore it.
+
+<details>
+<summary><strong>How to keep your review choices while you edit</strong></summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/final-dark.png">
+  <img src="docs/images/final.png" width="100%" alt="The revision on the left says 16:00. The editable copy on the right keeps 15:00 and adds a sentence about bringing sketches.">
+</picture>
+
+While editing, **⌘Z** undoes typing. Press **Esc** to return to the review. If you changed the copy, you can keep editing or discard the manual changes. Copy first if you want to keep them. Back in review, **⌘Z** undoes the last decision.
+
+The two comparison drafts stay in the workbench until you close the window. The app never writes back to the files you opened.
+</details>
 
 <details>
 <summary><strong>Open two files or review with the keyboard</strong></summary>
@@ -54,7 +70,7 @@ Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy
 
 **What does a flag mean?** Local rules highlight some changes to values, times and HTTP(S) links. The digits can stay the same, as in `9 AM` becoming `9 PM` or `25 kg` becoming `25 lb`. The menu shows the total number of flagged edits. After you keep some originals, the bulk action shows how many are left.
 
-Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the original can also restore nearby words or adjacent table cells. To keep only part of a group, bring the preview into Tools and edit it there. If tasks change places in a numbered list or schedule, mixed choices can repeat or drop a task even when the labels stay in place. Read through the right pane before copying.
+Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the original can also restore nearby words or adjacent table cells. To keep only part of a group, press **⇧⌘E** and adjust the copy. If tasks change places in a numbered list or schedule, mixed choices can repeat or drop a task even when the labels stay in place. Read through the right pane before copying.
 
 | In the workbench | Action |
 | --- | --- |
@@ -65,6 +81,7 @@ Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the orig
 | **⇧⌘D** | Review two drafts or a completed result |
 | **⌥⌘↑** / **⌥⌘↓** | Previous / next edit |
 | **⌘K** / **⌘I** | Toggle the selected edit / show it in full |
+| **⇧⌘E** / **Esc** | Edit final text / return from editing |
 | **⌘Z** / **⇧⌘Z** | Undo / redo a review decision or a native edit |
 | **⇧⌘C** / **⌥⌘↩** | Copy reviewed text / use it as input |
 
@@ -120,6 +137,8 @@ In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, fl
 <img src="docs/images/pipeline.png" width="100%" alt="Cleaning spaces before deduplication turns five lines into three.">
 
 **Format JSON** runs separately. It preserves key order, duplicate keys, escapes and numbers such as `1e9000`. Try `{"items":[1,2,]}`. **Go to error** selects the comma. **Remove comma** deletes just that character. Press **⌘Z** to undo.
+
+Select the second `"tea"` in `["tea","tea"]` and use the formatted result as input. The same occurrence stays selected. Press **⌥⌘Z** to restore the previous text and selection.
 
 <img src="docs/images/json-error.png" width="100%" alt="An invalid JSON preview offers to locate or remove one trailing comma.">
 </details>
