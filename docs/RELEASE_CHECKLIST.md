@@ -22,6 +22,8 @@ python3 Scripts/benchmark_workbench.py --baseline v1.3.1 --extended --rounds 5 >
 python3 Scripts/benchmark_workbench.py --summary Build/measurements.csv
 make benchmark-draft > Build/draft.csv
 python3 Scripts/benchmark_draft.py --summary Build/draft.csv
+make benchmark-preview > Build/preview.csv
+python3 Scripts/benchmark_draft.py --summary Build/preview.csv
 swift run --package-path Examples OfflineDemo
 ```
 

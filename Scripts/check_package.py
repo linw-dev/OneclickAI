@@ -18,7 +18,8 @@ def check_benchmark_reports(library):
     documented = set(re.findall(r"Scripts/benchmark_\w+\.py --summary docs/[\w.-]+\.csv\b", guide))
     count = 0
     for pattern, runner in (("benchmarks-v*.csv", "benchmark_workbench.py"),
-                            ("draft-import-v*.csv", "benchmark_draft.py")):
+                            ("draft-import-v*.csv", "benchmark_draft.py"),
+                            ("draft-preview-v*.csv", "benchmark_draft.py")):
         script = library / "Scripts" / runner
         reports = sorted((library / "docs").glob(pattern))
         if not script.is_file() or not reports:

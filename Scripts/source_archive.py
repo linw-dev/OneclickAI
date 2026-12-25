@@ -30,6 +30,8 @@ FIXED = """
     docs/CLI.md docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
     docs/benchmarks-v1.3.0.csv docs/benchmarks-v1.3.0.txt docs/images/app-icon.png
     docs/benchmarks-v1.3.1.csv docs/benchmarks-v1.3.1-vs-1.2.0.csv docs/draft-import-v1.3.1.csv
+    docs/benchmarks-v1.4.0.csv docs/benchmarks-v1.4.0-vs-1.3.0.csv docs/benchmarks-v1.4.0-vs-1.2.0.csv
+    docs/draft-import-v1.4.0.csv docs/draft-preview-v1.4.0.csv
 """.split()
 SCREENSHOTS = """
     workbench workbench-dark drafts drafts-dark review review-dark final final-dark pipeline json-error mapping

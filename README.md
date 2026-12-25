@@ -195,19 +195,18 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 ## Measured on Apple Silicon
 
-| Local operation | v1.3.0 (ms) | v1.3.1 (ms) | Old / new |
+| Local operation | v1.3.1 (ms) | v1.4.0 (ms) | Old / new |
 | --- | ---: | ---: | ---: |
-| Import a short JSON draft with a font change, through first-character layout | 112.716 | 0.560 | 201.38× |
-| Same drafts, font unchanged | 0.536 | 0.513 | 1.05× |
-| Import another long draft of equal length with a font change | 225.673 | 112.917 | 2.00× |
-| Compare and preview two time changes around 1,200 bilingual notes | 3.345 | 0.025 | 134.94× |
-| Compare a time, a price and a link spread over 62,035 bytes | 4.086 | 0.028 | 144.00× |
-| Compare the same changes in a 142-byte note | 0.0081 | 0.0130 | 0.62× |
-| Clean spacing in 1,480,000 bytes of already clean Chinese text | 3.464 | 0.834 | 4.11× |
+| Edit a letter near the end of 256 KiB of JSON, preview at the top | 445.22 | 115.99 | 3.84× |
+| Same edit with a selection in the old preview | 444.96 | 433.51 | 1.03× |
+| Edit near the start of the same JSON | 442.32 | 434.77 | 1.02× |
+| Compare two names with nearby repetitions across 1,000 bilingual notes | 4.2475 | 0.0255 | 167.16× |
+| Compare and preview two time changes around 1,200 notes | 0.0263 | 0.0265 | 0.99× |
+| Compare 256 scattered replacements | 2.419 | 2.452 | 0.99× |
 
-The first three rows time a hidden editor from import through layout of the first character. The long drafts have 66,012 UTF-16 code units each and the short JSON has 14. Each ratio compares two medians of 18 samples. The other rows use five rounds of 21 samples and report median times and median paired ratios. The short note took about 5 µs longer.
+The JSON rows include the 80 ms delay, formatting and layout of the visible result. Each ratio compares two medians of 18 samples. The last three rows time library calls, using median times and median paired ratios from five rounds of 21 samples. The **167.16×** result applies to one comparison where each old name also appears in parentheses. Both versions offer two independent choices.
 
-Measured on one Mac. Timings exclude window drawing, network latency and model generation. [Reproduce these measurements and see the slower cases](docs/PERFORMANCE.md)
+These tests ran on one Mac. They exclude typing, drawing, network and models. [See the inputs, all timings and how to reproduce them](docs/PERFORMANCE.md)
 
 ## Build and contribute
 

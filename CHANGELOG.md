@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.4.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.4.0) · Source preview · 源码预览版 · 2026-12-25
+
+[Try the invitation](https://linw-dev.github.io/OneclickAI/#en). Keep **15:00**, choose **Edit final text** and add a reminder to bring sketches. The [browser demo](Demo/README.md) uses a preset sentence. In the Mac app you can write your own.
+
+[在线试用](https://linw-dev.github.io/OneclickAI/#zh)。保留原定的 **15:00**，点**微调成稿**，再加一句“请带上最新的草图。”网页提供预设句子，Mac 应用可自由编辑。[Build](README.md#start-here) · [构建指南](README_ZH.md#快速开始) · [Changes since v1.3.1](https://github.com/linw-dev/OneclickAI/compare/v1.3.1...v1.4.0)
+
+### Finish a draft · 微调成稿
+
+- Press **⇧⌘E** to edit a separate copy. Switch the left pane between the original and revision. Use **⌘Z** to undo typing. **Esc** returns to the review with your decisions intact and asks before discarding manual changes. 两份草稿保持原样，右侧可单独编辑。手动修改后，返回审阅前会提示确认。需要保留成稿时，先用 **⇧⌘C** 复制或用 **⌥⌘↩** 带回工作台。
+- Keep track of selected text when applying a JSON format change or undoing a draft replacement. Preserve other selections when extending a streamed result joins the last characters into one. 格式化 JSON 时，选区能跟随同一个值。撤销成稿替换可恢复先前的选区。流式追加改变末尾字素边界时，避免选中半个字符。
+- Group more moves together when reviewing times, prices, links or repeated words far apart. Read the combined text before copying. Flags can miss changes and a reorder can still yield missing or repeated items. 改善长稿中调序的分组。标记可能漏掉改动，混合取舍后仍要核对条目是否完整、是否重复。
+
+### Compare two files · 命令行对比
+
+- On macOS or Linux, run [`oneclick review`](docs/CLI.md#read-two-text-files--读取两份文本文件) on two UTF-8 files or a JSON pair from stdin. The default JSON report includes ranges and flags without draft excerpts. **`--check review`** tests for differences. **`review --keep-flagged`** writes the full draft, keeping the original at each flagged edit.
+- 试试 `make cli`，再运行 `Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt`。命令只读两份示例，保留 **15:00** 和 **20°C**。每份输入最多 128 KiB，组合后的成稿可能更长。标记按整处处理，也可能带回相邻措辞。
+- Reading a write-only descriptor now returns 74 even at end of file. 输入不可读时会报告错误，即使位置已在文件末尾。
+
+### Local measurements · 本机实测
+
+- With an unselected preview at the top, changing one letter near the end of a 256 KiB JSON document brought the time through first viewport layout from **445 to 116 ms**. Edits near the start still took about **435 ms**. [All samples and reproduction steps](docs/PERFORMANCE.md)
+- 1,000 条中英记录首尾各改一个名字，原名还在括号里重复。仅对比耗时从 **4.248 降到 0.0255 毫秒**。256 处分散替换则从 **2.419 增至 2.452 毫秒**。结果来自单台 Mac，均不含模型和网络耗时。
+
+This preview ships source and its SHA-256 checksum. 本版提供源码及校验文件，未提供经 Apple 公证的安装包。
+
 ## [1.3.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.1) · Source preview · 源码预览版 · 2026-12-25
 
 [Try the temperature example](https://linw-dev.github.io/OneclickAI/#en/units). The digits stay at 20 while the unit changes from °C to °F. Keep the original temperature and accept the new wording.

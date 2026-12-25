@@ -1,12 +1,143 @@
 # Performance · 性能实测
 
+**What happens when you change one letter in a long JSON value?** On a 256 KiB sample, a change near the end took **116 ms** to reach the first layout of the visible result in v1.4.0, down from **445 ms**. Changing a letter near the start took **435 ms**. Both include the normal 80 ms wait after editing.
+
+**在 256 KiB 的单行 JSON 里改一个字母。** 结果停在顶部且没有选区时，改末段可复用已有排版，从更新输入到结果首屏排版的中位数降至 **116 毫秒**。若在旧结果选了文字，同样的改动仍需约 **434 毫秒**。下面分别列出界面和离线库的测量方法。
+
+[288 preview samples](draft-preview-v1.4.0.csv) · [37 library metrics × 5 rounds](benchmarks-v1.4.0.csv) · [Older baselines](#earlier-versions--跨版本对照) · [Reproduce · 复现](#reproduce--复现)
+
+## JSON preview · JSON 预览
+
+| One letter changed | Input | v1.3.1 p50 (ms) | v1.4.0 p50 (ms) | Old / new | Reused in v1.4.0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Near the start | 64 KiB | 136.418 | 138.074 | 0.99× | 0/18 |
+| Middle | 64 KiB | 137.722 | 138.174 | 1.00× | 0/18 |
+| Near the end | 64 KiB | 140.179 | 110.399 | 1.27× | 18/18 |
+| Near the end, text selected in old result | 64 KiB | 139.017 | 135.341 | 1.03× | 0/18 |
+| Near the start | 256 KiB | 442.325 | 434.770 | 1.02× | 0/18 |
+| Middle | 256 KiB | 443.217 | 434.336 | 1.02× | 0/18 |
+| Near the end | 256 KiB | 445.222 | 115.993 | 3.84× | 18/18 |
+| Near the end, text selected in old result | 256 KiB | 444.957 | 433.510 | 1.03× | 0/18 |
+
+The [test](../Tests/OneclickAITests/NativePreviewBenchmarkTests.swift) mounts the output pane in a hidden 566 × 320 pt window. The single-line JSON contains Chinese, emoji, accented Latin letters and combining marks. We alternate A and B at the same position. The last case for each size starts with seven UTF-16 units selected near the top of the old result.
+
+The clock starts at `WorkbenchModel.edit` with the next input already constructed. It includes the 80 ms wait, formatting, SwiftUI updates, polling and TextKit layout of the visible output. It excludes input editing, drawing, network and model work. We check that the old result disappears during the wait, the new output matches byte for byte, and selection and scrolling reset. The test records whether the same text view returned.
+
+[JSONPreviewPane](../Sources/OneclickAI/View/Workbench/JSONPreviewPane.swift) can keep one detached, read-only result of at most 512 KiB. It rechecks selection, scroll position, focus and layout before applying a small change near the end. If the checks fail or the new text and attributes differ from a fresh document, it uses the fresh view. These timings depend on the shape of the text and on how much AppKit already laid out.
+
+每份输入包含中英文、表情和组合重音。程序交替替换同一位置的 A 和 B。计时从传入预先构造的整份新输入开始，包含等待、格式化、视图更新、轮询和可见区域排版，不含敲键、绘制、模型或网络。每次核对等待中旧稿已移除、新结果字节相同，且选区和滚动位置已复位。旧结果有选区、已向下滚动或排版不适合复用时，程序会重建视图。
+
+## Comparing drafts · 对比草稿
+
+| Operation | Original bytes | v1.3.1 p50 (ms) | v1.4.0 p50 (ms) | New p95 (ms) | Old / new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two names repeated in parentheses | 61,978 | 4.247542 | 0.025542 | 0.029584 | 167.16× |
+| Time, budget and link far apart | 62,035 | 0.029459 | 0.030209 | 0.035042 | 0.98× |
+| Time, budget and link together | 142 | 0.012917 | 0.012959 | 0.015083 | 1.01× |
+| 256 scattered substitutions | 129,280 | 2.418625 | 2.451541 | 2.463041 | 0.99× |
+| Short sentence | 25 | 0.003416 | 0.003750 | 0.005542 | 0.94× |
+| Compare **and preview** two times at opposite ends | 57,223 | 0.026291 | 0.026542 | 0.027125 | 0.99× |
+
+In the first row, 1,000 bilingual records separate **Owner** and **Reviewer**. Alex becomes Dana and Sam becomes Jo. Each old name still occurs in parentheses a few characters later. Both versions offer two choices. The [fixture](../Scripts/BenchmarkWorkbench.swift) checks all four possible results outside the timer. The **167.16×** ratio covers `DraftReview.compare` alone on this particular input. Only the last row includes creating the proposed text and UTF-16 ranges. All six run without a window.
+
+[DraftReview](../Sources/OneclickReview/DraftReview.swift) can skip unchanged text between distant substitutions when nearby words constrain where each name can match. An immediately adjacent repeat or a less certain alignment can require a full comparison. Dense edits may still be grouped. Review the full text after mixing decisions on a reordered list.
+
+第一行在 1,000 条中英记录首尾分别把 Alex 改为 Dana、Sam 改为 Jo，原名还在各自旁边的括号里。两版都能独立选择两处改动，计时外逐字节核对四种组合。**167.16 倍限于这一组比较**，相邻重词等情况仍可能需要完整对齐。最后一行还包含预览文本和高亮选区的生成。这些数据均不含界面操作。
+
+The [full CSV](benchmarks-v1.4.0.csv) includes slower cases in other tools too. Detecting and locating the JSON error in 1,600,008 bytes of Chinese text took **2.292 → 2.442 ms**. Deduplicating 500,000 distinct lines took **29.970 → 29.936 ms** with peak resident memory of **28.1 → 28.2 MiB**. 系统负载会影响短操作。请结合各轮原始值，避免把微小差异当作稳定收益。
+
+## Earlier versions · 跨版本对照
+
+<details>
+<summary><strong>Changing drafts from v1.3.0 · 从 v1.3.0 升级后的换稿耗时</strong></summary>
+
+| Replace 66,012 UTF-16 units | New units | v1.3.0 p50 (ms) | v1.4.0 p50 (ms) | Old / new |
+| --- | ---: | ---: | ---: | ---: |
+| Change font, short JSON | 14 | 112.442 | 0.530 | 212.16× |
+| Same font, short JSON | 14 | 0.548 | 0.506 | 1.08× |
+| Change font, equal length | 66,012 | 224.256 | 106.574 | 2.10× |
+
+This [separate test](../Tests/OneclickAITests/NativeDraftBenchmarkTests.swift) measures from `openOffline` through the layout of the first character in a hidden input pane. It excludes Service delivery, tool completion and drawing. The font change goes from Agent to JSON without sending a request. Skipping a font update to the outgoing draft **already shipped in v1.3.1**. [108 samples](draft-import-v1.4.0.csv)
+
+这组换稿数据以 **v1.3.0** 为基线。切换字体时省去旧稿重排的优化已在 v1.3.1 发布。计时到新稿首字符排版完成，与本次末段编辑的结果区测试分开计算。
+
+</details>
+
+<details>
+<summary><strong>Library comparisons with v1.3.0 and v1.2.0 · 离线库历史对照</strong></summary>
+
+| Operation | Baseline | Old p50 (ms) | v1.4.0 p50 (ms) | Old / new | Choices |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Two names repeated in parentheses | v1.3.0 | 4.237500 | 0.025458 | 166.56× | 2 → 2 |
+| Compare and preview two times | v1.3.0 | 3.510541 | 0.026666 | 131.21× | 2 → 2 |
+| Time, budget and link far apart | v1.3.0 | 4.258083 | 0.030208 | 141.09× | 3 → 3 |
+| 256 scattered substitutions | v1.3.0 | 2.358375 | 2.444333 | 0.96× | 256 → 256 |
+| Two names repeated in parentheses | v1.2.0 | 5.960875 | 0.025542 | 233.35× | 1 → 2 |
+| Compare and preview two times | v1.2.0 | 5.941416 | 0.026750 | 221.72× | 1 → 2 |
+| Time, budget and link far apart | v1.2.0 | 5.947958 | 0.030458 | 195.36× | 1 → 3 |
+| 256 scattered substitutions | v1.2.0 | 13.373292 | 2.450583 | 5.42× | 1 → 256 |
+
+Each baseline was timed separately. [v1.3.0](benchmarks-v1.4.0-vs-1.3.0.csv) and [v1.2.0](benchmarks-v1.4.0-vs-1.2.0.csv) each have 37 metrics across five rounds. v1.2.0 treated each of these examples as one choice. 每组重新计时，所以同一新版的耗时略有不同。v1.2.0 将各组示例作为整体取舍，提供的选择数也不同。
+
+</details>
+
+## Reproduce · 复现
+
+We measured the [library code at 6b2a1aa](https://github.com/linw-dev/OneclickAI/commit/6b2a1aa5e1eb76b483b437c8326942fcd26d3442) and the [native tests at 3b1cce4](https://github.com/linw-dev/OneclickAI/commit/3b1cce4802acd59378aba8bc24eed3953b16c067) on 25 December 2026. One Apple M6 Mac with 16 GiB RAM ran macOS 27.3.1 and Apple Swift 6.4.4. Synthetic stability tests were running in the background.
+
+**Read the published CSV files.** Run Python 3 from a checkout or the unpacked source ZIP. These summaries need no Swift build or Git history. 源码 ZIP 解压后即可用 Python 3 重新汇总。
+
+```sh
+python3 Scripts/benchmark_draft.py --summary docs/draft-preview-v1.4.0.csv
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.4.0.csv
+python3 Scripts/benchmark_draft.py --summary docs/draft-import-v1.4.0.csv
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.4.0-vs-1.3.0.csv
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.4.0-vs-1.2.0.csv
+```
+
+**Measure again.** Use Swift 6 and a full clone. The library runner verifies local baseline files, then compiles both versions with `swiftc -swift-version 6 -O -whole-module-optimization`. Without the earlier commit it can only time the current code. Both native comparisons require macOS, Swift Testing and the pinned Git history. They read **committed HEAD**.
+
+```sh
+git clone https://github.com/linw-dev/OneclickAI.git
+cd OneclickAI
+git switch --detach v1.4.0
+mkdir -p .build
+python3 Scripts/benchmark_workbench.py --baseline v1.3.1 --rounds 5 --extended > .build/libraries.csv
+python3 Scripts/benchmark_workbench.py --summary .build/libraries.csv
+# macOS
+make benchmark-preview > .build/preview.csv
+python3 Scripts/benchmark_draft.py --summary .build/preview.csv
+make benchmark-draft > .build/import.csv
+python3 Scripts/benchmark_draft.py --summary .build/import.csv
+```
+
+- **[Native panes](../Scripts/benchmark_draft.py).** The runner builds both revisions in Release, gives each the same test source, runs once for warmup, then measures in old, new, new, old order. Each batch discards one warmup per case and records nine samples. Each ratio divides two medians of 18 samples.
+- **[Libraries](../Scripts/benchmark_workbench.py).** Use `--extended` to include the repeated names. Each of five rounds discards three warmups per metric and sorts 21 times. The 11th is p50 and the 20th is p95. The versions run in reverse order in rounds 2 and 4. Each column shows its own median. For example, the median of five paired ratios for the two names is 167.16×, while dividing the two median times gives 166.30×. A value below 1 means the newer version took longer. Use `--baseline v1.3.0` or `--baseline v1.2.0` for earlier releases.
+
+本次使用一台 16 GiB 内存的 Apple M6 Mac，后台另有合成稿件回放。请用完整 Git 历史复测。原生编辑器按旧、新、新、旧分四批，每批每项预热一次，再测九次。两批合并后，用旧版 18 次的中位数除以新版 18 次的中位数。库测试每轮预热三次再测 21 次，取排序后第 11 个和第 20 个值为 p50 和 p95。耗时比先按同轮 p50 相除，再取五轮中位数。小于 1 表示新版更慢。
+
+## Stability checks · 持续回放
+
+```sh
+make check-replays
+make exercise-text EXERCISE_SECONDS=43260
+make exercise-review EXERCISE_SECONDS=43260
+```
+
+The quick check runs 210 cases per library. Each optional long command runs for 12 hours and a minute. Use separate terminals to run them together. [Text](../Scripts/ExerciseText.swift) checks transformations, malformed JSON and cancellation inside the tools. [Review](../Scripts/ExerciseReview.swift) verifies mixed decisions, offsets, cancelled comparisons and the maximum supported draft size. A final `PASS` reports elapsed seconds and counts. Both use synthetic text in a single process per library.
+
+快速回放每个库各 210 组。两条可选长测各运行 12 小时 1 分钟，可在两个终端同时执行。脚本只使用合成文字，不接触用户文档、模型或系统剪贴板。
+
+<details>
+<summary><strong>v1.3.1 measurements · 2026-12-25 历史数据</strong></summary>
+
 **What changed in v1.3.1?** When importing a short JSON draft required a font switch, the editor reached first-character layout in **0.560 ms**, down from **112.716 ms**. With the font unchanged, the times were **0.536 and 0.513 ms**. Replacing the long draft with another just as long still took **113 ms**.
 
 **v1.3.1 的收益取决于稿件。** 在 1,200 条中英记录首尾各改一次时间，对比并生成预览的五轮配对耗时比为 **134.94 倍**。只改开头时多用约 **1 微秒**。下表分别计量原生编辑器和离线算法，整窗绘制、跨应用操作、网络与模型耗时另计。
 
 [108 editor samples](draft-import-v1.3.1.csv) · [37 metrics × 5 rounds vs v1.3.0](benchmarks-v1.3.1.csv) · [同轮数对照 v1.2.0](benchmarks-v1.3.1-vs-1.2.0.csv)
 
-## Native draft import · 原生编辑器换稿
+### Native draft import · 原生编辑器换稿
 
 | Import into JSON mode | New UTF-16 units | v1.3.0 p50 (ms) | v1.3.1 p50 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: |
@@ -22,7 +153,7 @@ The [runner](../Scripts/benchmark_draft.py) builds both revisions in Release wit
 
 原稿是含中英文和表情的单行 JSON，长 66,012 个 UTF-16 代码单元。短稿为 `{"copy":"new"}`。隐藏窗口先滚动到原稿中部的选区，再计时到新稿首字符完成排版。需要换字体时，编辑器省去了重排旧稿的开销。四批按旧、新、新、旧运行，每批每项预热一次、测九次。此处倍数为每版 18 次测量的中位数之比。等长替换仍要排版新稿，长单行开头的编辑也可能明显较慢。
 
-## Draft review · 草稿审阅
+### Draft review · 草稿审阅
 
 **Comparison with preview.** The same sentence changes from 15:00 to 16:00 in four positions around 1,200 bilingual notes. These rows include the proposed text and all UTF-16 highlight ranges. Each time change stays individually selectable in both versions.
 
@@ -48,7 +179,7 @@ The [runner](../Scripts/benchmark_draft.py) builds both revisions in Release wit
 
 第一张表含比较、提议稿和 UTF-16 高亮选区，第二张表只计比较。长稿中的少量独立替换可以跳过连续的相同内容。名字在附近重复、改动很密或边界难以确认时，要做更完整的比较。数值和链接的分组更细致，但 142 字节的短稿多用了约 5 微秒。仍要核对整组文字和调序后的成稿。
 
-## Offline tools · 本地工具
+### Offline tools · 本地工具
 
 | Operation | Bytes | v1.3.0 p50 (ms) | v1.3.1 p50 (ms) | New p95 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -84,7 +215,7 @@ This is a separate five-round run. In these fixtures v1.2.0 grouped the two dist
 
 </details>
 
-## Reproduce · 复现
+### Reproduce · 复现
 
 On 25 December 2026 we measured [7e98cf3](https://github.com/linw-dev/OneclickAI/commit/7e98cf3e355f33ba814e9c71cb2794b6f8874e6e) against [v1.3.0](https://github.com/linw-dev/OneclickAI/tree/v1.3.0) and [v1.2.0](https://github.com/linw-dev/OneclickAI/tree/v1.2.0). One Apple M6 Mac with 16 GiB RAM ran macOS 27.3.1 and Apple Swift 6.4.4. Synthetic stability replays ran in the background. Short timings are especially sensitive to other work on the machine.
 
@@ -116,17 +247,7 @@ For the [library and JSON fixtures](../Scripts/BenchmarkWorkbench.swift), each r
 
 下载源码 ZIP 可直接用 Python 3 汇总。完整克隆仓库后可复测两版。库和 JSON 的每项测试各跑五轮，第二、四轮反转版本顺序。每轮预热 3 次，再测 21 次，取第 11 和第 20 个有序样本作为 p50 和 p95。耗时和逐轮耗时比分别取中位数。旧版耗时除以新版耗时小于 1 表示新版更慢。原生编辑器的独立计时方法见第一节。
 
-## Stability checks · 持续回放
-
-```sh
-make check-replays
-make exercise-text EXERCISE_SECONDS=43260
-make exercise-review EXERCISE_SECONDS=43260
-```
-
-The quick check runs 210 cases per library. Each optional long command runs for 12 hours and a minute. Use separate terminals to run them together. [Text](../Scripts/ExerciseText.swift) checks transformations, malformed JSON and cancellation inside the tools. [Review](../Scripts/ExerciseReview.swift) verifies mixed decisions, offsets, cancelled comparisons and the maximum supported draft size. A final `PASS` reports elapsed seconds and counts. Both use synthetic text in a single process per library.
-
-快速回放每个库各 210 组。两条可选长测各运行 12 小时 1 分钟，可在两个终端同时执行。脚本只使用合成文字，不接触用户文档、模型或系统剪贴板。
+</details>
 
 <details>
 <summary><strong>v1.3.0 measurements · 2026-12-24 历史数据</strong></summary>
