@@ -216,11 +216,16 @@ struct NativeTextPane: NSViewRepresentable {
     }
 
     static func makeScrollView() -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        // This pane needs NSLayoutManager. Starting with TextKit 1 avoids
+        // a deferred switch that can discard the first marked text.
+        let scroll = NSScrollView(frame: .zero)
+        scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.autoresizingMask = [.width, .height]
+        scroll.documentView = view
         view.isRichText = false
         view.importsGraphics = false
         view.isSelectable = true

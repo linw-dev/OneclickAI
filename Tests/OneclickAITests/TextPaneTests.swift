@@ -87,7 +87,7 @@ import Testing
 }
 
 @MainActor
-@Test func appKitCompositionSurvivesAnUnrelatedRefreshAndUndoIsLocal() throws {
+@Test func appKitCompositionSurvivesAnUnrelatedRefreshAndUndoIsLocal() async throws {
     let editor = NativeTextPane.Editor()
     let coordinator = NativeTextPane.Coordinator()
     let scroll = NativeTextPane.makeScrollView()
@@ -101,6 +101,12 @@ import Testing
     view.setMarkedText(marked, selectedRange: NSRange(location: 3, length: 0),
                        replacementRange: NSRange(location: 0, length: 0))
     #expect(view.hasMarkedText())
+    // A deferred switch between text systems can drop the first composition.
+    await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in
+        DispatchQueue.main.async { turn.resume() }
+    }
+    try #require(view.hasMarkedText() && view.markedRange() == NSRange(location: 0, length: 3))
+    #expect(draft.isEmpty)
     pane.apply(to: scroll, coordinator: coordinator)
     #expect(view.hasMarkedText() && view.string == marked)
     view.insertText("拼", replacementRange: view.markedRange())
