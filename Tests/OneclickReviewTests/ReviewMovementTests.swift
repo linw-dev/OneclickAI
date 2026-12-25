@@ -102,3 +102,53 @@ import Testing
         #expect(result.preview(rejecting: [0]).text == before)
     }
 }
+
+@Test func wholeSentencesAndParagraphsRotateAsOneChoice() async throws {
+    let heading = "🗒️ Plans\r\n\r\n"
+    for (pieces, gap) in [
+        (["Send the parcel.", "Check the mailbox."], " "),
+        (["准备 16 份讲义。", "提前检查麦克风。"], "\n\n"),
+        (["Bring the chair.", "Clean the table.", "Close the window."], "\r\n\r\n"),
+        (["核对封面", "Proofread the copy.", "印样稿"], "\u{2028}"),
+        (["Préparer le cafe\u{301}.", "Call the 👩🏽‍💻 team."], "\n")
+    ] {
+        let old = pieces.joined(separator: gap)
+        let new = (Array(pieces.dropFirst()) + [pieces[0]]).joined(separator: gap)
+        for (a, b) in [(old, new), (new, old)] {
+            let before = heading + a + "\n\nDone.", after = heading + b + "\n\nDone."
+            let value = try await DraftReview.compare(before, after)
+            let review = try #require(value)
+            try #require(review.edits.count == 1, "\(before) → \(after)")
+            let edit = review.edits[0]
+            #expect(edit.line == 3 && !review.grouped)
+            #expect(edit.details.contains(.number) == old.contains("16"))
+            for keep in [false, true] {
+                let result = review.preview(rejecting: keep ? [0] : [])
+                #expect(result.text.utf8.elementsEqual((keep ? before : after).utf8))
+                let range = try #require(result.ranges.first)
+                let text = (result.text as NSString).substring(with: range)
+                #expect(text.utf8.elementsEqual((keep ? edit.original : edit.proposed).utf8))
+            }
+        }
+    }
+}
+
+@Test func partialMovesAndIndependentFieldsRemainSeparate() async throws {
+    for (a, b) in [
+        ("Red.\n\nBlue.", "Blue.\n\nRed."),
+        ("Read the draft. Check the room.pdf", "Check the room. Read the draft.pdf"),
+        ("Walk to the market.\nWalk to the bridge.", "Walk to the bridge.\nWalk to the market."),
+        ("Visit on June 3.\nPay €20.", "Pay €20.\nVisit on June 3."),
+        ("Use 12 cups.\nUse 15 cups.", "Use 15 cups.\nUse 12 cups."),
+        ("Bring 2 chairs.\nPack 3 bags.", "Pack 3 bags.\nBring 2 chairs."),
+        ("Team A\tCall home.\nTeam B\tSend mail.", "Team B\tSend mail.\nTeam A\tCall home."),
+        ("Visit the cafe\u{301}\u{323}.\nMail the form.", "Mail the form.\nVisit the cafe\u{323}\u{301}."),
+        ("Check the room.\n\nBuy some paint.", "Buy some paint.\r\nCheck the room.")
+    ] {
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.edits.count > 1, "\(a) → \(b)")
+        #expect(review.preview().text.utf8.elementsEqual(b.utf8))
+        #expect(review.preview(rejecting: Set(review.edits.indices)).text.utf8.elementsEqual(a.utf8))
+    }
+}

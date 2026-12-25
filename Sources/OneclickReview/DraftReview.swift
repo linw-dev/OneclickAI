@@ -118,7 +118,6 @@ public struct DraftReview: Sendable {
             return DraftReview(edits: [], grouped: false, unchanged: [input[...]])
         }
         var coarse = false
-        typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
         var ranges = [Change]()
         // Retain the original budget signal even when nearby edits coalesce.
         var rawCount = 0
@@ -256,7 +255,10 @@ public struct DraftReview: Sendable {
         }
 
         // Bound UI work even if every line in a paste has a spacing change.
-        let size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
+        var size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
+        if !coarse, rawCount <= groupLimit, ranges.count > 1, rotatedProse(input, result, ranges) {
+            size = ranges.count
+        }
         var edits = [Edit]()
         var shared = [Substring]()
         var cursor = input.startIndex
@@ -282,6 +284,82 @@ public struct DraftReview: Sendable {
         try Task.checkCancellation()
         shared.append(input[cursor...])
         return DraftReview(edits: edits, grouped: coarse || rawCount > groupLimit, unchanged: shared)
+    }
+
+    // A partial rotation can lose or repeat an entire sentence. Check
+    // only a short block starting at a line boundary. A byte sum can
+    // rule out ordinary replacements, never establish a match.
+    private static func rotatedProse(_ input: String, _ result: String, _ changes: [Change]) -> Bool {
+        guard let first = changes.first, let last = changes.last else { return false }
+        let a = input[first.0.lowerBound..<last.0.upperBound]
+        let b = result[first.1.lowerBound..<last.1.upperBound]
+        func sum(_ value: Substring) -> UInt8? {
+            value.utf8.withContiguousStorageIfAvailable { $0.reduce(0, &+) }
+        }
+        let n = a.utf8.count
+        guard (8...2_048).contains(n), n == b.utf8.count, a.first?.isLetter == true,
+              a.base.unicodeScalars[..<a.startIndex].last.map({ Character($0).isNewline }) != false
+        else { return false }
+        if let x = sum(a), let y = sum(b), x != y { return false }
+        // Two individual word replacements stay independent.
+        func word(_ part: Substring) -> Bool { !part.isEmpty && part.allSatisfy(ReviewDetails.isWord) }
+        if changes.count == 2, changes.allSatisfy({ word(input[$0.0]) && word(result[$0.1]) }) { return false }
+        guard a.utf8.contains(where: { (10...13).contains($0) || $0 == 33 || $0 == 46 || $0 == 63 || $0 >= 128 })
+        else { return false }
+
+        func stop(_ c: Character) -> Bool { ".!?。！？".contains(c) }
+        // The last full stop is often a shared anchor.
+        var end = a.endIndex
+        if a.last?.isNewline != true, end < a.base.endIndex {
+            // Do not read a long combining sequence after the change or
+            // borrow the dot from a shared filename extension.
+            let scalars = a.base.unicodeScalars
+            let c = Character(scalars[end])
+            if stop(c) {
+                let next = scalars.index(after: end)
+                guard !c.isASCII || next == scalars.endIndex || scalars[next].properties.isWhitespace,
+                      let boundary = String.Index(next, within: a.base) else { return false }
+                end = boundary
+            } else if !c.isNewline { return false }
+        }
+        let text = a.base[a.startIndex..<end]
+        var parts = [Substring]()
+        var start = text.startIndex, prose = false, numbered = false
+        for i in text.indices {
+            let c = text[i], next = text.index(after: i)
+            if c == "\t" || c == "|" { return false }
+            if start == i && c.isWhitespace { start = next; continue }
+            let terminal = stop(c) && (!c.isASCII || next == end || text[next].isWhitespace)
+            if terminal || c.isNewline && next < end && text[next].isNewline { prose = true }
+            if !terminal && !c.isNewline && next < end { continue }
+            let part = text[start..<(c.isNewline ? i : next)]
+            guard let first = part.first, first.isLetter,
+                  first.unicodeScalars.first?.properties.isIdeographic == true || part.contains(" "),
+                  part.lazy.filter(\.isLetter).prefix(3).count == 3 else { return false }
+            if part.contains(where: \.isNumber) {
+                guard !numbered else { return false }
+                numbered = true
+            }
+            parts.append(part)
+            start = next
+        }
+
+        // Try only the first possible pivot, even for repeated lines.
+        var rest = b.base.utf8[b.startIndex...].prefix(text.utf8.count)
+        guard prose, parts.count > 1, let last = parts.last,
+              let shift = parts.firstIndex(where: { rest.starts(with: $0.utf8) }), shift > 0
+        else { return false }
+        for i in parts.indices {
+            if i > 0 {
+                let gap = text.utf8[parts[i - 1].endIndex..<parts[i].startIndex]
+                guard rest.starts(with: gap) else { return false }
+                rest = rest.dropFirst(gap.count)
+            }
+            let words = parts[(i + shift) % parts.count].utf8
+            guard rest.starts(with: words) else { return false }
+            rest = rest.dropFirst(words.count)
+        }
+        return rest.elementsEqual(text.utf8[last.endIndex...])
     }
 
     // CRLF is one newline. The remaining scalars counted by isNewline
@@ -328,6 +406,7 @@ public struct DraftReview: Sendable {
         } ?? text.lazy.filter(\.isNewline).count
     }
 
+    private typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
     private typealias Token = ReviewFields.Token
 
     /// Whitespace is part of the gap between anchors, so a long reflow or
