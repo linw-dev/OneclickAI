@@ -31,6 +31,20 @@ private func reviewParts(
     }
 }
 
+@Test func aDateOrLabeledClockCanBeKeptWithoutItsPreposition() async throws {
+    for (old, new) in [
+        ("2027/08/13", "2027/09/17"), ("2027-08-13", "2027-09-17"),
+        ("May 14, 2027", "June 19, 2028"), ("2nd May 2027", "3rd June 2028"),
+        ("6:15 AM", "8:40 PM"), ("9:15 AM UTC", "11:00 PM PST"),
+        ("9:30 AM [UTC]", "4:30 PM [CET]")
+    ] {
+        try await reviewParts(["Redeem by", old], ["Valid until", new], details: [[], .number])
+        try await reviewParts([old, "on Sunday."], [new, "this Sunday."], details: [.number, []])
+        try await reviewParts(["Available from", old, "at home."], ["Ends on", new, "in class."],
+                              details: [[], .number, []])
+    }
+}
+
 @Test func billingAndEventUnitsStayWithTheValueButNotTheNextWord() async throws {
     for (old, new) in [
         ("￥16/人", "￥48/桌"), ("11 元／账户", "27 元／账号"), ("¥89/人", "¥720/组"),
@@ -99,6 +113,19 @@ private func reviewParts(
     }
     try await reviewParts(["12", "true", "12 kg"], ["24", "false", "24 lb"],
                           details: [.number, [], .number], separator: "\t")
+}
+
+@Test func tableHeadersDoNotSplitQuantitiesFromTheirUnits() async throws {
+    for (prefix, old, new) in [
+        ("Item\tWeight\tUnit\nBox\t", "12\tkg", "28\tlb"),
+        ("商品\t数量\t单位\r\n面粉\t", "7\t公斤", "16\t千克"),
+        ("Item\tCost\tCurrency\nPen\t", "14\tUSD", "70\tCAD"),
+        ("Plan\tCurrency\tPrice\nBasic\t", "USD\t12", "EUR\t30"),
+        ("Shift\tPeriod\tTime\nDesk\t", "AM\t09:00", "PM\t01:00"),
+        ("Route\tLength\tNotes\nRamp\t35 m\tchecked\nTrail\t", "12\tmiles", "28\tyards")
+    ] {
+        try await reviewParts([prefix + old], [prefix + new], details: [.number])
+    }
 }
 
 @Test func sizesRemainWholeWhenAComponentOrAUnitMoves() async throws {

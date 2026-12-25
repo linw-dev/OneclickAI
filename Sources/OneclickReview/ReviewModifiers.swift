@@ -5,7 +5,7 @@ import Foundation
 /// a short replacement before deciding it is ordinary prose.
 extension ReviewDetails {
     private enum Period { case morning, afternoon }
-    private enum Kind { case clock(Period?, Substring), price, measure }
+    private enum Kind { case clock(Period?, Substring), date, price, measure }
     private struct Value {
         let kind: Kind
         let number: Substring
@@ -275,7 +275,7 @@ extension ReviewDetails {
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
             if let x = room(left.local), let y = room(right.local),
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
-            return numeric ? changedAmounts(left.local, right.local) : labels(left.local, right.local)
+            return numeric ? changedValues(left.local, right.local) : labels(left.local, right.local)
         }
         guard let (x, y) = pair(),
               let old = left.restore(x), let new = right.restore(y)
@@ -283,17 +283,43 @@ extension ReviewDetails {
         return (old, new)
     }
 
-    // A rate and the next words can be a single replacement, or the
-    // changed label can start after shared text such as the first
-    // character in “账户”. Only split off ordinary words when both
-    // amounts have a complete unit and the prefix or suffix is
-    // ordinary text separated from the value by a space.
-    private static func changedAmounts(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
-        func amount(_ edit: Substring) -> Value? {
+    // A calendar date or labeled clock can share an edit with an
+    // adjacent preposition. Require a complete value in both drafts.
+    private static func scheduledValue(_ digits: Substring) -> Value? {
+        let text = digits.base
+        if digits.contains(":") || digits.contains("：") {
+            return period(at: digits, han: false, matchingZone: true)
+        }
+        let range: Range<String.Index>
+        if digits.utf8.count == 10, let sep = digits.dropFirst(4).first, sep == "-" || sep == "/" {
+            let parts = digits.split(separator: sep, omittingEmptySubsequences: false)
+            guard parts.count == 3, parts[0].utf8.count == 4, parts[0].first != "0",
+                  parts.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }),
+                  parts[1].utf8.count == 2, (1...12).contains(Int(parts[1]) ?? 0),
+                  parts[2].utf8.count == 2, (1...31).contains(Int(parts[2]) ?? 0) else { return nil }
+            range = digits.startIndex..<digits.endIndex
+        } else {
+            guard digits.utf8.count <= 2, let date = namedDate(near: text[digits.startIndex...]) else { return nil }
+            range = date
+        }
+        if let c = text[..<range.lowerBound].last, !space(c) && !c.isNewline && !"([“".contains(c) { return nil }
+        if let c = text[range.upperBound...].first, !c.isWhitespace && !".,;)]”".contains(c) { return nil }
+        return Value(kind: .date, number: digits, range: range)
+    }
+
+    // A complete value and the next words can be a single replacement.
+    // Split off surrounding prose only across whitespace, never across
+    // another number or link, and only for the same kind of value.
+    private static func changedValues(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        func field(_ edit: Substring) -> Value? {
             guard let first = edit.prefix(30).firstIndex(where: { $0.unicodeScalars.first.map(isDigit) == true }) else { return nil }
             let part = edit.base[first...].prefix(25)
-            guard let end = numberEnd(part), end < part.endIndex, let value = measurement(at: part[..<end]),
-                  value.range.upperBound > end else { return nil }
+            guard let end = numberEnd(part) else { return nil }
+            let digits = part[..<end], value: Value
+            if end < part.endIndex, let reading = measurement(at: digits), reading.range.upperBound > end {
+                value = reading
+            } else if let time = scheduledValue(digits) { value = time }
+            else { return nil }
             if value.range.lowerBound > edit.startIndex {
                 let prefix = edit[..<value.range.lowerBound]
                 guard space(prefix.last), inChange(prefix).isEmpty, !prefix.contains(where: \.isNewline) else { return nil }
@@ -304,9 +330,9 @@ extension ReviewDetails {
             }
             return value
         }
-        guard let x = amount(a), let y = amount(b) else { return nil }
+        guard let x = field(a), let y = field(b) else { return nil }
         switch (x.kind, y.kind) {
-        case (.price, .price), (.measure, .measure): return (x.range, y.range)
+        case (.price, .price), (.measure, .measure), (.clock, .clock), (.date, .date): return (x.range, y.range)
         default: return nil
         }
     }
