@@ -57,6 +57,10 @@ struct ExerciseReview {
                 return ("Send · 9:30 AM (CST) · +$25/month · 1\u{202f}000 mg" + suffix,
                         "Share · 9:30 PM (HKT) · -€25/year · 1\u{202f}000 kg" + suffix)
             }
+            if step % 240 == 180 {
+                return ("Send · 2.5 公斤荔枝 · 3吨 · 8千克" + suffix,
+                        "Share · 2.5 磅荔枝 · 3噸 · 8克" + suffix)
+            }
             if (step / 10).isMultiple(of: 2) {
                 let period = (step / 10).isMultiple(of: 4) ? ("上午 09:00", "下午 01:00") : ("a.m. 9:00", "p.m. 1:00")
                 return ("Send the draft · \(period.0) · €10.25 · https://a.invalid/one" + suffix,

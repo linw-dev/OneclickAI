@@ -320,7 +320,7 @@ extension ReviewDetails {
             let part = edit.base[first...].prefix(25)
             guard let end = numberEnd(part) else { return nil }
             let digits = part[..<end], value: Value
-            if end < part.endIndex, let reading = measurement(at: digits), reading.range.upperBound > end {
+            if end < part.endIndex, let reading = measurement(at: digits, in: edit), reading.range.upperBound > end {
                 value = reading
             } else if let time = scheduledValue(digits) { value = time }
             else { return nil }
@@ -410,12 +410,12 @@ extension ReviewDetails {
             if digits.contains(":") || digits.contains("：") {
                 label = period(at: digits, han: false, matchingZone: matchingZone)
             } else if let marker = dropLeadingSpace(text[digits.endIndex...]).first, "点點时時".contains(marker) {
-                label = period(at: digits, han: true, matchingZone: matchingZone) ?? measurement(at: digits)
+                label = period(at: digits, han: true, matchingZone: matchingZone) ?? measurement(at: digits, in: change)
             } else if digits.utf8.count <= 6, let c = dropLeadingSpace(text[digits.endIndex...]).first,
                       c == "a" || c == "p" || c == "A" || c == "P" {
-                label = period(at: digits, han: false, matchingZone: matchingZone) ?? measurement(at: digits)
+                label = period(at: digits, han: false, matchingZone: matchingZone) ?? measurement(at: digits, in: change)
             } else {
-                label = measurement(at: digits)
+                label = measurement(at: digits, in: change)
             }
             guard let label else { return nil }
             if change.isEmpty && label.hasZone && label.range.lowerBound == change.startIndex { return label }
@@ -539,7 +539,7 @@ extension ReviewDetails {
         return value(digits.startIndex, end, nil)
     }
 
-    private static func measurement(at digits: Substring) -> Value? {
+    private static func measurement(at digits: Substring, in edit: Substring) -> Value? {
         let text = digits.base
         // Permit a grouped amount such as 1,250.00 but not a date,
         // version number or identifier.
@@ -603,6 +603,11 @@ extension ReviewDetails {
                 else if isCurrencyUnit(two) || ["千米", "千码", "千碼", "厘米", "毫米", "英里", "公里", "毫升",
                                                    "公升", "千克", "公斤", "分钟", "分鐘", "小时", "小時"].contains(two) {
                     name = two
+                } else if let unit = word.first, "克斤磅吨噸".contains(unit),
+                          word.prefix(1).endIndex >= edit.endIndex {
+                    // A shared product name can follow a weight without a space.
+                    // A changed word such as 克服 or 磅礴 must stay intact.
+                    name = word.prefix(1)
                 } else { name = word }
             } else { name = word }
         }
@@ -631,6 +636,7 @@ extension ReviewDetails {
                  "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "h", "W", "kW", "Wh", "kWh",
                  "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
                  "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
+                 "克", "斤", "磅", "吨", "噸",
                  "秒", "分钟", "分鐘", "小时", "小時", "天": break
             default: return nil
             }

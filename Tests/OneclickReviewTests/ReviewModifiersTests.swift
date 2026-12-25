@@ -37,6 +37,31 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     try await checkLabel("9:30 AM", "9:30 PM", tail: " 12 July 2026")
 }
 
+@Test func weightChangesBeforeChineseProductNamesKeepTheNumber() async throws {
+    for (a, b) in [
+        ("2.5 公斤", "2.5 磅"), ("１.２公斤", "１.２斤"), ("3千克", "3克"),
+        ("4\u{a0}吨", "4\u{a0}磅"), ("3\u{202f}噸", "3\u{202f}斤")
+    ] {
+        try await checkLabel(a, b, lead: "📦\r\n需要 ", tail: "荔枝。")
+    }
+    let result = try await DraftReview.compare("这次要 2.5 公斤荔枝。", "麻烦装 2.5 磅荔枝。")
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [[], .number])
+    #expect(review.preview(rejecting: [1]).text == "麻烦装 2.5 公斤荔枝。")
+}
+
+@Test func ordinaryWordsAndFileNamesAreNotWeights() async throws {
+    for (a, b) in [
+        ("克服", "磅礴"), ("斤斤计较", "克制"), ("公斤数", "磅秤"),
+        ("磅.txt", "公斤.txt"), ("斤/草稿", "克/草稿"), ("磅@a.invalid", "斤@b.invalid"),
+        ("\t斤", "\t吨"), ("\n公斤", "\n磅")
+    ] {
+        let result = try await DraftReview.compare("2.5 " + a, "2.5 " + b)
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(a) → \(b)")
+    }
+}
+
 @Test func writtenClocksRequireAPeriodAndACompleteHour() async throws {
     for (old, new) in [
         ("上午八点半", "下午三点整"), ("中午十二点", "晚上十一点半"),
