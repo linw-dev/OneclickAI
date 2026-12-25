@@ -516,6 +516,7 @@ public struct DraftReview: Sendable {
         guard min(a.utf8.count, b.utf8.count) <= limit || utf16Length(a) <= limit else { return nil }
         var ids = [[UInt8]: Int]()
         var changes = [(Token, Token)]()
+        var nearSize = false
         for (old, new) in windows {
             let x = try tokens(old, identifiers: &ids)
             let y = try tokens(new, identifiers: &ids)
@@ -527,8 +528,8 @@ public struct DraftReview: Sendable {
             // Include whitespace in the proof, even though it has no token.
             let left = x[i], right = y[i]
             // A single changed component can belong to a whole size.
-            guard !ReviewDetails.overlapsSize(old[left.range]),
-                  !ReviewDetails.overlapsSize(new[right.range]) else { return nil }
+            guard !ReviewDetails.overlapsSize(old[left.range], nearSize: &nearSize),
+                  !ReviewDetails.overlapsSize(new[right.range], nearSize: &nearSize) else { return nil }
             guard old[..<left.range.lowerBound].utf8.elementsEqual(new[..<right.range.lowerBound].utf8),
                   old[left.range.upperBound...].utf8.elementsEqual(new[right.range.upperBound...].utf8)
             else { return nil }
@@ -536,6 +537,8 @@ public struct DraftReview: Sendable {
             guard !neighbors.contains(where: { x[$0].id == right.id || y[$0].id == left.id }) else { return nil }
             changes.append((left, right))
         }
+        try Task.checkCancellation()
+        guard ReviewFields.independentSubstitutions(a, changes, nearSize: nearSize) else { return nil }
         return changes
     }
 

@@ -179,7 +179,11 @@ extension ReviewDetails {
     // A nearby "by" or "x" need not be a measurement. Only a size
     // intersecting the replacement can change its review boundaries.
     // Three components, including repeated units, fit within 160 bytes.
-    static func overlapsSize(_ edit: Substring) -> Bool {
+    static func overlapsSize(_ edit: Substring, nearSize: inout Bool) -> Bool {
+        // Also remember separators next to a currency prefix or unit.
+        // In ordinary prose this replaces a second scan around each edit.
+        guard mayContainSize(edit, within: 192) else { return false }
+        nearSize = nearSize || mayContainSize(edit, within: 192, requiringNumber: true)
         guard mayContainSize(edit, within: 160) else { return false }
         guard edit.utf8.count <= 160, let window = Window(edit, reach: 192) else { return true }
         let local = window.local, text = local.base

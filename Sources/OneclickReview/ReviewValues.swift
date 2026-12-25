@@ -220,21 +220,40 @@ extension ReviewDetails {
         return a.startIndex
     }
 
-    static func mayContainSize(_ edit: Substring, within reach: Int = 40) -> Bool {
+    static func mayContainSize(
+        _ edit: Substring, within reach: Int = 40, requiringNumber: Bool = false
+    ) -> Bool {
         let bytes = edit.base.utf8
         let lower = bytes[..<edit.startIndex].suffix(reach).startIndex
         let upper = bytes[edit.endIndex...].prefix(reach).endIndex
-        return hasDimensionSeparator(bytes[lower..<upper])
+        if requiringNumber, lower == bytes.startIndex {
+            // “Reviewed by 2026” has no first dimension. If the left
+            // edge was clipped, the preceding number may be outside it.
+            guard let n = bytes[lower..<upper].firstIndex(where: { $0 >= 128 || (48...57).contains($0) })
+            else { return false }
+            return hasDimensionSeparator(bytes[n..<upper], requiringNumber: true)
+        }
+        return hasDimensionSeparator(bytes[lower..<upper], requiringNumber: requiringNumber)
     }
 
-    static func hasDimensionSeparator(_ bytes: Substring.UTF8View) -> Bool {
+    static func hasDimensionSeparator(_ bytes: Substring.UTF8View, requiringNumber: Bool = false) -> Bool {
         var previous: UInt8 = 0
+        var pending = false
         for byte in bytes {
-            if byte == 0x97 && previous == 0xc3 || byte == 121 && previous == 98 { return true }
-            if byte | 32 == 120, previous == 32 || previous >= 128 || (48...57).contains(previous) { return true }
+            if pending {
+                // A dimension needs a number after the separator and at
+                // most one space. Keep non-ASCII and clipped tails uncertain.
+                if byte >= 128 || (48...57).contains(byte) { return true }
+                pending = byte == 32 && previous != 32
+            }
+            if byte == 0x97 && previous == 0xc3 || byte == 121 && previous == 98 ||
+                byte | 32 == 120 && (previous == 32 || previous >= 128 || (48...57).contains(previous)) {
+                if !requiringNumber { return true }
+                pending = true
+            }
             previous = byte
         }
-        return false
+        return pending
     }
 
     private static func lengthUnit(_ unit: Substring) -> Bool {

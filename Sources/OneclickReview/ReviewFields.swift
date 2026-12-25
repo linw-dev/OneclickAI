@@ -10,6 +10,37 @@ enum ReviewFields {
         let range: Range<String.Index>
     }
 
+    private static let moveByteLimit = 256
+    private static let sizeTokenLimit = DraftReview.groupLimit * 2
+
+    /// Unique token matches can still be regrouped around values. Keep
+    /// short moves, labeled rows and possible dimension changes on the
+    /// full field path, including in other changed windows.
+    static func independentSubstitutions(
+        _ a: Substring, _ changes: [(Token, Token)], nearSize: Bool
+    ) -> Bool {
+        guard let first = changes.first?.0.range.lowerBound, let last = changes.last?.0.range.upperBound,
+              a.utf8[first..<last].count > moveByteLimit, !mayHaveRows(a, from: first, to: last)
+        else { return false }
+        return !nearSize || exceedsSizeLimit(a)
+    }
+
+    // A separator like "by" is common in ordinary text. When in doubt,
+    // count a lower bound in a short prefix. A visible ASCII byte after
+    // a plain space starts a token. Check the preceding byte too so the
+    // space cannot belong to a larger grapheme. A miss keeps the fallback.
+    private static func exceedsSizeLimit(_ text: Substring) -> Bool {
+        text.utf8.withContiguousStorageIfAvailable { bytes in
+            var count = 0
+            for i in bytes.indices.prefix(16_384).dropFirst(2)
+                where bytes[i - 1] == 32 && bytes[i - 2] < 128 && (33...126).contains(bytes[i]) {
+                count += 1
+                if count > sizeTokenLimit { return true }
+            }
+            return false
+        } ?? false
+    }
+
     /// Add separators in document order. If the values trade places,
     /// also replace any token matches that would cross those separators.
     static func boundaries(
@@ -17,7 +48,7 @@ enum ReviewFields {
         coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair]
     ) throws -> [Pair] {
         let limit = min(before.count, after.count)
-        if !coarse, limit > 1, max(before.count, after.count) <= DraftReview.groupLimit * 2,
+        if !coarse, limit > 1, max(before.count, after.count) <= sizeTokenLimit,
            let gaps = sizeBoundaries(a, b, before, after, matches: &matches) {
             return gaps
         }
@@ -185,7 +216,7 @@ enum ReviewFields {
         func facts(_ text: Substring, _ tokens: ArraySlice<Token>) -> [Int]? {
             guard let first = tokens.first, let last = tokens.last else { return nil }
             let passage = text.utf8[first.range.lowerBound..<last.range.upperBound]
-            guard passage.count <= 256, passage.contains(where: { $0 == 58 || $0 == 36 || $0 == 45 || $0 >= 128 })
+            guard passage.count <= moveByteLimit, passage.contains(where: { $0 == 58 || $0 == 36 || $0 == 45 || $0 >= 128 })
             else { return nil }
             var primary: Int?, second: Int?
             for i in tokens.indices {

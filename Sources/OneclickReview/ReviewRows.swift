@@ -3,17 +3,58 @@ import Foundation
 extension ReviewFields {
     private typealias LabeledRow = (header: Range<String.Index>, body: Substring)
 
+    // Keep the fast path out of numbered lists and schedules. The first
+    // label can sit just before a common prefix cut.
+    private static func labelStart(in text: Substring, before first: String.Index) -> String.Index? {
+        let head = text.base[..<first].suffix(48)
+        let line = head.lastIndex(where: \.isNewline).map { head.index(after: $0) } ?? text.base.startIndex
+        guard line >= head.startIndex,
+              text.base[line...].prefix(12).first(where: { $0 != " " && $0 != "\t" })?.isNumber == true
+        else { return nil }
+        return line
+    }
+
+    private static let scheduleLimit = 2_048
+
+    private static func rowNumber(_ text: Substring) -> Substring? {
+        let label = text.prefix(5).prefix(while: \.isNumber)
+        guard (1...4).contains(label.count), label.endIndex < text.endIndex else { return nil }
+        return label
+    }
+
+    private static func isListMark(_ text: Substring) -> Bool {
+        guard let mark = text.first, ".)、．）".contains(mark) else { return false }
+        if mark == "." { return text.dropFirst().first?.isWhitespace == true }
+        if mark == "．" { return text.dropFirst().first?.isNumber != true }
+        return true
+    }
+
+    // An initial digit alone could be a date, price or version. A fixed
+    // row move needs a valid first header and at least a second header.
+    // Stay conservative when a short lookahead cannot see the next line.
+    static func mayHaveRows(_ text: Substring, from first: String.Index, to last: String.Index) -> Bool {
+        guard let line = labelStart(in: text, before: first) else { return false }
+        let rest = text.base[line...].drop { $0 == " " || $0 == "\t" }
+        guard let label = rowNumber(rest) else { return false }
+        if rest[label.endIndex] == ":" { return text.base.utf8[line..<last].count <= scheduleLimit }
+        guard isListMark(rest[label.endIndex...]) else { return false }
+        // Skip the ASCII part of a long first line. Leave Unicode line
+        // breaks and their exact grapheme boundaries to the original reader.
+        guard let possible = text.utf8[first..<last].firstIndex(where: { $0 >= 128 || (10...13).contains($0) })
+        else { return false }
+        guard let start = String.Index(possible, within: text.base) else { return true }
+        let sample = text[start..<last].prefix(96)
+        guard let stop = sample.firstIndex(where: \.isNewline) else { return sample.endIndex < last }
+        let next = sample[sample.index(after: stop)...].drop { $0 == " " || $0 == "\t" }
+        return next.first?.isNumber ?? true
+    }
+
     /// Read one run of increasing item numbers or fixed-width clock times.
     /// Each header includes the preceding line break, indentation and spacing.
     private static func labeledRows(
         _ text: Substring, _ tokens: [Token], first: Int, shared: Int
     ) throws -> (rows: [LabeledRow], timed: Bool)? {
-        // A trimmed common prefix can end just after the first "1.".
-        let head = text.base[..<tokens[first].range.lowerBound].suffix(48)
-        var line = head.lastIndex(where: \.isNewline).map { head.index(after: $0) } ?? text.base.startIndex
-        guard line >= head.startIndex,
-              text.base[line...].prefix(12).first(where: { $0 != " " && $0 != "\t" })?.isNumber == true
-        else { return nil }
+        guard var line = labelStart(in: text, before: tokens[first].range.lowerBound) else { return nil }
         let end = tokens[tokens.count - shared - 1].range.upperBound
         let stop = text[end...].firstIndex(where: \.isNewline) ?? text.endIndex
         var result = [LabeledRow]()
@@ -23,8 +64,7 @@ extension ReviewFields {
         while line < stop {
             if result.count.isMultiple(of: 256) { try Task.checkCancellation() }
             let rest = text.base[line..<stop].drop { $0 == " " || $0 == "\t" }
-            let label = rest.prefix(5).prefix(while: \.isNumber)
-            guard (1...4).contains(label.count), label.endIndex < rest.endIndex else { return nil }
+            guard let label = rowNumber(rest) else { return nil }
             let mark = rest[label.endIndex], tail: Substring
             if mark == ":" {
                 // A short schedule must have all its task text inside the
@@ -32,13 +72,13 @@ extension ReviewFields {
                 let stamp = rest.prefix(5)
                 var clock = ReviewDetails.Clock(rest: stamp)
                 guard previousNumber == nil, stamp.utf8.count == 5, clock.time(short: false), clock.rest.isEmpty,
-                      text.base.utf8[line..<stop].count <= 2_048 else { return nil }
+                      text.base.utf8[line..<stop].count <= scheduleLimit else { return nil }
                 if let previousTime, !previousTime.utf8.lexicographicallyPrecedes(stamp.utf8) { return nil }
                 previousTime = stamp
                 tail = rest[stamp.endIndex...]
                 guard tail.first == " " || tail.first == "\t" else { return nil }
             } else {
-                guard previousTime == nil, ".)、．）".contains(mark) else { return nil }
+                guard previousTime == nil, isListMark(rest[label.endIndex...]) else { return nil }
                 var n = 0
                 for c in label {
                     guard let digit = c.wholeNumberValue, digit < 10 else { return nil }
@@ -47,8 +87,6 @@ extension ReviewFields {
                 if let previousNumber, previousNumber >= n { return nil }
                 previousNumber = n
                 tail = rest[label.endIndex...].dropFirst()
-                if mark == "." && tail.first?.isWhitespace != true { return nil }
-                if mark == "．" && tail.first?.isNumber == true { return nil }
             }
             let body = tail.drop { $0 == " " || $0 == "\t" }.prefix { !$0.isNewline }
             guard !body.isEmpty, body.endIndex > start else { return nil }
