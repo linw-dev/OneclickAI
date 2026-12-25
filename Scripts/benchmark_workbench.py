@@ -33,9 +33,25 @@ SOURCES_13 = {
     "Sources/OneclickReview/ReviewRegion.swift": "8f1a0d08e28afc4cd5cec0a5c1edd9a4b6eddfe85d8295a5d68c2ea589656862",
     SELECTION: "d669cc8e5f6c479ca6a6c6045f6058fc51c665eb552a0ec85cb8670488dd87f3",
 }
+SOURCES_131 = {
+    "Sources/OneclickCore/JSONFormatter.swift": "db5bb8ee5537b8c22c64cb1be1406a04e852e554059f74c597cbe6f2b036dc24",
+    "Sources/OneclickCore/TextLines.swift": "cb5573ebaf2564bcd48f6165d4d8ea422e014a077727b0626457ab15e1292b3a",
+    "Sources/OneclickCore/TextTool.swift": "0c740447935d8fdfd9962c4dffe97664cc8370fdac12436432a244d2e2ff330f",
+    "Sources/OneclickReview/DraftReview.swift": "327b7983e2c5988b537b0fc7172e5a02522c1a26398eb697b46fcc1a4d8dea4d",
+    "Sources/OneclickReview/ReviewBindings.swift": "aae59cba7c6c085c21ed16516780ba82c8de2bead02f0c4b9df8e78fcb176a35",
+    "Sources/OneclickReview/ReviewDetails.swift": "44f4aedb8082f4b4670595f39a2ac56feff38935194b6d0a7304c5862cbb5ca9",
+    "Sources/OneclickReview/ReviewFields.swift": "c62a4e484fd9a804563e9ca0d2feb27ef4de0c9d8921c877e7b633949a2eff49",
+    "Sources/OneclickReview/ReviewModifiers.swift": "35984e67bd8d6bd7a10eebb7f14c78b7bbde9a93a48db78bc242cf59d93aaf53",
+    "Sources/OneclickReview/ReviewRegion.swift": "bfaad0e1813913a598ec48f0c970f1fe8b38e63236afa4491940653dff2e9b45",
+    "Sources/OneclickReview/ReviewRows.swift": "7f09fbe7495db73c256c6b37ff7f6e8cb905cd9f52cc80027bb7c4af1a33f985",
+    "Sources/OneclickReview/ReviewValues.swift": "8884bff754d090399b323319899da0dfd5f522411932676516a25b75d7269793",
+    "Sources/OneclickReview/ReviewWrittenClock.swift": "b5a830cf646871c92dd9ae9ce5720c88bc91d673c804a37a86cf157be062a55a",
+    SELECTION: "d669cc8e5f6c479ca6a6c6045f6058fc51c665eb552a0ec85cb8670488dd87f3",
+}
 BASELINES = {
     "v1.2.0": ("020e02555bf82844eb2ab2e84cf58f5b43796b0c", SOURCES_12),
     "v1.3.0": ("df6ebe516b6ea51e0d45f6fe62714ac5940be677", SOURCES_13),
+    "v1.3.1": ("bb1af36742e40e1503c99f00751b6c7d117e2881", SOURCES_131),
 }
 
 
@@ -76,7 +92,7 @@ def current(folder):
 
 
 def measure(folder, rounds, version, extended):
-    # Both v1.3.0 and current stage JSONSelection.swift. Keep their inputs separate.
+    # The pinned and current versions stage same-named files including JSONSelection.swift.
     pinned = folder / "baseline"
     pinned.mkdir()
     files = baseline(pinned, version)
@@ -87,7 +103,8 @@ def measure(folder, rounds, version, extended):
         if not sources:
             continue
         binary = folder / label
-        subprocess.run(["swiftc", "-swift-version", "6", "-O", "-whole-module-optimization",
+        flags = ["-D", "LEGACY_GROUPED_REVIEW"] if label == "v1.2.0" else []
+        subprocess.run(["swiftc", "-swift-version", "6", "-O", "-whole-module-optimization", *flags,
                         ROOT / "Scripts/BenchmarkWorkbench.swift", *sources, "-o", binary], check=True)
         binaries.append(binary)
 
@@ -158,7 +175,7 @@ def summarize(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", choices=BASELINES, help=f"local release to compare (default: {DEFAULT})")
-    parser.add_argument("--extended", action="store_true", help="add five field review, spacing and deduplication cases")
+    parser.add_argument("--extended", action="store_true", help="add five cases covering draft review, spacing and deduplication")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rounds", type=int, choices=range(1, 10), help="measurement rounds (default: 3)")
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize p50, p95 and paired ratios in an existing CSV")

@@ -182,6 +182,20 @@ enum BenchmarkWorkbench {
         }
     }
 
+    // Check actual decisions outside the timer. Counting edits alone misses
+    // alignments that shift a name or amount into a neighboring change.
+    private static func checkChoices(_ count: Int, _ draft: (Set<Int>) -> String) async throws {
+        let original = draft(Set(0..<count)), revision = draft([])
+        guard let result = try await DraftReview.compare(original, revision) else {
+            fatalError("Review skipped")
+        }
+        precondition(result.edits.count == count)
+        for mask in 0..<(1 << count) {
+            let kept = Set((0..<count).filter { mask & (1 << $0) != 0 })
+            precondition(result.preview(rejecting: kept).text.utf8.elementsEqual(draft(kept).utf8))
+        }
+    }
+
     private static func extended() async throws {
         func brief(_ time: String, _ amount: String, _ host: String,
                    _ first: String = "", _ second: String = "") -> String {
@@ -189,26 +203,36 @@ enum BenchmarkWorkbench {
             "Approved budget \(amount) before local tax.\r\n" + second +
             "See the plan at https://\(host).example.invalid/specs\r\n"
         }
-        let original = brief("15:00", "USD1200.00", "draft")
-        let changed = brief("16:00", "USD1450.00", "final")
-        guard let check = try await DraftReview.compare(original, changed), check.edits.count == 3 else {
-            fatalError("Expected independent time, price and link edits")
+        func fields(_ kept: Set<Int>, _ first: String = "", _ second: String = "") -> String {
+            brief(kept.contains(0) ? "15:00" : "16:00",
+                  kept.contains(1) ? "USD1200.00" : "USD1450.00",
+                  kept.contains(2) ? "draft" : "final", first, second)
         }
-        let mixed = brief("15:00", "USD1450.00", "final")
-        precondition(check.preview(rejecting: [0]).text.utf8.elementsEqual(mixed.utf8))
-        try await review("review_fields", original, changed)
+        try await checkChoices(3) { fields($0) }
+        try await review("review_fields", fields([0, 1, 2]), fields([]))
 
         // Spread the same three fields across two blocks of meeting notes.
         let notes = (1...1_000).map { "- Item \($0) · 评审记录已归档 · Team \($0 % 7) · status open\r\n" }
         let first = notes.prefix(500).joined(), second = notes.suffix(500).joined()
-        try await review("review_distant_fields", brief("15:00", "USD1200.00", "draft", first, second),
-                         brief("16:00", "USD1450.00", "final", first, second))
+        // v1.2.0 groups each of the following long fixtures into one choice.
+        // The review() checks for both full drafts still apply there.
+        #if !LEGACY_GROUPED_REVIEW
+        try await checkChoices(3) { fields($0, first, second) }
+        #endif
+        try await review("review_distant_fields", fields([0, 1, 2], first, second), fields([], first, second))
 
         // Nearby copies of each changed name make local matching ambiguous.
         let body = " (Alex opened this request).\r\n" + first + second + "Reviewer: "
         let tail = " (Sam will send the minutes).\r\n"
-        try await review("review_repeated_words", "Owner: Alex" + body + "Sam" + tail,
-                         "Owner: Dana" + body + "Jo" + tail)
+        func owners(_ kept: Set<Int>) -> String {
+            let owner = kept.contains(0) ? "Alex" : "Dana"
+            let reviewer = kept.contains(1) ? "Sam" : "Jo"
+            return "Owner: " + owner + body + reviewer + tail
+        }
+        #if !LEGACY_GROUPED_REVIEW
+        try await checkChoices(2, owners)
+        #endif
+        try await review("review_repeated_words", owners([0, 1]), owners([]))
 
         let clean = String(repeating: "设计稿已核对，今天交付。\n", count: 40_000)
         try transform("clean_cjk_ready", tools: [.cleanSpacing], input: clean, expected: clean)
