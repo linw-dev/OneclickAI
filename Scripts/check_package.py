@@ -1,12 +1,44 @@
-"""Resolve a release by version from an isolated local repo, then run a client."""
-from pathlib import Path
+"""Check archived benchmark data and run a client from a local versioned dependency."""
+import csv
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 from source_archive import ROOT
+
+
+def check_benchmark_reports(library):
+    """Exercise the shipped summary tools without Git history, AppKit or new measurements."""
+    guide = (library / "docs/PERFORMANCE.md").read_text(encoding="utf-8")
+    documented = set(re.findall(r"Scripts/benchmark_\w+\.py --summary docs/[\w.-]+\.csv\b", guide))
+    count = 0
+    for pattern, runner in (("benchmarks-v*.csv", "benchmark_workbench.py"),
+                            ("draft-import-v*.csv", "benchmark_draft.py")):
+        script = library / "Scripts" / runner
+        reports = sorted((library / "docs").glob(pattern))
+        if not script.is_file() or not reports:
+            raise SystemExit(f"Missing benchmark script or data for {runner}")
+        for path in reports:
+            # Check the documented invocation, but never execute a command taken from Markdown.
+            args = [f"Scripts/{runner}", "--summary", f"docs/{path.name}"]
+            command = " ".join(args)
+            if command not in documented:
+                raise SystemExit(f"Update the benchmark command for {path.name} in docs/PERFORMANCE.md")
+            documented.remove(command)
+            result = subprocess.run([sys.executable, "-IB", *args], cwd=library, text=True,
+                                    stdout=subprocess.PIPE, timeout=30)
+            rows = list(csv.DictReader(result.stdout.splitlines()))
+            if result.returncode or not rows or not all(row.get("median_ratio") for row in rows):
+                raise SystemExit(f"Expected paired benchmark results for {path.name}")
+            count += 1
+    if documented:
+        raise SystemExit("Missing benchmark inputs for " + ", ".join(sorted(documented)))
+    print(f"Verified {count} benchmark reports from the source archive.")
 
 
 def main():
@@ -17,6 +49,7 @@ def main():
         with zipfile.ZipFile(archive) as source:
             source.extractall(workspace)
         library = workspace / "OneclickAI"
+        check_benchmark_reports(library)
         # Keep the generated repository, dummy identity and tag in the temp dir.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",

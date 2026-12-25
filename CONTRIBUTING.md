@@ -10,7 +10,7 @@ English and Chinese are both welcome. A small reproducible example often makes a
 | --- | --- | --- |
 | Fix how selected prose joins · 断行与空白 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
 | Change how edits are grouped · 草稿分组 | [OneclickReview](Sources/OneclickReview) | [Review tests](Tests/OneclickReviewTests), `make check-replays` |
-| Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price and link in both languages |
+| Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price, link and temperature in both languages |
 | Improve a shell pipe · 命令行 | [oneclick](Sources/OneclickCLI) | [CLI integration](Scripts/check_cli.py) |
 | Polish draft review · 审阅与编辑 | [Workbench](Sources/OneclickAI/View/Workbench) | [Comparison](Tests/OneclickAITests/DraftComparisonTests.swift), [files](Tests/OneclickAITests/DraftFileTests.swift), [review](Tests/OneclickAITests/ReviewInteractionTests.swift), [TextKit](Tests/OneclickAITests/TextPaneTests.swift) |
 | Handle a provider response · 供应商 | [AI services](Sources/OneclickAI/Service/AI) | [Mock transport](Tests/OneclickAITests/MockTransport.swift), `make integration` |
@@ -36,12 +36,12 @@ make verify integration
 - `make test-release` runs the same tests in Release. On macOS, `make verify` runs both configurations and checks the packaged app, resource bundles and CLI.
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
-- `make check-package` builds the browser demo and a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. Include new public files in [the archive manifest](Scripts/source_archive.py).
+- `make check-package` builds the browser demo and a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. It also runs the [CSV summary commands](docs/PERFORMANCE.md#reproduce--复现) in the extracted copy. Include new public files in [the archive manifest](Scripts/source_archive.py).
 - On a Mac with a desktop session, `--verify` launches a temporary menu bar process in the background, checks that it stays up for two seconds and stops it. This checks startup only. It leaves the ordinary app and the interactive preview in place.
 - Use `--preview` for hands-on checks. It restarts the preview from this checkout, so save your drafts first. The preview has its own persistent preferences and credentials and no macOS Services registration. Shortcuts remain system-wide. Avoid assigning the same shortcut in both apps. Use synthetic text and keep live requests disabled.
 - `make clean` removes generated build products and caches. Existing source release archives stay in `Build`.
 
-本地开发请使用 Swift 6、Python 3、Git 和 Make。两个库和命令行均可在 macOS 和 Linux 上开发。示例最后一行应为 `Share the draft at 15:00.`。调整审阅分组时，请检查全部采用、全部保留和部分采用的 UTF-8 字节与 UTF-16 高亮范围。可用 `make check-replays` 复核两套固定样例。
+本地开发请使用 Swift 6、Python 3、Git 和 Make。两个库和命令行均可在 macOS 和 Linux 上开发。示例最后一行应为 `Share the draft at 15:00.`。调整审阅分组时，请检查全部采用、全部保留和部分采用的 UTF-8 字节与 UTF-16 高亮范围。可用 `make check-replays` 复核两套固定样例。`make check-package` 还会从解压副本运行 Swift 示例，复核性能数据能否直接汇总。
 
 应用测试建议使用 macOS 14+。`make verify` 会运行 Debug 和 Release 两套测试，单独复测 Release 可以用 `make test-release`。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，请先保存草稿。预览版独立保存偏好和凭据，不注册系统服务。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时同步更新源码归档清单。
 
