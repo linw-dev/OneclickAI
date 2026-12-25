@@ -7,7 +7,7 @@
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.1">v1.3.1 源码预览版</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.4.0">v1.4.0 源码预览版</a> ·
   <a href="docs/CLI.md">命令行与 Swift</a> · <a href="docs/WORKFLOWS.md">工作流</a> ·
   <a href="docs/PERFORMANCE.md">性能实测</a> · <a href="PRIVACY.md">隐私说明</a>
 </p>
@@ -32,11 +32,11 @@
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach v1.3.1
+git switch --detach v1.4.0
 make run
 ```
 
-也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.1/OneclickAI-1.3.1-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.1/OneclickAI-1.3.1-source.zip.sha256)。解压后进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.4.0/OneclickAI-1.4.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.4.0/OneclickAI-1.4.0-source.zip.sha256)。解压后进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
 
 1. 在工作台点**对比**，或按 **⌘2**。未编辑时首次打开会看到两份会议通知示例。已有输入时，可点**载入示例**并确认替换两份草稿。
 2. 按 **⇧⌘D** 审阅，取消勾选时间改动，或选择**1 处标记 → 标记处保留原文**。

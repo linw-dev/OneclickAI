@@ -7,7 +7,7 @@
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.1">v1.3.1 source preview</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.4.0">v1.4.0 source preview</a> ·
   <a href="docs/CLI.md">CLI &amp; Swift</a> · <a href="docs/WORKFLOWS.md">Workflows</a> ·
   <a href="docs/PERFORMANCE.md">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
@@ -32,11 +32,11 @@ Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targ
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach v1.3.1
+git switch --detach v1.4.0
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.1/OneclickAI-1.3.1-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.1/OneclickAI-1.3.1-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.4.0/OneclickAI-1.4.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.4.0/OneclickAI-1.4.0-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.

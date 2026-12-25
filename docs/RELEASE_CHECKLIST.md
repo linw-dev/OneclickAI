@@ -1,6 +1,6 @@
 # Release checklist · 发布前检查
 
-v1.3.1 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.4.0 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
@@ -13,12 +13,12 @@ v1.3.1 is a source preview. The [verification workflow](../.github/workflows/ver
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.3.0 --check
+git diff v1.3.1 --check
 make verify integration check-replays check-package verify-source
 ./script/build_and_run.sh --verify
 make universal device-check
 make benchmark-text benchmark-stream benchmark
-python3 Scripts/benchmark_workbench.py --baseline v1.3.0 --extended --rounds 5 > Build/measurements.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.3.1 --extended --rounds 5 > Build/measurements.csv
 python3 Scripts/benchmark_workbench.py --summary Build/measurements.csv
 make benchmark-draft > Build/draft.csv
 python3 Scripts/benchmark_draft.py --summary Build/draft.csv
@@ -34,10 +34,12 @@ For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and
 Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
 
 - [ ] In an isolated preview, select **Compare** with ⌘2 and load the sample. Open review with ⇧⌘D. Keep the original time, undo and redo. Both languages should show the new wording with **15:00**. Inspect a long edit with ⌘I. With text already in Tools, check for **Replace workbench input**, press ⌥⌘↩ and restore the prior input with ⌥⌘Z. Revisit both drafts.
+- [ ] Use **Edit final text** (⇧⌘E) to add a sentence. Switch the reference, undo and redo the sentence, and copy. Request a return to review, cancel once, then discard the sentence. Check that your time choice and selection survive. In an isolated test, verify a queued export is ignored while a discard or copy warning is pending.
+- [ ] Run `Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt`. Expect six edits and four flags. Add `--keep-flagged` immediately after `review` to restore 15:00 and 20°C twice. Both files should be unchanged.
 - [ ] Change "Send" to "Share" and "20°C" to "68°F" in the same note. Keep just the flagged edit. Check for "Share" and "20°C", then undo, redo and reject all. Repeat with "20°F" as the proposal. The number and unit must stay together. Check that the copy confirmation clears on a new decision.
 - [ ] In a short schedule, rotate three plain tasks under **08:20**, **09:40** and **11:15**. Toggle each change. Verify all three time labels remain in place. Check that the chosen tasks appear on their intended lines.
 - [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.
-- [ ] Format `{"items":[1,2,]}`, select and remove the extra comma, then undo. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
+- [ ] Format `{"items":[1,2,]}`, select and remove the extra comma, then undo. Select the second of two identical JSON values, adopt the formatted result, and undo the adoption. Verify the same occurrence is selected in both views. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
 - [ ] With fixtures, stop a provider midstream. Check that unfinished workbench output cannot replace the input. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied, compared and applied. Check that new destinations cannot receive a request from an old selection.
 - [ ] Confirm the panel distinguishes an edit that was never sent from one that was sent but unconfirmed. Switch answers and back before a queued action starts. Check that the old action stays cancelled.
 - [ ] In a floating result with a simulated copy failure, check that **Copy** stays in place when the retry message clears. Check both languages with and without an adjacent action.
@@ -76,9 +78,9 @@ cmp "Build/$name" "$scratch/OneclickAI/Build/$name"
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.3.1 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.3.1-source.zip*'
-python3 Scripts/verify_source.py --ref v1.3.1 "$downloads/OneclickAI-1.3.1-source.zip"
+gh release download v1.4.0 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.4.0-source.zip*'
+python3 Scripts/verify_source.py --ref v1.4.0 "$downloads/OneclickAI-1.4.0-source.zip"
 ```
 
 - [ ] Compare the release asset digest and size with the local build. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
