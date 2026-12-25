@@ -12,7 +12,7 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#eaf3fc">
   <title>OneclickAI · Try draft review</title>
-  <meta name="description" content="Try OneclickAI with a meeting invitation, a quote and a link. Choose each edit and see the result in your browser.">
+  <meta name="description" content="Try OneclickAI with a meeting invitation, a quote, a link and a temperature. Choose each edit and see the result in your browser.">
   <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
   <link rel="icon" href="data:,">
   <meta property="og:type" content="website">
@@ -63,7 +63,7 @@
     <div id="tour" hidden>
       <div class="intro">
         <h1><span id="action"></span> <span id="goal"></span></h1>
-        <p id="hint"><span></span></p>
+        <p id="hint"></p>
       </div>
       <div class="review">
         <div class="toolbar">
@@ -71,6 +71,7 @@
             <button role="tab" id="meeting" aria-controls="panel" data-label="meeting"></button>
             <button role="tab" id="price" aria-controls="panel" data-label="price"></button>
             <button role="tab" id="link" aria-controls="panel" data-label="link"></button>
+            <button role="tab" id="units" aria-controls="panel" data-label="units"></button>
           </div>
           <div class="history">
             <button id="undo" aria-keyshortcuts="Control+Z Meta+Z"><svg aria-hidden="true"><use href="#back"/></svg></button>

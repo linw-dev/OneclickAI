@@ -60,7 +60,11 @@ private struct Examples {
                 "link": Sample(
                     "Send the updated agenda.\n\nOpen https://go.test/a for the notes.",
                     "Share the latest agenda.\n\nOpen https://go.test/b for the notes.",
-                    keeping: "https://go.test/a")
+                    keeping: "https://go.test/a"),
+                "units": Sample(
+                    "Please send the setup guide.\n\nSet the room to 20°C.",
+                    "Please share the setup guide.\n\nSet the room to 20°F.",
+                    keeping: "20°C")
             ],
             "zh": [
                 "meeting": Sample(
@@ -74,7 +78,11 @@ private struct Examples {
                 "link": Sample(
                     "请将最新的议程发送给同事。\n\n会议记录见 https://go.test/a。",
                     "请将最新的议程分享给同事。\n\n会议记录见 https://go.test/b。",
-                    keeping: "https://go.test/a")
+                    keeping: "https://go.test/a"),
+                "units": Sample(
+                    "请把布展指南发送给场馆。\n\n展厅温度设为 20°C。",
+                    "请把布展指南分享给场馆。\n\n展厅温度设为 20°F。",
+                    keeping: "20°C")
             ]
         ]
         let encoder = JSONEncoder()
