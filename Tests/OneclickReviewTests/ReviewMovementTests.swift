@@ -96,6 +96,30 @@ import Testing
     }
 }
 
+@Test func aRotationWithChangedTimesOrQualifiedValuesStillRequiresReview() async throws {
+    let cases: [(String, String, ReviewDetails)] = [
+        ("领取车钥匙", "09:30", .number),
+        ("AM Confirm", "09:40", .number),
+        ("P.M. Rest", "09:40", .number),
+        ("CET Send", "09:40", .number),
+        ("晚上开会", "09:40", .number),
+        ("Pay $12.90", "09:40", .number),
+        ("Open https://events.invalid/meet/room", "09:40", .link)
+    ]
+    for (first, nextTime, cue) in cases {
+        let old = "08:20 \(first)\n09:40 Call the studio\n11:15 打包纸箱"
+        let new = "08:20 Call the studio\n\(nextTime) 打包纸箱\n11:15 \(first)"
+        for (before, after) in [(old, new), (new, old)] {
+            let value = try await DraftReview.compare(before, after)
+            let review = try #require(value)
+            #expect(review.edits.contains { $0.details.contains(cue) }, "\(before) → \(after)")
+            #expect(review.preview().text.utf8.elementsEqual(after.utf8))
+            let keep = Set(review.edits.indices)
+            #expect(review.preview(rejecting: keep).text.utf8.elementsEqual(before.utf8))
+        }
+    }
+}
+
 @Test func swappedTasksCanDifferInLengthOnEitherSideOfAFixedTime() async throws {
     let short = "Review", long = "Ship final proposal today"
     for gap in ["\n", "\r\n", "\u{2028}", "\t", " | ", "；"] {

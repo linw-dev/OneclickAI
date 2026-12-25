@@ -111,6 +111,11 @@ struct ExerciseReview {
             let prefix = String(repeating: "x", count: length)
             return (prefix + "!", prefix + "?")
         case 7:
+            if step % 160 == 117 {
+                let gap = breaks[(step / 160) % breaks.count]
+                return ("08:20 领取车钥匙" + gap + "09:40 Call the studio" + gap + "11:15 打包纸箱",
+                        "08:20 打包纸箱" + gap + "09:40 领取车钥匙" + gap + "11:15 Call the studio")
+            }
             if step % 160 == 37 { return ("12\ttrue", "24\tfalse") }
             if step % 40 == 7 {
                 // Three isolated substitutions separated by long unchanged spans.
@@ -195,6 +200,12 @@ struct ExerciseReview {
             guard review.edits.map(\.details) == [.number],
                   review.edits.map(\.original) == ["9:30 AM UTC+02:00"],
                   review.edits.map(\.proposed) == ["9:30 PM UTC-05:00"]
+            else { throw Failure.details(step) }
+        }
+        if step % 160 == 117 {
+            guard review.edits.map(\.line) == [1, 2, 3], review.edits.allSatisfy({ $0.details.isEmpty }),
+                  review.edits.map(\.original) == ["领取车钥匙", "Call the studio", "打包纸箱"],
+                  review.edits.map(\.proposed) == ["打包纸箱", "领取车钥匙", "Call the studio"]
             else { throw Failure.details(step) }
         }
         if step % 80 == 67 {
