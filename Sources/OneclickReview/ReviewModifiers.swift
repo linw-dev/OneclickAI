@@ -49,12 +49,24 @@ extension ReviewDetails {
         var i = 0
         while i < edits.count {
             defer { i += 1 }
-            let first = edits[i]
-            let numeric = first.2 == .number
-            guard first.2.isEmpty || numeric,
-                  let (x, y) = labeledChange(a[first.0], b[first.1], numeric: numeric),
-                  i == 0 || (x.lowerBound >= edits[i - 1].0.upperBound && y.lowerBound >= edits[i - 1].1.upperBound)
+            let current = edits[i]
+            let numeric = current.2 == .number
+            guard current.2.isEmpty || numeric,
+                  let (x, y) = labeledChange(a[current.0], b[current.1], numeric: numeric)
             else { continue }
+
+            // In 25°C → 25 °F the inserted space is a separate edit before
+            // the shared °. Only absorb spacing inside the recognized value.
+            var start = i
+            while !numeric && start > 0 {
+                let prior = edits[start - 1]
+                guard x.lowerBound <= prior.0.lowerBound, y.lowerBound <= prior.1.lowerBound,
+                      prior.2.isEmpty, a[prior.0].allSatisfy(space), b[prior.1].allSatisfy(space) else { break }
+                start -= 1
+            }
+            guard start == 0 || (x.lowerBound >= edits[start - 1].0.upperBound && y.lowerBound >= edits[start - 1].1.upperBound)
+            else { continue }
+            let first = edits[start]
 
             var j = i
             while j + 1 < edits.count {
@@ -100,7 +112,8 @@ extension ReviewDetails {
                 parts.append(suffix)
             }
             guard !parts.isEmpty else { continue }
-            edits.replaceSubrange(i...j, with: parts)
+            edits.replaceSubrange(start...j, with: parts)
+            i = start
             if changed && prefix != nil { i += 1 }
         }
     }
@@ -252,7 +265,9 @@ extension ReviewDetails {
         guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first else { return nil }
         // A shared word can leave just the space before a value in
         // one edit and the last part of the new word in the other.
-        if first.isWhitespace && !(numeric && space(first)) { return nil }
+        if first.isWhitespace {
+            guard space(first), numeric || !a.allSatisfy(space) || !b.allSatisfy(space) else { return nil }
+        }
         if !numeric && !nearDigits(a) { return nil }
         let size = mayContainSize(a)
         if numeric, size, let range = dimension(a), range.upperBound == a.endIndex,
@@ -265,6 +280,7 @@ extension ReviewDetails {
         }
         guard let left = Window(a), let right = Window(b) else { return nil }
         func pair() -> ReviewFields.Pair? {
+            if !numeric && first.isWhitespace { return labels(left.local, right.local) }
             if size, let x = changedSize(left.local), let y = changedSize(right.local),
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
             if let x = writtenClock(left.local), let y = writtenClock(right.local),
@@ -382,7 +398,13 @@ extension ReviewDetails {
                 guard start > text.startIndex else { break }
                 let previous = text.index(before: start)
                 if !decimal(text[previous]) {
-                    guard ".,:：'’\u{a0}\u{202f}".contains(text[previous]), let digit = text[..<previous].last, decimal(digit) else { break }
+                    guard let digit = text[..<previous].last, decimal(digit) else { break }
+                    if text[previous] == "，" {
+                        // Only cross this comma when the tokenizer accepts a grouped
+                        // amount such as １，２５０．４０, never a list like １，２５.
+                        let part = text[text.index(before: previous)...].prefix(6)
+                        guard let end = numberEnd(part), end > previous else { break }
+                    } else if !".,．٫٬:：'’\u{a0}\u{202f}".contains(text[previous]) { break }
                 }
                 start = previous
             }
@@ -390,7 +412,7 @@ extension ReviewDetails {
             guard let first = body.first, decimal(first), let end = numberEnd(body), end > index else { return nil }
             if end == body.endIndex, let next = text[end...].first {
                 if decimal(next) { return nil }
-                if ".,:：'’\u{a0}\u{202f}".contains(next), let digit = text[end...].dropFirst().first, decimal(digit) { return nil }
+                if ".,．٫٬:：'’\u{a0}\u{202f}".contains(next), let digit = text[end...].dropFirst().first, decimal(digit) { return nil }
             }
             return body[..<end]
         }
@@ -551,13 +573,14 @@ extension ReviewDetails {
         // version number or identifier.
         let separators = digits.filter { !$0.isNumber }
         if !separators.isEmpty {
-            guard let first = separators.first, ".,’'\u{202f}\u{a0}".contains(first) else { return nil }
+            guard let first = separators.first, ".,．，٫٬’'\u{202f}\u{a0}".contains(first) else { return nil }
             if separators.count > 1 {
                 let parts = digits.split { !$0.isNumber }
-                guard let leading = parts.first, leading.count <= 3, parts.count == separators.count + 1,
+                guard first != "．", first != "٫", let leading = parts.first, leading.count <= 3,
+                      parts.count == separators.count + 1, let last = separators.last,
                       separators.dropLast().allSatisfy({ $0 == first }),
                       parts.dropFirst().dropLast().allSatisfy({ $0.count == 3 }),
-                      separators.last == first ? parts.last?.count == 3 : separators.last == "." || separators.last == ","
+                      last == first ? parts.last?.count == 3 : ".,．٫".contains(last)
                 else { return nil }
             }
         }

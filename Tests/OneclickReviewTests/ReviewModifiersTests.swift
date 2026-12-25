@@ -326,3 +326,43 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
         #expect(review.preview(rejecting: Set(review.edits.indices)).text.utf8.elementsEqual(before.utf8))
     }
 }
+
+@Test func aUnitReplacementCanAddOrRemoveAnInternalSpace() async throws {
+    for (a, b) in [
+        ("25°C", "25 °F"), ("25 kg", "25lb"), ("25 kg", "25 lb"),
+        ("25\u{a0}kg", "25lb"), ("25°C", "25\u{202f}°F"),
+        ("25 元/公斤", "25元/斤"), ("25.5元/公斤", "40.7元/斤"),
+        ("２５．５元/公斤", "４０．７元/斤"), ("２５．５ kg", "２５．５ lb"),
+        ("１，２５０．４０元/公斤", "２，３８０．９５元/斤"),
+        ("１，２５０．４０ kg", "１，２５０．４０ lb"),
+        ("٢٥٫٥元/公斤", "٤٠٫٧元/斤"), ("١٬٢٥٠٫٤٠ kg", "١٬٢٥٠٫٤٠ lb")
+    ] {
+        try await checkLabel(a, b, lead: "📦 Cafe\u{301}\r\n报价 ", tail: "。")
+    }
+    try await checkLabel("２５ kg", "２５ lb", lead: "１，")
+    try await checkLabel("25 kg", "25lb", tail: "~30kg")
+    for (a, b) in [("Ship 25 kg and 20°C today.", "Pack 25lb or 20 °F later."),
+                   ("Pack 25lb or 20 °F later.", "Ship 25 kg and 20°C today.")] {
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.edits.map(\.details) == [[], .number, [], .number, []])
+        let expected = a.hasPrefix("Ship") ? "Pack 25 kg or 20°C later." : "Ship 25lb and 20 °F today."
+        #expect(review.preview(rejecting: [1, 3]).text.utf8.elementsEqual(expected.utf8))
+    }
+}
+
+@Test func unitSpacingDoesNotFlagFormattingOrCrossFieldBoundaries() async throws {
+    for (a, b) in [
+        ("25 kg", "25kg"), ("25°C", "25 °C"), ("25 kg", "25\u{202f}kg"),
+        ("25\u{a0}kg", "25 kg"), ("25\tkg", "25lb"), ("25 kg", "25\r\nlb"),
+        ("25　kg", "25lb"), ("25 kg.csv", "25lb.csv"), ("25 kg/day", "25lb/file"),
+        ("25 orders", "25items"), ("25 克服", "25磅礴"), ("ID-25 kg", "ID-25lb"),
+        ("版本１．２．３ kg", "版本１．２．３ lb"), ("25 kg~notes", "25lb~list")
+    ] {
+        for (old, new) in [(a, b), (b, a)] {
+            let value = try await DraftReview.compare(old, new)
+            let review = try #require(value)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(old) → \(new)")
+        }
+    }
+}

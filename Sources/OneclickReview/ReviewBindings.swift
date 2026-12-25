@@ -58,6 +58,8 @@ extension ReviewDetails {
             return rest.dropFirst().first?.unicodeScalars.first?.properties.generalCategory == .currencySymbol
         }
         if isWord(c) || c == "@" || c == "\\" { return false }
+        // A tilde can begin a suffix (kg~notes) or a range (kg~30kg).
+        if c == "~", let next = rest.dropFirst().first, isWord(next), !next.isNumber { return false }
         if ".-+#?".contains(c), let next = rest.dropFirst().first {
             return !isWord(next) && !next.isLetter && !next.isNumber
         }
