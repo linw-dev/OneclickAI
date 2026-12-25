@@ -295,6 +295,15 @@ extension ReviewDetails {
         return (old, new)
     }
 
+    // Return the end of a complete physical reading, including its unit.
+    // The input is a numeric token, so the bounded window supplies context.
+    static func measurementEnd(_ token: Substring) -> String.Index? {
+        guard token.utf8.count <= 24, let window = Window(token),
+              let value = measurement(at: window.local, in: window.local), case .measure = value.kind,
+              value.range.lowerBound == window.local.startIndex else { return nil }
+        return window.restore(value.range)?.upperBound
+    }
+
     // A token alignment can join a changed unit to the following amount
     // (25 kg 18°C → 25lb 68°F), leaving part of either value unmarked.
     // Separate only a shared in-line gap following a complete reading.

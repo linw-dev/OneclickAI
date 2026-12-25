@@ -246,3 +246,28 @@ private func reviewParts(
     try await reviewParts(["USD 1 250.00"], ["EUR 2 380.00"], details: [.number])
     try await reviewParts(["9 AM 25"], ["9PM 68"], details: [.number])
 }
+
+@Test func aRepeatedNumberCannotPullAUnitAcrossTheNextReading() async throws {
+    for gap in [" ", "\t", "\u{202f}"] {
+        try await reviewParts(["25 m", "25 km/h"], ["25km", "25m/s"],
+                              details: [.number, .number], separator: gap)
+    }
+    try await reviewParts(["Send", "25 kg", "25°C", "now."], ["Pack", "25lb", "68°F", "later."],
+                          details: [[], .number, .number, []])
+    try await reviewParts(["Ship now", "25 公斤", "25 °F", "for handover."], ["Pack", "25磅", "68°C", "later."],
+                          details: [[], .number, .number, []])
+}
+
+@Test func aUnitPrefixInAnOrdinaryWordStaysAttached() async throws {
+    let a = "Send 25 kg 25 克服 today.", b = "Pack 25lb 68 磅礴 later."
+    for (before, after) in [(a, b), (b, a)] {
+        let result = try await DraftReview.compare(before, after)
+        let review = try #require(result)
+        try #require(review.edits.count <= 6)
+        for mask in 0..<(1 << review.edits.count) {
+            let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
+            let text = review.preview(rejecting: keep).text
+            #expect(text.contains("克服") != text.contains("磅礴"))
+        }
+    }
+}

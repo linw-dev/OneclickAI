@@ -119,6 +119,7 @@ enum ReviewFields {
             return rows
         }
         guard !coarse, limit > 1 else { return [] }
+        if let cuts = repeatedReadings(a, b, before, after, matches: &matches) { return cuts }
         if before.count != after.count {
             return try parallelRows(a, b, before, after, matches)
         }
@@ -468,6 +469,57 @@ enum ReviewFields {
         let pairs = zip(old, new)
         guard pairs.allSatisfy({ a[$0.gap].utf8.elementsEqual(b[$1.gap].utf8) }) else { return nil }
         return pairs.map { ($0.gap, $1.gap) }
+    }
+
+    // “Send 25 kg 25°C” → “Pack 25lb 68°F” can pair the second 25
+    // with the first one. Only realign an isolated pair of complete readings
+    // when a match actually crosses the gap and no whole value moved.
+    private static func repeatedReadings(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], matches: inout [(Int, Int)]
+    ) -> [Pair]? {
+        guard min(before.count, after.count) >= 4, max(a.base.utf8.count, b.base.utf8.count) <= 256,
+              !matches.isEmpty, before.count != after.count || matches.contains(where: { $0.0 != $0.1 })
+        else { return nil }
+        struct Readings {
+            let start: Int, middle: Int, last: Int
+            let left: Substring, gap: Substring, right: Substring
+            var slots: ClosedRange<Int> { start...last }
+        }
+        func readings(_ text: Substring, _ tokens: [Token]) -> Readings? {
+            let numbers = tokens.indices.filter { number(text, tokens[$0]) }
+            guard numbers.count == 2 else { return nil }
+            let i = numbers[0], j = numbers[1], first = tokens[i].range, second = tokens[j].range
+            let left = tokens[j - 1].range.upperBound, gap = text[left..<second.lowerBound]
+            guard !gap.isEmpty, gap.allSatisfy({ ReviewDetails.space($0) || $0 == "\t" }),
+                  ReviewDetails.measurementEnd(text[first]) == left,
+                  let end = ReviewDetails.measurementEnd(text[second]),
+                  let last = tokens.indices.first(where: { tokens[$0].range.upperBound == end }) else { return nil }
+            // In particular, 克服 and 磅礴 must not be cut after the first character.
+            let head = text[..<first.lowerBound], tail = text[end...]
+            guard head.last.map({ $0.isWhitespace || $0.isPunctuation }) != false,
+                  tail.first.map({ $0.isWhitespace || $0.isPunctuation }) != false,
+                  !head.contains(where: delimiter), !tail.contains(where: delimiter),
+                  ReviewDetails.inChange(head).isEmpty, ReviewDetails.inChange(tail).isEmpty else { return nil }
+            return Readings(start: i, middle: j, last: last, left: text[first.lowerBound..<left],
+                            gap: gap, right: text[second.lowerBound..<end])
+        }
+        guard let old = readings(a, before), let new = readings(b, after),
+              before[old.start].id == before[old.middle].id || after[new.start].id == after[new.middle].id,
+              old.gap.utf8.elementsEqual(new.gap.utf8) else { return nil }
+        var crossed = false
+        for (i, j) in matches {
+            if i < old.start && j < new.start || i > old.last && j > new.last { continue }
+            guard old.slots.contains(i), new.slots.contains(j) else { return nil }
+            if (i < old.middle) != (j < new.middle) { crossed = true }
+        }
+        func same(_ x: Substring, _ y: Substring) -> Bool {
+            x.lazy.filter { !$0.isWhitespace }.elementsEqual(y.lazy.filter { !$0.isWhitespace })
+        }
+        guard crossed, !same(old.left, new.right), !same(old.right, new.left) else { return nil }
+        matches.removeAll { old.slots.contains($0.0) }
+        let x = old.left.startIndex, y = new.left.startIndex, p = old.right.endIndex, q = new.right.endIndex
+        return [(x..<x, y..<y), (old.gap.startIndex..<old.gap.endIndex, new.gap.startIndex..<new.gap.endIndex),
+                (p..<p, q..<q)]
     }
 
     /// A shared value can otherwise move between two complete
