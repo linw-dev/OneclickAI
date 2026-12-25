@@ -374,7 +374,16 @@ struct WorkbenchView: View {
             .padding(.horizontal, 16)
             .frame(height: 46)
             Divider()
-            if model.result.isEmpty {
+            if isJSON, model.input.utf8.count >= NativeTextPane.largeResultThreshold,
+               model.isPreparing || model.hasCompletedResult {
+                ZStack {
+                    JSONPreviewPane(text: model.isPreparing ? "" : model.result, label: title)
+                        .accessibilityHidden(model.isPreparing)
+                        .allowsHitTesting(!model.isPreparing)
+                    if model.isPreparing { emptyOutput }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.result.isEmpty {
                 emptyOutput
             } else {
                 if let issue = model.issue {
