@@ -271,3 +271,18 @@ private func reviewParts(
         }
     }
 }
+
+@Test func repeatedReadingsRespectMatchingRowAndColumnBoundaries() async throws {
+    for newline in ["\n", "\r\n", "\u{2028}"] {
+        try await reviewParts(["A: 12lb ", "20°F" + newline], ["A: 20 kg ", "20°C" + newline],
+                              details: [.number, .number], separator: "")
+        try await reviewParts(["标题" + newline, "25 kg ", "25°C", newline + "自提"],
+                              ["变更" + newline, "25lb ", "68°F", newline + "送货"],
+                              details: [[], .number, .number, []], separator: "")
+    }
+    for gap in [" ", "\t", "\u{a0}", "\u{202f}"] {
+        try await reviewParts(["label\t", "25 kg" + gap, "25°C\t", "check"],
+                              ["note\t", "25lb" + gap, "68°F\t", "accepted"],
+                              details: [[], .number, .number, []], separator: "")
+    }
+}

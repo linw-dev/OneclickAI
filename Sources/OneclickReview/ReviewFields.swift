@@ -483,6 +483,7 @@ enum ReviewFields {
         struct Readings {
             let start: Int, middle: Int, last: Int
             let left: Substring, gap: Substring, right: Substring
+            let preceding: Character?, following: Character?
             var slots: ClosedRange<Int> { start...last }
         }
         func readings(_ text: Substring, _ tokens: [Token]) -> Readings? {
@@ -498,13 +499,21 @@ enum ReviewFields {
             let head = text[..<first.lowerBound], tail = text[end...]
             guard head.last.map({ $0.isWhitespace || $0.isPunctuation }) != false,
                   tail.first.map({ $0.isWhitespace || $0.isPunctuation }) != false,
-                  !head.contains(where: delimiter), !tail.contains(where: delimiter),
+                  !head.dropLast().contains(where: delimiter), !tail.dropFirst().contains(where: delimiter),
                   ReviewDetails.inChange(head).isEmpty, ReviewDetails.inChange(tail).isEmpty else { return nil }
+            // A matching tab or line ending may bound this pair. Do not
+            // realign across additional rows or changes to the column layout.
+            func boundary(_ c: Character?) -> Character? {
+                guard let c, delimiter(c) else { return nil }
+                return c
+            }
             return Readings(start: i, middle: j, last: last, left: text[first.lowerBound..<left],
-                            gap: gap, right: text[second.lowerBound..<end])
+                            gap: gap, right: text[second.lowerBound..<end],
+                            preceding: boundary(head.last), following: boundary(tail.first))
         }
         guard let old = readings(a, before), let new = readings(b, after),
               before[old.start].id == before[old.middle].id || after[new.start].id == after[new.middle].id,
+              old.preceding == new.preceding, old.following == new.following,
               old.gap.utf8.elementsEqual(new.gap.utf8) else { return nil }
         var crossed = false
         for (i, j) in matches {
