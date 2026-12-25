@@ -355,9 +355,24 @@ struct DraftReviewSheet: View {
         !text.isEmpty && !WorkbenchText.equal(text, workbenchInput ?? input)
     }
 
+    // In Compare, keeping every original passage can still replace
+    // a different draft in the workbench. Name the destination.
+    var inputActionTitle: String {
+        workbenchInput?.isEmpty == false ? tr("替换工作台原文") : tr("用作原文")
+    }
+
+    func inputActionHelp(_ state: DraftReviewSession) -> String {
+        guard workbenchInput?.isEmpty == false else { return tr("用作原文 (⌥⌘↩)") }
+        if state.excluded.count == state.review.edits.count {
+            return tr("用对比原稿替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。")
+        }
+        return tr("用预览内容替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。")
+    }
+
     private func footer(_ state: DraftReviewSession) -> some View {
         let text = state.preview.text
         let copied = copyFeedback.confirmed == state.excluded
+        let inputTitle = inputActionTitle
         return HStack {
             Button(tr("关闭"), action: close).keyboardShortcut(.cancelAction)
             if let focus = state.focus {
@@ -380,13 +395,13 @@ struct DraftReviewSheet: View {
                 useAsInput(text)
             } label: {
                 HStack(spacing: 6) {
-                    Text(tr("用作原文"))
+                    Text(inputTitle)
                     Text(verbatim: "⌥⌘↩").foregroundStyle(.secondary)
                 }
             }
-            .accessibilityLabel(tr("用作原文"))
+            .accessibilityLabel(inputTitle)
             .keyboardShortcut(.return, modifiers: [.option, .command])
-            .help(tr("用作原文 (⌥⌘↩)"))
+            .help(inputActionHelp(state))
             .disabled(!canUseAsInput(text))
             Button {
                 guard isCurrent(), let session, !session.preview.text.isEmpty else { return }

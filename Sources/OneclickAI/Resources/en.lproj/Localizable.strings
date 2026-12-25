@@ -895,6 +895,9 @@
 "聚焦原稿 (⌥⌘←)" = "Focus original (⌥⌘←)";
 "聚焦修订稿 (⌥⌘→)" = "Focus revision (⌥⌘→)";
 "用作原文 (⌥⌘↩)" = "Use as input (⌥⌘↩)";
+"替换工作台原文" = "Replace workbench input";
+"用对比原稿替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。" = "Replace the workbench input with the original draft (⌥⌘↩). Press ⌥⌘Z to undo.";
+"用预览内容替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。" = "Replace the workbench input with the preview (⌥⌘↩). Press ⌥⌘Z to undo.";
 "在右侧文本中定位，不改变勾选状态。" = "Show this edit in the reviewed text without changing your choice.";
 "第 %lld 处改动，共 %lld 处" = "Edit %lld of %lld";
 "上一处改动" = "Previous edit";

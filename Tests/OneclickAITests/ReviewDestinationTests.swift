@@ -14,6 +14,27 @@ import Testing
 }
 
 @MainActor
+@Test func compareNamesTheExistingDraftEvenWhenNoChangesAreAccepted() async throws {
+    let old = "Call at 9:00", new = "Call at 13:30"
+    let comparison = try await DraftReview.compare(old, new)
+    var state = DraftReviewSession(try #require(comparison))
+    let sheet = DraftReviewSheet(input: old, result: new, monospaced: false, workbenchInput: "In progress") { _ in }
+    #expect(sheet.inputActionTitle == tr("替换工作台原文"))
+    let preview = tr("用预览内容替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。")
+    #expect(sheet.inputActionHelp(state) == preview)
+    state.keepMarked()
+    #expect(sheet.canUseAsInput(state.preview.text))
+    #expect(sheet.inputActionHelp(state) == tr("用对比原稿替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。"))
+    state.undo()
+    #expect(sheet.inputActionHelp(state) == preview)
+    for input in [nil, ""] as [String?] {
+        let empty = DraftReviewSheet(input: old, result: new, monospaced: false, workbenchInput: input) { _ in }
+        #expect(empty.inputActionTitle == tr("用作原文"))
+        #expect(empty.inputActionHelp(state) == tr("用作原文 (⌥⌘↩)"))
+    }
+}
+
+@MainActor
 @Test func reviewingTheCurrentInputDoesNotResetThePreviousDraft() {
     let model = WorkbenchModel()
     defer { model.stop() }
