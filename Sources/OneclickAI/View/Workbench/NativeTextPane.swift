@@ -227,9 +227,12 @@ struct NativeTextPane: NSViewRepresentable {
     }
 
     static func makeScrollView() -> NSScrollView {
+        makeScrollView(NSScrollView(frame: .zero))
+    }
+
+    static func makeScrollView<S: NSScrollView>(_ scroll: S) -> S {
         // This pane needs NSLayoutManager. Starting with TextKit 1 avoids
         // a deferred switch that can discard the first marked text.
-        let scroll = NSScrollView(frame: .zero)
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true

@@ -77,6 +77,10 @@ struct ReviewTextPane: NSViewRepresentable {
         func requestReveal(_ range: NSRange?, offset: Int, in view: NSTextView, isReference: Bool) {
             marker.removeFromSuperview()
             marker.isReference = isReference
+            if let scroll = view.enclosingScrollView as? ReviewScroll {
+                scroll.pendingReveal = range.map { ($0, offset) }
+                return
+            }
             guard let range, let preview else { return }
             let awaitingWidth = view.bounds.width == 0
             ReviewTextPane.whenAttached(view) { [weak self, weak preview, reveal] view, _ in
@@ -92,7 +96,7 @@ struct ReviewTextPane: NSViewRepresentable {
             }
         }
 
-        private func show(_ range: NSRange, offset: Int, in view: NSTextView) {
+        fileprivate func show(_ range: NSRange, offset: Int, in view: NSTextView) {
             marker.removeFromSuperview()
             guard let window = view.window else { return }
             let start = NSRange(location: range.location + min(offset, range.length), length: 0)
@@ -158,11 +162,59 @@ struct ReviewTextPane: NSViewRepresentable {
         }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSScrollView { NativeTextPane.makeScrollView() }
+    // TextKit can invalidate the preceding paragraph if it receives temporary
+    // attributes before its text container has a usable width.
+    final class ReviewScroll: NSScrollView {
+        fileprivate var pending: ReviewTextPane?
+        fileprivate var pendingReveal: (range: NSRange, offset: Int)?
+        fileprivate weak var coordinator: Coordinator?
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        apply(to: scroll, coordinator: context.coordinator)
+        private func renderIfReady() {
+            guard pending != nil || pendingReveal != nil, let coordinator,
+                  let field = documentView as? NSTextView, let container = field.textContainer,
+                  container.size.width > 2 * container.lineFragmentPadding else { return }
+            if let pending {
+                self.pending = nil
+                pending.apply(to: self, coordinator: coordinator)
+            }
+            // A detached host can already read the preview. Only scrolling
+            // and placement of the gap marker need a window.
+            if let pendingReveal, field.window != nil, contentView.bounds.height > 0 {
+                self.pendingReveal = nil
+                coordinator.show(pendingReveal.range, offset: pendingReveal.offset, in: field)
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil, pending != nil || pendingReveal != nil { needsLayout = true }
+        }
+
+        override func layout() {
+            super.layout()
+            renderIfReady()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> ReviewScroll {
+        let scroll = NativeTextPane.makeScrollView(ReviewScroll(frame: .zero))
+        NativeTextPane(text: "", monospaced: monospaced, label: label, pointSize: 14).apply(to: scroll)
+        return scroll
+    }
+
+    func updateNSView(_ scroll: ReviewScroll, context: Context) {
+        scroll.coordinator = context.coordinator
+        scroll.pending = self
+        // SwiftUI can deliver a new focus and size in the same update.
+        // Resolve geometry after the scroll view has tiled its clip view.
+        scroll.needsLayout = true
+    }
+
+    static func dismantleNSView(_ scroll: ReviewScroll, coordinator: Coordinator) {
+        scroll.pending = nil
+        scroll.pendingReveal = nil
+        scroll.coordinator = nil
     }
 
     /// A choice can change just a few letters in a long draft. Keep the rest

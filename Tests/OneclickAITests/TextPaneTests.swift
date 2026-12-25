@@ -1,6 +1,7 @@
 import AppKit
 import OneclickCore
 import OneclickReview
+import SwiftUI
 import Testing
 @testable import OneclickAI
 
@@ -447,6 +448,69 @@ func initialReviewLayoutKeepsTheTopInset(reference: Bool, initialShift: Int) asy
                    isReference: reference).apply(to: scroll, coordinator: coordinator)
     await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
     #expect(view.visibleRect.minY == margin)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func aMeasuredReviewShowsTheLatestGapOnItsFirstFrame(reference: Bool) async throws {
+    let middle = String(repeating: "Keep the project schedule and confirm the route 👩🏽‍💻 here.\n", count: 60)
+    let result = try await DraftReview.compare("Before.\n" + middle + "End REMOVE", "After.\n" + middle + "End")
+    var session = DraftReviewSession(try #require(result))
+    try #require(session.preview.ranges.count == 2 && session.preview.ranges[1].length == 0)
+    var area = NSSize(width: 635, height: 406)
+    func pane() -> some View {
+        ReviewTextPane(preview: session.preview, excluded: reference ? Set(session.review.edits.indices) : [],
+                       focus: session.focus, reveal: session.reveal, monospaced: false,
+                       sessionID: reference ? nil : session.id, isReference: reference)
+            .frame(width: area.width, height: area.height)
+    }
+    func field(in node: NSView) -> NSTextView? {
+        if let view = node as? NSTextView { return view }
+        for child in node.subviews {
+            if let view = field(in: child) { return view }
+        }
+        return nil
+    }
+    let host = NSHostingView(rootView: pane())
+    host.sizingOptions = []
+    host.frame = NSRect(x: 0, y: 0, width: 680, height: 448)
+    host.layoutSubtreeIfNeeded()
+    let view = try #require(field(in: host))
+    #expect(view.window == nil && view.isSelectable && !view.isEditable)
+    #expect(view.string.utf8.elementsEqual(session.preview.text.utf8))
+    for index in [1, 0, 1] {
+        session.select(index)
+        host.rootView = pane()
+        host.layoutSubtreeIfNeeded()
+    }
+    try #require(field(in: host) === view)
+    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let marker = try #require(view.subviews.first {
+        reference ? $0.frame.size == NSSize(width: 8, height: 4) : $0.frame.width == 2 && $0.frame.height > 0
+    })
+    #expect(!window.isVisible && view.visibleRect.minY > 0 && view.visibleRect.intersects(marker.frame))
+
+    // A late reveal from before the first frame must not take the reader back.
+    view.scroll(.zero)
+    host.rootView = pane()
+    host.layoutSubtreeIfNeeded()
+    await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
+    #expect(view.visibleRect.minY == 0)
+
+    // SwiftUI may send the new focus before resizing the pane.
+    area = NSSize(width: 246, height: 133)
+    session.select(1)
+    host.rootView = pane()
+    host.layoutSubtreeIfNeeded()
+    #expect(view.enclosingScrollView?.bounds.size == area)
+    #expect(marker.superview === view && view.visibleRect.intersects(marker.frame))
+    let gap = view.firstRect(forCharacterRange: session.preview.ranges[1], actualRange: nil)
+    let expected = view.convert(window.convertFromScreen(gap), from: nil)
+    #expect(expected.insetBy(dx: -1, dy: 0).intersects(marker.frame))
 }
 
 @MainActor
