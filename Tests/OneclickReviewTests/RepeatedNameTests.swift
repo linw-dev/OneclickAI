@@ -36,7 +36,8 @@ import Testing
         let review = try #require(value)
         #expect(review.edits.map(\.original) == [a.prefix(3), a.suffix(3)])
         #expect(review.edits.map(\.proposed) == [b.prefix(3), b.suffix(3)])
-        #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual((b.prefix(3) + middle + a.suffix(3)).utf8))
+        let mixed = String(b.prefix(3)) + middle + String(a.suffix(3))
+        #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual(mixed.utf8))
     }
 }
 
