@@ -77,6 +77,47 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     #expect(review.preview(rejecting: [0]).text == "上午八点半，请带伞。")
 }
 
+@Test func writtenClocksKeepMinutesAndQuartersWithTheHour() async throws {
+    for (old, new, tail) in [
+        ("上午八点二十分", "下午两点五十分", "开门。"),
+        ("上午九点零五分", "下午三点十分", "发车。"),
+        ("上午十点一刻", "下午三点三刻", "入场。"),
+        ("清晨五點鐘", "晚上九點鐘", "在门厅。"),
+        ("上午十一点五十九分", "中午十二点", "。"),
+        ("上午十点五分", "上午十点二十分", "上课。"),
+        ("下午三点半", "下午三点三十分", "（15:30）"),
+        ("上午八点", "下午两点", "（周六）")
+    ] {
+        try await checkLabel(old, new, lead: "👩🏽‍💻 Cafe\u{301}\r\n12/25 ", tail: tail)
+    }
+}
+
+@Test func writtenAndNumericVersionsOfOneTimeStayTogether() async throws {
+    for (old, new) in [
+        ("上午八点一刻（08:15）", "下午三点三刻（15:45）"),
+        ("上午八点二十分（08:20）", "下午三点三十分（15:30）"),
+        ("上午八点钟 (08:00)", "下午两点钟 (14:00)")
+    ] {
+        let value = try await DraftReview.compare(old + "，带书。", new + "，带伞。")
+        let review = try #require(value)
+        try #require(review.edits.map(\.details) == [.number, []], "\(old) → \(new)")
+        #expect(review.preview(rejecting: [0]).text == old + "，带伞。")
+        #expect(review.preview(rejecting: [1]).text == new + "，带书。")
+    }
+}
+
+@Test func writtenClocksAvoidIncompleteMinutesAndCompoundWords() async throws {
+    for suffix in [
+        "八点六十分。", "八点二十零分。", "八点十十分。", "八点五十", "十三点五分。",
+        "十点一刻钟", "三点一刻度", "三点钟表", "八点五分钟", "九点十分数",
+        "五点二十分之一", "九点三十分.csv", "六点入场券", "八点开门红", "十一点二十\n分。"
+    ] {
+        let value = try await DraftReview.compare("上午" + suffix, "下午" + suffix)
+        let review = try #require(value)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(suffix)")
+    }
+}
+
 @Test func nearbyHanWordsAndPathsAreNotWrittenClocks() async throws {
     for suffix in ["八点心", "两点击", "一点点", "十点半径", "三点整理", "十二点菜",
                    "一二点", "十三点", "三点.txt", "三点/笔记", "九点@name.test", "三\n点整"] {

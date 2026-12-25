@@ -31,27 +31,6 @@ extension ReviewDetails {
         }
     }
 
-    /// A written hour next to the same information in digits, as in
-    /// “下午三点半（15:30）”. Keep both representations in one decision.
-    private static func writtenHour(before digits: Substring, endingAt end: String.Index) -> String.Index? {
-        let head = dropTrailingSpace(digits.base[..<digits.startIndex])
-        guard let open = head.last, open == "（" || open == "(",
-              digits[end...].first == (open == "（" ? "）" : ")") else { return nil }
-        let label = dropTrailingSpace(withoutLast(head)).suffix(11)
-        guard let point = label.lastIndex(where: { "点點时時".contains($0) }) else { return nil }
-        func numeral(_ c: Character) -> Bool { "一二三四五六七八九十两兩零〇".contains(c) }
-        let minutes = label[label.index(after: point)...]
-        if !minutes.isEmpty && minutes != "半" && minutes != "整" {
-            guard minutes.last == "分", (2...4).contains(minutes.count),
-                  withoutLast(minutes).allSatisfy(numeral) else { return nil }
-        }
-        let prefix = label[..<point]
-        let start = prefix.lastIndex { !numeral($0) }.map { prefix.index(after: $0) } ?? prefix.startIndex
-        guard (1...3).contains(prefix[start...].count) else { return nil }
-        let period = prefix[..<start].suffix(2)
-        return isChinesePeriod(period) ? period.startIndex : start
-    }
-
     /// Find the preceding standalone clock, excluding identifiers like Ticket9:30.
     private static func clockBefore(_ head: Substring) -> String.Index? {
         let time = dropTrailingSpace(head).suffix(9)
