@@ -85,14 +85,17 @@ struct ReviewTextPane: NSViewRepresentable {
             let awaitingWidth = view.bounds.width == 0
             ReviewTextPane.whenAttached(view) { [weak self, weak preview, reveal] view, _ in
                 guard let self, let preview, self.preview === preview, self.reveal == reveal else { return }
-                // TextKit may scroll past the top inset while sizing a new
-                // highlighted pane. Start both columns at the same margin.
-                if awaitingWidth, view.visibleRect.minY > 0,
-                   view.visibleRect.minY <= view.textContainerInset.height,
-                   view.selectedRanges.count == 1, view.selectedRange() == NSRange() {
-                    view.scroll(.zero)
-                }
+                if awaitingWidth { self.alignTopInset(in: view) }
                 self.show(range, offset: offset, in: view)
+            }
+        }
+
+        // TextKit can consume part or all of the top margin when lines
+        // reflow. Only correct it if the reader was already at the top.
+        fileprivate func alignTopInset(in view: NSTextView) {
+            if view.visibleRect.minY > 0, view.visibleRect.minY <= view.textContainerInset.height,
+               view.selectedRanges.count == 1, view.selectedRange() == NSRange() {
+                view.scroll(.zero)
             }
         }
 
@@ -104,13 +107,48 @@ struct ReviewTextPane: NSViewRepresentable {
             // Accepted deletions and declined insertions have no glyph to
             // underline. Mark the boundary without inserting text.
             guard range.length == 0 else { return }
+            positionMarker(at: start, in: view, window: window)
+            view.addSubview(marker)
+        }
+
+        fileprivate var visibleGap: NSRange? {
+            guard !marker.isHidden, let view = marker.superview,
+                  view.visibleRect.intersects(marker.frame) else { return nil }
+            return focusedRange
+        }
+
+        // With non-contiguous layout even a normal scroll can change the
+        // estimated height of earlier lines. Follow the visible text only.
+        fileprivate func updateMarker() {
+            guard let view = marker.superview as? NSTextView, let window = view.window,
+                  let range = focusedRange, range.length == 0, let manager = view.layoutManager,
+                  let container = view.textContainer else { return }
+            let origin = view.textContainerOrigin
+            let area = view.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+            guard !area.isEmpty, container.size.width > 2 * container.lineFragmentPadding else { return }
+            let glyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: area, in: container)
+            guard glyphs.location != NSNotFound, glyphs.length > 0 || view.textStorage?.length == 0 else {
+                marker.isHidden = true
+                return
+            }
+            let visible = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            guard range.location >= visible.location, range.location <= NSMaxRange(visible) else {
+                marker.isHidden = true
+                return
+            }
+            positionMarker(at: range, in: view, window: window)
+        }
+
+        private func positionMarker(at start: NSRange, in view: NSTextView, window: NSWindow) {
             let rect = view.firstRect(forCharacterRange: start, actualRange: nil)
+            // An insertion just outside the visible text can return .zero.
+            guard rect.height > 0 else { marker.isHidden = true; return }
+            marker.isHidden = false
             let local = view.convert(window.convertFromScreen(rect), from: nil)
             // The adjacent final editor already has a live insertion point.
             marker.frame = marker.isReference
                 ? NSRect(x: local.minX - 4, y: local.maxY - 3, width: 8, height: 4)
                 : NSRect(x: local.minX - 1, y: local.minY, width: 2, height: local.height)
-            view.addSubview(marker)
         }
     }
 
@@ -169,13 +207,22 @@ struct ReviewTextPane: NSViewRepresentable {
         fileprivate var pendingReveal: (range: NSRange, offset: Int)?
         fileprivate weak var coordinator: Coordinator?
 
+        private var updating = false
+        private var preserveTop = false
+
         private func renderIfReady() {
-            guard pending != nil || pendingReveal != nil, let coordinator,
+            guard !updating, pending != nil || pendingReveal != nil || preserveTop, let coordinator,
                   let field = documentView as? NSTextView, let container = field.textContainer,
                   container.size.width > 2 * container.lineFragmentPadding else { return }
+            updating = true
+            defer { updating = false }
             if let pending {
                 self.pending = nil
                 pending.apply(to: self, coordinator: coordinator)
+            }
+            if preserveTop {
+                preserveTop = false
+                coordinator.alignTopInset(in: field)
             }
             // A detached host can already read the preview. Only scrolling
             // and placement of the gap marker need a window.
@@ -183,6 +230,28 @@ struct ReviewTextPane: NSViewRepresentable {
                 self.pendingReveal = nil
                 coordinator.show(pendingReveal.range, offset: pendingReveal.offset, in: field)
             }
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            // A gap is a view, so it cannot follow a reflow by itself.
+            // Keep it in view only if the reader was still looking at it.
+            if newSize != frame.size, pendingReveal == nil, let coordinator {
+                if let gap = coordinator.visibleGap {
+                    pendingReveal = (gap, 0)
+                } else if !contentView.bounds.isEmpty, contentView.bounds.minY == 0 {
+                    preserveTop = true
+                }
+            }
+            super.setFrameSize(newSize)
+        }
+
+        override func reflectScrolledClipView(_ clipView: NSClipView) {
+            super.reflectScrolledClipView(clipView)
+            // Storage changes and placement can reflect the same clip again.
+            guard !updating, pending == nil, pendingReveal == nil, let coordinator else { return }
+            updating = true
+            defer { updating = false }
+            coordinator.updateMarker()
         }
 
         override func viewDidMoveToWindow() {

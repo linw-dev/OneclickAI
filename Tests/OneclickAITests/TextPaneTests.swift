@@ -507,10 +507,31 @@ func aMeasuredReviewShowsTheLatestGapOnItsFirstFrame(reference: Bool) async thro
     host.rootView = pane()
     host.layoutSubtreeIfNeeded()
     #expect(view.enclosingScrollView?.bounds.size == area)
-    #expect(marker.superview === view && view.visibleRect.intersects(marker.frame))
-    let gap = view.firstRect(forCharacterRange: session.preview.ranges[1], actualRange: nil)
-    let expected = view.convert(window.convertFromScreen(gap), from: nil)
-    #expect(expected.insetBy(dx: -1, dy: 0).intersects(marker.frame))
+    let gap = session.preview.ranges[1]
+    func markerFollowsTheGap() -> Bool {
+        guard marker.superview === view, !marker.isHidden, view.visibleRect.intersects(marker.frame) else { return false }
+        let rect = view.firstRect(forCharacterRange: gap, actualRange: nil)
+        let expected = view.convert(window.convertFromScreen(rect), from: nil)
+        return expected.insetBy(dx: -1, dy: 0).intersects(marker.frame)
+    }
+    #expect(markerFollowsTheGap())
+
+    // Keep a visible marker in place when text wraps at the new width.
+    area = NSSize(width: 594, height: 260)
+    host.rootView = pane()
+    host.layoutSubtreeIfNeeded()
+    #expect(markerFollowsTheGap())
+
+    // Once a reader has scrolled away, leave the viewport alone. The text
+    // can reflow again before they manually return to the same gap.
+    view.scroll(.zero)
+    area = NSSize(width: 283, height: 176)
+    host.rootView = pane()
+    host.layoutSubtreeIfNeeded()
+    #expect(view.visibleRect.minY == 0)
+    view.scrollRangeToVisible(gap)
+    host.layoutSubtreeIfNeeded()
+    #expect(markerFollowsTheGap())
 }
 
 @MainActor
