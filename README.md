@@ -175,15 +175,15 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 | Local operation | v1.3.0 (ms) | v1.3.1 (ms) | Old / new |
 | --- | ---: | ---: | ---: |
-| Import a short JSON draft with a font change, through first-character layout | 112.829 | 0.539 | 209.35× |
-| Same drafts, font unchanged | 0.582 | 0.538 | 1.08× |
-| Import another long draft of equal length with a font change | 226.103 | 112.228 | 2.01× |
-| Compare and preview two time changes around 1,200 bilingual notes | 3.477 | 0.025 | 136.21× |
-| Compare a time, a price and a link spread over 62,035 bytes | 4.171 | 0.030 | 141.06× |
-| Compare the same changes in a 142-byte note | 0.0081 | 0.0125 | 0.64× |
-| Clean spacing in 1,480,000 bytes of already clean Chinese text | 3.521 | 0.840 | 4.19× |
+| Import a short JSON draft with a font change, through first-character layout | 112.716 | 0.560 | 201.38× |
+| Same drafts, font unchanged | 0.536 | 0.513 | 1.05× |
+| Import another long draft of equal length with a font change | 225.673 | 112.917 | 2.00× |
+| Compare and preview two time changes around 1,200 bilingual notes | 3.345 | 0.025 | 134.94× |
+| Compare a time, a price and a link spread over 62,035 bytes | 4.086 | 0.028 | 144.00× |
+| Compare the same changes in a 142-byte note | 0.0081 | 0.0130 | 0.62× |
+| Clean spacing in 1,480,000 bytes of already clean Chinese text | 3.464 | 0.834 | 4.11× |
 
-The first three rows time a hidden editor from import through layout of the first character. The long drafts have 66,012 UTF-16 code units each and the short JSON has 14. Each ratio compares two medians of 18 samples. The other rows use five rounds of 21 samples and report median times and median paired ratios. The short note took about 4 µs longer.
+The first three rows time a hidden editor from import through layout of the first character. The long drafts have 66,012 UTF-16 code units each and the short JSON has 14. Each ratio compares two medians of 18 samples. The other rows use five rounds of 21 samples and report median times and median paired ratios. The short note took about 5 µs longer.
 
 Measured on one Mac. Timings exclude window drawing, network latency and model generation. [Reproduce these measurements and see the slower cases](docs/PERFORMANCE.md)
 

@@ -125,19 +125,19 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 
 - `compare` returns `nil` above 128 KiB of UTF-8 per draft. Identical bytes give a review with no edits. Cancellation throws `CancellationError`.
 - Pass IDs from this comparison to `preview(rejecting:)` to keep the original for those **whole edits**. It accepts the rest. Up to 256 changes are selectable. A `grouped` review combines some changes to bound the work.
-- `.number` can flag a change to a value even if the digits match, such as `9 AM` → `9 PM` or `20°C` → `20°F`. `.link` looks for HTTP(S) addresses. Links are never opened. Both flags are hints. The rules can also recognize some written times such as `上午八点`. Check unmarked text and look for missing or repeated items after a reorder.
+- `.number` can flag a change to a value even if the digits match, such as `9 AM` → `9 PM` or `20°C` → `20°F`. `.link` looks for HTTP(S) addresses. Links are never opened. Both flags are hints. The rules can also recognize some written times such as `上午八点二十分`. Check unmarked text and look for missing or repeated items after a reorder.
 - Each edit has a one-based original line. Use `preview.ranges[edit.id]` for its UTF-16 range in that **preview**. Empty ranges mark an insertion point. Recompute ranges after changing a decision. For Swift slicing, `import Foundation` and convert with `Range(preview.ranges[edit.id], in: preview.text)`.
 
 **读取审阅结果**
 
 - `OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动。取消会抛出 `CancellationError`。
 - 传给 `preview(rejecting:)` 的 ID 仅对本轮有效。该方法保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。
-- `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。部分带时段的汉字时刻如“上午八点”也能识别。HTTP(S) 标记 `.link` 不会打开链接。两类提示都可能漏标，调序后还要核对成稿中是否有遗漏或重复。
+- `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。带时段的汉字时刻如“上午八点二十分”也可能得到提示。HTTP(S) 标记 `.link` 不会打开链接。两类提示都可能漏标，调序后还要核对成稿中是否有遗漏或重复。
 - 行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
 
-**Review the whole sentence.** A flagged edit can include part of a neighboring word when there is no space before a number. Show the preview before applying a bulk choice. In a table, a choice may also cover an adjacent cell.
+**Review the whole sentence.** A flagged edit can include part of a neighboring word when there is no space before a number. A shared character can also split one word into two choices. For `服务台` → `会务组`, accepting just the first change gives `会务台`. In a table, a choice may cover an adjacent cell. Show the final text and offer a way to correct it before applying changes.
 
-**请核对整句。** 例如从“目标均速16 km/h”改为“建议速度5 m/s”时，批量保留带标记的原文会得到“建议速16 km/h”，少了一个“度”。数字紧邻中文时，一处改动可能包含相邻词语的一部分。表格中还可能带上相邻列。批量应用前，请展示成稿并允许用户手动修正。
+**请核对整句。** 例如从“目标均速16 km/h”改为“建议速度5 m/s”时，批量保留带标记的原文会得到“建议速16 km/h”，少了一个“度”。反过来，“服务台”改成“会务组”时，两个词共有的“务”字会把改动分成两处，只采用第一处便是“会务台”。表格中一处改动还可能带上相邻列。批量应用前，请展示成稿并允许用户手动修正。
 
 ### Format and locate JSON errors · 格式化并定位 JSON 错误
 

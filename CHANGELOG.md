@@ -8,7 +8,7 @@
 
 ### Reviewing drafts · 草稿审阅
 
-- Review more dates, time zones, prices, billing units, dimensions and room numbers together. Catch some unit and day-period changes even when the digits stay the same. 数值与单位尽量一起保留，支持“上午八点”等带时段的汉字时刻。
+- Review more dates, time zones, prices, billing units, dimensions and room numbers together. Catch some unit and day-period changes even when the digits stay the same. 数值与单位尽量一起保留，支持“上午八点二十分”“下午三点一刻”等写法。前面的日期或编号也有变化时，可以分别保留日期和时刻。
 - Flag weight changes such as `2.5 公斤荔枝` → `2.5 磅荔枝`. Preserve ascending `HH:mm` labels in short schedules when three or more distinct plain-text tasks rotate. 重量单位紧邻商品名时也能提示部分变更。简短日程中，纯文字任务调序时尽量保留行首时刻。
 - Keep neighboring wording separate from HTTP(S) links in more cases. Group short, exact sentence rotations and skip redundant choices for unchanged numbers. 改善网址与相邻措辞的分组，减少调序时的拆分，消除部分重复数字选项。
 - The flag menu shows the total. Its bulk action shows the remaining count after a partial decision. **Reject all** keeps the entire original. 标记数固定，批量操作提示剩余数量。**保留全部原文**会取消勾选所有改动。
@@ -19,7 +19,7 @@ Flags can miss changes. Keeping an edit can restore adjacent words or table cell
 
 ### Local performance and tools · 本机性能与工具
 
-- Skip long matching passages between isolated substitutions and avoid restyling a large outgoing draft during a font switch. In the short JSON replacement test the time through first-character layout fell from 112.829 ms to 0.539 ms. The same drafts took under 1 ms in both versions when the font stayed the same. [Timings, slower cases and raw data](docs/PERFORMANCE.md) · 长稿首尾各改一处时间，对比并生成预览从 3.477 毫秒降到 0.025 毫秒。142 字节的短稿对比多用约 4 微秒。
+- Skip long matching passages between isolated substitutions and avoid restyling a large outgoing draft during a font switch. In the short JSON replacement test the time through first-character layout fell from 112.716 ms to 0.560 ms. The same drafts took under 1 ms in both versions when the font stayed the same. [Timings, slower cases and raw data](docs/PERFORMANCE.md) · 长稿首尾各改一处时间，对比并生成预览从 3.345 毫秒降到 0.025 毫秒。142 字节的短稿对比多用约 5 微秒。
 - Reuse already clean text when cleaning spaces and speed up bilingual line joining. [Run the benchmarks](docs/PERFORMANCE.md#reproduce--复现) against a local copy of either previous release. 整理空格时复用已规范的输入，优化中英文断行修复，可用本地 Git 历史复测。
 - [SwiftPM clients](docs/CLI.md) can update either library independently of the app. Verify an existing release ZIP without rebuilding it. [The browser demo](Demo/README.md) now links directly to each example, with independent choices per language. 两个库可单独接入。新版支持直接复核已下载的版本包，四组双语示例各自保留选择和撤销记录。
 

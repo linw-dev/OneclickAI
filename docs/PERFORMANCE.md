@@ -1,8 +1,8 @@
 # Performance · 性能实测
 
-**What changed in v1.3.1?** When importing a short JSON draft required a font switch, the editor reached first-character layout in **0.539 ms**, down from **112.829 ms**. With the font unchanged, the times were **0.582 and 0.538 ms**. Replacing the long draft with another just as long still took **112 ms**.
+**What changed in v1.3.1?** When importing a short JSON draft required a font switch, the editor reached first-character layout in **0.560 ms**, down from **112.716 ms**. With the font unchanged, the times were **0.536 and 0.513 ms**. Replacing the long draft with another just as long still took **113 ms**.
 
-**v1.3.1 的收益取决于稿件。** 在 1,200 条中英记录首尾各改一次时间，对比并生成预览的五轮配对耗时比为 **136.21 倍**。只改开头时多用约 **1 微秒**。下表分别计量原生编辑器和离线算法，整窗绘制、跨应用操作、网络与模型耗时另计。
+**v1.3.1 的收益取决于稿件。** 在 1,200 条中英记录首尾各改一次时间，对比并生成预览的五轮配对耗时比为 **134.94 倍**。只改开头时多用约 **1 微秒**。下表分别计量原生编辑器和离线算法，整窗绘制、跨应用操作、网络与模型耗时另计。
 
 [108 editor samples](draft-import-v1.3.1.csv) · [37 metrics × 5 rounds vs v1.3.0](benchmarks-v1.3.1.csv) · [同轮数对照 v1.2.0](benchmarks-v1.3.1-vs-1.2.0.csv)
 
@@ -10,9 +10,9 @@
 
 | Import into JSON mode | New UTF-16 units | v1.3.0 p50 (ms) | v1.3.1 p50 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: |
-| Change font, short replacement | 14 | 112.829 | 0.539 | 209.35× |
-| Same font, short replacement | 14 | 0.582 | 0.538 | 1.08× |
-| Change font, equal length | 66,012 | 226.103 | 112.228 | 2.01× |
+| Change font, short replacement | 14 | 112.716 | 0.560 | 201.38× |
+| Same font, short replacement | 14 | 0.536 | 0.513 | 1.05× |
+| Change font, equal length | 66,012 | 225.673 | 112.917 | 2.00× |
 
 The old draft is a single JSON line with Latin text, Chinese and emoji. We select a word past its midpoint and scroll it into view. A large font-changing replacement used to restyle the outgoing text. [NativeTextPane](../Sources/OneclickAI/View/Workbench/NativeTextPane.swift) now applies the font to incoming text when replacing an editable draft of at least 32 KiB outside input method composition.
 
@@ -28,40 +28,40 @@ The [runner](../Scripts/benchmark_draft.py) builds both revisions in Release wit
 
 | Operation | Bytes | v1.3.0 p50 (ms) | v1.3.1 p50 (ms) | New p95 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Time before the notes | 57,196 | 0.0031 | 0.0043 | 0.0045 | 0.74× |
-| Time in the middle | 57,196 | 0.0176 | 0.0104 | 0.0108 | 1.70× |
-| Time after the notes | 57,196 | 0.0323 | 0.0169 | 0.0178 | 1.87× |
-| Time before and after the notes | 57,223 | 3.4770 | 0.0253 | 0.0263 | 136.21× |
+| Time before the notes | 57,196 | 0.0030 | 0.0042 | 0.0047 | 0.72× |
+| Time in the middle | 57,196 | 0.0169 | 0.0101 | 0.0104 | 1.67× |
+| Time after the notes | 57,196 | 0.0310 | 0.0166 | 0.0177 | 1.87× |
+| Time before and after the notes | 57,223 | 3.3453 | 0.0250 | 0.0301 | 134.94× |
 
 **Comparison alone.** Changing the time, budget and link gives three choices in both versions. Putting 500 unchanged rows between each pair of changes makes it possible to skip most of the document. Repeating the names near their edits makes the alignment ambiguous and takes the slower path.
 
 | Operation | Bytes | v1.3.0 p50 (ms) | v1.3.1 p50 (ms) | New p95 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Time, budget and link together | 142 | 0.0081 | 0.0125 | 0.0153 | 0.64× |
-| Same changes with 1,000 rows in between | 62,035 | 4.1713 | 0.0298 | 0.0352 | 141.06× |
-| Names with nearby repetitions | 61,978 | 4.1807 | 4.1948 | 4.2953 | 1.00× |
-| 256 scattered substitutions | 129,280 | 2.3610 | 2.4058 | 2.4478 | 0.98× |
-| Two substitutions around 40,000 identical Han characters | 120,006 | 4.2907 | 0.0498 | 0.0525 | 86.17× |
-| Short sentence | 25 | 0.0026 | 0.0032 | 0.0043 | 0.82× |
+| Time, budget and link together | 142 | 0.0081 | 0.0130 | 0.0157 | 0.62× |
+| Same changes with 1,000 rows in between | 62,035 | 4.0859 | 0.0283 | 0.0319 | 144.00× |
+| Names with nearby repetitions | 61,978 | 4.0805 | 4.1041 | 4.2464 | 1.00× |
+| 256 scattered substitutions | 129,280 | 2.3163 | 2.3979 | 2.4619 | 0.97× |
+| Two substitutions around 40,000 identical Han characters | 120,006 | 4.1720 | 0.0483 | 0.0540 | 85.64× |
+| Short sentence | 25 | 0.0024 | 0.0034 | 0.0050 | 0.73× |
 
 [ReviewRegion](../Sources/OneclickReview/ReviewRegion.swift) looks for two to eight distant changes when at least 4 KiB remain on both sides after matching edges. [DraftReview](../Sources/OneclickReview/DraftReview.swift) checks token boundaries, nearby matches and shared whitespace. When those checks fail it runs the usual alignment. Dense edits can still be grouped. The limits are 128 KiB per side and 256 choices.
 
-第一张表含比较、提议稿和 UTF-16 高亮选区，第二张表只计比较。长稿中的少量独立替换可以跳过连续的相同内容。名字在附近重复、改动很密或边界难以确认时，要做更完整的比较。数值和链接的分组更细致，但 142 字节的短稿多用了约 4 微秒。仍要核对整组文字和调序后的成稿。
+第一张表含比较、提议稿和 UTF-16 高亮选区，第二张表只计比较。长稿中的少量独立替换可以跳过连续的相同内容。名字在附近重复、改动很密或边界难以确认时，要做更完整的比较。数值和链接的分组更细致，但 142 字节的短稿多用了约 5 微秒。仍要核对整组文字和调序后的成稿。
 
 ## Offline tools · 本地工具
 
 | Operation | Bytes | v1.3.0 p50 (ms) | v1.3.1 p50 (ms) | New p95 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Clean spacing, already clean Chinese | 1,480,000 | 3.5211 | 0.8401 | 0.8699 | 4.19× |
-| Clean spacing and deduplicate | 1,360,000 | 6.8901 | 5.1335 | 5.2438 | 1.35× |
-| Join wrapped Chinese lines | 1,500,000 | 5.9366 | 3.9050 | 3.9963 | 1.51× |
-| Join wrapped bilingual text | 2,120,000 | 8.8534 | 6.8323 | 6.9868 | 1.29× |
-| Deduplicate 500,000 distinct lines | 4,000,000 | 29.8883 | 29.2891 | 30.1850 | 1.02× |
-| Deduplicate 500,000 lines with 1,000 distinct values | 4,000,000 | 13.0200 | 12.3773 | 12.6222 | 1.05× |
-| Diagnose a trailing JSON comma and locate it | 1,600,005 | 3.4599 | 3.6118 | 3.6815 | 0.97× |
-| Diagnose and locate a JSON error in mixed scripts | 990,006 | 1.2430 | 1.2307 | 1.2735 | 0.99× |
+| Clean spacing, already clean Chinese | 1,480,000 | 3.4643 | 0.8344 | 0.8792 | 4.11× |
+| Clean spacing and deduplicate | 1,360,000 | 6.7024 | 4.9676 | 5.0692 | 1.36× |
+| Join wrapped Chinese lines | 1,500,000 | 5.8625 | 3.8835 | 3.9636 | 1.48× |
+| Join wrapped bilingual text | 2,120,000 | 8.9041 | 6.7417 | 6.9372 | 1.30× |
+| Deduplicate 500,000 distinct lines | 4,000,000 | 29.4679 | 28.9880 | 29.8491 | 1.02× |
+| Deduplicate 500,000 lines with 1,000 distinct values | 4,000,000 | 12.9160 | 12.3592 | 12.5942 | 1.04× |
+| Diagnose a trailing JSON comma and locate it | 1,600,005 | 3.5185 | 3.5289 | 3.6424 | 0.97× |
+| Diagnose and locate a JSON error in mixed scripts | 990,006 | 1.2069 | 1.2523 | 1.2743 | 0.98× |
 
-The [spacing pass](../Sources/OneclickCore/TextLines.swift) reuses an already clean input. For each deduplication case the harness starts a fresh process. Median peak resident memory was **28.1 → 28.1 MiB** for distinct lines and **7.9 → 7.8 MiB** with repeated lines. The JSON totals include detection and selection. The CSV splits those stages so you can also check the cost of locating a known issue.
+The [spacing pass](../Sources/OneclickCore/TextLines.swift) reuses an already clean input. For each deduplication case the harness starts a fresh process. Median peak resident memory was **28.1 → 28.2 MiB** for distinct lines and **7.9 → 7.9 MiB** with repeated lines. The JSON totals include detection and selection. The CSV splits those stages so you can also check the cost of locating a known issue.
 
 “整理空格”会复用已经规范的输入。去重按独立进程统计峰值常驻内存，这次与 v1.3.0 相近。JSON 表中耗时包含诊断问题和定位选区。CSV 还分别记录了两步耗时。
 
@@ -70,15 +70,15 @@ The [spacing pass](../Sources/OneclickCore/TextLines.swift) reuses an already cl
 
 | Operation | Bytes | v1.2.0 p50 (ms) | v1.3.1 p50 (ms) | New p95 (ms) | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compare and preview one time at the end | 57,196 | 6.0140 | 0.0173 | 0.0189 | 347.79× |
-| Compare and preview times at both ends | 57,223 | 5.8796 | 0.0262 | 0.0315 | 224.30× |
-| Compare a time, a budget and a link far apart | 62,035 | 5.8252 | 0.0300 | 0.0383 | 193.50× |
-| Compare 256 scattered substitutions | 129,280 | 13.0345 | 2.4146 | 2.4876 | 5.39× |
-| Join bilingual lines | 2,120,000 | 47.1178 | 6.8338 | 7.0139 | 6.85× |
-| Diagnose and locate a trailing JSON comma | 1,600,005 | 68.9343 | 3.4694 | 3.6320 | 19.83× |
-| Deduplicate 500,000 distinct lines | 4,000,000 | 55.6935 | 30.1329 | 34.4495 | 1.86× |
+| Compare and preview one time at the end | 57,196 | 6.0558 | 0.0184 | 0.0331 | 340.99× |
+| Compare and preview times at both ends | 57,223 | 5.8893 | 0.0268 | 0.0426 | 219.61× |
+| Compare a time, a budget and a link far apart | 62,035 | 6.3816 | 0.0299 | 0.0328 | 201.82× |
+| Compare 256 scattered substitutions | 129,280 | 13.2321 | 2.4326 | 2.4843 | 5.44× |
+| Join bilingual lines | 2,120,000 | 47.3819 | 6.8589 | 6.9028 | 6.91× |
+| Diagnose and locate a trailing JSON comma | 1,600,005 | 70.5287 | 3.5411 | 3.8192 | 19.92× |
+| Deduplicate 500,000 distinct lines | 4,000,000 | 72.1193 | 30.1720 | 32.5793 | 2.39× |
 
-This is a separate five-round run. In these fixtures v1.2.0 grouped the two distant times, three distant fields and 256 scattered edits into one choice per draft. v1.3.1 offers 2, 3 and 256 choices respectively. The 500,000 distinct lines used **79.9 → 28.1 MiB** of peak resident memory. Most of the memory and JSON gains were already present in v1.3.0.
+This is a separate five-round run. In these fixtures v1.2.0 grouped the two distant times, three distant fields and 256 scattered edits into one choice per draft. v1.3.1 offers 2, 3 and 256 choices respectively. The 500,000 distinct lines used **79.9 → 28.2 MiB** of peak resident memory. Most of the memory and JSON gains were already present in v1.3.0.
 
 以上是与 v1.2.0 单独进行的五轮对照。新版测量值会与前几张表略有差异。首尾时刻、分散的三个字段和 256 处分散替换从各一处整体选择变成 2、3 和 256 处独立选择。去重内存与 JSON 定位的主要改进在 v1.3.0 已经实现。
 
@@ -86,7 +86,7 @@ This is a separate five-round run. In these fixtures v1.2.0 grouped the two dist
 
 ## Reproduce · 复现
 
-On 25 December 2026 we measured [999d976](https://github.com/linw-dev/OneclickAI/commit/999d976bba5386b4c92a3c46f10f60d23bbf43d7) against [v1.3.0](https://github.com/linw-dev/OneclickAI/tree/v1.3.0) and [v1.2.0](https://github.com/linw-dev/OneclickAI/tree/v1.2.0). One Apple M6 Mac with 16 GiB RAM ran macOS 27.3.1 and Apple Swift 6.4.4. Synthetic stability replays ran in the background. Short timings are especially sensitive to other work on the machine.
+On 25 December 2026 we measured [7e98cf3](https://github.com/linw-dev/OneclickAI/commit/7e98cf3e355f33ba814e9c71cb2794b6f8874e6e) against [v1.3.0](https://github.com/linw-dev/OneclickAI/tree/v1.3.0) and [v1.2.0](https://github.com/linw-dev/OneclickAI/tree/v1.2.0). One Apple M6 Mac with 16 GiB RAM ran macOS 27.3.1 and Apple Swift 6.4.4. Synthetic stability replays ran in the background. Short timings are especially sensitive to other work on the machine.
 
 With Python 3, run these in the source ZIP or in a checkout to summarize the published data without compiling anything.
 
