@@ -97,17 +97,28 @@ final class WorkbenchModel: ObservableObject {
         case drafts(original: String, revision: String)
     }
 
+    private enum InputSource { case draft, example, review, formattedJSON }
+
+    private func readyForImport() -> Bool {
+        !isRunning && comparison.readingFile == nil && readyForAction()
+    }
+
+    private func showInput(_ text: String, source: InputSource) -> Bool {
+        guard !text.isEmpty else { return false }
+        mode = .local
+        statusCheck += 1
+        replaceInput(with: text, source: source)
+        return true
+    }
+
     /// Entry points from outside the workbench never cancel a request,
     /// overwrite marked text or race a pending file read.
     @discardableResult
     func openOffline(_ destination: OfflineDestination) -> Bool {
-        guard !isRunning, comparison.readingFile == nil, readyForAction() else { return false }
+        guard readyForImport() else { return false }
         switch destination {
         case .input(let text):
-            guard !text.isEmpty else { return false }
-            mode = .local
-            statusCheck += 1
-            replaceInput(with: text)
+            return showInput(text, source: .draft)
         case .tool(let action):
             if mode == .local {
                 select(action)
@@ -147,11 +158,14 @@ final class WorkbenchModel: ObservableObject {
         return result
     }
 
+    private var formattingInput: Bool {
+        mode == .local && tool == .formatJSON && !showingExample
+    }
+
     @discardableResult
     func useResultAsInput() -> Bool {
         guard hasCompletedChanges, readyForAction() else { return false }
-        let formatting = mode == .local && tool == .formatJSON && !showingExample
-        replaceInput(with: result, preservingJSONPosition: formatting)
+        replaceInput(with: result, source: formattingInput ? .formattedJSON : .draft)
         return true
     }
 
@@ -163,14 +177,16 @@ final class WorkbenchModel: ObservableObject {
     @discardableResult
     func acceptResult(_ text: String, from review: ResultReview) -> Bool {
         guard generation == review.id, hasCompletedChanges, !text.isEmpty, readyForAction() else { return false }
-        replaceInput(with: text)
+        let exactFormat = formattingInput && WorkbenchText.equal(text, result)
+        replaceInput(with: text, source: exactFormat ? .formattedJSON : .review)
         return true
     }
 
     @discardableResult
     func acceptReview(_ text: String, from version: Int) -> Bool {
-        guard mode == .compare, version == comparison.version, !WorkbenchText.equal(text, input) else { return false }
-        return receiveSelection(text)
+        guard mode == .compare, version == comparison.version,
+              !WorkbenchText.equal(text, input), readyForImport() else { return false }
+        return showInput(text, source: .review)
     }
 
     func select(_ action: TextTool) { setSteps([action]) }
@@ -198,14 +214,20 @@ final class WorkbenchModel: ObservableObject {
         refresh(debounce: typing)
     }
 
-    func replaceInput(with text: String, isExample: Bool = false, preservingJSONPosition: Bool = false) {
+    func replaceInput(with text: String) {
+        replaceInput(with: text, source: .draft)
+    }
+
+    private func replaceInput(with text: String, source: InputSource) {
         guard readyForAction() else { return }
+        let isExample = source == .example
         let text = WorkbenchText.snapshot(text)
         // A repeated import must invalidate pending work without spending
         // the only undo point on another copy of the same document.
         if !WorkbenchText.equal(input, text) || (isExample && !showingExample) {
-            let output = preservingJSONPosition ? text : nil
-            let position = inputEditor.prepareReplacement(from: input, formattingAs: output)
+            let remember = source == .formattedJSON || source == .review
+            let position = inputEditor.prepareReplacement(remembering: remember ? input : nil,
+                                                          formattingAs: source == .formattedJSON ? text : nil)
             previousInput = PreviousInput(text: input, example: showingExample, replacement: text, position: position)
         } else if showingExample {
             // Switching tools may have changed the example since it was loaded.
@@ -232,7 +254,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func useExample() {
-        replaceInput(with: example, isExample: true)
+        replaceInput(with: example, source: .example)
     }
 
     func refresh(debounce: Bool = false) {

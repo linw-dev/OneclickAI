@@ -200,8 +200,8 @@ private struct DraftPane {
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func adoptingFormattedJSONPreservesTheExactOccurrenceAndRestoresTheDraft(caret: Bool) async throws {
+@Test(arguments: [false, true], [false, true])
+func adoptingFormattedJSONPreservesTheExactOccurrenceAndRestoresTheDraft(caret: Bool, reviewed: Bool) async throws {
     let value = "👩🏾‍💻  e\u{301}"
     let row = "{\"k\":1.20e+03,\"k\":\"" + value + "\",\"escaped\":\"\\u0041\"},"
     let input = "\u{feff}[\r\n" + String(repeating: row, count: 180) + "false ]"
@@ -227,7 +227,12 @@ func adoptingFormattedJSONPreservesTheExactOccurrenceAndRestoresTheDraft(caret: 
     draw()
     model.inputEditor.focus(selecting: before)
     try await waitForAppState { pane.shows(before.location) }
-    try #require(model.useResultAsInput())
+    if reviewed {
+        let request = try #require(model.reviewResult())
+        try #require(model.acceptResult(output, from: request))
+    } else {
+        try #require(model.useResultAsInput())
+    }
     draw()
     try #require(pane.view.selectedRange() == after)
     try await waitForAppState { pane.shows(after.location) }
@@ -240,6 +245,62 @@ func adoptingFormattedJSONPreservesTheExactOccurrenceAndRestoresTheDraft(caret: 
     try await waitForAppState { pane.shows(before.location) }
     #expect(WorkbenchText.equal(WorkbenchText.snapshot(pane.view.string), input))
     #expect(!model.canRestore && !pane.window.isVisible)
+}
+
+private enum ReviewEntry: CaseIterable {
+    case tools, compare, compareBeforeRedraw
+}
+
+@MainActor
+@Test(arguments: ReviewEntry.allCases)
+private func restoringReviewedInputReturnsToTheSelectedJSONOccurrences(_ entry: ReviewEntry) async throws {
+    let value = "Cafe\u{301} 👩🏽‍💻"
+    let input = "[\"\(value)\",\"\(value)\",\"\(value)\"]"
+    let edited = "[\"\(value)\",\"修订\",\"\(value)\"]"
+    func occurrences(_ text: String) -> [NSValue] {
+        let text = text as NSString
+        return [NSValue(range: text.range(of: value, options: .literal)),
+                NSValue(range: text.range(of: value, options: [.literal, .backwards]))]
+    }
+
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    model.select(.formatJSON)
+    model.replaceInput(with: input)
+    try await waitForAppState { model.hasCompletedChanges }
+    let original = entry == .tools ? input : model.result
+    let first = try DraftPane(input, editor: model.inputEditor)
+    first.view.setSelectedRanges(occurrences(input), affinity: .downstream, stillSelecting: false)
+    let pane: DraftPane
+    if entry != .tools {
+        try #require(model.useResultAsInput())
+        // Compare can unmount either an updated view or the previous one
+        // while the formatted draft is waiting for its first layout.
+        if entry == .compare {
+            NativeTextPane(text: original, monospaced: true, editor: model.inputEditor)
+                .apply(to: first.scroll, coordinator: first.coordinator)
+            try #require(first.view.selectedRanges == occurrences(original))
+        }
+        try #require(model.openOffline(.drafts(original: input, revision: original)))
+        first.close()
+        try #require(model.acceptReview(edited, from: model.comparison.version))
+        pane = try DraftPane(model.input, editor: model.inputEditor)
+    } else {
+        let review = try #require(model.reviewResult())
+        try #require(model.acceptResult(edited, from: review))
+        pane = first
+        NativeTextPane(text: model.input, monospaced: true, editor: model.inputEditor)
+            .apply(to: pane.scroll, coordinator: pane.coordinator)
+    }
+    defer { pane.close() }
+    #expect(WorkbenchText.equal(pane.view.string, edited))
+    #expect(pane.view.selectedRange() == NSRange())
+    model.restoreInput()
+    NativeTextPane(text: model.input, monospaced: true, editor: model.inputEditor)
+        .apply(to: pane.scroll, coordinator: pane.coordinator)
+    #expect(WorkbenchText.equal(pane.view.string, original))
+    #expect(pane.view.selectedRanges == occurrences(original))
+    #expect(!model.canRestore)
 }
 
 @MainActor

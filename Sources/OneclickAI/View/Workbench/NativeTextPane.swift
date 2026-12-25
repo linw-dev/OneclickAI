@@ -88,12 +88,23 @@ struct NativeTextPane: NSViewRepresentable {
 
         /// The model keeps the original bookmark with its one-step restore
         /// command. The next native update can consume the mapped one once.
-        func prepareReplacement(from input: String, formattingAs output: String?) -> ReadingPosition? {
+        func prepareReplacement(remembering input: String?, formattingAs output: String?) -> ReadingPosition? {
+            let pending = position
             position = nil
-            guard let output, let view, view.isEditable, let saved = ReadingPosition(view, text: input),
-                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), input),
-                  let formatted = ReadingPosition(formatting: saved, as: output) else { return nil }
-            position = formatted
+            guard let input else { return nil }
+            let saved: ReadingPosition
+            // Compare removes the input pane. A bookmark can already refer
+            // to the formatted draft even before its first layout.
+            if let pending, WorkbenchText.equal(pending.text, input) {
+                saved = pending
+            } else {
+                guard let view, view.isEditable, let current = ReadingPosition(view, text: input),
+                      WorkbenchText.equal(WorkbenchText.snapshot(view.string), input) else { return nil }
+                saved = current
+            }
+            // A hand-edited draft can diverge arbitrarily from its input.
+            // Only project ranges into the exact result of formatting JSON.
+            if let output { position = ReadingPosition(formatting: saved, as: output) }
             return saved
         }
 
