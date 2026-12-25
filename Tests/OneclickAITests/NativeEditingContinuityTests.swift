@@ -323,3 +323,34 @@ func jsonNavigationKeepsTheNewBookmarkWhenCompareOpensBeforeRedraw(staleRefresh:
         #expect(JSONSelection.formatted([bad], from: before, to: raw) == nil)
     }
 }
+
+@MainActor
+@Test func jsonSelectionDoesNotSplitASurrogateAndHonorsBothEdgesOfIndentation() throws {
+    let before = "\u{feff}\t[\"🪴\",0]"
+    let after = try TextTool.formatJSON.apply(to: before)
+    let origin = (before as NSString).range(of: "🪴")
+    let destination = (after as NSString).range(of: "🪴")
+    try #require(origin.length == 2 && destination.length == 2)
+    let half = origin.location + 1
+    for invalid in [NSRange(location: half, length: 0), NSRange(location: 0, length: half)] {
+        #expect(JSONSelection.formatted([invalid], from: before, to: after) == nil)
+    }
+    let comma = (before as NSString).range(of: ",")
+    let zero = (after as NSString).range(of: "0")
+    let caret = NSRange(location: NSMaxRange(comma), length: 0)
+    let source = [origin, comma, caret, NSRange(location: 0, length: 2)]
+    let expected = [destination, (after as NSString).range(of: ","),
+                    NSRange(location: zero.location, length: 0), NSRange()]
+    #expect(JSONSelection.formatted(source, from: before, to: after) == expected)
+}
+
+@MainActor
+@Test func deepJSONSelectionTracksTheLastRepeatedField() throws {
+    let row = #"{"k":"last","k":"👩🏽‍💻  last"}"#
+    let before = String(repeating: "[", count: 500) + row + "," + row + String(repeating: "]", count: 500)
+    let after = try TextTool.formatJSON.apply(to: before)
+    func last(_ text: String) -> NSRange {
+        (text as NSString).range(of: "last", options: [.literal, .backwards])
+    }
+    #expect(JSONSelection.formatted([last(before)], from: before, to: after) == [last(after)])
+}

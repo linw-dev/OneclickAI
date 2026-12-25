@@ -53,49 +53,72 @@ extension JSONIssue {
     }
 }
 
-/// Relocate UTF-16 positions only between a draft and the successful output
-/// of the JSON formatter. It preserves token spelling, order, and whitespace
-/// inside strings. Equal runs therefore stay aligned even inside a quoted value.
+/// Map editor selections only to the successful result of formatting this
+/// input. Spelling, order and whitespace inside quoted strings are unchanged.
 enum JSONSelection {
+    private typealias Point = (offset: Int, slot: Int, end: Bool)
+    private typealias Bytes = UnsafeBufferPointer<UInt8>
+
     static func formatted(_ ranges: [NSRange], from input: String, to output: String) -> [NSRange]? {
-        var points = [(offset: Int, slot: Int, end: Bool)]()
+        var points = [Point]()
         for (id, range) in ranges.enumerated() {
             guard range.location >= 0, range.length >= 0, range.location < Int.max - range.length else { return nil }
             points.append((range.location, 2 * id, false))
             points.append((NSMaxRange(range), 2 * id + 1, range.length > 0))
         }
         points.sort { $0.offset < $1.offset }
+        var source = input, result = output
+        return source.withUTF8 { a in result.withUTF8 { b in map(points, from: a, to: b) } }
+    }
+
+    private static func map(_ points: [Point], from a: Bytes, to b: Bytes) -> [NSRange]? {
         var mapped = [Int](repeating: 0, count: points.count)
-        var source = input.utf16.makeIterator(), result = output.utf16.makeIterator()
-        var a = source.next(), b = result.next()
-        var i = 0, j = 0, cursor = 0
-        func space(_ unit: UInt16?) -> Bool {
-            switch unit { case 9, 10, 13, 32: true; default: false }
+        var i = 0, j = 0, units = 0, delta = 0, cursor = 0
+        func space(_ byte: UInt8) -> Bool {
+            switch byte { case 9, 10, 13, 32: true; default: false }
         }
         while cursor < points.count {
-            let left = i, right = j
-            if i == 0, a == 0xfeff { a = source.next(); i += 1 }
-            while space(a) { a = source.next(); i += 1 }
-            while space(b) { b = result.next(); j += 1 }
-            while cursor < points.count, points[cursor].offset <= i {
+            let left = units, right = units + delta
+            if i == 0, a.starts(with: [0xef, 0xbb, 0xbf]) { i += 3; units += 1 }
+            while i < a.count, space(a[i]) { i += 1; units += 1 }
+            let gap = j
+            if i < a.count, j < b.count, b[j] == 10, let base = b.baseAddress {
+                // Only indentation can intervene between an inserted newline
+                // and the next token. Skip even deeply indented runs in bulk.
+                guard let next = memchr(base + j, Int32(a[i]), b.count - j) else { return nil }
+                j = UnsafeRawPointer(base).distance(to: next)
+            } else {
+                while j < b.count, space(b[j]) { j += 1 }
+            }
+            let indent = j - gap
+            delta += indent - (units - left)
+            while cursor < points.count, points[cursor].offset <= units {
                 let point = points[cursor]
-                // Adjacent tokens can acquire indentation between them. Leave
-                // a nonempty selection ending on the left token before it.
-                if point.offset == i && !(point.end && left == i) {
-                    mapped[point.slot] = j
+                // A selection ending just before an inserted newline stays
+                // on the left. The next token and its caret move right.
+                if point.offset == units && !(point.end && left == units) {
+                    mapped[point.slot] = units + delta
                 } else {
-                    mapped[point.slot] = right + min(point.offset - left, j - right)
+                    mapped[point.slot] = right + min(point.offset - left, indent)
                 }
                 cursor += 1
             }
-            guard cursor < points.count else { break }
-            guard a != nil, a == b else { return nil }
-            a = source.next()
-            b = result.next()
-            i += 1
-            j += 1
+            if cursor == points.count { break }
+
+            // Walk unchanged text once, in UTF-16 editor coordinates. Reject
+            // a proposed endpoint between the two halves of a surrogate pair.
+            let target = points[cursor].offset
+            repeat {
+                guard i < a.count, j < b.count, a[i] == b[j] else { return nil }
+                let byte = a[i]
+                let width = byte < 128 ? 1 : byte < 224 ? 2 : byte < 240 ? 3 : 4
+                units += width == 4 ? 2 : 1
+                i += width
+                j += width
+            } while units < target && i < a.count && j < b.count && !space(a[i]) && !space(b[j])
+            guard units <= target else { return nil }
         }
-        return ranges.indices.map { index in
+        return (0..<(points.count / 2)).map { index in
             let start = mapped[2 * index]
             return NSRange(location: start, length: mapped[2 * index + 1] - start)
         }
