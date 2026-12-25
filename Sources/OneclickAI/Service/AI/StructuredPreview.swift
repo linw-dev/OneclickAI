@@ -19,6 +19,7 @@ struct StructuredPreview {
     private var remaining = 0
     private var value = ""
     private var changed = false
+    private var deferredBytes: Int?
 
     mutating func append(_ delta: String) {
         for character in delta.unicodeScalars {
@@ -117,7 +118,20 @@ struct StructuredPreview {
     }
 
     mutating func snapshot() -> String? {
-        guard changed, state == .text || state == .complete else { return nil }
+        guard changed else { return nil }
+        switch state {
+        case .text, .complete:
+            deferredBytes = nil
+        case .escape, .digits, .lowSlash, .lowU:
+            // Keep a single split escape from using the next frame. If every
+            // fragment ends mid-escape, publish the complete scalars between
+            // those boundaries. No part of a pending escape is in value.
+            let previous = deferredBytes
+            deferredBytes = value.utf8.count
+            guard let previous, value.utf8.count > previous else { return nil }
+        default:
+            return nil
+        }
         changed = false
         return value
     }

@@ -95,3 +95,35 @@ import Testing
     _ = try stream.receive("data: [DONE]")
     #expect(try stream.finish().text == "你好🌱!")
 }
+
+@Test func structuredPreviewsAdvanceWhenEveryChunkEndsInsideAnEscape() throws {
+    let escapes = [#"\u4E2D"#, #"\u6587"#, #"\u3002"#, #"\uD83C"#, #"\uDF31"#, #"\u7EC8"#]
+    let expected: [String?] = [nil, "中文", "中文。", nil, "中文。🌱", "中文。🌱终"]
+    for offset in 1..<6 {
+        var stream = CompletionStream(structured: true)
+        let first = #"{"transformed_text":""# + String(escapes[0].prefix(offset))
+        #expect(try stream.receive(sse(first), elapsed: .zero) == .skip)
+        for index in escapes.indices {
+            let next = index + 1 < escapes.count ? String(escapes[index + 1].prefix(offset)) : #""}"#
+            let fragment = String(escapes[index].dropFirst(offset)) + next
+            let event = try stream.receive(sse(fragment), elapsed: .milliseconds((index + 1) * 40))
+            let frame = expected[index].map(CompletionStream.Event.preview) ?? .skip
+            #expect(event == frame)
+        }
+        _ = try stream.receive("data: [DONE]")
+        #expect(try stream.finish().text == "中文。🌱终")
+    }
+}
+
+@Test func repeatedPartialEscapesOnlyRevealCompleteNewText() {
+    var parser = StructuredPreview()
+    parser.append(#"{"transformed_text":"第一行\"#)
+    #expect(parser.snapshot() == nil)
+    parser.append(#"n第二行\"#)
+    #expect(parser.snapshot() == "第一行\n第二行")
+    parser.append("uD83C")
+    #expect(parser.snapshot() == nil)
+    parser.append(#"\uDF31"}"#)
+    #expect(parser.snapshot() == "第一行\n第二行🌱")
+    #expect(parser.snapshot() == nil)
+}
