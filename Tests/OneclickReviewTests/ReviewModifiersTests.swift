@@ -90,6 +90,24 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     }
 }
 
+@Test func aWordEndingBesideAValueDoesNotMoveWithTheNumber() async throws {
+    for (old, new, x, y) in [
+        ("目标均速", "建议速度", "16 km/h", "5 m/s"),
+        ("押金一共", "押金共计", "1,860 元", "2,040 元")
+    ] {
+        for gap in [" ", "\u{a0}", "\u{202f}"] {
+            let a = old + gap + x, b = new + gap + y
+            for (first, second, keep) in [(a, b, new + gap + x), (b, a, old + gap + y)] {
+                let value = try await DraftReview.compare(first, second)
+                let review = try #require(value)
+                let ids = Set(review.edits.filter { $0.details.contains(.number) }.map(\.id))
+                #expect(ids.count == 1)
+                #expect(review.preview(rejecting: ids).text.utf8.elementsEqual(keep.utf8))
+            }
+        }
+    }
+}
+
 @Test func unchangedAmountsStillExposeChangesOfScaleAndRate() async throws {
     for (old, new) in [
         ("1\u{202f}234,56 EUR", "1\u{202f}234,56 USD"), ("1\u{a0}000 mg", "1\u{a0}000 kg"),

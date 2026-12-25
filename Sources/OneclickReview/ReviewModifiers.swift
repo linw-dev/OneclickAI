@@ -253,7 +253,10 @@ extension ReviewDetails {
     }
 
     private static func labeledChange(_ a: Substring, _ b: Substring, numeric: Bool) -> ReviewFields.Pair? {
-        guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first, !first.isWhitespace else { return nil }
+        guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first else { return nil }
+        // A shared word can leave just the space before a value in
+        // one edit and the last part of the new word in the other.
+        if first.isWhitespace && !(numeric && space(first)) { return nil }
         if !numeric && !nearDigits(a) { return nil }
         let size = mayContainSize(a)
         if numeric, size, let range = dimension(a), range.upperBound == a.endIndex,
