@@ -111,10 +111,10 @@ func renderDocumentationImages() async throws {
     try #require(sampleReview.edits.count == (english ? 3 : 2))
     try #require(sampleReview.edits.filter { !$0.details.isEmpty }.map(\.id) == [time.id])
     try #require(sampleReview.preview(rejecting: [time.id]).text.utf8.elementsEqual(expected.utf8))
-    for dark in [true, false] {
+    for (name, dark) in [("review", true), ("review", false), ("final", true), ("final", false)] {
         let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false,
                                      workbenchInput: compare.input) { _ in }
-        try await capture(sheet, name: dark ? "review-dark" : "review", width: 752, height: 448, dark: dark) { window in
+        try await capture(sheet, name: dark ? name + "-dark" : name, width: 752, height: 448, dark: dark) { window in
             @MainActor func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) async throws {
                 let key = NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
@@ -126,12 +126,28 @@ func renderDocumentationImages() async throws {
             }
             for _ in 0..<time.id { try await press(125, "\u{F701}", [.command, .option, .function, .numericPad]) }
             try await press(40, "k", .command)
-            @MainActor func containsReviewedText(_ view: NSView) -> Bool {
-                if let editor = view as? NSTextView { return !editor.isEditable && editor.string.utf8.elementsEqual(expected.utf8) }
-                return view.subviews.contains { containsReviewedText($0) }
+            @MainActor func textViews(in view: NSView) -> [NSTextView] {
+                if let text = view as? NSTextView { return [text] }
+                return view.subviews.flatMap { textViews(in: $0) }
             }
             let root = try #require(window.contentView)
-            try #require(containsReviewedText(root))
+            let reviewed = textViews(in: root)
+            try #require(reviewed.contains { !$0.isEditable && $0.string.utf8.elementsEqual(expected.utf8) })
+            guard name == "final" else { return }
+
+            try await press(14, "e", [.command, .shift])
+            let panes = textViews(in: root)
+            let writer = try #require(panes.first { $0.isEditable })
+            let reader = try #require(panes.first { !$0.isEditable })
+            try #require(writer.string.utf8.elementsEqual(expected.utf8))
+            let note = english ? "Please bring your latest sketches." : "请带上最新的草图。"
+            let end = NSRange(location: expected.utf16.count, length: 0)
+            writer.insertText("\n\n" + note, replacementRange: end)
+            writer.breakUndoCoalescing()
+            try await Task.sleep(for: .milliseconds(120))
+            try #require(writer.string.utf8.elementsEqual((expected + "\n\n" + note).utf8))
+            try #require(reader.string.utf8.elementsEqual(proposal.utf8))
+            writer.setSelectedRange(NSRange(location: end.location + 2, length: note.utf16.count))
         }
     }
     let many = DraftReviewSheet(input: String(repeating: "15:00 start\n", count: DraftReview.groupLimit),
