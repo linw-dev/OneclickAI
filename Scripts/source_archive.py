@@ -17,7 +17,7 @@ FIXED = """
     .github/workflows/verify.yml
     Demo/README.md Demo/Samples.swift Demo/build.py Demo/index.html.in Demo/review.css Demo/review.js
     Scripts/BenchmarkStream.swift Scripts/benchmark_stream.sh
-    Scripts/BenchmarkWorkbench.swift Scripts/benchmark_workbench.py
+    Scripts/BenchmarkWorkbench.swift Scripts/benchmark_workbench.py Scripts/benchmark_draft.py
     Scripts/ExerciseText.swift Scripts/ExerciseReview.swift
     Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py
     Examples/Package.swift Examples/OfflineDemo.swift Scripts/check_package.py
@@ -28,6 +28,7 @@ FIXED = """
     Vendor/KeyboardShortcuts/license
     docs/CLI.md docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
     docs/benchmarks-v1.3.0.csv docs/benchmarks-v1.3.0.txt docs/images/app-icon.png
+    docs/benchmarks-v1.3.1.csv docs/benchmarks-v1.3.1-vs-1.2.0.csv docs/draft-import-v1.3.1.csv
 """.split()
 SCREENSHOTS = """
     workbench workbench-dark drafts drafts-dark review review-dark pipeline json-error mapping
