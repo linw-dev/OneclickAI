@@ -25,14 +25,14 @@ SOFTWARE.
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-ywN4dCRnJUXu7JaM+Df0ONGX+YJIpKfrqwuZYc8DnCU='; script-src 'sha256-BDFRJHxZcmMrbmZ3mI8WroLWZry/KHkALBY/lyS6Bu4='; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-I3RWCsN2gmyyn+Uj82n/ZSUoEz+N3vhF56DPrSKB2SQ='; script-src 'sha256-4G014Q+HQD1J47vbIUj2HhusGhgA9N1/2+0OdXnYBWM='; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#eaf3fc">
   <title>OneclickAI · Try draft review</title>
-  <meta name="description" content="Try OneclickAI with a meeting invitation, a quote and a link. Choose each edit and see the result in your browser.">
+  <meta name="description" content="Try OneclickAI with a meeting invitation, a quote, a link and a temperature. Choose each edit and see the result in your browser.">
   <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
   <link rel="icon" href="data:,">
   <meta property="og:type" content="website">
@@ -127,13 +127,14 @@ nav a svg, footer a svg, .privacy a svg { width: .96em; height: .96em; }
 .build svg { width: 1.07em; height: 1.07em; stroke-width: 2; }
 .intro { padding: 1.67rem .5rem 1.43rem; }
 h1 { font-size: 3.08rem; font-weight: 810; letter-spacing: .007em; line-height: 1.12; }
+#tour h1 { display: flex; flex-wrap: wrap; column-gap: .21em; }
 #goal, noscript h1 span { color: var(--blue); }
+#goal, #hint { display: grid; }
+#goal span, #hint span { grid-area: 1 / 1; }
+.intro [aria-hidden="true"] { visibility: hidden; }
 noscript p { margin-top: 1em; text-wrap: balance; }
 noscript a { display: inline; text-decoration: underline; color: var(--blue); }
-#hint { display: grid; margin-top: .33rem; font-size: 1.41rem; line-height: 1.34; color: var(--muted); letter-spacing: .014em; }
-/* Reserve enough lines for either message so that the checkbox stays under the pointer. */
-#hint span, #hint::after { grid-area: 1 / 1; }
-#hint::after { content: attr(data-alternate); visibility: hidden; }
+#hint { margin-top: .33rem; font-size: 1.41rem; line-height: 1.34; color: var(--muted); letter-spacing: .014em; }
 #hint, .privacy p { text-wrap: balance; }
 :lang(zh) h1 { letter-spacing: .01em; }
 .review {
@@ -332,9 +333,10 @@ footer a, .privacy a { min-height: 44px; }
   .build { font-size: .94rem; padding-inline: .72rem; gap: .31em; min-height: 2.3rem; }
   h1, :lang(zh) h1 { font-size: 2.44rem; letter-spacing: .01em; line-height: 1.22; }
   :lang(en) h1 { letter-spacing: -.018em; line-height: 1.12; }
-  #goal { display: block; }
-  .toolbar { min-height: 3.56rem; padding: 0 .8rem; }
-  [role="tablist"] { gap: 1.18rem; }
+  #goal { flex-basis: 100%; }
+  .toolbar { min-height: 3.56rem; padding: 0 .8rem; flex-wrap: wrap; }
+  [role="tablist"] { gap: .8rem; flex-wrap: wrap; }
+  .history { margin-left: auto; }
   [role="tab"] { font-size: 1.12rem; }
   :lang(en) [role="tab"] { font-size: 1rem; }
   .history { gap: .1rem; font-size: .98rem; }
@@ -350,8 +352,8 @@ footer a, .privacy a { min-height: 44px; }
 }
 @media (max-width: 31rem) {
   .toolbar { padding: 0 .59rem; }
-  [role="tablist"] { gap: clamp(0px, 2vw, .87rem); }
-  :lang(en) [role="tablist"] { gap: .1rem; }
+  [role="tablist"] { gap: .1rem; }
+  [role="tab"] { padding-inline: .27rem; }
   :lang(en) .privacy { flex-wrap: wrap; gap: 0; padding-block: .8rem .1rem; }
   :lang(en) .privacy a { margin-left: 2.05em; }
   :lang(en) footer { gap: .95rem; font-size: .83rem; }
@@ -359,6 +361,10 @@ footer a, .privacy a { min-height: 44px; }
   .flag { font-size: .95rem; }
   :lang(en) .choice { font-size: 1.1rem; gap: .75rem; }
   :lang(en) .diff { gap: .65rem; }
+}
+@media (max-width: 28rem) {
+  #reset span, .divider { display: none; }
+  [role="tab"] { padding-inline: .18rem; }
 }
 @media (max-width: 25.5rem) {
   :root { --gutter: .95rem; }
@@ -371,7 +377,6 @@ footer a, .privacy a { min-height: 44px; }
   .privacy, footer { font-size: .86rem; }
   .choice { gap: .8rem; }
   footer { gap: 1rem; }
-  #reset span { display: none; }
   #result { text-wrap: balance; }
 }
 @media (max-width: 23.5rem) {
@@ -384,10 +389,9 @@ footer a, .privacy a { min-height: 44px; }
   .brand { font-size: 1rem; }
   .brand img { width: 2rem; }
   .build { padding-inline: .45rem; font-size: .84rem; }
-  .build svg, .divider { display: none; }
+  .build svg { display: none; }
   .toolbar { padding: 0 .3rem; }
-  [role="tablist"] { gap: .04rem; }
-  [role="tab"] { padding-inline: .19rem; }
+  [role="tablist"] { gap: .09rem; }
   .history button { min-width: 2.45rem; }
   .heading { column-gap: .75rem; }
   h2 { font-size: 1.1rem; }
@@ -399,13 +403,17 @@ footer a, .privacy a { min-height: 44px; }
   footer { flex-wrap: wrap; row-gap: .14rem; }
 }
 
+@media (max-width: 23rem) {
+  :lang(en) [role="tablist"] { width: 100%; justify-content: space-around; }
+  :lang(en) #reset span { display: inline; }
+}
+
 /* A large default font can leave less than 20 em for a phone's entire viewport. */
 @media (max-width: 20rem) {
-  header, nav, .toolbar, .privacy { flex-wrap: wrap; }
+  header, nav, .privacy { flex-wrap: wrap; }
   header { padding-top: .8rem; gap: .5rem; }
-  nav, .history { margin-left: auto; }
+  nav { margin-left: auto; }
   .toolbar { padding-block: .2rem; }
-  [role="tablist"] { flex-wrap: wrap; }
   .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: .28rem; }
   .flag { grid-column: 2; margin-left: 0; }
   .diff span, .privacy p, h1, h2, #hint { overflow-wrap: anywhere; }
@@ -416,6 +424,7 @@ footer a, .privacy a { min-height: 44px; }
   :root { --gutter: .52rem; }
   nav { justify-content: flex-end; }
   :lang(zh) h1 { font-size: 1.88rem; }
+  :lang(en) #reset span { display: none; }
   .diff { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); }
   .diff > span { grid-column: 2; justify-self: start; }
   .diff svg { grid-column: 1; grid-row: 2; }
@@ -441,7 +450,7 @@ footer a, .privacy a { min-height: 44px; }
     <nav>
       <a id="language" href="#zh" lang="zh-Hans" hidden>中文</a>
       <a href="https://github.com/linw-dev/OneclickAI" target="_blank" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
-      <a class="build" id="guide" href="https://github.com/linw-dev/OneclickAI/blob/v1.3.0/README.md#start-here" target="_blank" rel="noreferrer">
+      <a class="build" id="guide" href="https://github.com/linw-dev/OneclickAI/blob/v1.3.1/README.md#start-here" target="_blank" rel="noreferrer">
         <span class="long" data-label="build">Build the Mac app</span><span class="short" data-label="shortBuild">Build</span>
         <svg aria-hidden="true"><use href="#arrow"/></svg>
       </a>
@@ -452,14 +461,14 @@ footer a, .privacy a { min-height: 44px; }
     <noscript>
       <section class="intro">
         <h1>Keep the wording. <span>Keep the time.</span></h1>
-        <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.0/README.md#start-here">try the Mac app</a>.</p>
-        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.0/README_ZH.md#快速开始">在 Mac 上离线审阅</a>。</p>
+        <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.1/README.md#start-here">try the Mac app</a>.</p>
+        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.1/README_ZH.md#快速开始">在 Mac 上离线审阅</a>。</p>
       </section>
     </noscript>
     <div id="tour" hidden>
       <div class="intro">
         <h1><span id="action"></span> <span id="goal"></span></h1>
-        <p id="hint"><span></span></p>
+        <p id="hint"></p>
       </div>
       <div class="review">
         <div class="toolbar">
@@ -467,6 +476,7 @@ footer a, .privacy a { min-height: 44px; }
             <button role="tab" id="meeting" aria-controls="panel" data-label="meeting"></button>
             <button role="tab" id="price" aria-controls="panel" data-label="price"></button>
             <button role="tab" id="link" aria-controls="panel" data-label="link"></button>
+            <button role="tab" id="units" aria-controls="panel" data-label="units"></button>
           </div>
           <div class="history">
             <button id="undo" aria-keyshortcuts="Control+Z Meta+Z"><svg aria-hidden="true"><use href="#back"/></svg></button>
@@ -490,7 +500,7 @@ footer a, .privacy a { min-height: 44px; }
         </div>
         <div class="privacy">
           <p><svg aria-hidden="true"><use href="#shield"/></svg><span data-label="privacy"></span></p>
-          <a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.0/docs/CLI.md#review-two-drafts--对比两份草稿" target="_blank" rel="noreferrer">
+          <a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.1/docs/CLI.md#review-two-drafts--对比两份草稿" target="_blank" rel="noreferrer">
             <span data-label="explain"></span><svg aria-hidden="true"><use href="#external"/></svg>
           </a>
         </div>
@@ -499,11 +509,11 @@ footer a, .privacy a { min-height: 44px; }
   </main>
 
   <footer>
-    <span>OneclickAI v1.3.0</span>
-    <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0" target="_blank" rel="noreferrer">
+    <span>OneclickAI v1.3.1</span>
+    <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.1" target="_blank" rel="noreferrer">
       <span data-label="source">Source preview</span><svg aria-hidden="true"><use href="#external"/></svg>
     </a>
-    <a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.0/docs/PERFORMANCE.md" target="_blank" rel="noreferrer">
+    <a href="https://github.com/linw-dev/OneclickAI/blob/v1.3.1/docs/PERFORMANCE.md" target="_blank" rel="noreferrer">
       <span data-label="benchmarks">Benchmarks</span><svg aria-hidden="true"><use href="#external"/></svg>
     </a>
   </footer>
@@ -516,14 +526,14 @@ footer a, .privacy a { min-height: 44px; }
       <span class="flag" aria-hidden="true"><svg><use href="#flag"/></svg><span></span></span>
     </label>
   </template>
-  <script type="application/json" id="examples">{"en":{"link":{"edits":[{"original":"Send","proposed":"Share"},{"original":"updated","proposed":"latest"},{"flag":"link","original":"https://go.test/a","proposed":"https://go.test/b"}],"previews":[{"ranges":[[0,5],[10,6],[31,17]],"text":"Share the latest agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,4],[9,6],[30,17]],"text":"Send the latest agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,5],[10,7],[32,17]],"text":"Share the updated agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,4],[9,7],[31,17]],"text":"Send the updated agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,5],[10,6],[31,17]],"text":"Share the latest agenda.\n\nOpen https://go.test/a for the notes."},{"ranges":[[0,4],[9,6],[30,17]],"text":"Send the latest agenda.\n\nOpen https://go.test/a for the notes."},{"ranges":[[0,5],[10,7],[32,17]],"text":"Share the updated agenda.\n\nOpen https://go.test/a for the notes."},{"ranges":[[0,4],[9,7],[31,17]],"text":"Send the updated agenda.\n\nOpen https://go.test/a for the notes."}]},"meeting":{"edits":[{"original":"send","proposed":"share"},{"original":"ahead of","proposed":"before"},{"flag":"number","original":"15:00","proposed":"16:00"}],"previews":[{"ranges":[[7,5],[23,6],[70,5]],"text":"Please share the draft before Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,4],[22,6],[69,5]],"text":"Please send the draft before Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,5],[23,8],[72,5]],"text":"Please share the draft ahead of Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,4],[22,8],[71,5]],"text":"Please send the draft ahead of Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,5],[23,6],[70,5]],"text":"Please share the draft before Friday’s review.\n\nThe meeting starts at 15:00 in the studio."},{"ranges":[[7,4],[22,6],[69,5]],"text":"Please send the draft before Friday’s review.\n\nThe meeting starts at 15:00 in the studio."},{"ranges":[[7,5],[23,8],[72,5]],"text":"Please share the draft ahead of Friday’s review.\n\nThe meeting starts at 15:00 in the studio."},{"ranges":[[7,4],[22,8],[71,5]],"text":"Please send the draft ahead of Friday’s review.\n\nThe meeting starts at 15:00 in the studio."}]},"price":{"edits":[{"original":"send","proposed":"share"},{"original":"estimate","proposed":"quote"},{"flag":"number","original":"24.50","proposed":"42.50"}],"previews":[{"ranges":[[7,5],[23,5],[45,5]],"text":"Please share the final quote.\n\nThe total is $42.50 including tax."},{"ranges":[[7,4],[22,5],[44,5]],"text":"Please send the final quote.\n\nThe total is $42.50 including tax."},{"ranges":[[7,5],[23,8],[48,5]],"text":"Please share the final estimate.\n\nThe total is $42.50 including tax."},{"ranges":[[7,4],[22,8],[47,5]],"text":"Please send the final estimate.\n\nThe total is $42.50 including tax."},{"ranges":[[7,5],[23,5],[45,5]],"text":"Please share the final quote.\n\nThe total is $24.50 including tax."},{"ranges":[[7,4],[22,5],[44,5]],"text":"Please send the final quote.\n\nThe total is $24.50 including tax."},{"ranges":[[7,5],[23,8],[48,5]],"text":"Please share the final estimate.\n\nThe total is $24.50 including tax."},{"ranges":[[7,4],[22,8],[47,5]],"text":"Please send the final estimate.\n\nThe total is $24.50 including tax."}]}},"zh":{"link":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"link","original":"https://go.test/a","proposed":"https://go.test/b"}],"previews":[{"ranges":[[7,2],[21,17]],"text":"请将最新的议程分享给同事。\n\n会议记录见 https://go.test/b。"},{"ranges":[[7,2],[21,17]],"text":"请将最新的议程发送给同事。\n\n会议记录见 https://go.test/b。"},{"ranges":[[7,2],[21,17]],"text":"请将最新的议程分享给同事。\n\n会议记录见 https://go.test/a。"},{"ranges":[[7,2],[21,17]],"text":"请将最新的议程发送给同事。\n\n会议记录见 https://go.test/a。"}]},"meeting":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"number","original":"15:00","proposed":"16:00"}],"previews":[{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型分享给团队。\n\n会议定在 16:00，地点在一楼会议室。"},{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型发送给团队。\n\n会议定在 16:00，地点在一楼会议室。"},{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型分享给团队。\n\n会议定在 15:00，地点在一楼会议室。"},{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型发送给团队。\n\n会议定在 15:00，地点在一楼会议室。"}]},"price":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"number","original":"248.00","proposed":"284.00"}],"previews":[{"ranges":[[6,2],[20,6]],"text":"请把最终报价分享给客户。\n\n含税总价为 284.00 元。"},{"ranges":[[6,2],[20,6]],"text":"请把最终报价发送给客户。\n\n含税总价为 284.00 元。"},{"ranges":[[6,2],[20,6]],"text":"请把最终报价分享给客户。\n\n含税总价为 248.00 元。"},{"ranges":[[6,2],[20,6]],"text":"请把最终报价发送给客户。\n\n含税总价为 248.00 元。"}]}}}</script>
+  <script type="application/json" id="examples">{"en":{"link":{"edits":[{"original":"Send","proposed":"Share"},{"original":"updated","proposed":"latest"},{"flag":"link","original":"https://go.test/a","proposed":"https://go.test/b"}],"previews":[{"ranges":[[0,5],[10,6],[31,17]],"text":"Share the latest agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,4],[9,6],[30,17]],"text":"Send the latest agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,5],[10,7],[32,17]],"text":"Share the updated agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,4],[9,7],[31,17]],"text":"Send the updated agenda.\n\nOpen https://go.test/b for the notes."},{"ranges":[[0,5],[10,6],[31,17]],"text":"Share the latest agenda.\n\nOpen https://go.test/a for the notes."},{"ranges":[[0,4],[9,6],[30,17]],"text":"Send the latest agenda.\n\nOpen https://go.test/a for the notes."},{"ranges":[[0,5],[10,7],[32,17]],"text":"Share the updated agenda.\n\nOpen https://go.test/a for the notes."},{"ranges":[[0,4],[9,7],[31,17]],"text":"Send the updated agenda.\n\nOpen https://go.test/a for the notes."}]},"meeting":{"edits":[{"original":"send","proposed":"share"},{"original":"ahead of","proposed":"before"},{"flag":"number","original":"15:00","proposed":"16:00"}],"previews":[{"ranges":[[7,5],[23,6],[70,5]],"text":"Please share the draft before Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,4],[22,6],[69,5]],"text":"Please send the draft before Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,5],[23,8],[72,5]],"text":"Please share the draft ahead of Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,4],[22,8],[71,5]],"text":"Please send the draft ahead of Friday’s review.\n\nThe meeting starts at 16:00 in the studio."},{"ranges":[[7,5],[23,6],[70,5]],"text":"Please share the draft before Friday’s review.\n\nThe meeting starts at 15:00 in the studio."},{"ranges":[[7,4],[22,6],[69,5]],"text":"Please send the draft before Friday’s review.\n\nThe meeting starts at 15:00 in the studio."},{"ranges":[[7,5],[23,8],[72,5]],"text":"Please share the draft ahead of Friday’s review.\n\nThe meeting starts at 15:00 in the studio."},{"ranges":[[7,4],[22,8],[71,5]],"text":"Please send the draft ahead of Friday’s review.\n\nThe meeting starts at 15:00 in the studio."}]},"price":{"edits":[{"original":"send","proposed":"share"},{"original":"estimate","proposed":"quote"},{"flag":"number","original":"24.50","proposed":"42.50"}],"previews":[{"ranges":[[7,5],[23,5],[45,5]],"text":"Please share the final quote.\n\nThe total is $42.50 including tax."},{"ranges":[[7,4],[22,5],[44,5]],"text":"Please send the final quote.\n\nThe total is $42.50 including tax."},{"ranges":[[7,5],[23,8],[48,5]],"text":"Please share the final estimate.\n\nThe total is $42.50 including tax."},{"ranges":[[7,4],[22,8],[47,5]],"text":"Please send the final estimate.\n\nThe total is $42.50 including tax."},{"ranges":[[7,5],[23,5],[45,5]],"text":"Please share the final quote.\n\nThe total is $24.50 including tax."},{"ranges":[[7,4],[22,5],[44,5]],"text":"Please send the final quote.\n\nThe total is $24.50 including tax."},{"ranges":[[7,5],[23,8],[48,5]],"text":"Please share the final estimate.\n\nThe total is $24.50 including tax."},{"ranges":[[7,4],[22,8],[47,5]],"text":"Please send the final estimate.\n\nThe total is $24.50 including tax."}]},"units":{"edits":[{"original":"send","proposed":"share"},{"flag":"number","original":"20°C","proposed":"20°F"}],"previews":[{"ranges":[[7,5],[47,4]],"text":"Please share the setup guide.\n\nSet the room to 20°F."},{"ranges":[[7,4],[46,4]],"text":"Please send the setup guide.\n\nSet the room to 20°F."},{"ranges":[[7,5],[47,4]],"text":"Please share the setup guide.\n\nSet the room to 20°C."},{"ranges":[[7,4],[46,4]],"text":"Please send the setup guide.\n\nSet the room to 20°C."}]}},"zh":{"link":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"link","original":"https://go.test/a","proposed":"https://go.test/b"}],"previews":[{"ranges":[[7,2],[21,17]],"text":"请将最新的议程分享给同事。\n\n会议记录见 https://go.test/b。"},{"ranges":[[7,2],[21,17]],"text":"请将最新的议程发送给同事。\n\n会议记录见 https://go.test/b。"},{"ranges":[[7,2],[21,17]],"text":"请将最新的议程分享给同事。\n\n会议记录见 https://go.test/a。"},{"ranges":[[7,2],[21,17]],"text":"请将最新的议程发送给同事。\n\n会议记录见 https://go.test/a。"}]},"meeting":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"number","original":"15:00","proposed":"16:00"}],"previews":[{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型分享给团队。\n\n会议定在 16:00，地点在一楼会议室。"},{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型发送给团队。\n\n会议定在 16:00，地点在一楼会议室。"},{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型分享给团队。\n\n会议定在 15:00，地点在一楼会议室。"},{"ranges":[[14,2],[27,5]],"text":"请在周五的设计评审前，把原型发送给团队。\n\n会议定在 15:00，地点在一楼会议室。"}]},"price":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"number","original":"248.00","proposed":"284.00"}],"previews":[{"ranges":[[6,2],[20,6]],"text":"请把最终报价分享给客户。\n\n含税总价为 284.00 元。"},{"ranges":[[6,2],[20,6]],"text":"请把最终报价发送给客户。\n\n含税总价为 284.00 元。"},{"ranges":[[6,2],[20,6]],"text":"请把最终报价分享给客户。\n\n含税总价为 248.00 元。"},{"ranges":[[6,2],[20,6]],"text":"请把最终报价发送给客户。\n\n含税总价为 248.00 元。"}]},"units":{"edits":[{"original":"发送","proposed":"分享"},{"flag":"number","original":"20°C","proposed":"20°F"}],"previews":[{"ranges":[[6,2],[21,4]],"text":"请把布展指南分享给场馆。\n\n展厅温度设为 20°F。"},{"ranges":[[6,2],[21,4]],"text":"请把布展指南发送给场馆。\n\n展厅温度设为 20°F。"},{"ranges":[[6,2],[21,4]],"text":"请把布展指南分享给场馆。\n\n展厅温度设为 20°C。"},{"ranges":[[6,2],[21,4]],"text":"请把布展指南发送给场馆。\n\n展厅温度设为 20°C。"}]}}}</script>
   <script>"use strict";
 
 const labels = {
   en: {
     title: "OneclickAI · Try draft review",
     language: "中文", build: "Build the Mac app", shortBuild: "Build",
-    topics: "Sample drafts", meeting: "Meeting", price: "Price", link: "Link", number: "Number",
+    topics: "Sample drafts", meeting: "Meeting", price: "Price", link: "Link", units: "Units", number: "Number",
     undo: "Undo", redo: "Redo", reset: "Reset",
     suggestions: "Suggested edits", reviewed: "Reviewed text",
     count: (n, total) => n + " of " + total + " selected",
@@ -537,13 +547,15 @@ const labels = {
       price: ["Keep the price.", "Two digits changed places. Uncheck the price change to keep $24.50.",
         "The total is still $24.50. You can keep reviewing the wording."],
       link: ["Keep the link.", "The new link points to a different page. Uncheck it to keep the original.",
-        "The original link is back. Neither address opens in this demo."]
+        "The original link is back. Neither address opens in this demo."],
+      units: ["Keep the unit.", "Same number, different unit. Uncheck 20°F to keep 20°C.",
+        "The room stays at 20°C. The number and its unit go together."]
     }
   },
   zh: {
     title: "OneclickAI · 试用草稿审阅",
     language: "EN", build: "构建 Mac 应用", shortBuild: "构建指南",
-    topics: "示例草稿", meeting: "会议", price: "金额", link: "链接", number: "数字",
+    topics: "示例草稿", meeting: "会议", price: "金额", link: "链接", units: "单位", number: "数字",
     undo: "撤销", redo: "重做", reset: "重置",
     suggestions: "建议改动", reviewed: "采用后的文本",
     count: (n, total) => "已采用 " + n + " / " + total,
@@ -557,7 +569,9 @@ const labels = {
       price: ["保留原金额。", "取消勾选金额改动，保留原价 248.00 元。",
         "含税总价仍为 248.00 元。你可以继续逐处审阅。"],
       link: ["保留原链接。", "新链接指向了别处。取消勾选，保留原链接。",
-        "已保留原链接。演示不会打开示例中的网址。"]
+        "已保留原链接。演示不会打开示例中的网址。"],
+      units: ["保留原单位。", "数字没变，温标变了。取消勾选，保留 20°C。",
+        "展厅仍设为 20°C。数字和单位一起保留。"]
     }
   }
 };
@@ -593,6 +607,22 @@ function renderText() {
   byId("result").replaceChildren(fragment);
 }
 
+// Stack alternatives in one grid cell so controls stay put as the
+// heading or hint changes. Only the current phrase is accessible.
+function preparePhrases(id, phrases) {
+  byId(id).replaceChildren(...phrases.map(text => {
+    const span = document.createElement("span");
+    span.textContent = text;
+    return span;
+  }));
+}
+
+function showPhrase(id, current) {
+  for (const label of byId(id).children) {
+    label.setAttribute("aria-hidden", label.textContent !== current);
+  }
+}
+
 function update() {
   let selected = 0;
   [...byId("edits").children].forEach((row, i) => {
@@ -604,9 +634,7 @@ function update() {
   byId("count").textContent = copy.count(selected, sample.edits.length);
   const flag = sample.edits.findIndex(edit => edit.flag);
   const [, prompt, success] = copy.cases[topic];
-  const hint = byId("hint");
-  hint.firstElementChild.textContent = retained(flag) ? success : prompt;
-  hint.dataset.alternate = retained(flag) ? prompt : success;
+  showPhrase("hint", retained(flag) ? success : prompt);
   byId("undo").setAttribute("aria-disabled", session.past.length === 0);
   byId("redo").setAttribute("aria-disabled", session.future.length === 0);
   byId("reset").setAttribute("aria-disabled", session.mask === 0);
@@ -645,8 +673,14 @@ function choice(edit, i) {
   return row;
 }
 
+// A link names a language and a fictional example. Choices stay in memory.
+function fragment(language) {
+  return "#" + language + (topic === "meeting" ? "" : "/" + topic);
+}
+
 function select(next) {
   topic = next;
+  byId("language").href = fragment(lang === "zh" ? "en" : "zh");
   sample = examples[lang][topic];
   const key = lang + "/" + topic;
   if (!sessions.has(key)) sessions.set(key, { mask: 0, past: [], future: [] });
@@ -657,15 +691,27 @@ function select(next) {
   }
   byId("panel").setAttribute("aria-labelledby", topic);
   byId("action").textContent = copy.action;
-  byId("goal").textContent = copy.cases[topic][0];
+  showPhrase("goal", copy.cases[topic][0]);
   byId("edits").replaceChildren(...sample.edits.map(choice));
   update();
 }
 
+function switchTab(next) {
+  if (topic === next) return;
+  select(next);
+  // Arrow keys should not fill the browser's Back history. Local files
+  // and restricted web views can disallow URL changes.
+  try {
+    history.replaceState(null, "", fragment(lang));
+  } catch (error) {
+    if (error.name !== "SecurityError") throw error;
+  }
+}
+
 function localize() {
-  const hash = location.hash;
+  const route = /^#(en|zh)(?:\/([a-z]+))?$/.exec(location.hash);
   const prefersChinese = navigator.language.toLowerCase().startsWith("zh");
-  lang = hash === "#zh" || (hash !== "#en" && prefersChinese) ? "zh" : "en";
+  lang = route ? route[1] : prefersChinese ? "zh" : "en";
   copy = labels[lang];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
   document.title = copy.title;
@@ -675,24 +721,26 @@ function localize() {
   const toggle = byId("language");
   toggle.textContent = copy.language;
   toggle.lang = lang === "zh" ? "en" : "zh-Hans";
-  toggle.href = lang === "zh" ? "#en" : "#zh";
   byId("guide").href = lang === "zh" ? guide.replace("README.md#start-here", "README_ZH.md#快速开始") : guide;
   byId("topics").setAttribute("aria-label", copy.topics);
   for (const id of ["undo", "redo", "reset"]) {
     byId(id).title = copy[id];
     byId(id).setAttribute("aria-label", copy[id]);
   }
-  select(topic);
+  preparePhrases("goal", Object.values(copy.cases).map(row => row[0]));
+  preparePhrases("hint", Object.values(copy.cases).flatMap(row => row.slice(1)));
+  const match = route && tabs.find(tab => tab.id === route[2]);
+  select((match || tabs[0]).id);
 }
 
 for (const [index, tab] of tabs.entries()) {
-  tab.addEventListener("click", () => select(tab.id));
+  tab.addEventListener("click", () => switchTab(tab.id));
   tab.addEventListener("keydown", event => {
     const offset = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
     if (offset === undefined) return;
     event.preventDefault();
     const next = tabs[(offset + tabs.length) % tabs.length];
-    select(next.id);
+    switchTab(next.id);
     next.focus();
   });
 }
