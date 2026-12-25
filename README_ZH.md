@@ -89,16 +89,18 @@ make run
 
 ### 命令行与 Swift
 
-在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。第一条管道输出 `green tea` 和 `茶` 两行，Swift 示例的最后一行是 `Share the draft at 15:00.`。
+在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。第一条管道保留原定时间，输出 `Share the draft at 15:00.`。接着整理双语清单，再用 Swift 示例了解怎样在自己的应用中逐项选择。
 
 ```sh
 make cli
+printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
+printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
 printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`--check` 不输出正文。上面的示例空格已规范，退出码为 0。需要调整时，退出码为 1。
+`review` 默认输出改动范围和标记的 JSON 报告，省略正文。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。`--check` 不输出正文，示例空格已规范，退出码为 0。
 
 Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。[SwiftPM 接入和退出码](docs/CLI.md) · [示例源码](Examples/OfflineDemo.swift)
 

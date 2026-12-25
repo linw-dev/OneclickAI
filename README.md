@@ -89,16 +89,18 @@ Run `./script/build_and_run.sh --preview` for a separate app identity and prefer
 
 ### Terminal and Swift
 
-Run these from the source directory with Swift 6 on macOS or Linux. The first pipe prints `green tea` and `茶` on separate lines. The Swift demo finishes with `Share the draft at 15:00.`
+On macOS or Linux with Swift 6, run these from the source directory. The first pipe prints `Share the draft at 15:00.` and keeps the original meeting time. The next cleans up a bilingual list. The Swift demo shows how to choose edits in your own app.
 
 ```sh
 make cli
+printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
+printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
 printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`--check` produces no text. It exits with 0 for the clean sample above and 1 if spacing needs to change.
+`review` alone reports ranges and flags in JSON without excerpts. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample above.
 
 In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. [SwiftPM setup and exit codes](docs/CLI.md) · [Example source](Examples/OfflineDemo.swift)
 

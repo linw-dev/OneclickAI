@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import OneclickCore
 
@@ -15,11 +16,14 @@ struct Oneclick {
     static let version = "1.3.1"
     static let usage = """
     Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
-    Read up to 64 MiB of UTF-8 from standard input and write to standard output.
+           oneclick [--check] review < drafts.json
+           oneclick review --keep-flagged < drafts.json
+
+    Text tools read up to 64 MiB of UTF-8 from stdin and write to stdout.
     Tools run in order, entirely offline. Use format-json on its own to protect
     spaces, line breaks and repeated values inside the document.
 
-      --check         Write nothing. Exit 0 if unchanged or 1 if changes are needed.
+      --check         Write nothing. Exit 0 if unchanged or 1 if the result differs.
       --version       Print the oneclick version.
       -h, --help      Show this help.
 
@@ -28,10 +32,17 @@ struct Oneclick {
       clean-spacing   Trim and collapse horizontal spaces. Keep line breaks.
       format-json     Validate and indent JSON without converting numbers.
 
+      review          Read ["original","revision"] as UTF-8 JSON (2 MiB maximum,
+                      up to 128 KiB per decoded draft). Report changed ranges
+                      and number or link flags in JSON without the draft text.
+      --keep-flagged  With review, output the revision keeping whole flagged
+                      edits from the original. Flags can miss changes. Reread it.
+
     Examples:
       printf 'red   tea\\nred tea\\n' | oneclick clean-spacing unique-lines
       oneclick format-json < response.json > formatted.json
       oneclick --check format-json < formatted.json
+      printf '["Send at 15:00","Share at 16:00"]' | oneclick review
     """
 
     static func main() {
@@ -40,11 +51,16 @@ struct Oneclick {
         signal(SIGXFSZ, SIG_IGN)
         do {
             try run()
-        } catch let issue as JSONIssue {
-            fail("Invalid JSON. \(issue)", code: 65)
         } catch {
-            fail("Could not read or write the text stream.", code: 74)
+            report(error)
         }
+    }
+
+    static func report(_ error: any Error) -> Never {
+        if let issue = error as? JSONIssue {
+            fail("Invalid JSON. \(issue)", code: 65)
+        }
+        fail("Could not read or write the text stream.", code: 74)
     }
 
     static func run() throws {
@@ -59,6 +75,20 @@ struct Oneclick {
         }
         let check = args.first == "--check"
         if check { args = args.dropFirst() }
+        if args == ["review"] || (!check && args == ["review", "--keep-flagged"]) {
+            // Only review needs a task. Let the four synchronous filters
+            // and information commands complete directly on the entry thread.
+            let keep = args.count == 2
+            Task {
+                do {
+                    try await review(check: check, keepFlagged: keep)
+                    exit(0)
+                } catch {
+                    report(error)
+                }
+            }
+            dispatchMain()
+        }
         let tools = args.compactMap(TextTool.init(rawValue:))
         guard !tools.isEmpty, tools.count == args.count else {
             fail(usage, code: 64)
@@ -66,10 +96,7 @@ struct Oneclick {
         guard tools.count == 1 || !tools.contains(.formatJSON) else {
             fail("Run format-json on its own to keep JSON values intact.", code: 64)
         }
-        guard isatty(STDIN_FILENO) == 0 else {
-            fail("Pipe UTF-8 text into oneclick, or use < input.txt. Run oneclick --help for examples.", code: 64)
-        }
-        var input = try readInput()
+        var input = try readInput(limitMiB: 64)
         var output = try TextPipeline(tools).apply(to: input)
         if check {
             // Check exact UTF-8, including final newlines and equivalent spellings.
@@ -98,9 +125,12 @@ struct Oneclick {
         return left == right || memcmp(left, right, lhs.count) == 0
     }
 
-    static func readInput() throws -> String {
+    static func readInput(limitMiB: Int) throws -> String {
+        guard isatty(STDIN_FILENO) == 0 else {
+            fail("Pipe UTF-8 text into oneclick, or use < input.txt. Run oneclick --help for examples.", code: 64)
+        }
         let handle = FileHandle.standardInput
-        let limit = 64 * 1_024 * 1_024
+        let limit = limitMiB * 1_024 * 1_024
         var data = Data()
         func readChunk() throws -> Data? {
             // Reject the first excess byte without waiting for a full chunk or EOF.
@@ -115,7 +145,7 @@ struct Oneclick {
 
         while let chunk = try readChunk(), !chunk.isEmpty {
             guard data.count <= limit - chunk.count else {
-                fail("Input exceeds 64 MiB. Split the input before running oneclick.", code: 65)
+                fail("Input exceeds \(limitMiB) MiB. Split the input before running oneclick.", code: 65)
             }
             data.append(chunk)
         }

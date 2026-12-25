@@ -14,7 +14,7 @@ let package = Package(
     targets: [
         .target(name: "OneclickCore"),
         .target(name: "OneclickReview"),
-        .executableTarget(name: "OneclickCLI", dependencies: ["OneclickCore"]),
+        .executableTarget(name: "OneclickCLI", dependencies: ["OneclickCore", "OneclickReview"]),
         .testTarget(name: "OneclickCoreTests", dependencies: ["OneclickCore"]),
         .testTarget(name: "OneclickReviewTests", dependencies: ["OneclickReview"]),
     ]

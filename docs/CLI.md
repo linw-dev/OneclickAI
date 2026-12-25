@@ -1,8 +1,8 @@
 # oneclick, OneclickCore & OneclickReview · 命令行与 Swift 库
 
-The `oneclick` filter uses the same four tools as the Mac app. They live in `OneclickCore`. To compare drafts in your own code, add `OneclickReview`. Both libraries and the CLI run offline on macOS 13+ and Linux with Swift 6.
+The `oneclick` command uses the same four tools and draft review engine as the Mac app. Use `OneclickCore` for text tools and `OneclickReview` to compare drafts in your own code. Both libraries and the CLI run offline on macOS 13+ and Linux with Swift 6.
 
-命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具。要在自己的 Swift 项目中对比两份草稿，可单独引入 `OneclickReview`。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
+命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具和 `OneclickReview` 的双稿对比功能。Swift 项目可以分别引入这两个库。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
 
 ## Try a pipe · 管道示例
 
@@ -45,9 +45,56 @@ make install-cli PREFIX="$HOME/oneclick-1.3.1"
 
 Tools run left to right. The workbench and CLI keep `format-json` separate because a spacing pass can alter the **contents** of JSON strings. The formatter accepts one leading UTF-8 BOM and omits it from formatted output. It rejects malformed escapes, invalid surrogate pairs and nesting over 512 levels, and limits generated whitespace to 64 MiB. Formatting preserves duplicate keys but does not resolve how downstream parsers interpret them.
 
-The CLI reads up to **64 MiB** of UTF-8 from standard input into memory. It writes only the result to stdout with no extra trailing newline. Use a different output path. The shell truncates an output file before the filter can read it. Use files or pipes for private text instead of putting it into shell history.
+The four text tools read up to **64 MiB** of UTF-8 from standard input into memory. They write only the result to stdout with no extra trailing newline. Use a different output path. The shell truncates an output file before the filter can read it. Use files or pipes for private text instead of putting it into shell history.
 
-命令行从标准输入读取最多 64 MiB 的 UTF-8 文本，按从左到右的顺序处理，不额外追加末尾换行。请写到另一个文件，避免 Shell 在读取前清空原文件。工作台与命令行要求单独使用 `format-json`，避免后续工具改动字符串值。允许一个开头的 UTF-8 BOM，格式化输出会移除它。嵌套最多 512 层，新增缩进等空白上限 64 MiB。
+四个工具从标准输入读取最多 64 MiB 的 UTF-8 文本，按从左到右的顺序处理，不额外追加末尾换行。请写到另一个文件，避免 Shell 在读取前清空原文件。工作台与命令行要求单独使用 `format-json`，避免后续工具改动字符串值。允许一个开头的 UTF-8 BOM，格式化输出会移除它。嵌套最多 512 层，新增缩进等空白上限 64 MiB。
+
+## Review from a pipe · 在命令行对比两稿
+
+`oneclick review` reads one UTF-8 JSON array of exactly two strings, **original first**, up to 2 MiB in total. After decoding, **each draft must fit in 128 KiB** of UTF-8. Both strings may include escaped line endings and either may be empty. Run this command on its own.
+
+`oneclick review` 单独运行，输入是一个包含两个字符串的 UTF-8 JSON 数组，顺序为**原稿、修订稿**。整个输入最多 2 MiB，解码后每份草稿最多 128 KiB。允许空稿，原有换行可在字符串里用 `\r\n` 或 `\n` 表示。
+
+```sh
+printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review
+printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
+```
+
+The first command returns a single line of JSON. It describes two edits and flags the time. The second prints `Share the draft at 15:00.` with no added newline.
+
+第一条命令返回一行 JSON，描述两处改动，标出时间。第二条输出 `Share the draft at 15:00.`，末尾不会额外换行。
+
+```json
+{
+  "edits": [
+    {"flags": [], "line": 1, "original": {"length": 4, "offset": 0}, "revision": {"length": 5, "offset": 0}},
+    {"flags": ["number"], "line": 1, "original": {"length": 5, "offset": 18}, "revision": {"length": 5, "offset": 19}}
+  ],
+  "flagged": 1,
+  "grouped": false,
+  "unit": "utf16"
+}
+```
+
+- **`review`** reports one-based original line numbers. Each `offset` is zero-based and each `length` counts UTF-16 code units in the corresponding decoded draft. A zero length marks a gap. The offsets can differ between drafts and do not index the JSON envelope. Up to 256 edits are reported. `grouped` indicates coarser decisions. `flagged` counts edits marked with `number`, `link` or both. The report omits excerpts, but ranges and flags still reveal information.
+- **`--check review`** writes nothing. It exits with 1 for *any* byte difference between the decoded drafts, even an unflagged change. Different JSON escapes that decode to the same bytes compare equal.
+- **`review --keep-flagged`** writes a full draft. It keeps the original at every **whole flagged edit** and accepts all other edits. A flag may cover neighboring words. Some important changes will have no flag. Read the result before using it. This option cannot be combined with `--check`.
+
+默认报告中的 `line` 是原稿行号，从 1 开始。`offset` 从 0 开始，和 `length` 一样，单位是对应稿件解码后的 UTF-16 码元。长度为 0 表示插入位置。最多显示 256 处改动，`grouped` 表示有合并，`flagged` 统计数字、链接或两类都标记的改动处数。报告省略正文，但仍会暴露位置、长度和标记类型。
+
+`--check review` 只比较解码后的 UTF-8 字节，任何差异都会返回 1，包括未标记的改动。仅 JSON 转义写法不同时可返回 0。`review --keep-flagged` 会输出完整成稿，所有带标记的**整处改动**保留原文，其余采用修订。标记可能包含相邻词，也可能遗漏重要变化，请通读后再使用。两种选项不能同时使用。
+
+### Read two text files · 读取两份文本文件
+
+This optional Python 3 example reads the bytes locally and preserves CRLF. Replace the two file paths with your own. Only the producer sees file names. Use a separate destination for any output.
+
+下面的可选示例用 Python 3 按字节读取两份文本，保留 CRLF。替换其中的两个文件名即可。只有 Python 读取文件名，正文通过管道传给命令行工具。请把输出写到其他文件。
+
+```sh
+python3 -c 'import json, pathlib, sys
+print(json.dumps([pathlib.Path(p).read_bytes().decode("utf-8") for p in sys.argv[1:]]))' \
+  original.txt revision.txt | Build/bin/oneclick review
+```
 
 ## Check a file without writing · 检查文件但不改写
 
@@ -61,7 +108,7 @@ Build/bin/oneclick --check format-json < formatted.json
 | Exit | Meaning · 含义 |
 | ---: | --- |
 | 0 | Success or already formatted · 处理成功或无需调整 |
-| 1 | `--check` found changes · 有格式差异 |
+| 1 | `--check` found changes · 格式或草稿有差异 |
 | 64 | Usage error or interactive stdin · 用法错误或缺少管道输入 |
 | 65 | Invalid UTF-8, invalid JSON or size limit · 输入编码、JSON 或大小限制错误 |
 | 74 | I/O error, including a closed pipe or a file size limit · 读写失败、下游管道关闭或超过文件大小限制 |

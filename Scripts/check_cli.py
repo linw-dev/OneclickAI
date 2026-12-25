@@ -1,5 +1,6 @@
 """Exercise the compiled oneclick filter with synthetic stdin and closed pipes."""
 from pathlib import Path
+import json
 import os
 import resource
 import subprocess
@@ -21,6 +22,7 @@ def check(binary, tools, data, code=0, expected=b"", message=b""):
         raise SystemExit(f"Unexpected diagnostic for {tools}")
     if code and b"private sample" in run.stderr:
         raise SystemExit("Diagnostic echoed private input")
+    return run.stdout
 
 
 def check_stream_limits(binary):
@@ -91,19 +93,26 @@ def check_delayed_reader(binary):
                 raise SystemExit("Unexpected output after a delayed pipe read")
 
 
+def output_examples():
+    for tool in ("clean-spacing", "--help", "--version"):
+        yield [tool], b"private sample"
+    for options in (["review"], ["review", "--keep-flagged"]):
+        yield options, b'["private sample 9 AM","private sample 9 PM"]'
+
+
 def check_pipe_errors(binary):
     # The write end is unreadable and has no downstream reader.
     reader, writer = os.pipe()
     os.close(reader)
     with os.fdopen(writer, "wb") as pipe:
         check(binary, ["clean-spacing"], pipe, code=74, message=b"text stream")
-        for tool in ("clean-spacing", "--help", "--version"):
+        for args, data in output_examples():
             run = subprocess.run(
-                [binary, tool], input=b"private sample", stdout=pipe,
+                [binary, *args], input=data, stdout=pipe,
                 stderr=subprocess.PIPE, timeout=15, check=False,
             )
             if run.returncode != 74 or b"private sample" in run.stderr:
-                raise SystemExit(f"Unexpected closed pipe behavior for {tool} ({run.returncode})")
+                raise SystemExit(f"Unexpected closed pipe behavior for {args} ({run.returncode})")
 
 
 def check_output_limits(binary):
@@ -113,14 +122,14 @@ def check_output_limits(binary):
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         resource.setrlimit(resource.RLIMIT_FSIZE, (8, 8))
 
-    for tool in ("clean-spacing", "--help", "--version"):
+    for args, data in output_examples():
         with tempfile.TemporaryFile() as output:
             run = subprocess.run(
-                [binary, tool], input=b"private sample", stdout=output,
+                [binary, *args], input=data, stdout=output,
                 stderr=subprocess.PIPE, timeout=15, check=False, preexec_fn=cap_files,
             )
             if run.returncode != 74 or b"text stream" not in run.stderr or b"private sample" in run.stderr:
-                raise SystemExit(f"Unexpected capped output behavior for {tool} ({run.returncode})")
+                raise SystemExit(f"Unexpected capped output behavior for {args} ({run.returncode})")
 
     # Truncating a diagnostic must not replace the original error status.
     with tempfile.TemporaryFile() as diagnostic:
@@ -132,8 +141,119 @@ def check_output_limits(binary):
             raise SystemExit(f"Unexpected capped diagnostic status ({run.returncode})")
 
 
+def check_reviews(binary):
+    """Reconstruct draft pairs from the report without asking for text excerpts."""
+    report = ["review"]
+    keep = ["review", "--keep-flagged"]
+    verify = ["--check", "review"]
+
+    def pair(a, b, escape=False):
+        return json.dumps([a, b], ensure_ascii=escape, separators=(",", ":")).encode()
+
+    def inspect(a, b, expected, flags=None, lines=None, grouped=False):
+        data = pair(a, b)
+        result = check(binary, report, data, expected=None)
+        if not result.endswith(b"\n") or result.count(b"\n") != 1 or b"private sample" in result:
+            raise SystemExit("Expected one report without draft text")
+        obj = json.loads(result)
+        if set(obj) != {"edits", "flagged", "grouped", "unit"} or obj["unit"] != "utf16":
+            raise SystemExit("Unexpected review schema")
+        edits = obj["edits"]
+        if len(edits) > 256 or obj["grouped"] is not grouped or bool(edits) != (a != b):
+            raise SystemExit("Unexpected edit count or grouping")
+        if obj["flagged"] != sum(bool(edit["flags"]) for edit in edits):
+            raise SystemExit("Unexpected number of flagged edits")
+        if flags is not None and [edit["flags"] for edit in edits] != flags:
+            raise SystemExit("Unexpected review flags")
+        if lines is not None and [edit["line"] for edit in edits] != lines:
+            raise SystemExit("Unexpected original line numbers")
+        drafts = [value.encode("utf-16-le") for value in (a, b)]
+        cursor, text = [0, 0], bytearray()
+        for edit in edits:
+            if set(edit) != {"line", "flags", "original", "revision"} or edit["line"] < 1:
+                raise SystemExit("Unexpected edit keys")
+            if edit["flags"] not in ([], ["number"], ["link"], ["number", "link"]):
+                raise SystemExit("Unexpected flag order")
+            shared, parts = [], []
+            for i, key in enumerate(("original", "revision")):
+                span = edit[key]
+                if set(span) != {"offset", "length"}:
+                    raise SystemExit("Unexpected range keys")
+                start = 2 * span["offset"]
+                end = start + 2 * span["length"]
+                if not cursor[i] <= start <= end <= len(drafts[i]):
+                    raise SystemExit("Range outside draft")
+                shared.append(drafts[i][cursor[i]:start])
+                parts.append(drafts[i][start:end])
+                cursor[i] = end
+            if shared[0] != shared[1] or parts[0] == parts[1]:
+                raise SystemExit("Incorrect changed spans")
+            text += shared[0] + (parts[0] if edit["flags"] else parts[1])
+        if drafts[0][cursor[0]:] != drafts[1][cursor[1]:]:
+            raise SystemExit("Mismatch after last edit")
+        text += drafts[0][cursor[0]:]
+        if text.decode("utf-16-le") != expected:
+            raise SystemExit("Mixed preview disagrees with the reported ranges")
+        check(binary, keep, data, expected=expected.encode())
+        check(binary, verify, data, code=int(a != b))
+
+    inspect("Send the draft at 15:00.", "Share the draft at 16:00.",
+            "Share the draft at 15:00.", [[], ["number"]], [1, 1])
+    inspect("private sample 🍵\r\n20°C", "private sample 🍵\r\n20°F",
+            "private sample 🍵\r\n20°C", [["number"]], [2])
+    inspect("See https://a.example.invalid/v2", "See https://b.example.invalid/v3",
+            "See https://a.example.invalid/v2", [["number", "link"]])
+    inspect("https://a.example.invalid", "https://b.example.invalid",
+            "https://a.example.invalid", [["link"]])
+    inspect("上午八点二十分", "下午两点五十分", "上午八点二十分", [["number"]])
+    inspect("café", "cafe\u0301", "cafe\u0301", [[]])
+    inspect("", "", "", [])
+    inspect("draft", "", "")
+    inspect("", "👩🏽‍💻\x00\n", "👩🏽‍💻\x00\n")
+    inspect("20°C\n" * 1000, "68°F\n" * 1000, "20°C\n" * 1000, grouped=True)
+    maximum = "\x00" * (128 * 1024)
+    check(binary, keep, pair(maximum, maximum, True), expected=maximum.encode())
+    exact = "\ufeff新稿🍵\x00e\u0301\r\n"
+    check(binary, keep, b"\xef\xbb\xbf" + pair(exact, exact, True), expected=exact.encode())
+    check(binary, verify, b'["\\u0061", "a"]')
+    for tools in (report, keep, verify):
+        for invalid in (b"", b"null", b"{}", b"[]", b'["private sample"]', b'["","",0]',
+                        b'["private sample", false]', b'["", "",]', b'["",""][]',
+                        br'["\ud800",""]', b'["\x00",""]', b"\xff", '["",""]'.encode("utf-16-le")):
+            check(binary, tools, invalid, code=65)
+        for a, b in (("x", maximum + "x"), (maximum + "x", "x")):
+            check(binary, tools, pair(a, b), code=65, message=b"128 KiB")
+    for bad in (["review", "join-lines"], ["--keep-flagged"], ["--check", *keep],
+                ["review", "private sample"], ["format-json", "review"]):
+        check(binary, bad, b"private sample", code=64, message=b"Usage")
+    document = pair("Draft", "Draft")
+    size = 2 * 1024 * 1024
+    check(binary, verify, document.ljust(size))
+    with tempfile.TemporaryFile() as source:
+        source.truncate(size + 2)
+        source.seek(0)
+        check(binary, verify, source, code=65, message=b"2 MiB")
+        if source.tell() != size + 1:
+            raise SystemExit("Read past the review envelope limit")
+
+
 def check_documented_pipe(binary, root):
     # Derive the copyable example without executing commands from Markdown.
+    draft = '["Send the draft at 15:00.","Share the draft at 16:00."]'
+    sample = f"printf '%s' '{draft}' | Build/bin/oneclick review --keep-flagged"
+    guides = {name: (root / name).read_text(encoding="utf-8")
+              for name in ("README.md", "README_ZH.md", "docs/CLI.md")}
+    for guide, body in guides.items():
+        if sample not in body.splitlines():
+            raise SystemExit(f"Check the draft example in {guide}")
+    blocks = guides["docs/CLI.md"].split("```json\n")[1:]
+    reports = [part.split("\n```", 1)[0] for part in blocks
+               if part.startswith('{\n  "edits":')]
+    raw = check(binary, ["review"], draft.encode(), expected=None)
+    if len(reports) != 1 or json.loads(reports[0]) != json.loads(raw):
+        raise SystemExit("Update the sample draft report in docs/CLI.md")
+    check(binary, ["review", "--keep-flagged"], draft.encode(), expected=b"Share the draft at 15:00.")
+
     examples = [
         (" green   tea\ngreen tea\n茶\n", ["clean-spacing", "unique-lines"], "green tea\n茶\n"),
         ("green tea\n", ["--check", "clean-spacing"], ""),
@@ -141,8 +261,8 @@ def check_documented_pipe(binary, root):
     for text, tools, expected in examples:
         quoted = text.replace("\n", r"\n")
         command = f"printf '{quoted}' | Build/bin/oneclick {' '.join(tools)}"
-        for guide in ("README.md", "README_ZH.md", "docs/CLI.md"):
-            if command not in (root / guide).read_text(encoding="utf-8").splitlines():
+        for guide, body in guides.items():
+            if command not in body.splitlines():
                 raise SystemExit(f"Check the cleanup example and newline escapes in {guide}")
         check(binary, tools, text.encode(), expected=expected.encode())
 
@@ -153,6 +273,7 @@ def main():
     version = (root / "VERSION").read_text().strip()
     check(binary, ["--version"], b"", expected=f"oneclick {version}\n".encode())
     check_documented_pipe(binary, root)
+    check_reviews(binary)
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
@@ -194,7 +315,7 @@ def main():
     check_delayed_reader(binary)
     check_nonblocking_input(binary)
     check_output_limits(binary)
-    print("Verified CLI version, UTF-8, size limits, pipelines, --check, diagnostics, pipes and exit statuses.")
+    print("Verified CLI version, UTF-8, size limits, pipelines, review reports, --check, diagnostics, pipes and exit statuses.")
 
 
 if __name__ == "__main__":
