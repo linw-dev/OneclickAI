@@ -6,6 +6,16 @@ const labels = {
     language: "中文", build: "Build the Mac app", shortBuild: "Build",
     topics: "Sample drafts", meeting: "Meeting", price: "Price", link: "Link", units: "Units", number: "Number",
     undo: "Undo", redo: "Redo", reset: "Reset",
+    finish: "Edit final text", editorHint: "Try a sample sentence. In the Mac app, press ⇧⌘E to write your own.",
+    reference: "Reference", original: "Original", revision: "Revision", final: "Final text",
+    add: "Add a sentence", edited: "Edited", return: "Back to review", shortReturn: "Back",
+    added: "Sentence added.", removed: "Sentence removed.",
+    sentences: {
+      meeting: "Please bring your latest sketches.",
+      price: "I’ve attached the cost breakdown.",
+      link: "Feel free to leave a comment.",
+      units: "Please close the door when you leave."
+    },
     suggestions: "Suggested edits", reviewed: "Reviewed text",
     count: (n, total) => n + " of " + total + " selected",
     change: (from, to) => "Change “" + from + "” to “" + to + "”",
@@ -28,6 +38,16 @@ const labels = {
     language: "EN", build: "构建 Mac 应用", shortBuild: "构建指南",
     topics: "示例草稿", meeting: "会议", price: "金额", link: "链接", units: "单位", number: "数字",
     undo: "撤销", redo: "重做", reset: "重置",
+    finish: "微调成稿", editorHint: "试着给成稿加一句示例。在 Mac 应用里按 ⇧⌘E 就能自由编辑。",
+    reference: "对照", original: "原稿", revision: "修订稿", final: "成稿",
+    add: "加一句话", edited: "已修改", return: "返回审阅", shortReturn: "返回",
+    added: "已添加示例句。", removed: "已撤销添加的句子。",
+    sentences: {
+      meeting: "请带上最新的草图。",
+      price: "费用明细见附件。",
+      link: "欢迎在文档里留言。",
+      units: "离开时请随手关门。"
+    },
     suggestions: "建议改动", reviewed: "采用后的文本",
     count: (n, total) => "已采用 " + n + " / " + total,
     change: (from, to) => "将“" + from + "”改为“" + to + "”",
@@ -55,27 +75,28 @@ const sessions = new Map();
 let topic = tabs[0].id;
 let lang, copy, sample, session;
 
-function retained(index) {
-  return Boolean(session.mask & (1 << index));
+function retained(index, mask = session.mask) {
+  return Boolean(mask & (1 << index));
 }
 
 // Swift NSRange offsets and JavaScript string indexes both use UTF-16.
 // Build text nodes rather than parsing a proposal (including URLs) as HTML.
-function renderText() {
-  const { text, ranges } = sample.previews[session.mask];
+function renderText(target, mask, flagsOnly = false) {
+  const { text, ranges } = sample.previews[mask];
   const fragment = document.createDocumentFragment();
   let start = 0;
   ranges.forEach(([offset, length], i) => {
+    if (flagsOnly && !sample.edits[i].flag) return;
     const word = document.createElement("mark");
     if (start < offset) fragment.append(text.slice(start, offset));
     start = offset + length;
     word.textContent = text.slice(offset, start);
-    if (retained(i)) word.className = "kept";
+    if (retained(i, mask)) word.className = "kept";
     else if (sample.edits[i].flag) word.className = "verify";
     fragment.append(word);
   });
   fragment.append(text.slice(start));
-  byId("result").replaceChildren(fragment);
+  target.replaceChildren(fragment);
 }
 
 // Stack alternatives in one grid cell so controls stay put as the
@@ -109,7 +130,7 @@ function update() {
   byId("undo").setAttribute("aria-disabled", session.past.length === 0);
   byId("redo").setAttribute("aria-disabled", session.future.length === 0);
   byId("reset").setAttribute("aria-disabled", session.mask === 0);
-  renderText();
+  renderText(byId("result"), session.mask);
 }
 
 function decide(mask) {
@@ -180,6 +201,7 @@ function switchTab(next) {
 }
 
 function localize() {
+  if (editor.open) editor.close();
   const route = /^#(en|zh)(?:\/([a-z]+))?$/.exec(location.hash);
   const prefersChinese = navigator.language.toLowerCase().startsWith("zh");
   lang = route ? route[1] : prefersChinese ? "zh" : "en";
@@ -216,16 +238,73 @@ for (const [index, tab] of tabs.entries()) {
   });
 }
 
+function isUndoShortcut(event) {
+  return !event.isComposing && !event.altKey && (event.metaKey || event.ctrlKey) &&
+    event.key.toLowerCase() === "z";
+}
+
 byId("undo").addEventListener("click", () => step("past", "future"));
 byId("redo").addEventListener("click", () => step("future", "past"));
 byId("reset").addEventListener("click", () => decide(0));
 byId("tour").addEventListener("keydown", event => {
-  if (event.altKey || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
-  if (event.key.toLowerCase() !== "z") return;
+  if (!isUndoShortcut(event)) return;
   event.preventDefault();
   if (event.shiftKey) step("future", "past");
   else step("past", "future");
 });
+
+// This is a separate copy. The browser only offers one preset sentence,
+// with its own undo step. No keystrokes can change the underlying review.
+const editor = byId("editor");
+const finish = byId("finish");
+let added = false;
+let canRedo = false;
+
+function reference(original) {
+  byId("original").setAttribute("aria-pressed", original);
+  byId("revision").setAttribute("aria-pressed", !original);
+  // Let the longer draft reserve space for both, including wrapped lines.
+  const last = sample.previews.length - 1;
+  renderText(byId("reference-text"), original ? last : 0, true);
+  renderText(byId("other-reference"), original ? 0 : last, true);
+}
+
+function sentence(show, redo = false) {
+  added = show;
+  canRedo = redo;
+  byId("edited").setAttribute("aria-hidden", !show);
+  byId("sentence").setAttribute("aria-hidden", !show);
+  const button = byId("add-sentence");
+  button.querySelector("span").textContent = show ? copy.undo : redo ? copy.redo : copy.add;
+  button.querySelector("use").setAttribute("href", show || redo ? "#back" : "#plus");
+  button.classList.toggle("redo", redo);
+  byId("editor-status").textContent = show ? copy.added : redo ? copy.removed : "";
+  if (show) byId("sentence").scrollIntoView({ block: "nearest" });
+}
+
+if (typeof editor.showModal === "function") {
+  finish.hidden = false;
+  finish.addEventListener("click", () => {
+    reference(false);
+    renderText(byId("final-text"), session.mask, true);
+    byId("sentence").firstElementChild.textContent = copy.sentences[topic];
+    sentence(false);
+    finish.focus({ preventScroll: true });
+    editor.showModal();
+    editor.scrollTop = 0;
+    byId("editor-body").scrollTop = 0;
+  });
+  byId("original").addEventListener("click", () => reference(true));
+  byId("revision").addEventListener("click", () => reference(false));
+  byId("add-sentence").addEventListener("click", () => sentence(!added, added));
+  byId("back-to-review").addEventListener("click", () => editor.close());
+  editor.addEventListener("keydown", event => {
+    if (!isUndoShortcut(event)) return;
+    event.preventDefault();
+    if (event.shiftKey && canRedo) sentence(true);
+    else if (!event.shiftKey && added) sentence(false, true);
+  });
+}
 
 window.addEventListener("hashchange", localize);
 document.querySelector('link[rel="icon"]').href = byId("logo").src;

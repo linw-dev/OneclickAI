@@ -239,7 +239,132 @@ footer {
 footer > span { margin-right: auto; }
 footer a, .privacy a { min-height: 44px; }
 
+.preview-heading, .draft-heading, .editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.preview-heading { margin-block: -.35rem; }
+.edit {
+  font-weight: 590;
+  font-size: .97rem;
+  padding-inline: .65em;
+  min-height: max(40px, 2.43em);
+  gap: .43em;
+  color: var(--blue);
+  background: #edf5ff;
+  border-radius: .48em;
+}
+.edit svg { stroke-width: 2; }
+
+/* Keep the read-only comparison separate from the review and its history. */
+dialog:not([open]) { display: none; }
+dialog[open] { display: flex; flex-direction: column; }
+#editor-body { overflow: auto; overscroll-behavior: contain; scroll-padding-block: .65rem; }
+dialog {
+  color: var(--ink);
+  background: #fff;
+  border: 0;
+  padding: 0;
+  width: min(93vw, 53rem);
+  max-width: 95vw;
+  max-height: 92vh;
+  max-height: 92dvh;
+  border-radius: 1.1rem;
+  box-shadow: 0 1.1rem 4rem #07162536;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: rgb(8 26 47 / .46); }
+html:has(dialog[open]) { overflow: hidden; }
+.editor-header { padding: 1.4rem var(--gutter) 1.16rem; }
+#editor-title {
+  display: flex;
+  align-items: center;
+  font-size: 1.55rem;
+  gap: .5em;
+  scroll-margin-block: 1rem;
+}
+#editor-title svg { color: var(--blue); }
+#editor-hint { margin-top: .35em; color: var(--muted); font-size: 1.05rem; }
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.comparison section { padding: 1.2rem var(--gutter) 1.6rem; }
+.comparison section:first-child {
+  border-right: 1px solid var(--line);
+  background: #f6f9fd;
+}
+.draft-heading { min-height: max(44px, 2.48rem); margin-bottom: 1.24rem; }
+.draft-heading h3 { font-size: 1.2rem; margin: 0; line-height: 1.2; }
+.versions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .2rem;
+  padding: .16rem;
+  border-radius: .54rem;
+  background: #e2ebf6;
+}
+.versions button {
+  padding-inline: .67em;
+  min-height: max(38px, 2.16rem);
+  border-radius: .4rem;
+  font-weight: 570;
+  font-size: .92rem;
+}
+.versions button[aria-pressed="true"] {
+  color: #004fae;
+  background: #fff;
+  box-shadow: 0 1px 3px #12253e25;
+}
+#edited { font-size: .94rem; color: #066138; font-weight: 550; }
+.document {
+  font-size: 1.24rem;
+  line-height: 1.44;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.references { display: grid; grid-template-columns: minmax(0, 1fr); }
+.references p { grid-area: 1 / 1; }
+#other-reference { visibility: hidden; }
+#copy { white-space: normal; }
+#copy p { white-space: pre-wrap; }
+#sentence { margin-top: 1.44em; }
+#sentence[aria-hidden="true"], #edited[aria-hidden="true"] { visibility: hidden; }
+#editor-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.editor-actions {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: .9rem var(--gutter);
+  font-weight: 570;
+}
+.editor-actions button {
+  gap: .45em;
+  min-height: max(44px, 2.6rem);
+  border-radius: .53rem;
+}
+#back-to-review { color: var(--blue); }
+#back-to-review svg, #add-sentence.redo svg { transform: scaleX(-1); }
+[data-label="shortReturn"] { display: none; }
+#add-sentence { background: var(--blue); color: white; padding-inline: .72em; width: min(100%, 11em); }
+:lang(zh) #add-sentence { width: min(100%, 8em); }
+.editor-actions svg { width: 1.15em; height: 1.15em; stroke-width: 2.2; }
+
 @media (hover: hover) {
+  .edit:hover { background: #dfedfe; }
+  #add-sentence:hover { background: #034fad; }
+  #back-to-review:hover, .versions button:hover { text-decoration: underline; }
   a:not(.build):hover { text-decoration: underline; color: var(--blue); }
   .build:hover { background: #034fad; }
   .history button:hover:not([aria-disabled="true"]) { background: #ecf4fd; }
@@ -252,7 +377,9 @@ footer a, .privacy a { min-height: 44px; }
 @media (forced-colors: active) {
   .box input { appearance: auto; }
   .box svg { display: none; }
-  .build { border: 1px solid LinkText; }
+  .build, .edit, #add-sentence, dialog, .versions { border: 1px solid ButtonText; }
+  .versions button[aria-pressed="true"] { text-decoration: underline; }
+  .versions button[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid Highlight; }
   [role="tab"][aria-selected="true"] { text-decoration: underline; }
 }
 
@@ -277,7 +404,22 @@ footer a, .privacy a { min-height: 44px; }
   .privacy { font-size: .96rem; letter-spacing: 0; }
   footer { margin: 1.92rem .31rem 0; padding: .26rem 0 1.15rem; font-size: .97rem; gap: 1.55rem; }
 }
+@media (max-width: 51rem) {
+  .comparison { grid-template-columns: 100%; }
+  .comparison section { padding-block: .88rem 1.1rem; }
+  .comparison section:first-child { border: 0; border-bottom: 1px solid var(--line); }
+  .draft-heading { margin-bottom: .66rem; }
+  .document, :lang(zh) .document { font-size: 1.09rem; }
+  .editor-header { padding-block: 1rem; }
+  .editor-actions { padding-block: .72rem; }
+}
+
 @media (max-width: 40rem) {
+  .edit { font-size: .9rem; }
+  .editor-actions { font-size: .94rem; }
+  #editor-title { font-size: 1.34rem; }
+  #editor-hint { font-size: 1rem; }
+  .draft-heading h3 { font-size: 1.1rem; }
   .long { display: none; }
   .short { display: inline; }
   header { padding: 1.55rem 0 .49rem .31rem; min-height: 5.5rem; }
@@ -306,6 +448,12 @@ footer a, .privacy a { min-height: 44px; }
 }
 @media (max-width: 31rem) {
   .toolbar { padding: 0 .59rem; }
+  .comparison section { padding-block: .65rem .95rem; }
+  .draft-heading { margin-bottom: .5rem; }
+  .comparison section + section .draft-heading { min-height: 1.8rem; }
+  #sentence { margin-top: .95em; }
+  .editor-header { padding-block: .85rem; }
+  .editor-actions { padding-block: .62rem; }
   [role="tablist"] { gap: .1rem; }
   [role="tab"] { padding-inline: .27rem; }
   :lang(en) .privacy { flex-wrap: wrap; gap: 0; padding-block: .8rem .1rem; }
@@ -322,6 +470,19 @@ footer a, .privacy a { min-height: 44px; }
 }
 @media (max-width: 25.5rem) {
   :root { --gutter: .95rem; }
+  #reference-title, [data-label="return"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [data-label="shortReturn"] { display: inline; }
+  .versions { width: 100%; }
+  .versions button { flex-grow: 1; }
+  .document, :lang(zh) .document { font-size: 1rem; line-height: 1.36; }
   header { padding-left: .08rem; }
   nav { gap: 2.9vw; font-size: .94rem; }
   .brand { font-size: 1.11rem; gap: .2em; }
@@ -334,6 +495,12 @@ footer a, .privacy a { min-height: 44px; }
   #result { text-wrap: balance; }
 }
 @media (max-width: 23.5rem) {
+  .edit { padding-inline: .52rem; }
+  .preview-heading { gap: .3rem; }
+  .editor-actions { font-size: .9rem; gap: .33rem; }
+  #add-sentence { padding-inline: .6rem; }
+  .versions button { font-size: .87rem; }
+  .editor-actions { padding-block: .46rem; }
   :lang(en) footer { flex-wrap: wrap; row-gap: .14rem; }
   :lang(en) footer > span { width: 100%; }
 }
@@ -364,6 +531,8 @@ footer a, .privacy a { min-height: 44px; }
 
 /* A large default font can leave less than 20 em for a phone's entire viewport. */
 @media (max-width: 20rem) {
+  dialog, .edit, .versions button, .editor-actions button { overflow-wrap: anywhere; white-space: normal; }
+  .editor-actions svg, .edit svg { flex-shrink: 0; }
   header, nav, .privacy { flex-wrap: wrap; }
   header { padding-top: .8rem; gap: .5rem; }
   nav { margin-left: auto; }
@@ -373,6 +542,14 @@ footer a, .privacy a { min-height: 44px; }
   .diff span, .privacy p, h1, h2, #hint { overflow-wrap: anywhere; }
   h1, #goal, .preview h2 span { text-wrap: balance; }
   :lang(en) .privacy a { margin-left: 0; }
+}
+@media (max-width: 16.7rem) {
+  .editor-actions button, #add-sentence, :lang(zh) #add-sentence { width: 100%; }
+  .editor-actions { gap: .1rem; }
+}
+@media (max-height: 12rem) and (max-width: 16.7rem), (max-height: 300px) {
+  dialog[open] { display: block; }
+  #editor-body { overflow: visible; }
 }
 @media (max-width: 14rem) {
   :root { --gutter: .52rem; }

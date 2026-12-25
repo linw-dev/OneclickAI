@@ -28,6 +28,8 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="pencil" viewBox="0 0 24 24"><path d="m16 4 4 4M3 21l4.5-1L21 6.5a2.8 2.8 0 0 0-4-4L4 15.5Z"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
     <symbol id="back" viewBox="0 0 24 24"><path d="M8 4 2.5 9.5 8 15M3 9.5h11.25a5.25 5.25 0 0 1 0 10.5H12"/></symbol>
@@ -89,7 +91,12 @@
             <div id="edits"></div>
           </section>
           <section class="preview" aria-labelledby="reviewed">
-            <h2 id="reviewed"><svg aria-hidden="true"><use href="#paper"/></svg><span data-label="reviewed"></span></h2>
+            <div class="preview-heading">
+              <h2 id="reviewed"><svg aria-hidden="true"><use href="#paper"/></svg><span data-label="reviewed"></span></h2>
+              <button id="finish" class="edit" aria-haspopup="dialog" hidden>
+                <svg aria-hidden="true"><use href="#pencil"/></svg><span data-label="finish"></span>
+              </button>
+            </div>
             <p id="result" aria-live="polite" aria-atomic="true"></p>
           </section>
         </div>
@@ -112,6 +119,44 @@
       <span data-label="benchmarks">Benchmarks</span><svg aria-hidden="true"><use href="#external"/></svg>
     </a>
   </footer>
+  <dialog id="editor" aria-labelledby="editor-title" aria-describedby="editor-hint">
+    <div id="editor-body">
+      <div class="editor-header">
+        <h2 id="editor-title" tabindex="-1" autofocus><svg aria-hidden="true"><use href="#pencil"/></svg><span data-label="finish"></span></h2>
+        <p id="editor-hint" data-label="editorHint"></p>
+      </div>
+      <div class="comparison">
+        <section aria-labelledby="reference-title">
+          <div class="draft-heading">
+            <h3 id="reference-title" data-label="reference"></h3>
+            <div class="versions" role="group" aria-labelledby="reference-title">
+              <button id="original" data-label="original"></button>
+              <button id="revision" data-label="revision"></button>
+            </div>
+          </div>
+          <div class="references">
+            <p id="reference-text" class="document" aria-live="polite" aria-atomic="true"></p>
+            <p id="other-reference" class="document" aria-hidden="true"></p>
+          </div>
+        </section>
+        <section aria-labelledby="final-title">
+          <div class="draft-heading">
+            <h3 id="final-title" data-label="final"></h3>
+            <span id="edited" data-label="edited" aria-hidden="true"></span>
+          </div>
+          <div id="copy" class="document">
+            <p id="final-text"></p>
+            <p id="sentence"><mark></mark></p>
+            <span id="editor-status" role="status"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="editor-actions">
+      <button id="back-to-review"><svg aria-hidden="true"><use href="#arrow"/></svg><span data-label="return"></span><span data-label="shortReturn" aria-hidden="true"></span></button>
+      <button id="add-sentence"><svg aria-hidden="true"><use href="#plus"/></svg><span></span></button>
+    </div>
+  </dialog>
   <template id="choice">
     <label class="choice">
       <span class="box"><input type="checkbox" autocomplete="off"><svg aria-hidden="true"><use href="#tick"/></svg></span>
