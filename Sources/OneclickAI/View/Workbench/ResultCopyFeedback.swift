@@ -20,6 +20,23 @@ struct ResultCopyFeedback<Revision: Equatable> {
     }
 }
 
+/// Reserve the larger label's width and height. Repeated clicks at the
+/// same point must not hit the neighboring review or replace action.
+struct ResultCopyLabel: View {
+    let copied: Bool
+
+    var body: some View {
+        ZStack {
+            Label(tr("复制结果"), systemImage: "doc.on.doc")
+                .opacity(copied ? 0 : 1)
+                .accessibilityHidden(copied)
+            Label(tr("已复制"), systemImage: "checkmark")
+                .opacity(copied ? 1 : 0)
+                .accessibilityHidden(!copied)
+        }
+    }
+}
+
 extension View {
     func resultCopyFeedback<Revision>(
         _ feedback: Binding<ResultCopyFeedback<Revision>>, revision: Revision?

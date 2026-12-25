@@ -424,7 +424,7 @@ struct WorkbenchView: View {
                     copyFeedback.record(generation, succeeded: success)
                     copyFailed = !success
                 } label: {
-                    Label(copied ? tr("已复制") : tr("复制结果"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                    ResultCopyLabel(copied: copied)
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .buttonStyle(.borderedProminent)

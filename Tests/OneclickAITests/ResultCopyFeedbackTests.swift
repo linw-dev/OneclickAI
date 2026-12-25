@@ -1,5 +1,33 @@
+import AppKit
+import SwiftUI
 import Testing
 @testable import OneclickAI
+
+@MainActor
+@Test func copyConfirmationKeepsTheButtonInPlaceAndAnnouncesOnlyTheVisibleLabel() throws {
+    for font in [Font.body, .callout] {
+        func measure(_ copied: Bool) throws -> CGSize {
+            let button = Button {} label: { ResultCopyLabel(copied: copied) }
+                .buttonStyle(.borderedProminent)
+                .font(font)
+                .environment(\.accessibilityEnabled, true)
+            let host = NSHostingView(rootView: button)
+            host.frame.size = host.fittingSize
+            host.layoutSubtreeIfNeeded()
+            let children = (host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            let buttons = children.filter { $0.accessibilityRole?() == .button }
+            #expect(buttons.count == 1)
+            let control = try #require(buttons.first)
+            let title: String? = control.accessibilityLabel?()
+            #expect(title == (copied ? tr("已复制") : tr("复制结果")))
+            return host.frame.size
+        }
+        let normal = try measure(false)
+        let confirmed = try measure(true)
+        #expect(normal.width > 0 && normal.height > 0)
+        #expect(normal == confirmed)
+    }
+}
 
 @Test func anotherCopyOfTheSameResultOwnsANewConfirmation() {
     var feedback = ResultCopyFeedback<Int>()

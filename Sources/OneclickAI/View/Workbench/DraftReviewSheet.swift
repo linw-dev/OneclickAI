@@ -409,7 +409,7 @@ struct DraftReviewSheet: View {
                 copyFeedback.record(session.excluded, succeeded: success)
                 copyFailed = !success
             } label: {
-                Label(copied ? tr("已复制") : tr("复制结果"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                ResultCopyLabel(copied: copied)
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut("c", modifiers: [.command, .shift])
