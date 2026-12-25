@@ -35,13 +35,15 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 
 - [ ] In an isolated preview, select **Compare** with ⌘2 and load the sample. Open review with ⇧⌘D. Keep the original time, undo and redo. Both languages should show the new wording with **15:00**. Inspect a long edit with ⌘I. With text already in Tools, check for **Replace workbench input**, press ⌥⌘↩ and restore the prior input with ⌥⌘Z. Revisit both drafts.
 - [ ] Change "Send" to "Share" and "20°C" to "68°F" in the same note. Keep just the flagged edit. Check for "Share" and "20°C", then undo, redo and reject all. Repeat with "20°F" as the proposal. The number and unit must stay together. Check that the copy confirmation clears on a new decision.
+- [ ] In a short schedule, rotate three plain tasks under **08:20**, **09:40** and **11:15**. Toggle each change. Verify all three time labels remain in place. Check that the chosen tasks appear on their intended lines.
 - [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.
 - [ ] Format `{"items":[1,2,]}`, select and remove the extra comma, then undo. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
 - [ ] With fixtures, stop a provider midstream. Check that unfinished workbench output cannot replace the input. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied, compared and applied. Check that new destinations cannot receive a request from an old selection.
 - [ ] Confirm the panel distinguishes an edit that was never sent from one that was sent but unconfirmed. Switch answers and back before a queued action starts. Check that the old action stays cancelled.
+- [ ] In a floating result with a simulated copy failure, check that **Copy** stays in place when the retry message clears. Check both languages with and without an adjacent action.
 - [ ] With fictional history, change the search while results are pending. Check that the details and Delete command apply only to a current match.
 
-分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、JSON 修复、输入法和窄窗口。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
+分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、日程调序时的行首时间、复制反馈时的按钮位置、JSON 修复、输入法和窄窗口。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
 
 ## Try the browser demo · 网页演示
 

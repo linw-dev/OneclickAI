@@ -27,6 +27,15 @@ For a command on your PATH, run `make install-cli`. The default location is `$HO
 
 在源码目录执行 `make cli`。可直接调用 `Build/bin/oneclick`，或用 `make install-cli` 安装到 `$HOME/.local/bin` 并确保该目录在 PATH 中。遇到现有文件或符号链接时安装会停止。工作台的**组合 → 复制命令行指令**只包含程序和工具名称，不复制正文。
 
+**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.3.1 alongside an existing installation, use a separate prefix.
+
+**已安装过命令行工具？** 先对照 `oneclick --version` 和 `Build/bin/oneclick --version`。用下面的命令将新版装到单独的目录，保留原有安装。
+
+```sh
+make install-cli PREFIX="$HOME/oneclick-1.3.1"
+"$HOME/oneclick-1.3.1/bin/oneclick" --version
+```
+
 | Tool | Behavior |
 | --- | --- |
 | `join-lines` | Rejoin wrapped prose and preserve paragraph boundaries and common list starts. 修复中英文断行，保留段落和常见列表结构。 |

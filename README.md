@@ -52,9 +52,9 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy and leaves the file untouched. A cloud file provider may download the file. Review supports **128 KiB per side** and up to **256 selectable changes**. For longer documents, compare sections.
 
-**What does a flag mean?** Local rules highlight some changes to values, times and HTTP(S) links. The digits can stay the same, as in `9 AM` becoming `9 PM`. The menu shows the total number of flagged edits. After you keep some originals, the bulk action shows how many are left.
+**What does a flag mean?** Local rules highlight some changes to values, times and HTTP(S) links. The digits can stay the same, as in `9 AM` becoming `9 PM` or `25 kg` becoming `25 lb`. The menu shows the total number of flagged edits. After you keep some originals, the bulk action shows how many are left.
 
-Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the original can also restore nearby words or adjacent table cells. To keep only part of a group, bring the preview into Tools and edit it there. If a numbered list changes order, mixing choices can duplicate or omit items. Read through the right pane before copying.
+Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the original can also restore nearby words or adjacent table cells. To keep only part of a group, bring the preview into Tools and edit it there. If tasks change places in a numbered list or schedule, mixed choices can repeat or drop a task even when the labels stay in place. Read through the right pane before copying.
 
 | In the workbench | Action |
 | --- | --- |
@@ -175,15 +175,15 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 | Local operation | v1.3.0 (ms) | v1.3.1 (ms) | Old / new |
 | --- | ---: | ---: | ---: |
-| Import a short JSON draft with a font change, through first-character layout | 111.867 | 0.557 | 200.90× |
-| Same drafts, font unchanged | 0.521 | 0.522 | 1.00× |
-| Import another long draft of equal length with a font change | 224.965 | 112.938 | 1.99× |
-| Compare and preview two time changes around 1,200 bilingual notes | 3.982 | 0.029 | 140.65× |
-| Compare a time, a price and a link spread over 62,035 bytes | 4.798 | 0.035 | 122.16× |
-| Compare the same changes in a 142-byte note | 0.0085 | 0.0183 | 0.45× |
-| Clean spacing in 1,480,000 bytes of already clean Chinese text | 3.912 | 0.903 | 4.34× |
+| Import a short JSON draft with a font change, through first-character layout | 112.829 | 0.539 | 209.35× |
+| Same drafts, font unchanged | 0.582 | 0.538 | 1.08× |
+| Import another long draft of equal length with a font change | 226.103 | 112.228 | 2.01× |
+| Compare and preview two time changes around 1,200 bilingual notes | 3.477 | 0.025 | 136.21× |
+| Compare a time, a price and a link spread over 62,035 bytes | 4.171 | 0.030 | 141.06× |
+| Compare the same changes in a 142-byte note | 0.0081 | 0.0125 | 0.64× |
+| Clean spacing in 1,480,000 bytes of already clean Chinese text | 3.521 | 0.840 | 4.19× |
 
-The first three rows time a hidden editor from import through layout of the first character. The long drafts have 66,012 UTF-16 code units each and the short JSON has 14. Each ratio compares two medians of 18 samples. The other rows use five rounds of 21 samples and report median times and median paired ratios. The short note took about 10 µs longer.
+The first three rows time a hidden editor from import through layout of the first character. The long drafts have 66,012 UTF-16 code units each and the short JSON has 14. Each ratio compares two medians of 18 samples. The other rows use five rounds of 21 samples and report median times and median paired ratios. The short note took about 4 µs longer.
 
 Measured on one Mac. Timings exclude window drawing, network latency and model generation. [Reproduce these measurements and see the slower cases](docs/PERFORMANCE.md)
 
