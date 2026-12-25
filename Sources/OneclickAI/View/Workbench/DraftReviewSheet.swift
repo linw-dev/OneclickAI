@@ -50,13 +50,23 @@ struct DraftReviewSheet: View {
         .frame(width: 752, height: 448)
         .task {
             let comparison = try? await DraftReview.compare(input, result)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, isCurrent() else { return }
             if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
         }
         .resultCopyFeedback($copyFeedback, revision: session?.excluded)
         .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $copyFailed) {
             Button(tr("好"), role: .cancel) {}
         }
+    }
+
+    // SwiftUI can still deliver commands to the previous controls until
+    // the next layout pass. Read the live state before acting on a choice.
+    private var reviewing: Bool { finalCopy == nil && session != nil && isCurrent() }
+
+    private func updateReview(_ change: (inout DraftReviewSession) -> Void) {
+        guard reviewing, var current = session else { return }
+        change(&current)
+        session = current
     }
 
     private func header(_ state: DraftReviewSession) -> some View {
@@ -74,8 +84,8 @@ struct DraftReviewSheet: View {
             Spacer(minLength: 0)
             if !state.marked.isEmpty {
                 Menu {
-                    Button(tr("定位到下一处数字或链接")) { session?.nextMarked() }
-                    Button(Self.keepMarkedTitle(state)) { session?.keepMarked() }
+                    Button(tr("定位到下一处数字或链接")) { updateReview { $0.nextMarked() } }
+                    Button(Self.keepMarkedTitle(state)) { updateReview { $0.keepMarked() } }
                         .disabled(!state.canKeepMarked)
                     Divider()
                     Text(tr("仅提示可能有改动的数字和链接，请自行核对。"))
@@ -89,20 +99,20 @@ struct DraftReviewSheet: View {
             // Keep these as separate buttons. A segmented control can consume
             // Redo's shortcut even when it doesn't invoke the enabled segment.
             HStack(spacing: 4) {
-                Button { session?.undo() } label: { Label(tr("撤销"), systemImage: "arrow.uturn.backward") }
+                Button { updateReview { $0.undo() } } label: { Label(tr("撤销"), systemImage: "arrow.uturn.backward") }
                     .keyboardShortcut("z", modifiers: .command)
                     .help(tr("撤销上一次选择 (⌘Z)"))
                     .disabled(!state.canUndo)
-                Button { session?.redo() } label: { Label(tr("重做"), systemImage: "arrow.uturn.forward") }
+                Button { updateReview { $0.redo() } } label: { Label(tr("重做"), systemImage: "arrow.uturn.forward") }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
                     .help(tr("重做选择 (⇧⌘Z)"))
                     .disabled(!state.canRedo)
             }
             .labelStyle(.iconOnly)
-            Button(tr("采用全部")) { session?.chooseAll(true) }
+            Button(tr("采用全部")) { updateReview { $0.chooseAll(true) } }
                 .help(tr("勾选所有改动，按 ⌘Z 可一次撤销。"))
                 .disabled(state.excluded.isEmpty)
-            Button(tr("保留全部原文")) { session?.chooseAll(false) }
+            Button(tr("保留全部原文")) { updateReview { $0.chooseAll(false) } }
                 .help(tr("取消勾选所有改动，保留全部原文。按 ⌘Z 可一次撤销。"))
                 .disabled(state.excluded.count == total)
         }
@@ -138,11 +148,11 @@ struct DraftReviewSheet: View {
                     // but does not change the current navigation request.
                     guard let focus = state.focus, focus > 0 else { return }
                     await Task.yield()
-                    guard !Task.isCancelled, finalCopy == nil, session?.focus == focus else { return }
+                    guard !Task.isCancelled, reviewing, session?.focus == focus else { return }
                     proxy.scrollTo(focus, anchor: .center)
                 }
                 .onChange(of: state.reveal) { _ in
-                    if let focus = session?.focus { proxy.scrollTo(focus) }
+                    if reviewing, let focus = session?.focus { proxy.scrollTo(focus) }
                 }
             }
         }
@@ -157,11 +167,11 @@ struct DraftReviewSheet: View {
         return HStack(alignment: .top, spacing: 6) {
             Toggle(Self.choiceLabel(edit, offset: offset), isOn: Binding(
                 get: { !keptOriginal },
-                set: { session?.choose($0, at: edit.id) }
+                set: { use in updateReview { $0.choose(use, at: edit.id) } }
             ))
             .toggleStyle(.checkbox)
             .labelsHidden()
-            Button { session?.select(edit.id) } label: {
+            Button { updateReview { $0.select(edit.id) } } label: {
                 if let context = state.review.context(for: edit.id) {
                     change(edit, context: context, offset: offset, keptOriginal: keptOriginal)
                 }
@@ -333,7 +343,7 @@ struct DraftReviewSheet: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(tr("第 \(focus + 1) 处改动，共 \(total) 处"))
                     HStack(spacing: 4) {
-                        Button { showingDetails.toggle() } label: {
+                        Button { if reviewing { showingDetails.toggle() } } label: {
                             Label(tr("查看完整改动"), systemImage: "info.circle")
                         }
                         .keyboardShortcut("i", modifiers: .command)
@@ -342,13 +352,13 @@ struct DraftReviewSheet: View {
                             ReviewDetailView(edit: state.review.edits[focus], monospaced: monospaced,
                                              offset: state.focusOffsets[focus])
                         }
-                        Button { session?.move(.previous) } label: {
+                        Button { updateReview { $0.move(.previous) } } label: {
                             Label(tr("上一处改动"), systemImage: "chevron.up")
                         }
                         .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                         .help(tr("上一处改动 (⌥⌘↑)"))
                         .disabled(!state.canGoBack)
-                        Button { session?.move(.next) } label: {
+                        Button { updateReview { $0.move(.next) } } label: {
                             Label(tr("下一处改动"), systemImage: "chevron.down")
                         }
                         .keyboardShortcut(.downArrow, modifiers: [.command, .option])
@@ -398,10 +408,11 @@ struct DraftReviewSheet: View {
         let text = state.preview.text
         let copied = copyFeedback.confirmed == state.excluded
         return HStack {
-            Button(tr("关闭"), action: close).keyboardShortcut(.cancelAction)
+            Button(tr("关闭")) { if reviewing { close() } }
+                .keyboardShortcut(.cancelAction)
             if let focus = state.focus {
                 let use = state.excluded.contains(focus)
-                Button { session?.toggleFocused() } label: {
+                Button { updateReview { $0.toggleFocused() } } label: {
                     HStack(spacing: 6) {
                         Text(use ? tr("采用此处改动") : tr("此处保留原文"))
                         Text(verbatim: "⌘K").foregroundStyle(.secondary)
@@ -413,7 +424,7 @@ struct DraftReviewSheet: View {
                 .help(tr("切换当前改动的选择 (⌘K)"))
             }
             Button {
-                guard isCurrent(), finalCopy == nil, let session else { return }
+                guard reviewing, let session else { return }
                 copyFeedback.invalidateUnlessCurrent(nil)
                 showingDetails = false
                 readingSelection.remember(session.preview)
@@ -427,11 +438,11 @@ struct DraftReviewSheet: View {
             ReviewOutputActions(title: inputActionTitle, hint: inputActionHelp(state),
                                 canUse: canUseAsInput(text), canCopy: !text.isEmpty, copied: copied,
                                 use: {
-                guard isCurrent(), finalCopy == nil, let text = session?.preview.text, canUseAsInput(text) else { return }
+                guard reviewing, let text = session?.preview.text, canUseAsInput(text) else { return }
                 close()
                 useAsInput(text)
             }, copy: {
-                guard isCurrent(), finalCopy == nil, let session, !session.preview.text.isEmpty else { return }
+                guard reviewing, let session, !session.preview.text.isEmpty else { return }
                 let success = PasteboardManager.shared.copy(session.preview.text)
                 copyFeedback.record(session.excluded, succeeded: success)
                 copyFailed = !success

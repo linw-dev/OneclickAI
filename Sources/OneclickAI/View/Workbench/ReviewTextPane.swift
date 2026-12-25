@@ -20,22 +20,27 @@ struct ReviewTextPane: NSViewRepresentable {
     final class ReadingSelection {
         private weak var view: NSTextView?
         private weak var savedPreview: DraftReview.Preview?
+        private weak var visiblePreview: DraftReview.Preview?
+        private var wasFirstResponder = false
         private var ranges = [NSValue]()
         private var affinity = NSSelectionAffinity.downstream
 
         func remember(_ preview: DraftReview.Preview) {
+            visiblePreview = nil
             savedPreview = nil
             ranges.removeAll()
             guard let view, !view.hasMarkedText(), view.selectedRange().length > 0,
                   WorkbenchText.equal(WorkbenchText.snapshot(view.string), preview.text) else { return }
             let selected = view.selectedRanges
             guard selected.allSatisfy({ Range($0.rangeValue, in: preview.text) != nil }) else { return }
+            wasFirstResponder = view.window?.firstResponder === view
             ranges = selected
             affinity = view.selectionAffinity
             savedPreview = preview
         }
 
         func attach(_ next: NSTextView, preview: DraftReview.Preview) {
+            visiblePreview = preview
             guard view !== next else { return }
             view = next
             defer {
@@ -46,6 +51,14 @@ struct ReviewTextPane: NSViewRepresentable {
                   next.selectedRange() == NSRange(),
                   WorkbenchText.equal(WorkbenchText.snapshot(next.string), preview.text) else { return }
             next.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
+            guard wasFirstResponder else { return }
+            let expected = ranges.map(\.rangeValue)
+            ReviewTextPane.whenAttached(next) { [weak self, weak preview] view, window in
+                guard let self, let preview, self.visiblePreview === preview, self.view === view,
+                      !view.hasMarkedText(), view.selectedRanges.map(\.rangeValue) == expected,
+                      window.firstResponder == nil || window.firstResponder === window else { return }
+                window.makeFirstResponder(view)
+            }
         }
     }
 
@@ -60,21 +73,11 @@ struct ReviewTextPane: NSViewRepresentable {
         private let marker = GapMarker()
 
         func requestReveal(_ range: NSRange?, offset: Int, in view: NSTextView) {
-            marker.whenAttached = nil
             marker.removeFromSuperview()
             guard let range, let preview else { return }
-            let show: @MainActor @Sendable () -> Void = { [weak self, weak view, weak preview, reveal] in
-                guard let self, let view, let preview, self.preview === preview, self.reveal == reveal else { return }
+            ReviewTextPane.whenAttached(view) { [weak self, weak preview, reveal] view, _ in
+                guard let self, let preview, self.preview === preview, self.reveal == reveal else { return }
                 self.show(range, offset: offset, in: view)
-            }
-            // SwiftUI can update a detached editor. Wait for a real window
-            // before asking TextKit to reveal a glyph or locate an empty gap.
-            if view.window == nil {
-                marker.frame = .zero
-                marker.whenAttached = show
-                view.addSubview(marker)
-            } else {
-                DispatchQueue.main.async(execute: show)
             }
         }
 
@@ -93,16 +96,38 @@ struct ReviewTextPane: NSViewRepresentable {
         }
     }
 
-    private final class GapMarker: NSView {
-        var whenAttached: (@MainActor @Sendable () -> Void)?
+    // A SwiftUI task may run before its text view belongs to a window.
+    // Deliver once after mounting, without polling or retaining the editor.
+    static func whenAttached(_ view: NSTextView,
+                             perform action: @escaping @MainActor @Sendable (NSTextView, NSWindow) -> Void) {
+        let deliver: @MainActor @Sendable () -> Void = { [weak view] in
+            guard let view, let window = view.window else { return }
+            action(view, window)
+        }
+        if view.window != nil {
+            DispatchQueue.main.async(execute: deliver)
+        } else {
+            let listener = Attachment(frame: .zero)
+            listener.deliver = deliver
+            view.addSubview(listener)
+        }
+    }
+
+    private final class Attachment: NSView {
+        var deliver: (@MainActor @Sendable () -> Void)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard window != nil, let whenAttached else { return }
-            self.whenAttached = nil
-            DispatchQueue.main.async(execute: whenAttached)
+            guard window != nil, let deliver else { return }
+            self.deliver = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.removeFromSuperview()
+                deliver()
+            }
         }
+    }
 
+    private final class GapMarker: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func draw(_ dirtyRect: NSRect) {

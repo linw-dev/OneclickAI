@@ -130,11 +130,14 @@ struct ReviewFinalEditor: View {
                 waiting = false
                 draft.edit(text)
             }
-            .task {
-                await Task.yield()
-                guard !Task.isCancelled, isCurrent(), draft.version == 0,
-                      !draft.editor.isComposing, draft.editor.view?.selectedRange() == NSRange() else { return }
-                draft.editor.focus(selecting: draft.insertionPoint)
+            .onAppear {
+                guard let view = draft.editor.view else { return }
+                ReviewTextPane.whenAttached(view) { field, window in
+                    guard isCurrent(), draft.editor.view === field, draft.version == 0,
+                          !field.hasMarkedText(), field.selectedRange() == NSRange(),
+                          window.firstResponder == nil || window.firstResponder === window else { return }
+                    draft.editor.focus(selecting: draft.insertionPoint)
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -142,7 +145,7 @@ struct ReviewFinalEditor: View {
     }
 
     private func ready(allowEmpty: Bool = false) -> Bool {
-        guard let view = draft.editor.view else { return false }
+        guard isCurrent(), let view = draft.editor.view else { return false }
         let composing = view.hasMarkedText()
         if composing {
             waiting = true
