@@ -221,6 +221,12 @@ def check_reviews(binary):
     inspect("draft", "", "")
     inspect("", "👩🏽‍💻\x00\n", "👩🏽‍💻\x00\n")
     inspect("20°C\n" * 1000, "68°F\n" * 1000, "20°C\n" * 1000, grouped=True)
+    # Each input fits exactly. Combining longer edits can exceed the input limit.
+    prefix = "z" * (128 * 1024 - 7)
+    original = prefix + "\n10\nred"
+    mixed = prefix + "\n10\nblue"
+    inspect(original, prefix + "\n9\nblue", mixed, [["number"], []], [2, 3])
+    check(binary, verify, pair(original, mixed), code=65, message=b"128 KiB")
     maximum = "\x00" * (128 * 1024)
     check(binary, keep, pair(maximum, maximum, True), expected=maximum.encode())
     exact = "\ufeff新稿🍵\x00e\u0301\r\n"
