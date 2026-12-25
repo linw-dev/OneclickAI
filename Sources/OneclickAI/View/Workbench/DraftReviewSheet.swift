@@ -1,6 +1,14 @@
 import OneclickReview
 import SwiftUI
 
+// SwiftUI can deliver another command after requesting an alert and
+// before AppKit presents it. Leave the alert's own buttons in control.
+struct ReviewPrompts {
+    var copyFailed = false
+    var confirmDiscard = false
+    var blocksCommands: Bool { copyFailed || confirmDiscard }
+}
+
 struct DraftReviewSheet: View {
     let input: String
     let result: String
@@ -14,7 +22,7 @@ struct DraftReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ViewState private var session: DraftReviewSession?
     @ViewState private var copyFeedback = ResultCopyFeedback<Set<Int>>()
-    @ViewState private var copyFailed = false
+    @ViewState private var prompts = ReviewPrompts()
     @ViewState private var showingDetails = false
     @ViewState private var finalCopy: ReviewFinalCopy?
     @ViewState private var readingSelection = ReviewTextPane.ReadingSelection()
@@ -54,14 +62,16 @@ struct DraftReviewSheet: View {
             if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
         }
         .resultCopyFeedback($copyFeedback, revision: session?.excluded)
-        .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $copyFailed) {
+        .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $prompts.copyFailed) {
             Button(tr("好"), role: .cancel) {}
         }
     }
 
     // SwiftUI can still deliver commands to the previous controls until
     // the next layout pass. Read the live state before acting on a choice.
-    private var reviewing: Bool { finalCopy == nil && session != nil && isCurrent() }
+    private var reviewing: Bool {
+        !prompts.blocksCommands && finalCopy == nil && session != nil && isCurrent()
+    }
 
     private func updateReview(_ change: (inout DraftReviewSession) -> Void) {
         guard reviewing, var current = session else { return }
@@ -106,7 +116,7 @@ struct DraftReviewSheet: View {
             }
             .labelStyle(.iconOnly)
             .background(ReviewHistoryKeys { action in
-                guard reviewing, !copyFailed, !showingDetails, var current = session else { return false }
+                guard reviewing, !showingDetails, var current = session else { return false }
                 switch action {
                 case .undo where current.canUndo: current.undo()
                 case .redo where current.canRedo: current.redo()
@@ -452,7 +462,7 @@ struct DraftReviewSheet: View {
                 guard reviewing, let session, !session.preview.text.isEmpty else { return }
                 let success = PasteboardManager.shared.copy(session.preview.text)
                 copyFeedback.record(session.excluded, succeeded: success)
-                copyFailed = !success
+                prompts.copyFailed = !success
             })
         }
     }

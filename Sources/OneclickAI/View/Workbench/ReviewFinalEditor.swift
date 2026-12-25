@@ -56,10 +56,9 @@ struct ReviewFinalEditor: View {
     let use: (String) -> Void
 
     @ViewState private var showOriginal = false
-    @ViewState private var confirmDiscard = false
     @ViewState private var waiting = false
     @ViewState private var feedback = ResultCopyFeedback<Int>()
-    @ViewState private var copyFailed = false
+    @ViewState private var prompts = ReviewPrompts()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -77,13 +76,13 @@ struct ReviewFinalEditor: View {
         }
         .interactiveDismissDisabled()
         .resultCopyFeedback($feedback, revision: draft.version)
-        .alert(tr("放弃对成稿的手动修改？"), isPresented: $confirmDiscard) {
+        .alert(tr("放弃对成稿的手动修改？"), isPresented: $prompts.confirmDiscard) {
             Button(tr("继续编辑"), role: .cancel) { draft.editor.focus() }
             Button(tr("放弃修改"), role: .destructive) { if isCurrent() { back() } }
         } message: {
             Text(tr("返回后仍会保留所有审阅选择。"))
         }
-        .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $copyFailed) {
+        .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $prompts.copyFailed) {
             Button(tr("好"), role: .cancel) {}
         }
     }
@@ -152,7 +151,7 @@ struct ReviewFinalEditor: View {
     }
 
     private func ready(allowEmpty: Bool = false) -> Bool {
-        guard isCurrent(), let view = draft.editor.view else { return false }
+        guard !prompts.blocksCommands, isCurrent(), let view = draft.editor.view else { return false }
         let composing = view.hasMarkedText()
         if composing {
             waiting = true
@@ -168,7 +167,7 @@ struct ReviewFinalEditor: View {
         HStack {
             Button {
                 guard ready(allowEmpty: true) else { return }
-                if draft.hasChanges { confirmDiscard = true } else { back() }
+                if draft.hasChanges { prompts.confirmDiscard = true } else { back() }
             } label: {
                 Label(tr("返回审阅"), systemImage: "chevron.left")
             }
@@ -188,7 +187,7 @@ struct ReviewFinalEditor: View {
                     guard ready() else { return }
                     let success = PasteboardManager.shared.copy(draft.text)
                     feedback.record(draft.version, succeeded: success)
-                    copyFailed = !success
+                    prompts.copyFailed = !success
                 }
             )
         }

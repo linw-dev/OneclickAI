@@ -91,6 +91,25 @@ private final class ReviewHost {
 }
 
 @MainActor
+@Test func queuedReplaceCannotBypassTheDiscardConfirmation() async throws {
+    let host = try await ReviewHost()
+    defer { host.close() }
+    _ = try await host.reading(host.candidate)
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    let editor = try #require(host.editors().first { $0.isEditable })
+    editor.insertText("手改 ", replacementRange: NSRange())
+    editor.breakUndoCoalescing()
+    try #require(editor.string == "手改 " + host.candidate)
+    try #require(try host.send(53, "\u{1b}", []))
+    // The old button can still receive this shortcut before the alert
+    // takes over. ReviewHost reports an issue if it exports any text.
+    try host.send(36, "\r", [.command, .option])
+    #expect(editor.string == "手改 " + host.candidate)
+    #expect(editor.undoManager?.canUndo == true)
+}
+
+@MainActor
 @Test func returningToASelectedPassageRestoresTheKeyboardTarget() async throws {
     let host = try await ReviewHost()
     defer { host.close() }
