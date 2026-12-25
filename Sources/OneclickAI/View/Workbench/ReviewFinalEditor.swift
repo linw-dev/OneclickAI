@@ -67,7 +67,7 @@ struct ReviewFinalEditor: View {
                 Label(tr("微调成稿"), systemImage: "pencil").font(.title2.weight(.semibold))
                     .accessibilityHeading(.h1)
                 Text(tr("可直接编辑右侧副本。两份草稿和审阅选择均会保留。"))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.reviewContext)
             }
             HStack(alignment: .top, spacing: 14) {
                 reference

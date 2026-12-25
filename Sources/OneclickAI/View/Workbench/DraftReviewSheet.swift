@@ -80,7 +80,7 @@ struct DraftReviewSheet: View {
                 Text(summary).fixedSize()
                 Text(verbatim: "\(selected) / \(total)").accessibilityLabel(summary)
             }
-            .foregroundStyle(.secondary).monospacedDigit()
+            .foregroundStyle(Color.reviewContext).monospacedDigit()
             Spacer(minLength: 0)
             if !state.marked.isEmpty {
                 Menu {
@@ -137,7 +137,7 @@ struct DraftReviewSheet: View {
         let review = state.review
         return VStack(alignment: .leading, spacing: 0) {
             Text(review.grouped ? tr("改动已分组，取消勾选可保留原文") : tr("取消勾选可保留该处原文"))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Color.reviewContext)
                 .padding(.horizontal, 14).frame(height: 36)
             Divider()
             ScrollViewReader { proxy in
@@ -237,7 +237,7 @@ struct DraftReviewSheet: View {
         let right = context.right.prefix(while: { !$0.isNewline })
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text(tr("第 \(String(edit.line)) 行")).foregroundStyle(.secondary)
+                Text(tr("第 \(String(edit.line)) 行")).foregroundStyle(Color.reviewContext)
                     .accessibilityLabel(tr("定位第 \(edit.id + 1) 处改动，第 \(String(edit.line)) 行"))
                 if edit.details.contains(.number) { Label(tr("数字"), systemImage: "number") }
                 if edit.details.contains(.link) { Label(tr("链接"), systemImage: "link") }
@@ -258,7 +258,7 @@ struct DraftReviewSheet: View {
     private func fragment(_ value: Substring, offset: Int, left: Substring, right: Substring,
                           proposed: Bool, keptOriginal: Bool) -> some View {
         let used = proposed != keptOriginal
-        let color: Color = keptOriginal ? (used ? .primary : .secondary) : (proposed ? .green : .red)
+        let color: Color = keptOriginal ? (used ? .primary : .reviewContext) : (proposed ? .green : .red)
         let icon = keptOriginal ? (used ? "checkmark" : "xmark") : (proposed ? "plus" : "minus")
         let visible = Self.visible(value, offset: offset)
         let padding = max(0, (32 - visible.count) / 2)
@@ -274,11 +274,11 @@ struct DraftReviewSheet: View {
                 // The checkmark marks kept text. Only the focused row is selected.
                 .accessibilityRemoveTraits(.isSelected)
             Group {
-                Text(verbatim: prefix).foregroundColor(.secondary)
+                Text(verbatim: prefix).foregroundColor(.reviewContext)
                 + Text(verbatim: visible).fontWeight(.semibold)
                     .underline(used && !value.isEmpty, color: color)
                     .strikethrough(!used && !value.isEmpty, color: color)
-                + Text(verbatim: suffix).foregroundColor(.secondary)
+                + Text(verbatim: suffix).foregroundColor(.reviewContext)
             }
             .lineLimit(1)
             .accessibilityLabel(Text(verbatim: spoken))
@@ -346,7 +346,7 @@ struct DraftReviewSheet: View {
                     let total = state.review.edits.count
                     Text(verbatim: "\(focus + 1) / \(total)")
                         .font(.callout.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.reviewContext)
                         .accessibilityLabel(tr("第 \(focus + 1) 处改动，共 \(total) 处"))
                     HStack(spacing: 4) {
                         Button { if reviewing { showingDetails.toggle() } } label: {
@@ -422,7 +422,7 @@ struct DraftReviewSheet: View {
                 Button { updateReview { $0.toggleFocused() } } label: {
                     HStack(spacing: 6) {
                         Text(use ? tr("采用此处改动") : tr("此处保留原文"))
-                        Text(verbatim: "⌘K").foregroundStyle(.secondary)
+                        Text(verbatim: "⌘K").foregroundStyle(Color.reviewContext)
                     }
                 }
                 .accessibilityLabel(use ? tr("采用第 \(focus + 1) 处改动") : tr("第 \(focus + 1) 处保留原文"))
@@ -471,7 +471,7 @@ struct ReviewOutputActions: View {
         Button(action: use) {
             HStack(spacing: 6) {
                 Text(title)
-                Text(verbatim: "⌥⌘↩").foregroundStyle(.secondary)
+                Text(verbatim: "⌥⌘↩").foregroundStyle(Color.reviewContext)
             }
         }
         .accessibilityLabel(title)
@@ -511,11 +511,11 @@ struct ReviewDetailView: View {
                 let run = DraftReviewSheet.whitespaceRun(value)
                 if run != nil || offset > 0 || (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
                     Text(verbatim: run ?? DraftReviewSheet.visible(value, offset: offset))
-                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.callout.monospacedDigit()).foregroundStyle(Color.reviewContext).lineLimit(1)
                 }
             }
             if value.isEmpty {
-                Text(tr("此处没有文本")).foregroundStyle(.secondary)
+                Text(tr("此处没有文本")).foregroundStyle(Color.reviewContext)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                     .reviewPanel()
@@ -527,6 +527,12 @@ struct ReviewDetailView: View {
             }
         }
     }
+}
+
+extension Color {
+    // Surrounding words can change the meaning of an edit. Keep them
+    // legible even on the tinted background of the focused row.
+    static let reviewContext = Color.primary.opacity(0.72)
 }
 
 extension View {
