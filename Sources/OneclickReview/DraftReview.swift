@@ -502,10 +502,29 @@ public struct DraftReview: Sendable {
         return result
     }
 
-    /// If k single-token substitutions explain both drafts, no optimal
-    /// alignment can shift a token more than k places. Reject the shortcut
-    /// if either changed token has a possible match within that distance.
-    /// All other tokens are then forced to match in order.
+    /// A match can move at most k places. Greedily take the earliest
+    /// available match in each band. Failure proves that some token in
+    /// the core must be skipped, even if its changed spelling recurs.
+    private static func mustSkip(_ x: [Token], _ y: [Token], core: Range<Int>, k: Int) -> Bool {
+        var next = 0
+        for i in core {
+            next = max(next, i - k)
+            let end = min(y.count, i + k + 1)
+            while next < end && x[i].id != y[next].id { next += 1 }
+            if next >= end { return true }
+            next += 1
+        }
+        return false
+    }
+
+    /// k substitutions allow at most k skips per side. If every window
+    /// forces a skip on the same side, cuts between windows divide that
+    /// side into parts losing one token each. At the cuts its lead over the
+    /// other side can increase by at most one. A step from 0 to 1 or -1
+    /// to 0 skips nothing on the other side, forcing the changed token
+    /// there to match at its own position or next door. Reject neighbors
+    /// and the lead must stay zero from first to last cut. Each part then
+    /// skips one pair, necessarily the two changed tokens.
     private static func isolatedSubstitutions(_ a: Substring, _ b: Substring) throws -> [(Token, Token)]? {
         guard let windows = ReviewRegion.windows(a, b) else { return nil }
         let k = windows.count
@@ -517,12 +536,14 @@ public struct DraftReview: Sendable {
         var ids = [[UInt8]: Int]()
         var changes = [(Token, Token)]()
         var nearSize = false
+        var forceOld = true, forceNew = true
         for (old, new) in windows {
             let x = try tokens(old, identifiers: &ids)
             let y = try tokens(new, identifiers: &ids)
+            let head = old.startIndex == a.startIndex && new.startIndex == b.startIndex
+            let tail = old.endIndex == a.endIndex && new.endIndex == b.endIndex
             guard x.count == y.count, let i = x.indices.first(where: { x[$0].id != y[$0].id }),
-                  i >= k || (old.startIndex == a.startIndex && new.startIndex == b.startIndex),
-                  x.count - i > k || (old.endIndex == a.endIndex && new.endIndex == b.endIndex)
+                  i >= k || head, x.count - i > k || tail
             else { return nil }
 
             // Include whitespace in the proof, even though it has no token.
@@ -534,7 +555,20 @@ public struct DraftReview: Sendable {
                   old[left.range.upperBound...].utf8.elementsEqual(new[right.range.upperBound...].utf8)
             else { return nil }
             let neighbors = max(0, i - k)..<min(i + k + 1, x.count)
-            guard !neighbors.contains(where: { x[$0].id == right.id || y[$0].id == left.id }) else { return nil }
+            func collides(_ j: Int) -> Bool { x[j].id == right.id || y[j].id == left.id }
+            if neighbors.contains(where: collides) {
+                try Task.checkCancellation()
+                // Stay k tokens inside each internal cut so every feasible
+                // match is visible. Never switch proof direction mid-draft.
+                guard !(i > 0 && collides(i - 1) || i + 1 < x.count && collides(i + 1)),
+                      old[left.range].allSatisfy(\.isLetter), new[right.range].allSatisfy(\.isLetter)
+                else { return nil }
+                let start = max(neighbors.lowerBound, head ? 0 : k)
+                let end = min(neighbors.upperBound, tail ? x.count : x.count - k)
+                forceOld = forceOld && mustSkip(x, y, core: start..<end, k: k)
+                forceNew = forceNew && mustSkip(y, x, core: start..<end, k: k)
+                guard forceOld || forceNew else { return nil }
+            }
             changes.append((left, right))
         }
         try Task.checkCancellation()
