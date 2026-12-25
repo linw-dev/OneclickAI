@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import OneclickAI
 
@@ -296,13 +297,46 @@ import Testing
             let offset = panel.preferredActionRailTopOffset(for: height)
             #expect(panel.usesSideRailLayout && rail + offset + ResultPanelState.actionRailBottomInset <= height)
             #expect(panel.actionRailSidebarWidth < panel.preferredWidth / 5)
+            let width = panel.horizontalActionBarContentWidth
             panel.copyActiveResult()
             #expect(panel.actionRailHeight == rail && panel.preferredHeight() == height)
             panel.setActionLayout(.followMouse, resolvedEdge: .top)
+            #expect(panel.horizontalActionBarContentWidth == width)
             #expect(panel.usesTopActionBarLayout && panel.horizontalActionBarContentWidth < panel.preferredWidth)
         }
         panel.clearContent()
     }
+}
+
+@MainActor
+@Test func horizontalCopySlotFitsEveryStatusWithoutMovingWriteActions() {
+    let width = ResultPanelState.horizontalCopyButtonWidth
+    for title in [tr("复制"), tr("已复制"), tr("复制失败")] {
+        func size(_ reserved: CGFloat?) -> CGSize {
+            NSHostingView(rootView: ResultActionButton(title: title, inColumn: false, horizontalWidth: reserved,
+                                                        enabled: true, action: {})).fittingSize
+        }
+        #expect(size(nil).width <= width)
+        #expect(size(width) == CGSize(width: width, height: ResultPanelState.horizontalActionButtonHeight))
+    }
+}
+
+@MainActor
+@Test func panelReservesSpaceOnlyForNamedActionsWithHandlers() {
+    let panel = ResultPanelState()
+    let copyOnly = panel.horizontalActionBarContentWidth
+    #expect(panel.actionRailHeight == ResultPanelState.actionRailButtonHeight)
+    panel.primaryActionTitle = "Replace"
+    panel.secondaryActionTitle = "Append"
+    #expect(panel.horizontalActionBarContentWidth == copyOnly)
+    panel.onSecondaryAction = { _ in }
+    let withAppend = panel.horizontalActionBarContentWidth
+    #expect(withAppend > copyOnly)
+    panel.primaryActionTitle = "  "
+    panel.onPrimaryAction = { _ in }
+    #expect(panel.horizontalActionBarContentWidth == withAppend)
+    panel.primaryActionTitle = "Replace"
+    #expect(panel.horizontalActionBarContentWidth > withAppend)
 }
 
 @MainActor

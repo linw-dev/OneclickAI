@@ -6,6 +6,7 @@ struct ResultActionButton: View {
     let title: String
     var prominent = false
     let inColumn: Bool
+    var horizontalWidth: CGFloat?
     let enabled: Bool
     let action: () -> Void
 
@@ -19,7 +20,7 @@ struct ResultActionButton: View {
                 .lineLimit(inColumn ? 2 : 1)
                 .minimumScaleFactor(0.9)
                 .padding(.horizontal, inColumn ? 3 : 9)
-                .frame(width: inColumn ? ResultPanelState.actionRailButtonWidth : nil,
+                .frame(width: inColumn ? ResultPanelState.actionRailButtonWidth : horizontalWidth,
                        height: inColumn ? ResultPanelState.actionRailButtonHeight : ResultPanelState.horizontalActionButtonHeight)
                 .contentShape(Rectangle())
         }

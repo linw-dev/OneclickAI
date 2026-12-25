@@ -288,27 +288,32 @@ final class ResultPanelState: ObservableObject {
 
     var actionRailSidebarWidth: CGFloat { Self.actionRailButtonWidth + 8 }
 
+    var primaryButtonTitle: String? { buttonTitle(primaryActionTitle, action: onPrimaryAction) }
+    var secondaryButtonTitle: String? { buttonTitle(secondaryActionTitle, action: onSecondaryAction) }
+
+    private func buttonTitle(_ title: String?, action: ((String) -> Void)?) -> String? {
+        guard action != nil, let title, title.contains(where: { !$0.isWhitespace }) else { return nil }
+        return title
+    }
+
     var actionRailHeight: CGFloat {
-        let count: CGFloat = secondaryActionTitle != nil && onSecondaryAction != nil ? 3 : 2
+        let count: CGFloat = 1 + (primaryButtonTitle == nil ? 0 : 1) + (secondaryButtonTitle == nil ? 0 : 1)
         return count * Self.actionRailButtonHeight + (count - 1) * Self.actionRailButtonSpacing
     }
 
-    var horizontalActionBarContentWidth: CGFloat {
-        let items: [(String, NSFont.Weight)] = [
-            (copyTitle, .medium),
-            (secondaryActionTitle, .medium),
-            (primaryActionTitle, .semibold),
-        ]
-        .compactMap { title, weight in
-            guard let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
-            return (trimmed, weight)
-        }
+    // A retry at the same point must not hit Append or Replace when feedback expires.
+    static let horizontalCopyButtonWidth = [tr("复制"), tr("已复制"), tr("复制失败")]
+        .map { estimatedHorizontalActionButtonWidth(for: $0, weight: .medium) }.max() ?? 0
 
-        let widths = items.map { estimatedHorizontalActionButtonWidth(for: $0.0, weight: $0.1) }
-        let totalWidth = widths.reduce(CGFloat.zero, +)
-        let spacing = CGFloat(max(widths.count - 1, 0)) * Self.horizontalActionBarSpacing
-        let horizontalPadding = Self.horizontalActionBarHorizontalPadding * 2
-        return totalWidth + spacing + horizontalPadding
+    var horizontalActionBarContentWidth: CGFloat {
+        var width = Self.horizontalCopyButtonWidth + Self.horizontalActionBarHorizontalPadding * 2
+        if let title = secondaryButtonTitle {
+            width += Self.horizontalActionBarSpacing + Self.estimatedHorizontalActionButtonWidth(for: title, weight: .medium)
+        }
+        if let title = primaryButtonTitle {
+            width += Self.horizontalActionBarSpacing + Self.estimatedHorizontalActionButtonWidth(for: title, weight: .semibold)
+        }
+        return width
     }
 
     var usesCompletedChromeMetrics: Bool {
@@ -921,7 +926,7 @@ final class ResultPanelState: ObservableObject {
         return max(minimum, ceil(measuredRect.height) + 10)
     }
 
-    private func estimatedHorizontalActionButtonWidth(for title: String, weight: NSFont.Weight) -> CGFloat {
+    private static func estimatedHorizontalActionButtonWidth(for title: String, weight: NSFont.Weight) -> CGFloat {
         let font = NSFont.systemFont(ofSize: 12, weight: weight)
         let width = (title as NSString).size(withAttributes: [.font: font]).width
         return ceil(width) + 18

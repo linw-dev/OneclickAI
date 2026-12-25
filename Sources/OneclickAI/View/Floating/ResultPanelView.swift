@@ -580,15 +580,18 @@ struct ResultPanelView: View {
         }
     }
 
+    @ViewBuilder
     private var primaryAction: some View {
-        ResultActionButton(title: model.primaryActionTitle, prominent: true, inColumn: usesSideActionColumn,
-                           enabled: model.actionsEnabled, action: model.command(.primary))
-            .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
+        if let title = model.primaryButtonTitle {
+            ResultActionButton(title: title, prominent: true, inColumn: usesSideActionColumn,
+                               enabled: model.actionsEnabled, action: model.command(.primary))
+                .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
+        }
     }
 
     @ViewBuilder
     private var secondaryAction: some View {
-        if let title = model.secondaryActionTitle, model.onSecondaryAction != nil {
+        if let title = model.secondaryButtonTitle {
             ResultActionButton(title: title, inColumn: usesSideActionColumn,
                                enabled: model.actionsEnabled, action: model.command(.secondary))
                 .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
@@ -597,6 +600,7 @@ struct ResultPanelView: View {
 
     private var copyAction: some View {
         ResultActionButton(title: model.copyTitle, inColumn: usesSideActionColumn,
+                           horizontalWidth: ResultPanelState.horizontalCopyButtonWidth,
                            enabled: model.canCopy, action: model.command(.copy))
     }
 
