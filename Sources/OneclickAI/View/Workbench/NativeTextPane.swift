@@ -112,7 +112,9 @@ struct NativeTextPane: NSViewRepresentable {
             position = saved
         }
 
-        var isComposing: Bool { view?.hasMarkedText() == true }
+        var isComposing: Bool {
+            view?.hasMarkedText() == true || (view?.delegate as? Coordinator)?.pendingClear != nil
+        }
         var replacingAll: Bool { (view?.delegate as? Coordinator)?.replacingAll == true }
 
         /// Route programmatic insertions through the native undo manager.
@@ -165,6 +167,13 @@ struct NativeTextPane: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         private(set) var replacingAll = false
+        private(set) var pendingClear: UUID?
+
+        fileprivate func cancelPendingClear() {
+            guard pendingClear != nil else { return }
+            pendingClear = nil
+            replacingAll = false
+        }
 
         // TextKit keeps attributed copies of replaced documents for undo.
         // Budget only runs of large, whole-document replacements. A single
@@ -201,14 +210,35 @@ struct NativeTextPane: NSViewRepresentable {
             // then inserting the confirmed string into the now-empty view.
             replacingAll = range.location == 0 && range.length == view.textStorage?.length
                 && replacementString != nil && (range.length > 0 || replacingAll)
+            // Clearing marked text can remove a selection without a change
+            // notification. unmarkText also clears before its final insert.
+            // Let that insert win and keep actions blocked in the meantime.
+            if replacementString?.isEmpty == true && view.hasMarkedText() {
+                let token = UUID()
+                pendingClear = token
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, self.pendingClear == token else { return }
+                    self.pendingClear = nil
+                    guard let view, self.editor?.view === view, view.delegate === self,
+                          !view.hasMarkedText() else { return }
+                    defer { self.replacingAll = false }
+                    let text = WorkbenchText.snapshot(view.string)
+                    guard let previous = self.rendered, !WorkbenchText.equal(previous, text) else { return }
+                    self.publish(text)
+                }
+            }
             return true
         }
 
         func textDidChange(_ notification: Notification) {
             defer { replacingAll = false }
             guard let view = notification.object as? NSTextView, !view.hasMarkedText() else { return }
+            pendingClear = nil
+            publish(WorkbenchText.snapshot(view.string))
+        }
+
+        private func publish(_ draft: String) {
             updateUndoDepth()
-            let draft = WorkbenchText.snapshot(view.string)
             rendered = draft
             onEdit?(draft)
         }
@@ -274,6 +304,7 @@ struct NativeTextPane: NSViewRepresentable {
             }
             editor.view = nil
         }
+        coordinator.cancelPendingClear()
         coordinator.editor = nil
         (scroll.documentView as? NSTextView)?.delegate = nil
         coordinator.undo.removeAllActions()
@@ -313,6 +344,7 @@ struct NativeTextPane: NSViewRepresentable {
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
         guard changed else { return }
+        coordinator?.cancelPendingClear()
 
         func attributed(_ value: String) -> NSAttributedString {
             var attributes = view.typingAttributes

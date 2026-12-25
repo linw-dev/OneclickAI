@@ -317,6 +317,7 @@ import Testing
         coordinator.editor = editor
         editor.view = view
         defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+        let version = model.version
         let sample = model.pair.revision
         NativeTextPane(text: sample, monospaced: false, editor: editor) {
             model.edit($0, side: .revision, replacingAll: editor.replacingAll)
@@ -329,10 +330,40 @@ import Testing
         else { view.insertText("拼音", replacementRange: view.markedRange()) }
         #expect(model.pair.original.isEmpty && model.pair.samples.isEmpty)
         #expect(model.pair.revision == "拼音" && !view.hasMarkedText())
+        #expect(model.version == version + 1)
     }
     let model = DraftComparison()
     let original = model.pair.original
     model.edit(original, side: .original, replacingAll: true)
     model.edit("New revision", side: .revision, replacingAll: true)
     #expect(model.pair.original == original && model.pair.samples.isEmpty)
+}
+
+@MainActor
+@Test func clearingAnIMESelectionCannotSubmitThePreviousRevision() async throws {
+    let workbench = WorkbenchModel()
+    defer { workbench.stop() }
+    try #require(workbench.openOffline(.drafts(original: "old", revision: "new")))
+    let model = workbench.comparison
+    let editor = model.revisionEditor
+    let scroll = NativeTextPane.makeScrollView()
+    let view = try #require(scroll.documentView as? NSTextView)
+    let coordinator = NativeTextPane.Coordinator()
+    view.delegate = coordinator
+    coordinator.editor = editor
+    editor.view = view
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    NativeTextPane(text: model.pair.revision, monospaced: false, editor: editor) {
+        model.edit($0, side: .revision, replacingAll: editor.replacingAll)
+    }.apply(to: scroll, coordinator: coordinator)
+    let version = model.version
+    let entire = NSRange(location: 0, length: view.string.utf16.count)
+    view.setMarkedText("p", selectedRange: NSRange(location: 1, length: 0), replacementRange: entire)
+    view.setMarkedText("", selectedRange: NSRange(), replacementRange: view.markedRange())
+    try #require(!view.hasMarkedText() && view.string.isEmpty)
+    #expect(!workbench.readyForAction() || model.pair.status == .missing)
+    try await waitForAppState { !editor.isComposing }
+    #expect(model.version == version + 1 && model.pair.status == .missing)
+    #expect(model.pair.original == "old" && model.pair.revision.isEmpty)
+    #expect(workbench.readyForAction() && !workbench.acceptReview("new", from: version))
 }

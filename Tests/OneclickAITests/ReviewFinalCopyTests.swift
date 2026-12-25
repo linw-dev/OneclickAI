@@ -161,3 +161,29 @@ import Testing
     state.undo()
     #expect(state.preview.text.utf8.elementsEqual(revision.utf8))
 }
+
+@MainActor
+@Test func clearingMarkedTextKeepsTheHandEditedCopyExportable() async throws {
+    let compared = try await DraftReview.compare("Buy a ticket.", "Book a ticket.")
+    let draft = ReviewFinalCopy(DraftReviewSession(try #require(compared)))
+    let editor = ReviewFinalEditor(draft: draft, monospaced: false, destination: "", replacesInput: false,
+                                   isCurrent: { true }, back: {}, use: { _ in })
+    let host = NSHostingView(rootView: editor.frame(width: 712, height: 408))
+    host.layoutSubtreeIfNeeded()
+    let view = try #require(draft.editor.view)
+    let current = NSRange(location: NSNotFound, length: 0)
+    view.setSelectedRange((view.string as NSString).range(of: "ticket"))
+    view.setMarkedText("pin", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
+    #expect(view.hasMarkedText() && !draft.hasChanges)
+    view.setMarkedText("", selectedRange: NSRange(), replacementRange: current)
+    try #require(!view.hasMarkedText() && view.string == "Book a .")
+    try await waitForAppState { !draft.editor.isComposing }
+    host.layoutSubtreeIfNeeded()
+    #expect(draft.hasChanges && draft.version == 1)
+    #expect(draft.canExport(liveText: view.string, composing: view.hasMarkedText(), current: true))
+    let history = try #require(view.undoManager)
+    history.undo()
+    #expect(!draft.hasChanges && draft.text == "Book a ticket.")
+    history.redo()
+    #expect(draft.text == "Book a .")
+}
