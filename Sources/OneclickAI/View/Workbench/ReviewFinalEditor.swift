@@ -106,7 +106,7 @@ struct ReviewFinalEditor: View {
             ReviewTextPane(preview: showOriginal ? draft.original : draft.revision,
                            excluded: draft.indices, focus: draft.focus, reveal: 0,
                            monospaced: monospaced, focusOffset: draft.offset,
-                           label: showOriginal ? tr("原稿") : tr("修订稿"))
+                           label: showOriginal ? tr("原稿") : tr("修订稿"), isReference: true)
         }
         .frame(width: 340)
         .reviewPanel()
@@ -118,9 +118,16 @@ struct ReviewFinalEditor: View {
                 Text(tr("成稿")).font(.headline)
                 Spacer()
                 if waiting {
-                    Text(tr("请先完成输入法选字，再重试")).foregroundStyle(.orange)
+                    Label {
+                        Text(tr("请先完成输入法选字，再重试"))
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    .font(.callout)
+                } else if draft.text.isEmpty {
+                    Text(tr("输入文字后可复制或使用")).font(.callout)
                 } else if draft.hasChanges {
-                    Text(tr("已手动修改")).font(.callout).foregroundStyle(.secondary)
+                    Text(tr("已手动修改")).font(.callout)
                 }
             }
             .padding(.horizontal, 14).frame(height: 36)
@@ -166,6 +173,7 @@ struct ReviewFinalEditor: View {
                 Label(tr("返回审阅"), systemImage: "chevron.left")
             }
             .keyboardShortcut(.cancelAction)
+            .help(tr("返回审阅 (Esc)"))
             Spacer()
             ReviewOutputActions(
                 title: replacesInput ? tr("替换工作台原文") : tr("用作原文"),

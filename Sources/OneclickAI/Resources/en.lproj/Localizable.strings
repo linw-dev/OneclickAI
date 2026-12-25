@@ -952,7 +952,9 @@
 "放弃修改" = "Discard edits";
 "返回后仍会保留所有审阅选择。" = "All your review choices will be kept.";
 "可直接编辑右侧副本。两份草稿和审阅选择均会保留。" = "Edit the copy on the right. Both drafts and your review choices stay intact.";
+"输入文字后可复制或使用" = "Enter text to copy or use it";
 "已手动修改" = "Edited";
 "返回审阅" = "Back to review";
+"返回审阅 (Esc)" = "Back to review (Esc)";
 "用成稿替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。" = "Replace the workbench input with the final text (⌥⌘↩). Undo with ⌥⌘Z.";
 "编辑成稿副本，保留审阅选择 (⇧⌘E)" = "Edit a copy without changing your choices (⇧⌘E)";

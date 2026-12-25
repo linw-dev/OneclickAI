@@ -13,6 +13,7 @@ struct ReviewTextPane: NSViewRepresentable {
     var sessionID: UUID?
     var readingSelection: ReadingSelection?
     var label = tr("采用后的文本")
+    var isReference = false
 
     // Refining a copy temporarily removes this pane. Keep only the native
     // ranges for one return to this exact, immutable preview.
@@ -71,9 +72,11 @@ struct ReviewTextPane: NSViewRepresentable {
         var reveal: Int?
         var monospaced: Bool?
         private let marker = GapMarker()
+        var isReference: Bool { marker.isReference }
 
-        func requestReveal(_ range: NSRange?, offset: Int, in view: NSTextView) {
+        func requestReveal(_ range: NSRange?, offset: Int, in view: NSTextView, isReference: Bool) {
             marker.removeFromSuperview()
+            marker.isReference = isReference
             guard let range, let preview else { return }
             ReviewTextPane.whenAttached(view) { [weak self, weak preview, reveal] view, _ in
                 guard let self, let preview, self.preview === preview, self.reveal == reveal else { return }
@@ -87,11 +90,14 @@ struct ReviewTextPane: NSViewRepresentable {
             let start = NSRange(location: range.location + min(offset, range.length), length: 0)
             view.scrollRangeToVisible(start)
             // Accepted deletions and declined insertions have no glyph to
-            // underline. Show a caret at the boundary without inserting text.
+            // underline. Mark the boundary without inserting text.
             guard range.length == 0 else { return }
             let rect = view.firstRect(forCharacterRange: start, actualRange: nil)
             let local = view.convert(window.convertFromScreen(rect), from: nil)
-            marker.frame = NSRect(x: local.minX - 1, y: local.minY, width: 2, height: local.height)
+            // The adjacent final editor already has a live insertion point.
+            marker.frame = marker.isReference
+                ? NSRect(x: local.minX - 4, y: local.maxY - 3, width: 8, height: 4)
+                : NSRect(x: local.minX - 1, y: local.minY, width: 2, height: local.height)
             view.addSubview(marker)
         }
     }
@@ -128,11 +134,19 @@ struct ReviewTextPane: NSViewRepresentable {
     }
 
     private final class GapMarker: NSView {
+        var isReference = false
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func draw(_ dirtyRect: NSRect) {
             NSColor.controlAccentColor.setFill()
-            bounds.fill()
+            guard isReference else { bounds.fill(); return }
+            let pointer = NSBezierPath()
+            pointer.move(to: .zero)
+            pointer.line(to: NSPoint(x: bounds.midX, y: bounds.maxY))
+            pointer.line(to: NSPoint(x: bounds.maxX, y: 0))
+            pointer.close()
+            pointer.fill()
         }
     }
 
@@ -205,8 +219,9 @@ struct ReviewTextPane: NSViewRepresentable {
     func apply(to scroll: NSScrollView, coordinator: Coordinator) {
         guard let view = scroll.documentView as? NSTextView,
               let manager = view.layoutManager, let storage = view.textStorage else { return }
+        let sameRole = coordinator.isReference == isReference
         let changed = coordinator.preview !== preview || coordinator.monospaced != monospaced
-            || sessionID != coordinator.sessionID
+            || sessionID != coordinator.sessionID || !sameRole
         guard changed || coordinator.reveal != reveal else { return }
 
         if let old = coordinator.focusedRange, old.length > 0 {
@@ -220,7 +235,7 @@ struct ReviewTextPane: NSViewRepresentable {
                !view.hasMarkedText(), view.selectedRange() != NSRange() {
                 view.setSelectedRange(NSRange())
             }
-            let incremental = sessionID == coordinator.sessionID
+            let incremental = sameRole && sessionID == coordinator.sessionID
                 && replaceOneEdit(in: storage, manager: manager, coordinator: coordinator)
             if !incremental {
                 let selection = preservedSelection(in: view, from: coordinator)
@@ -257,6 +272,6 @@ struct ReviewTextPane: NSViewRepresentable {
         }
         coordinator.focusedRange = range
         coordinator.reveal = reveal
-        coordinator.requestReveal(range, offset: focusOffset, in: view)
+        coordinator.requestReveal(range, offset: focusOffset, in: view, isReference: isReference)
     }
 }

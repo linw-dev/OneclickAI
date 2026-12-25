@@ -416,6 +416,7 @@ struct DraftReviewSheet: View {
         return HStack {
             Button(tr("关闭")) { if reviewing { close() } }
                 .keyboardShortcut(.cancelAction)
+                .help(tr("关闭 (Esc)"))
             if let focus = state.focus {
                 let use = state.excluded.contains(focus)
                 Button { updateReview { $0.toggleFocused() } } label: {
@@ -482,6 +483,7 @@ struct ReviewOutputActions: View {
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut("c", modifiers: [.command, .shift])
+        .help(tr("复制结果 (⇧⌘C)"))
         .disabled(!canCopy)
     }
 }

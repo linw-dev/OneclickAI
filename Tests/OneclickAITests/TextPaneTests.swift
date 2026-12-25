@@ -435,6 +435,23 @@ import Testing
     let caret = try #require(view.subviews.first { $0.frame.width == 2 && $0.frame.height > 0 })
     #expect(view.visibleRect.intersects(caret.frame) && view.visibleRect.minY > 0)
     #expect(!window.isVisible && view.string == session.preview.text)
+
+    // Mark a missing passage in the reference pane without showing a
+    // second insertion point beside the final editor.
+    let reference = ReviewTextPane(preview: session.preview, excluded: Set(session.review.edits.indices),
+                                   focus: session.focus, reveal: session.reveal, monospaced: false,
+                                   label: tr("修订稿"), isReference: true)
+    reference.apply(to: scroll, coordinator: coordinator)
+    await flush()
+    let mark = try #require(view.subviews.first { $0.frame.width > $0.frame.height && $0.frame.height == 4 })
+    #expect(view.visibleRect.intersects(mark.frame))
+    #expect(mark.hitTest(.zero) == nil)
+    #expect(view.accessibilityLabel() == tr("修订稿") && view.string == session.preview.text)
+    render()
+    await flush()
+    #expect(caret.frame.width == 2 && caret.superview === view)
+    #expect(view.accessibilityLabel() == tr("采用后的文本"))
+
     session.move(.previous)
     render()
     await flush()
