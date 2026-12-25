@@ -114,12 +114,12 @@ enum ReviewFields {
                 return [exchange.gap]
             }
         }
+        if !coarse, let cuts = repeatedReadings(a, b, before, after, matches: &matches, moved: &moved) { return cuts }
         if let rows = try readingRows(a, b, before, after, coarse: coarse) {
             matches.removeAll()
             return rows
         }
         guard !coarse, limit > 1 else { return [] }
-        if let cuts = repeatedReadings(a, b, before, after, matches: &matches) { return cuts }
         if before.count != after.count {
             return try parallelRows(a, b, before, after, matches)
         }
@@ -471,32 +471,36 @@ enum ReviewFields {
         return pairs.map { ($0.gap, $1.gap) }
     }
 
-    // “Send 25 kg 25°C” → “Pack 25lb 68°F” can pair the second 25
-    // with the first one. Only realign an isolated pair of complete readings
-    // when a match actually crosses the gap and no whole value moved.
+    // A repeated number can cross the gap between two readings. A word
+    // shared by the title and note can cross both readings, leaving one
+    // choice that deletes both and another that duplicates them.
     private static func repeatedReadings(
-        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], matches: inout [(Int, Int)]
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
+        matches: inout [(Int, Int)], moved: inout [Pair]
     ) -> [Pair]? {
-        guard min(before.count, after.count) >= 4, max(a.base.utf8.count, b.base.utf8.count) <= 256,
-              !matches.isEmpty, before.count != after.count || matches.contains(where: { $0.0 != $0.1 })
-        else { return nil }
+        guard min(before.count, after.count) >= 4, max(a.base.utf8.count, b.base.utf8.count) <= 256 else { return nil }
         struct Readings {
             let start: Int, middle: Int, last: Int
             let left: Substring, gap: Substring, right: Substring
+            let leftKind: ReviewDetails.Reading, rightKind: ReviewDetails.Reading
+            let leftNumber: Token, rightNumber: Token
             let preceding: Character?, following: Character?
-            var slots: ClosedRange<Int> { start...last }
         }
         func readings(_ text: Substring, _ tokens: [Token]) -> Readings? {
             let numbers = tokens.indices.filter { number(text, tokens[$0]) }
             guard numbers.count == 2 else { return nil }
-            let i = numbers[0], j = numbers[1], first = tokens[i].range, second = tokens[j].range
-            let left = tokens[j - 1].range.upperBound, gap = text[left..<second.lowerBound]
-            guard !gap.isEmpty, gap.allSatisfy({ ReviewDetails.space($0) || $0 == "\t" }),
-                  ReviewDetails.measurementEnd(text[first]) == left,
-                  let end = ReviewDetails.measurementEnd(text[second]),
-                  let last = tokens.indices.first(where: { tokens[$0].range.upperBound == end }) else { return nil }
+            guard let one = ReviewDetails.reading(text[tokens[numbers[0]].range]),
+                  let two = ReviewDetails.reading(text[tokens[numbers[1]].range]),
+                  one.text.endIndex < two.text.startIndex,
+                  let i = tokens.indices.first(where: { tokens[$0].range.lowerBound == one.text.startIndex }),
+                  let j = tokens.indices.first(where: { tokens[$0].range.lowerBound == two.text.startIndex }),
+                  let last = tokens.indices.first(where: { tokens[$0].range.upperBound == two.text.endIndex })
+            else { return nil }
+            let gap = text[one.text.endIndex..<two.text.startIndex]
+            guard gap.allSatisfy({ ReviewDetails.space($0) || $0 == "\t" }) ||
+                    gap.count == 1 && gap.first?.isNewline == true else { return nil }
             // In particular, 克服 and 磅礴 must not be cut after the first character.
-            let head = text[..<first.lowerBound], tail = text[end...]
+            let head = text[..<one.text.startIndex], tail = text[two.text.endIndex...]
             guard head.last.map({ $0.isWhitespace || $0.isPunctuation }) != false,
                   tail.first.map({ $0.isWhitespace || $0.isPunctuation }) != false,
                   !head.dropLast().contains(where: delimiter), !tail.dropFirst().contains(where: delimiter),
@@ -507,28 +511,51 @@ enum ReviewFields {
                 guard let c, delimiter(c) else { return nil }
                 return c
             }
-            return Readings(start: i, middle: j, last: last, left: text[first.lowerBound..<left],
-                            gap: gap, right: text[second.lowerBound..<end],
+            return Readings(start: i, middle: j, last: last, left: one.text, gap: gap, right: two.text,
+                            leftKind: one.kind, rightKind: two.kind,
+                            leftNumber: tokens[numbers[0]], rightNumber: tokens[numbers[1]],
                             preceding: boundary(head.last), following: boundary(tail.first))
         }
         guard let old = readings(a, before), let new = readings(b, after),
-              before[old.start].id == before[old.middle].id || after[new.start].id == after[new.middle].id,
-              old.preceding == new.preceding, old.following == new.following,
+              old.leftKind == new.leftKind, old.rightKind == new.rightKind,
+              old.preceding == new.preceding || old.left.startIndex == a.startIndex || new.left.startIndex == b.startIndex,
+              old.following == new.following || old.right.endIndex == a.endIndex || new.right.endIndex == b.endIndex,
               old.gap.utf8.elementsEqual(new.gap.utf8) else { return nil }
-        var crossed = false
-        for (i, j) in matches {
-            if i < old.start && j < new.start || i > old.last && j > new.last { continue }
-            guard old.slots.contains(i), new.slots.contains(j) else { return nil }
-            if (i < old.middle) != (j < new.middle) { crossed = true }
+        func outside(_ i: Int, _ j: Int) -> Bool {
+            i < old.start && j < new.start || i > old.last && j > new.last
         }
         func same(_ x: Substring, _ y: Substring) -> Bool {
             x.lazy.filter { !$0.isWhitespace }.elementsEqual(y.lazy.filter { !$0.isWhitespace })
         }
-        guard crossed, !same(old.left, new.right), !same(old.right, new.left) else { return nil }
-        matches.removeAll { old.slots.contains($0.0) }
+        let first = same(old.left, new.left), second = same(old.right, new.right)
+        let movedValue = same(old.left, new.right) || same(old.right, new.left)
+        // An unchanged reading can move across another one. Keep an inline
+        // move together, but preserve tab-separated entries and repeated units.
+        func sameLabel(_ r: Readings) -> Bool {
+            same(r.left[..<r.leftNumber.range.lowerBound], r.right[..<r.rightNumber.range.lowerBound])
+                && same(r.left[r.leftNumber.range.upperBound...], r.right[r.rightNumber.range.upperBound...])
+        }
+        if !first, !second, movedValue, !old.gap.contains(where: delimiter), !sameLabel(old) || !sameLabel(new) {
+            moved.append((old.leftNumber.range, new.rightNumber.range))
+        }
         let x = old.left.startIndex, y = new.left.startIndex, p = old.right.endIndex, q = new.right.endIndex
-        return [(x..<x, y..<y), (old.gap.startIndex..<old.gap.endIndex, new.gap.startIndex..<new.gap.endIndex),
-                (p..<p, q..<q)]
+        var cuts: [Pair] = [(x..<x, y..<y)]
+        // Preserve the anchors of each unchanged reading so internal spacing
+        // is still a formatting decision, not a numeric change.
+        func keep(_ l: ArraySlice<Token>, _ r: ArraySlice<Token>) -> Bool {
+            guard l.count == r.count else { return false }
+            for (i, j) in zip(l, r) {
+                guard i.id == j.id else { return false }
+                cuts.append((i.range, j.range))
+            }
+            return true
+        }
+        if first, !keep(before[old.start..<old.middle], after[new.start..<new.middle]) { return nil }
+        cuts.append((old.gap.startIndex..<old.gap.endIndex, new.gap.startIndex..<new.gap.endIndex))
+        if second, !keep(before[old.middle...old.last], after[new.middle...new.last]) { return nil }
+        cuts.append((p..<p, q..<q))
+        matches.removeAll { !outside($0.0, $0.1) }
+        return cuts
     }
 
     /// A shared value can otherwise move between two complete

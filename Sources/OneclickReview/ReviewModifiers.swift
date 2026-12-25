@@ -295,13 +295,25 @@ extension ReviewDetails {
         return (old, new)
     }
 
-    // Return the end of a complete physical reading, including its unit.
-    // The input is a numeric token, so the bounded window supplies context.
-    static func measurementEnd(_ token: Substring) -> String.Index? {
-        guard token.utf8.count <= 24, let window = Window(token),
-              let value = measurement(at: window.local, in: window.local), case .measure = value.kind,
-              value.range.lowerBound == window.local.startIndex else { return nil }
-        return window.restore(value.range)?.upperBound
+    // Match complete fields only inside a short pair.
+    enum Reading { case measure, rate, clock }
+    static func reading(_ digits: Substring) -> (kind: Reading, text: Substring)? {
+        guard digits.utf8.count <= 24, digits.base.utf8.count <= 256 else { return nil }
+        if let value = measurement(at: digits, in: digits) {
+            let text = digits.base[value.range]
+            switch value.kind {
+            case .measure: return (.measure, text)
+            case .price where text.contains("/") || text.contains("／"): return (.rate, text)
+            default: return nil
+            }
+        }
+        // A day period before another number needs a complete, separately
+        // labeled reading in the other position. Keep a time zone with it.
+        if let value = period(at: digits, han: false, matchingZone: true, paired: true),
+           value.range.lowerBound == digits.startIndex { return (.clock, digits.base[value.range]) }
+        var clock = Clock(rest: digits)
+        guard digits.contains(":"), clock.time(short: true), clock.rest.isEmpty else { return nil }
+        return (.clock, digits)
     }
 
     // A token alignment can join a changed unit to the following amount
@@ -523,7 +535,7 @@ extension ReviewDetails {
         return schedule(tail) && (stop(tail.dropFirst()) || stop(tail.dropFirst(2)))
     }
 
-    private static func period(at digits: Substring, han: Bool, matchingZone: Bool) -> Value? {
+    private static func period(at digits: Substring, han: Bool, matchingZone: Bool, paired: Bool = false) -> Value? {
         let text = digits.base
         let reading = digits.utf8.count <= 8 && digits.utf8.allSatisfy({ $0 < 128 }) ? String(digits) :
             String(String.UnicodeScalarView(digits.unicodeScalars.map { c in
@@ -619,9 +631,9 @@ extension ReviewDetails {
                     let after = text[suffix.endIndex...]
                     let field = dropLeadingSpace(after)
                     if text[..<digits.startIndex].last.map({ isWord($0) || $0 == "." }) == true ||
-                        after.first.map(isWord) == true || after.first == "@" || (plain && after.first == "\t") ||
+                        after.first.map(isWord) == true || after.first == "@" || (!paired && plain && after.first == "\t") ||
                         (after.first == "." && after.dropFirst().first.map(isWord) == true) ||
-                        (field.first?.isNumber == true && !continuesWithField(field)) { continue }
+                        (!paired && field.first?.isNumber == true && !continuesWithField(field)) { continue }
                     return value(digits.startIndex, suffix.endIndex, tag)
                 }
             }
@@ -725,7 +737,7 @@ extension ReviewDetails {
             case "°C", "°F", "℃", "℉", "µm", "μm", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
                  "px", "pt", "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet",
                  "kilogram", "kilograms", "pound", "pounds",
-                 "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "h", "W", "kW", "Wh", "kWh",
+                 "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "mins", "h", "W", "kW", "Wh", "kWh",
                  "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
                  "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
                  "克", "斤", "磅", "吨", "噸",

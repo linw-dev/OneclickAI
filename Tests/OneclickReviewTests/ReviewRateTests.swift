@@ -286,3 +286,54 @@ private func reviewParts(
                               details: [[], .number, .number, []], separator: "")
     }
 }
+
+@Test func aTitleMatchingTheFinalNoteCannotDeleteOrDuplicateBothReadings() async throws {
+    for gap in [" ", "\t", "\u{a0}", "\u{202f}"] {
+        try await reviewParts(["寄出 ", "25lb" + gap, "25°F ", "送货。"], ["收货 ", "5 kg" + gap, "12°C ", "自提。"],
+                              details: [[], .number, .number, []], separator: "")
+        try await reviewParts(["装车 ", "42 kg" + gap, "17°C ", "到货。"], ["卸货 ", "36lb" + gap, "83°F ", "出库。"],
+                              details: [[], .number, .number, []], separator: "")
+    }
+    try await reviewParts(["Send now", "42 kg", "17°C", "Pickup note."], ["Pickup", "36lb", "83°F", "Hold."],
+                          details: [[], .number, .number, []])
+}
+
+@Test func aLetterInTheCaptionCannotTakeThePlaceOfAUnit() async throws {
+    try await reviewParts(["Code A", "42 kg", "17°C", "Label A."], ["Label B", "36lb", "83°F", "Code C."],
+                          details: [[], .number, .number, []])
+    try await reviewParts(["Grade F", "42 kg", "17°C", "Ready."], ["Class C", "36lb", "83°F", "Released."],
+                          details: [[], .number, .number, []])
+}
+
+@Test func theSameTokenPositionMayBeAUnitOrATitle() async throws {
+    try await reviewParts(["Box", "5°C", "7kg", "send items today"],
+                          ["Fine grade lot C", "12lb", "17m", "Calibrated"],
+                          details: [[], .number, .number, []])
+}
+
+@Test func aShiftedReadingCannotReuseTheNextNumberOrUnit() async throws {
+    try await reviewParts(["68°F", "18 mins"], ["18°C", "15 mins"], details: [.number, .number])
+    try await reviewParts(["3.6 m", "8.1 km/h"], ["7.2km", "9.4m/s"], details: [.number, .number])
+    try await reviewParts(["Store", "5 kg 5kg", "old"], ["Use", "5 kg 7 lb", "new"],
+                          details: [[], .number, []])
+}
+
+@Test func shortRatesAndClocksKeepTheirLabelsApartFromTheNextNote() async throws {
+    for gap in [" ", "\t", "\u{202f}"] {
+        try await reviewParts(["€12/kg", "8 AM", "自提"], ["€24/lb", "10 PM", "送货"],
+                              details: [.number, .number, []], separator: gap)
+        try await reviewParts(["标签\t", "19.5元/公斤" + gap, "13°C\t", "交货"],
+                              ["出货\t", "32元/斤" + gap, "68°F\t", "暂存"],
+                              details: [[], .number, .number, []], separator: "")
+    }
+    try await reviewParts(["Send", "6 kg", "7 AM UTC", "now."], ["Pack", "32lb", "11 PM CET", "later."],
+                          details: [[], .number, .number, []])
+}
+
+@Test func aMovedReadingStaysWithItsNeighborUnlessColumnsSeparateThem() async throws {
+    try await reviewParts(["装车", "5 kg 12°C", "到货"], ["卸货", "12°C 5 kg", "入库"],
+                          details: [[], .number, []])
+    for gap in ["\t", "\n", "\r\n"] {
+        try await reviewParts(["5 kg", "12°C"], ["12°C", "5 kg"], details: [.number, .number], separator: gap)
+    }
+}
