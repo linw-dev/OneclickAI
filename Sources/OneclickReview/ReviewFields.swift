@@ -87,12 +87,14 @@ enum ReviewFields {
             guard !left.isEmpty, !right.isEmpty else { continue }
             let gap = a[left]
             guard gap.utf8.elementsEqual(b[right].utf8) else { continue }
-            if !gap.contains(where: \.isNewline) {
+            let separateClock = before[i - 1].id != after[i - 1].id
+                && ReviewDetails.clockFollowsNumber(gap) && ReviewDetails.clockFollowsNumber(b[right])
+            if !separateClock && !gap.contains(where: \.isNewline) {
                 if gap.contains("\t") {
                     guard betweenValues(i, in: a, tokens: before), betweenValues(i, in: b, tokens: after)
                     else { continue }
                 } else {
-                    // Ordinary spaces are a boundary only between complete URLs.
+                    // Otherwise only complete URLs qualify across spaces.
                     guard isLink(a, before[i - 1]), isLink(a, before[i]),
                           isLink(b, after[i - 1]), isLink(b, after[i]) else { continue }
                 }
@@ -124,14 +126,19 @@ enum ReviewFields {
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], _ matches: [(Int, Int)]
     ) throws -> [Pair] {
         func breaks(_ text: Substring, _ words: [Token], _ span: Range<Int>) throws -> [Range<String.Index>] {
-            var gaps = [Range<String.Index>]()
+            var lines = [Range<String.Index>]()
+            var clocks = [Range<String.Index>]()
             for i in span {
                 if i.isMultiple(of: 1_024) { try Task.checkCancellation() }
                 let end = i + 1 < words.count ? words[i + 1].range.lowerBound : text.endIndex
                 let gap = words[i].range.upperBound..<end
-                if text[gap].contains(where: \.isNewline) { gaps.append(gap) }
+                guard !gap.isEmpty else { continue }
+                if text[gap].contains(where: \.isNewline) { lines.append(gap) }
+                else if lines.isEmpty && ReviewDetails.clockFollowsNumber(text[gap]) { clocks.append(gap) }
             }
-            return gaps
+            // Written hours can differ in token count (九点 → 十一点).
+            // An optional clock must not displace a matching newline.
+            return lines.isEmpty ? clocks : lines
         }
         var cuts = [Pair]()
         var x = 0, y = 0

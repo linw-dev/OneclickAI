@@ -70,3 +70,73 @@ import Testing
         #expect(review.preview(rejecting: Set(review.edits.indices)).text.utf8.elementsEqual(before.utf8))
     }
 }
+
+@Test func reviewFlagsDayPeriodAfterAListNumberOrDate() async throws {
+    for prefix in ["2026-12-25 ", "12/25 ", "会议 3 ", "08:00 ", "材料 １２\u{a0}"] {
+        for clock in ["8点。", "8:15 集合", "8点半开会", " ８：４５。"] {
+            let old = prefix + "上午" + clock, new = prefix + "下午" + clock
+            let result = try await DraftReview.compare(old, new)
+            let review = try #require(result)
+            #expect(review.edits.map(\.details) == [.number], "\(old) → \(new)")
+            let marked = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+            #expect(review.preview(rejecting: marked).text.utf8.elementsEqual(old.utf8))
+        }
+    }
+}
+
+@Test func reviewKeepsTheSecondClockWithItsOwnDayPeriod() async throws {
+    for (lead, a, b) in [
+        ("00:00 ", "上午8点", "下午2点"), ("21:30:15 ", "上午8点45分", "下午2点50分"),
+        ("复核 17:15 ", "上午 09:30", "下午 01:40"), ("07:00 ", "下午2点开会", "上午9点开会")
+    ] {
+        let result = try await DraftReview.compare(lead + a, lead + b)
+        let review = try #require(result)
+        #expect(review.edits.map(\.details) == [.number], "\(a) → \(b)")
+        #expect(review.preview(rejecting: [0]).text == lead + a)
+        #expect(review.preview().text == lead + b)
+    }
+}
+
+@Test func reviewKeepsThePrecedingNumberIndependentOfAChineseClock() async throws {
+    for (left, right, gap, a, b) in [
+        ("08:10", "09:45", " ", "上午8点", "下午3点"),
+        ("2026-02-14", "2027-04-28", "  ", "上午8点", "下午8点"),
+        ("12/27", "12/28", "\t", "上午九点", "下午三点"),
+        ("小组 3", "小组 19", " ", "下午九点", "上午十一点"),
+        ("编号 A23", "编号 B67", "　", "上午９：１５", "下午９：１５"),
+        ("客人 29", "客人 21", " ", "上午8点15分", "下午2点45分")
+    ] {
+        func draft(_ label: String, _ clock: String) -> String { "👩🏽‍💻 Cafe\u{301}\r\n\(label)\(gap)\(clock)。" }
+        let result = try await DraftReview.compare(draft(left, a), draft(right, b))
+        let review = try #require(result)
+        let message: Comment = "\(left) \(a) → \(right) \(b)"
+        try #require(review.edits.map(\.details) == [.number, .number], message)
+        #expect(review.edits.map(\.line) == [2, 2])
+        for mask in 0..<4 {
+            let keep = Set([0, 1].filter { mask & (1 << $0) != 0 })
+            let expected = draft(keep.contains(0) ? left : right, keep.contains(1) ? a : b)
+            let preview = review.preview(rejecting: keep)
+            #expect(preview.text.utf8.elementsEqual(expected.utf8), message)
+            for (edit, range) in zip(review.edits, preview.ranges) {
+                let selected = keep.contains(edit.id) ? edit.original : edit.proposed
+                #expect((preview.text as NSString).substring(with: range).utf8.elementsEqual(selected.utf8))
+            }
+        }
+    }
+}
+
+@Test func reviewAvoidsAmbiguousPeriodChangesAfterANumber() async throws {
+    for (old, new) in [
+        ("9:30 AM 11:00", "9:30 PM 11:00"), ("会议 3 上午8点心", "会议 3 下午8点心"),
+        ("会议 3 上午25点", "会议 3 下午25点"), ("会议 3 上午8点击", "会议 3 下午8点击"),
+        ("会议 3 上午\n8:00", "会议 3 下午\n8:00"), ("会议 3 上午任务", "会议 3 下午任务"),
+        ("2026-12-25 上午8:00.txt", "2026-12-25 下午8:00.txt"), ("12/25 上午8点半导体", "12/25 下午8点半导体")
+    ] {
+        let result = try await DraftReview.compare(old, new)
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(old) → \(new)")
+    }
+    let compared = try await DraftReview.compare("08:20 上午8:00.txt", "08:20 下午2:00.txt")
+    let review = try #require(compared)
+    #expect(review.edits.map(\.details) == [[], .number])
+}

@@ -191,6 +191,24 @@ extension ReviewDetails {
         return false
     }
 
+    // A change to the preceding number can otherwise consume part of
+    // the next clock when 午 remains an anchor, e.g. “12/18 上”.
+    static func clockFollowsNumber(_ gap: Substring) -> Bool {
+        let text = gap.base
+        guard let byte = text.utf8[gap.endIndex...].first, byte >= 0xe0,
+              text.unicodeScalars[..<gap.startIndex].last.map(isDigit) == true else { return false }
+        return startsChineseClock(text[gap.endIndex...].prefix(2))
+    }
+
+    static func startsChineseClock(_ prefix: Substring) -> Bool {
+        guard isChinesePeriod(prefix), let window = Window(prefix) else { return false }
+        let label = window.local
+        if writtenClock(label) != nil { return true }
+        guard let value = labeledValue(label), case .clock(.some, _) = value.kind,
+              value.range.lowerBound == label.startIndex else { return false }
+        return endsChineseClock(label.base[value.range.upperBound...])
+    }
+
     // Only a full clock qualifies by itself. Look outside the slice to
     // distinguish “上午八点” from the prefix of e.g. “上午八点心”.
     static func isWrittenClock(_ text: Substring) -> Bool {
@@ -434,6 +452,18 @@ extension ReviewDetails {
         return nil
     }
 
+    // Extend the leading-period rule only at a complete time. A filename
+    // such as 上午8:00.txt and a word like 半导体 do not end a clock.
+    private static func endsChineseClock(_ tail: Substring) -> Bool {
+        func stop(_ rest: Substring) -> Bool {
+            guard let c = rest.first else { return true }
+            if c == "." { return rest.dropFirst().first?.isWhitespace != false }
+            return c.isWhitespace || "，。；、！？,;!?」』”）)]".contains(c)
+        }
+        if stop(tail) { return true }
+        return schedule(tail) && (stop(tail.dropFirst()) || stop(tail.dropFirst(2)))
+    }
+
     private static func period(at digits: Substring, han: Bool, matchingZone: Bool) -> Value? {
         let text = digits.base
         let reading = digits.utf8.count <= 8 && digits.utf8.allSatisfy({ $0 < 128 }) ? String(digits) :
@@ -519,8 +549,10 @@ extension ReviewDetails {
                 let prefix = left.suffix(length), suffix = right.prefix(length)
                 if !plain, let tag = kind(prefix) {
                     let before = text[..<prefix.startIndex]
-                    if before.last.map({ isWord($0) || $0 == "." }) == true ||
-                        dropTrailingSpace(before).last?.unicodeScalars.first.map(isDigit) == true { continue }
+                    if before.last.map({ isWord($0) || $0 == "." }) == true { continue }
+                    if dropTrailingSpace(before).last?.unicodeScalars.first.map(isDigit) == true {
+                        guard space(before.last), isChinesePeriod(prefix), endsChineseClock(text[end...]) else { continue }
+                    }
                     if !han && text[end...].first.map(isWord) == true { return nil }
                     return value(prefix.startIndex, end, tag)
                 }

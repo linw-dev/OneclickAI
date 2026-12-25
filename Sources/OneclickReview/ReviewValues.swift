@@ -502,7 +502,7 @@ extension ReviewDetails {
             func start(_ index: String.Index, in value: Substring, after prior: Substring) -> String.Index? {
                 // A changed hour has already checked its day period.
                 if prior.endIndex > index { return index }
-                return dayPeriod(before: index, in: value.base) ?? (index < value.startIndex ? index : nil)
+                return dayPeriod(before: index, in: value.base, after: prior) ?? (index < value.startIndex ? index : nil)
             }
             guard let first = start(x, in: old, after: left), let last = start(y, in: new, after: right) else { return nil }
             return (first, last)
@@ -510,7 +510,7 @@ extension ReviewDetails {
         }
     }
 
-    private static func dayPeriod(before start: String.Index, in text: String) -> String.Index? {
+    private static func dayPeriod(before start: String.Index, in text: String, after prior: Substring) -> String.Index? {
         let head = text[..<start].suffix(12)
         guard let end = head.lastIndex(where: { !$0.isWhitespace || $0.isNewline }) else { return nil }
         let label = head[...end]
@@ -534,7 +534,12 @@ extension ReviewDetails {
         let prefix = text[..<marker.startIndex].suffix(12)
         if let end = prefix.lastIndex(where: { !$0.isWhitespace || $0.isNewline || $0 == "\t" }),
            let colon = prefix[...end].suffix(3).first, colon == ":" || colon == "：",
-           prefix[...end].suffix(2).allSatisfy(\.isNumber) { return nil }
+           prefix[...end].suffix(2).allSatisfy(\.isNumber) {
+            // A separate change inside 上午 or 下午 belongs to the
+            // following clock. Do not pull in a preceding clock or
+            // extend this to ambiguous suffixes such as 8:00.txt.
+            guard prior.startIndex >= marker.startIndex, startsChineseClock(marker) else { return nil }
+        }
         return marker.startIndex
     }
 }
