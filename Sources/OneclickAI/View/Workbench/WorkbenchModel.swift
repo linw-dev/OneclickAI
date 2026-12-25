@@ -378,6 +378,22 @@ final class WorkbenchModel: ObservableObject {
         }
     }
 
+    // A producer can retain the callback after returning or failing.
+    // Keep one actor-isolated session per request and no captured mutable local.
+    @MainActor
+    private final class PreviewSession {
+        private var counter: WorkbenchText.StreamCount? = .init()
+
+        func deliver(_ text: String, to model: WorkbenchModel) {
+            guard counter != nil else { return }
+            let count = counter?.update(text, after: model.result)
+            model.result = text
+            if model.resultCount != count { model.resultCount = count }
+        }
+
+        func close() { counter = nil }
+    }
+
     private func generate(
         _ operation: @escaping @Sendable (String, @escaping OpenAICompatibleService.Preview) async throws -> String
     ) {
@@ -394,20 +410,20 @@ final class WorkbenchModel: ObservableObject {
             defer {
                 if let self, self.generation == generation { self.isRunning = false }
             }
+            let previews = PreviewSession()
             do {
                 let response = try await operation(prepared.text) { [weak self] preview in
                     guard let self, self.generation == generation, self.isRunning else { return }
-                    self.result = preview
-                    // Counting all graphemes on every update grows quadratically.
-                    // Use byte progress during long streams and count the final text once.
-                    self.resultCount = preview.utf8.count <= 8_192 ? preview.count : nil
+                    previews.deliver(preview, to: self)
                 }
+                previews.close()
                 try Task.checkCancellation()
                 let count = await Self.characterCount(response)
                 guard let self, self.generation == generation else { return }
                 self.result = response
                 self.resultCount = count
             } catch {
+                previews.close()
                 guard let self, self.generation == generation, !Task.isCancelled else { return }
                 self.issue = error.localizedDescription
                 self.stopped = !self.result.isEmpty

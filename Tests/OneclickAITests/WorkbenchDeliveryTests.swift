@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import OneclickAI
@@ -106,4 +107,85 @@ func workbenchCanCopyUnchangedResultsAndApplyByteChanges(response: String) async
     #expect(model.hasCompletedChanges == changed)
     #expect(model.useResultAsInput() == changed)
     #expect(model.input.utf8.elementsEqual(response.utf8))
+}
+
+@MainActor
+private final class HeldWorkbenchPreviews: DeviceTextModel {
+    private(set) var callbacks = [OpenAICompatibleService.Preview]()
+    private(set) var returned = Set<Int>()
+    private var pending = [Int: CheckedContinuation<String, Error>]()
+
+    func status() async -> DeviceModelStatus { .available }
+
+    func generate(text: String, agent: AIAgent,
+                  onPreview: @escaping @MainActor @Sendable (String) -> Void) async throws -> String {
+        let index = callbacks.count
+        callbacks.append(onPreview)
+        defer { returned.insert(index) }
+        return try await withCheckedThrowingContinuation { pending[index] = $0 }
+    }
+
+    func finish(_ index: Int, text: String? = nil) {
+        guard let reply = pending.removeValue(forKey: index) else { return }
+        if let text { reply.resume(returning: text) }
+        else { reply.resume(throwing: AIServiceError.emptyResponse) }
+    }
+
+    func drain() {
+        for index in callbacks.indices { finish(index) }
+    }
+}
+
+@MainActor
+@Test func retainedWorkbenchCallbacksRetireBeforePublishingFailure() async throws {
+    let device = HeldWorkbenchPreviews()
+    let model = WorkbenchModel(deviceModel: device)
+    model.select(.onDevice)
+    await model.checkDeviceModel()
+    model.edit("输入稿。")
+    var failures = 0
+    let errors = model.$issue.compactMap { $0 }.sink { _ in
+        // @Published sends the failure before isRunning has been reset.
+        failures += 1
+        device.callbacks.last?("已经失败的请求又发来旧稿")
+    }
+    defer {
+        errors.cancel()
+        model.stop()
+        device.drain()
+    }
+
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForAppState { device.callbacks.count == 1 }
+    let old = device.callbacks[0]
+    old("取消前的片段")
+    model.stop()
+    old("取消后")
+    #expect(model.stopped && model.result == "取消前的片段" && model.resultForCopy() == nil)
+
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForAppState { device.callbacks.count == 2 }
+    old("重试期间")
+    #expect(model.result.isEmpty && model.isRunning)
+    device.finish(0)
+    try await waitForAppState { device.returned.contains(0) }
+    let current = device.callbacks[1]
+    current("失败前的片段")
+    old("已取消的任务结束")
+    #expect(model.isRunning && model.result == "失败前的片段")
+    device.finish(1)
+    try await waitForAppState { !model.isRunning }
+    current("失败之后")
+    #expect(failures == 1 && model.issue != nil && model.stopped)
+    #expect(model.result == "失败前的片段" && model.resultCount == "失败前的片段".count)
+    #expect(model.input == "输入稿。" && model.resultForCopy() == nil && !model.useResultAsInput())
+
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForAppState { device.callbacks.count == 3 }
+    current("上次失败后的迟到片段")
+    #expect(model.result.isEmpty && model.issue == nil)
+    device.finish(2, text: "成功稿。")
+    try await waitForAppState { !model.isRunning }
+    device.callbacks[2]("成功之后")
+    #expect(model.resultForCopy() == "成功稿。")
 }

@@ -35,6 +35,44 @@ enum WorkbenchText {
         }
     }
 
+    /// Keep the byte offset and count before the last grapheme, which can
+    /// grow on the next update. The counter never holds a copy of the draft.
+    struct StreamCount {
+        private var prefixBytes = 0
+        private var prefixCount = 0
+
+        mutating func update(_ text: String, after previous: String) -> Int? {
+            guard text.utf8.count <= 8_192 else {
+                self = StreamCount()
+                return nil
+            }
+            let count: Int
+            var last: String.Index
+            if prefixBytes > 0, prefixBytes < previous.utf8.count,
+               WorkbenchText.hasPrefix(text, prefix: previous),
+               var cursor = String.Index(text.utf8.index(text.startIndex, offsetBy: prefixBytes), within: text) {
+                var total = prefixCount
+                repeat {
+                    last = cursor
+                    text.formIndex(after: &cursor)
+                    total += 1
+                } while cursor < text.endIndex
+                count = total
+            } else {
+                // A revised snapshot can change any earlier boundary.
+                count = text.count
+                guard count > 1 else {
+                    self = StreamCount()
+                    return count
+                }
+                last = text.index(before: text.endIndex)
+            }
+            prefixBytes = text.utf8.distance(from: text.startIndex, to: last)
+            prefixCount = count - 1
+            return count
+        }
+    }
+
     /// Match Character.isNewline without segmenting every word into graphemes.
     /// Newline scalars are separate graphemes except for the CRLF pair.
     static func lineCount(_ text: String) -> Int {
