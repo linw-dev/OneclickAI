@@ -189,3 +189,44 @@ private final class HeldWorkbenchPreviews: DeviceTextModel {
     device.callbacks[2]("成功之后")
     #expect(model.resultForCopy() == "成功稿。")
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func previewObserversCannotInterruptAFrame(throughCount: Bool) async throws {
+    let device = HeldWorkbenchPreviews()
+    let model = WorkbenchModel(deviceModel: device)
+    model.select(.onDevice)
+    await model.checkDeviceModel()
+    model.edit("输入稿。")
+    defer {
+        model.stop()
+        device.drain()
+    }
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try await waitForAppState { device.callbacks.count == 1 }
+    let preview = device.callbacks[0]
+    preview("甲")
+
+    let frame = "甲乙丙丁戊己庚辛"
+    let signal = throughCount
+        ? model.$resultCount.map { $0 == frame.count }.eraseToAnyPublisher()
+        : model.$result.map { $0 == frame }.eraseToAnyPublisher()
+    var interrupted = false
+    let observer = signal.sink { ready in
+        guard ready, !interrupted else { return }
+        interrupted = true
+        preview("abcdefg")
+    }
+    defer { observer.cancel() }
+
+    preview(frame)
+    #expect(interrupted && model.result == frame && model.resultCount == frame.count)
+    let next = frame + "明"
+    preview(next)
+    #expect(model.result == next && model.resultCount == next.count)
+    preview(next)
+    #expect(model.resultCount == next.count)
+    device.finish(0, text: next)
+    try await waitForAppState { !model.isRunning }
+    #expect(model.resultForCopy() == next && model.resultCount == next.count)
+}

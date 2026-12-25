@@ -383,9 +383,14 @@ final class WorkbenchModel: ObservableObject {
     @MainActor
     private final class PreviewSession {
         private var counter: WorkbenchText.StreamCount? = .init()
+        private var isPublishing = false
 
         func deliver(_ text: String, to model: WorkbenchModel) {
-            guard counter != nil else { return }
+            // @Published notifies observers synchronously before committing
+            // the new value. Ignore callbacks nested inside either notification.
+            guard counter != nil, !isPublishing else { return }
+            isPublishing = true
+            defer { isPublishing = false }
             let count = counter?.update(text, after: model.result)
             model.result = text
             if model.resultCount != count { model.resultCount = count }
