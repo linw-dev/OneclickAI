@@ -356,11 +356,17 @@ import Testing
                 underlines[j] = session.focus == i
             }
         }
-        func marks(_ key: NSAttributedString.Key) -> [Bool] {
-            colors.indices.map { manager.temporaryAttribute(key, atCharacterIndex: $0, effectiveRange: nil) != nil }
+        // Keep TextKit reads in this main-actor scope, including in optimized builds.
+        var backgrounds = [Bool]()
+        var focusMarks = [Bool]()
+        for index in colors.indices {
+            backgrounds.append(manager.temporaryAttribute(.backgroundColor, atCharacterIndex: index,
+                                                          effectiveRange: nil) != nil)
+            focusMarks.append(manager.temporaryAttribute(.underlineStyle, atCharacterIndex: index,
+                                                         effectiveRange: nil) != nil)
         }
-        #expect(marks(.backgroundColor) == colors)
-        #expect(marks(.underlineStyle) == underlines)
+        #expect(backgrounds == colors)
+        #expect(focusMarks == underlines)
     }
 
     // The revisions have identical bytes and identical final edit coordinates.
