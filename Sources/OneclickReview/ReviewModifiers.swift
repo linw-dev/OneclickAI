@@ -295,6 +295,60 @@ extension ReviewDetails {
         return (old, new)
     }
 
+    // A token alignment can join a changed unit to the following amount
+    // (25 kg 18°C → 25lb 68°F), leaving part of either value unmarked.
+    // Separate only a shared in-line gap following a complete reading.
+    static func adjacentValues(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        enum Field { case measurement, time, price, date, count }
+        func cut(_ edit: Substring) -> (Range<String.Index>, Field)? {
+            guard (3...96).contains(edit.utf8.count),
+                  edit.utf8.contains(where: { $0 == 9 || $0 == 32 || $0 == 0xc2 || $0 == 0xe2 }) else { return nil }
+            func separator(_ c: Character) -> Bool { space(c) || c == "\t" }
+            guard let last = edit.indices.last(where: { i in
+                separator(edit[i]) && edit[edit.index(after: i)...].unicodeScalars.first.map(isDigit) == true
+            }) else { return nil }
+            var start = last
+            while start > edit.startIndex, separator(edit[edit.index(before: start)]) { edit.formIndex(before: &start) }
+            guard start > edit.startIndex, let window = Window(edit[..<start]) else { return nil }
+            let gap = start..<edit.index(after: last), local = window.local, text = local.base
+            let left = String(text[..<local.endIndex])
+            let next = text[local.endIndex...].drop(while: separator)
+            func followedByRate() -> Bool {
+                guard let stop = numberEnd(next), let rate = measurement(at: next[..<stop], in: local),
+                      case .price = rate.kind else { return false }
+                return text[rate.range].contains("/") || text[rate.range].contains("／")
+            }
+            guard let digit = left.lastIndex(where: { $0.unicodeScalars.first.map(isDigit) == true }) else { return nil }
+            let label = left[left.index(after: digit)...]
+            if !label.isEmpty, let value = labeledValue(label), value.range.upperBound == left.endIndex {
+                switch value.kind {
+                case .measure: return (gap, .measurement)
+                case .clock:
+                    // A bare AM/PM change before another number is ambiguous.
+                    guard value.hasZone || edit[..<start].unicodeScalars.contains(where: isDigit) || followedByRate()
+                    else { return nil }
+                    return (gap, .time)
+                case .price where label.contains("/") || label.contains("／"): return (gap, .price)
+                default: return nil
+                }
+            }
+            guard label.isEmpty else { return nil }
+            let first = left.lastIndex(where: \.isWhitespace).map { left.index(after: $0) } ?? left.startIndex
+            var clock = Clock(rest: left[first...])
+            if clock.time(short: true) && clock.rest.isEmpty { return (gap, .time) }
+            // A bare count can precede a labeled price. Avoid cutting a
+            // possible thousands group when its separator is a space.
+            guard followedByRate() else { return nil }
+            if let value = scheduledValue(left[first...]), case .date = value.kind { return (gap, .date) }
+            guard left[first...].allSatisfy(\.isNumber),
+                  edit[gap].contains("\t") || next.prefix(4).prefix(while: \.isNumber).count != 3 else { return nil }
+            return (gap, .count)
+        }
+        guard let (x, left) = cut(a), let (y, right) = cut(b),
+              left == right, a[x].utf8.elementsEqual(b[y].utf8) else { return nil }
+        return (x, y)
+    }
+
     // A calendar date or labeled clock can share an edit with an
     // adjacent preposition. Require a complete value in both drafts.
     private static func scheduledValue(_ digits: Substring) -> Value? {

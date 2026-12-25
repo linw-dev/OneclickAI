@@ -220,3 +220,29 @@ private func reviewParts(
                           details: [[], .number, []])
     try await reviewParts(["Suggested pace", "36 km/h"], ["Safe speed", "10 m/s"], details: [[], .number])
 }
+
+@Test func adjacentReadingsKeepEachUnitOnItsOwnSideOfTheGap() async throws {
+    for gap in [" ", "\t", "  ", " \t ", "\u{a0}", "\u{202f}"] {
+        for (a, b) in [
+            ("25 kg", "25lb"), ("25°C", "25 °F"), ("18°C", "68°F"),
+            ("4 km", "5 mi"), ("15:00", "16:00"), ("8 AM", "10 PM"),
+            ("25", "68"), ("2026-12-25", "2027-01-15")
+        ] {
+            try await reviewParts([a, "25.5元/公斤", "自提"], [b, "40.7元/斤", "送货"],
+                                  details: [.number, .number, []], separator: gap)
+        }
+        try await reviewParts(["25 kg", "18°C"], ["25lb", "68°F"],
+                              details: [.number, .number], separator: gap)
+        try await reviewParts(["18°C", "4 km"], ["68°F", "5 mi"],
+                              details: [.number, .number], separator: gap)
+    }
+    try await reviewParts(["Send", "25 kg", "18°C", "now."], ["Pack", "25lb", "68°F", "later."],
+                          details: [[], .number, .number, []])
+    try await reviewParts(["装运", "25°C", "２５．５元/公斤", "自提"], ["发货", "25 °F", "４０．７元/斤", "送货"],
+                          details: [[], .number, .number, []], separator: "\t")
+}
+
+@Test func ambiguousPeriodsAndSpacedAmountsAreNotIndependentMeasurements() async throws {
+    try await reviewParts(["USD 1 250.00"], ["EUR 2 380.00"], details: [.number])
+    try await reviewParts(["9 AM 25"], ["9PM 68"], details: [.number])
+}

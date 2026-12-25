@@ -121,7 +121,7 @@ public struct DraftReview: Sendable {
         var ranges = [Change]()
         // Retain the original budget signal even when nearby edits coalesce.
         var rawCount = 0
-        func visit(_ oldRange: Range<String.Index>, _ newRange: Range<String.Index>, separateLinks: Bool = true) {
+        func visit(_ oldRange: Range<String.Index>, _ newRange: Range<String.Index>, splitPhrase: Bool = true) {
             guard !oldRange.isEmpty || !newRange.isEmpty else { return }
             var original = input[oldRange], proposed = result[newRange]
             guard !original.utf8.elementsEqual(proposed.utf8) else { return }
@@ -155,14 +155,20 @@ public struct DraftReview: Sendable {
             }
             let details: ReviewDetails = spacing ? [] :
                 ReviewDetails.inChange(original).union(ReviewDetails.inChange(proposed))
-            if separateLinks, !coarse, details.contains(.link),
+            if splitPhrase, !coarse, details == .number,
+               let (a, b) = ReviewDetails.adjacentValues(original, proposed) {
+                visit(original.startIndex..<a.lowerBound, proposed.startIndex..<b.lowerBound, splitPhrase: false)
+                visit(a.upperBound..<original.endIndex, b.upperBound..<proposed.endIndex, splitPhrase: false)
+                return
+            }
+            if splitPhrase, !coarse, details.contains(.link),
                let a = ReviewDetails.linkInPhrase(original), let b = ReviewDetails.linkInPhrase(proposed),
                (original.startIndex == a.startIndex) == (proposed.startIndex == b.startIndex),
                (original.endIndex == a.endIndex) == (proposed.endIndex == b.endIndex),
                !a.utf8.elementsEqual(b.utf8) {
-                visit(original.startIndex..<a.startIndex, proposed.startIndex..<b.startIndex, separateLinks: false)
-                visit(a.startIndex..<a.endIndex, b.startIndex..<b.endIndex, separateLinks: false)
-                visit(a.endIndex..<original.endIndex, b.endIndex..<proposed.endIndex, separateLinks: false)
+                visit(original.startIndex..<a.startIndex, proposed.startIndex..<b.startIndex, splitPhrase: false)
+                visit(a.startIndex..<a.endIndex, b.startIndex..<b.endIndex, splitPhrase: false)
+                visit(a.endIndex..<original.endIndex, b.endIndex..<proposed.endIndex, splitPhrase: false)
                 return
             }
             rawCount += 1
