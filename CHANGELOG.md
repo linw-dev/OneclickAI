@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.3.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.1) · Source preview · 源码预览版 · 2026-12-25
+
+[Try the temperature example](https://linw-dev.github.io/OneclickAI/#en/units). The digits stay at 20 while the unit changes from °C to °F. Keep the original temperature and accept the new wording.
+
+[试试温度示例](https://linw-dev.github.io/OneclickAI/#zh/units)。数字还是 20，单位却从摄氏度变成了华氏度。保留原温度，采用新的措辞。[Build](README.md#start-here) · [构建指南](README_ZH.md#快速开始) · [Changes since v1.3.0](https://github.com/linw-dev/OneclickAI/compare/v1.3.0...v1.3.1)
+
+### Reviewing drafts · 草稿审阅
+
+- Review more dates, time zones, prices, billing units, dimensions and room numbers together. Catch some unit and day-period changes even when the digits stay the same. 数值与单位尽量一起保留，支持“上午八点”等带时段的汉字时刻。
+- Keep neighboring wording separate from HTTP(S) links in more cases. Group short, exact sentence rotations and skip redundant choices for unchanged numbers. 改善网址与相邻措辞的分组，减少调序时的拆分，消除部分重复数字选项。
+- The flag menu shows the total. Its bulk action shows the remaining count after a partial decision. **Reject all** keeps the entire original. 标记数固定，批量操作提示剩余数量。**保留全部原文**会取消勾选所有改动。
+- **Replace workbench input** names the destination when bringing the preview back from Compare. Undo it with **⌥⌘Z**. Copy feedback follows the current result. Accessibility labels distinguish selecting a location from accepting a change. 工作台已有文字时，按钮提示**替换工作台原文**。改动选择后，旧的复制确认会失效。改进了定位和勾选按钮的辅助功能说明。
+
+Flags can miss changes. Keeping an edit can restore adjacent words or table cells. Check the final text for omitted or repeated items after a reorder. 标记可能漏掉改动，保留原文可能连带附近措辞或相邻列。尤其是调整过顺序的编号清单，复制前请核对成稿。
+
+### Local performance and tools · 本机性能与工具
+
+- Skip long matching passages between isolated substitutions and avoid restyling a large outgoing draft during a font switch. In the short JSON replacement test the time through first-character layout fell from 111.867 ms to 0.557 ms. The same-font case held steady. [Timings, slower cases and raw data](docs/PERFORMANCE.md) · 长稿首尾各改一处时间，对比并生成预览从 3.982 毫秒降到 0.029 毫秒。142 字节的短稿对比多用约 10 微秒。
+- Reuse already clean text when cleaning spaces and speed up bilingual line joining. [Run the benchmarks](docs/PERFORMANCE.md#reproduce--复现) against a local copy of either previous release. 整理空格时复用已规范的输入，优化中英文断行修复，可用本地 Git 历史复测。
+- [SwiftPM clients](docs/CLI.md) can update either library independently of the app. Verify an existing release ZIP without rebuilding it. [The browser demo](Demo/README.md) now links directly to each example, with independent choices per language. 两个库可单独接入。新版支持直接复核已下载的版本包，四组双语示例各自保留选择和撤销记录。
+
 ## [1.3.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0) · Source preview · 源码预览版 · 2026-12-24
 
 Keep the improved wording and the original meeting time. Open **Compare** with **⌘2**, review with **⇧⌘D** and copy with **⇧⌘C**. You can try the sample without an account, provider or Accessibility permission.

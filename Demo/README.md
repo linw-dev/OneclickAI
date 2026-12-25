@@ -22,7 +22,7 @@ Open `Build/Demo/index.html` in a browser. Everything needed for review is in th
 
 [Samples.swift](Samples.swift) compiles with the same review sources as the app. It checks both drafts and the UTF-16 highlight ranges of all 44 outcomes. [build.py](build.py) checks the invitation against both app languages and embeds the results, icon, styles and script in a single page. [review.js](review.js) selects the precomputed outcome. It renders the text and links as text nodes.
 
-构建时用应用的审阅代码计算 两种语言的 8 组示例共 44 种结果，核对 112 处 UTF-16 高亮范围。网页只在内存中选择已生成的结果，示例网址不会打开。发布目录另含 `.nojekyll` 和分享图片 `social-preview.png`。
+构建时用应用的审阅代码计算两种语言的 8 组示例共 44 种结果，核对 112 处 UTF-16 高亮范围。网页只在内存中选择已生成的结果，示例网址不会打开。发布目录另含 `.nojekyll` 和分享图片 `social-preview.png`。
 
 ## Check a change · 复核改动
 

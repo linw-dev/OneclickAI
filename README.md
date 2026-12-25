@@ -7,14 +7,14 @@
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.0">v1.3.0 source preview</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.3.1">v1.3.1 source preview</a> ·
   <a href="docs/CLI.md">CLI &amp; Swift</a> · <a href="docs/WORKFLOWS.md">Workflows</a> ·
   <a href="docs/PERFORMANCE.md">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
 A rewrite improves the wording but moves your meeting from **15:00** to **16:00**. Uncheck that edit. The right pane shows what you’ll copy, with the original time intact.
 
-**[Try the sample in your browser](https://linw-dev.github.io/OneclickAI/#en)** · Check a meeting time, a price or a link. No installation or personal text needed.
+**[Try the meeting in your browser](https://linw-dev.github.io/OneclickAI/#en)** · Or spot [20°C changing to 20°F](https://linw-dev.github.io/OneclickAI/#en/units). No installation or personal text needed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
@@ -32,15 +32,15 @@ Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targ
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach v1.3.0
+git switch --detach v1.3.1
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.0/OneclickAI-1.3.0-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.1/OneclickAI-1.3.1-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.3.1/OneclickAI-1.3.1-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
-3. Press **⇧⌘C** to copy the reviewed text. To keep working locally, press **⌥⌘↩** to use it as input. Both drafts stay available in Compare until you close the window.
+3. Press **⇧⌘C** to copy the reviewed text or **⌥⌘↩** to continue in Tools. If the workbench already contains text, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately after replacing it to undo. Both drafts stay in Compare until you close the window.
 
 <details>
 <summary><strong>Open two files or review with the keyboard</strong></summary>
@@ -52,7 +52,9 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy and leaves the file untouched. A cloud file provider may download the file. Review supports **128 KiB per side** and up to **256 selectable changes**. For longer documents, compare sections.
 
-Flags point to possible changes involving digits or HTTP(S) links, including some prices and times. They can miss details. Keeping a flagged edit restores that whole group, which may include nearby words. Use **⌘I** to inspect it.
+**What does a flag mean?** Local rules highlight some changes to values, times and HTTP(S) links. The digits can stay the same, as in `9 AM` becoming `9 PM`. The menu shows the total number of flagged edits. After you keep some originals, the bulk action shows how many are left.
+
+Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the original can also restore nearby words or adjacent table cells. To keep only part of a group, bring the preview into Tools and edit it there. If a numbered list changes order, mixing choices can duplicate or omit items. Read through the right pane before copying.
 
 | In the workbench | Action |
 | --- | --- |
@@ -171,16 +173,19 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 ## Measured on Apple Silicon
 
-| Local operation | v1.2.0 | v1.3.0 | Speedup |
+| Local operation | v1.3.0 (ms) | v1.3.1 (ms) | Old / new |
 | --- | ---: | ---: | ---: |
-| Compare 1,200 bilingual notes and preview a time change at the end | 5.835 ms | 0.031 ms | **187.97×** |
-| Same comparison with time changes at both ends | 5.688 ms | 3.364 ms | 1.70× |
-| Diagnose a trailing JSON comma and compute its selection, 1,600,005 bytes | 65.710 ms | 3.497 ms | 18.82× |
-| Join wrapped English and Chinese text, 2,120,000 bytes | 46.216 ms | 8.659 ms | 5.32× |
+| Import a short JSON draft with a font change, through first-character layout | 111.867 | 0.557 | 200.90× |
+| Same drafts, font unchanged | 0.521 | 0.522 | 1.00× |
+| Import another long draft of equal length with a font change | 224.965 | 112.938 | 1.99× |
+| Compare and preview two time changes around 1,200 bilingual notes | 3.982 | 0.029 | 140.65× |
+| Compare a time, a price and a link spread over 62,035 bytes | 4.798 | 0.035 | 122.16× |
+| Compare the same changes in a 142-byte note | 0.0085 | 0.0183 | 0.45× |
+| Clean spacing in 1,480,000 bytes of already clean Chinese text | 3.912 | 0.903 | 4.34× |
 
-Deduplication of 500,000 distinct lines used **79.9 → 28.2 MiB** of peak resident memory in a fresh process.
+The first three rows time a hidden editor from import through layout of the first character. The long drafts have 66,012 UTF-16 code units each and the short JSON has 14. Each ratio compares two medians of 18 samples. The other rows use five rounds of 21 samples and report median times and median paired ratios. The short note took about 10 µs longer.
 
-Each round measured 21 samples after three warmups. The table shows median times and paired speedups across three rounds on one Mac. These measurements exclude window rendering, network latency and model generation. [Raw data, limits and reproduction commands](docs/PERFORMANCE.md)
+Measured on one Mac. Timings exclude window drawing, network latency and model generation. [Reproduce these measurements and see the slower cases](docs/PERFORMANCE.md)
 
 ## Build and contribute
 

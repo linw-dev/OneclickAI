@@ -73,9 +73,9 @@ To use a release, put [OfflineDemo.swift](../Examples/OfflineDemo.swift) beside 
 
 在项目根目录或源码包解压目录运行上面的命令即可离线体验，最后一行会保留原来的 15:00。要验证发布版本，在空目录放入 [OfflineDemo.swift](../Examples/OfflineDemo.swift) 和下面的 `Package.swift`，运行 `swift run OfflineDemo`。SwiftPM 会从 GitHub 拉取依赖。请显式声明 macOS 13 或更高版本。示例依赖两个产品，自己的项目可按需选择。
 
-**Upgrading from 1.2 or 1.3.0?** Set the minimum to `from: "1.3.1"` to get the review fixes, even if `Package.resolved` still selects an older version. Update exact pins separately. The two libraries can be used independently.
+**Upgrading from 1.2 or 1.3.0?** A normal build can reuse an older `Package.resolved`. For the review fixes, set the minimum to `from: "1.3.1"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.3.1. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
 
-**从 1.2 或 1.3.0 升级时**，将最低版本改为 `from: "1.3.1"` 即可获得审阅修复，避免沿用 `Package.resolved` 锁定的旧版本。若指定了精确版本，也请同步更新。两个库可以单独接入。
+**从 1.2 或 1.3.0 升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。要获得审阅修复，请把最低版本改为 `from: "1.3.1"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.3.1，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
 
 ```swift
 // swift-tools-version: 6.0
@@ -114,10 +114,10 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 
 - `compare` returns `nil` above 128 KiB of UTF-8 per draft. Identical bytes give a review with no edits. Cancellation throws `CancellationError`.
 - Pass IDs from this comparison to `preview(rejecting:)` to keep the original for those **whole edits**. It accepts the rest. Up to 256 changes are selectable. A `grouped` review combines some changes to bound the work.
-- `.number` can flag a change to a value even if the digits match, such as `9 AM` → `9 PM` or `20°C` → `20°F`. `.link` looks for HTTP(S) addresses. Links are never opened. Both flags are hints. Check the whole preview, including unmarked text and any words that moved.
+- `.number` can flag a change to a value even if the digits match, such as `9 AM` → `9 PM` or `20°C` → `20°F`. `.link` looks for HTTP(S) addresses. Links are never opened. Both flags are hints. The rules can also recognize some written times such as `上午八点`. Check unmarked text and look for missing or repeated items after a reorder.
 - Each edit has a one-based original line. Use `preview.ranges[edit.id]` for its UTF-16 range in that **preview**. Empty ranges mark an insertion point. Recompute ranges after changing a decision. For Swift slicing, `import Foundation` and convert with `Range(preview.ranges[edit.id], in: preview.text)`.
 
-`OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动，取消会抛出 `CancellationError`。传给 `preview(rejecting:)` 的 ID 仅对本轮有效，保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。例如 `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。HTTP(S) 标记 `.link` 不会打开链接。两类提示都可能漏标，附近文字也可能属于同一处，请核对成稿，尤其是顺序变化的内容。行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
+`OneclickReview` 从 1.3.0 开始提供。每份稿件最多 128 KiB UTF-8，超限返回 `nil`，逐字节相同则没有改动，取消会抛出 `CancellationError`。传给 `preview(rejecting:)` 的 ID 仅对本轮有效，保留对应**整处改动**的原文，其余采用修订。最多 256 处，`grouped` 表示有合并。例如 `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。HTTP(S) 标记 `.link` 不会打开链接。部分带时段的汉字时刻如“上午八点”也能识别。两类提示都可能漏标，附近文字也可能属于同一处。排序变化后请核对成稿中是否有遗漏或重复。行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
 
 ### Format and locate JSON errors · 格式化并定位 JSON 错误
 
