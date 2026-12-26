@@ -346,10 +346,20 @@ private final class ReviewHost {
         #expect(current.string.utf8.elementsEqual(host.candidate.utf8))
         history.redo()
         #expect(current.string.utf8.elementsEqual(saved.utf8))
+        // NSTextView updates its string immediately. The copy shortcut
+        // follows SwiftUI's button state, which can update a turn later.
+        func copyEnabled() -> Bool? {
+            host.host.layoutSubtreeIfNeeded()
+            let controls = (host.host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            let button = controls.first { $0.accessibilityRole?() == .button && $0.accessibilityLabel?() == tr("复制成稿") }
+            return button?.isAccessibilityEnabled?()
+        }
+        try await waitForAppState { copyEnabled() == !empty }
         current.insertText("Next ", replacementRange: NSRange())
-        try await waitForAppState { host.editors().contains { $0.string.hasPrefix("Next ") } }
+        let expected = "Next " + saved
+        try await waitForAppState { current.string.utf8.elementsEqual(expected.utf8) && copyEnabled() == true }
         try #require(try host.send(8, "c", [.command, .shift]))
-        #expect(copies.count == 1 && copies.first?.utf8.elementsEqual(("Next " + saved).utf8) == true)
+        #expect(copies.count == 1 && copies.first?.utf8.elementsEqual(expected.utf8) == true)
     }
 }
 
