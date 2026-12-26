@@ -113,6 +113,23 @@ printf '%s' '["价格为２５．５元/公斤，自提。","价格为４０．�
 
 Output · 输出 `价格为２５．５元/公斤，送货。`
 
+**Catch a missing unit.** The new wording asks you to bring ice, but the quantity has lost its unit. The next command keeps both the new wording and the original `12 kg`.
+
+**找回漏掉的单位。** 修订稿修改了备冰说明，第二行却只剩下数字。下面的命令接受第一行的新措辞，保留原来的 `12 kg`。
+
+```sh
+printf '%s' '["Pack ice\n12 kg\n","Bring ice\n12\n"]' | Build/bin/oneclick review --keep-flagged
+```
+
+```text
+Bring ice
+12 kg
+```
+
+In 1.5.0, a change such as `12 litres` to `12 gallons` can trigger a number flag. For an added or removed unit, the new rule looks for a standalone integer on the same line in both drafts. It skips ambiguous abbreviations like `gal` or `l`. Check shifted rows, decimals and tables yourself. The tool never converts units.
+
+从 1.5.0 起，`12 升` 改成 `12 加仑` 也可能触发数字标记。新增或删去单位时，新规则只检查两稿中行号相同、数量独占一行的整数，不处理 `gal` 和 `l` 等有歧义的简写。前面增删过行、有小数或分栏时请自行核对。工具不会换算单位。
+
 If you feed the result back into `review`, check its UTF-8 byte count first. Keeping some original edits and accepting others can produce a draft larger than the **128 KiB input limit**.
 
 若要将成稿再次送入 `review`，请先检查 UTF-8 字节数。混合保留原文和采用修订后，成稿可能超过 **128 KiB 的单稿输入上限**。
