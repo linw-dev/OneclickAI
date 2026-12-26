@@ -1,6 +1,62 @@
 import Testing
 @testable import OneclickCore
 
+@Test func repeatedBlocksKeepNewRowsEmptyLinesAndFirstSpellings() throws {
+    let breaks = ["\n", "\r\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"]
+    for gap in breaks {
+        let unit = ["第一行", "Cafe\u{301}", "👩🏽‍💻", "Café", "A", ""].joined(separator: gap)
+        let batch = String(repeating: unit, count: 40)
+        let expected = "第一行\nCafe\u{301}\n👩🏽‍💻\nA"
+        for (input, wanted) in [
+            (batch, expected + "\n"),
+            (batch + "Last", expected + "\nLast"),
+            ("Top\n\n" + batch + "New\n" + batch + "End", "Top\n\n" + expected + "\nNew\nEnd"),
+            (batch + "AB\nA\nCafé\n", expected + "\nAB\n")
+        ] {
+            #expect(try TextTool.uniqueLines.apply(to: input).utf8.elementsEqual(wanted.utf8))
+            #expect(try TextLines.unique(input) { _ in .max }.utf8.elementsEqual(wanted.utf8))
+        }
+    }
+}
+
+@Test func matchingPrefixesMustEndAtACompleteLineBreak() throws {
+    for count in [62, 63, 64, 65, 127, 128, 16_383, 16_384, 16_447, 16_448, 32_831] {
+        let row = String(repeating: "x", count: count)
+        for gap in ["\r\n", "\u{85}", "\u{2028}"] {
+            let head = "same\n" + row
+            let input = head + gap + "A\n" + head + gap + "B\n" + head + "!"
+            let wanted = "same\n" + row + "\nA\nB\n" + row + "!"
+            #expect(try TextTool.uniqueLines.apply(to: input).utf8.elementsEqual(wanted.utf8))
+        }
+        let a = "seed\n" + row + "\r\nleft\nseed\n" + row + "\rright\n"
+        #expect(try TextTool.uniqueLines.apply(to: a) == "seed\n" + row + "\nleft\nright\n")
+    }
+}
+
+@Test func duplicateRunsAvoidRehashingEveryMatchingLine() throws {
+    let rows = (100...199).map { "\($0)\n" }.joined()
+    let input = String(repeating: rows, count: 100)
+    var visits = 0
+    let output = try TextLines.unique(input) {
+        visits += 1
+        return UInt32($0) ?? .max
+    }
+    #expect(output == rows)
+    #expect(visits < 5_000)
+}
+
+@Test func cancellingDuringARepeatedRunStopsTheScan() async {
+    let action = Task {
+        var visits = 0
+        return try TextLines.unique(String(repeating: "abc\n", count: 90_000)) { _ in
+            visits += 1
+            if visits == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+            return 0
+        }
+    }
+    await #expect(throws: CancellationError.self) { _ = try await action.value }
+}
+
 @Test func uniqueLinesKeepsTheFirstSpellingAcrossDifferentByteLengths() throws {
     var input = ""
     var expected = ""

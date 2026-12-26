@@ -1,3 +1,9 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 /// Scan borrowed UTF-8 without splitting a document into arrays of lines or words.
 /// Only complete UTF-8 scalars are removed. Unicode line separators become LF
 /// and CRLF counts as a single break.
@@ -144,13 +150,29 @@ enum TextLines {
         fingerprint: (Substring) -> UInt32 = { UInt32(truncatingIfNeeded: $0.hashValue) }
     ) throws -> String {
         var seen = LineIndex()
-        var emitted = false
-        return try lines(in: input, trim: false) { line, range, bytes, result in
-            guard try seen.insert(line, key: fingerprint(line), range: range, bytes: bytes) else { return }
-            if emitted { result.append("\n") }
-            result.append(contentsOf: line)
-            emitted = true
+        var keepThrough = 0
+        var unchanged = true
+        let output = try lines(in: input, trim: false) { line, range, bytes, result in
+            var repeatAfter: Int?
+            let fresh = try seen.insert(line, key: fingerprint(line), range: range,
+                                        bytes: bytes, repeatAfter: &repeatAfter)
+            if unchanged, range.lowerBound > 0,
+               !fresh || range.lowerBound != keepThrough + 1 || bytes[keepThrough] != 10 {
+                // Copy through the last kept line at the first changed separator or repeat.
+                let text = line.base
+                let end = text.utf8.index(text.startIndex, offsetBy: keepThrough)
+                result.append(contentsOf: text[..<end])
+                unchanged = false
+            }
+            guard fresh else { return repeatAfter }
+            if !unchanged {
+                result.append("\n")
+                result.append(contentsOf: line)
+            }
+            keepThrough = range.upperBound
+            return nil
         }
+        return unchanged ? input : output
     }
 
     // Common entries hold just a fingerprint and a UTF-8 offset into the
@@ -160,7 +182,8 @@ enum TextLines {
         private var overflow = Set<Substring>()
 
         mutating func insert(
-            _ line: Substring, key: UInt32, range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>
+            _ line: Substring, key: UInt32, range: Range<Int>,
+            bytes: UnsafeBufferPointer<UInt8>, repeatAfter: inout Int?
         ) throws -> Bool {
             if let offset = offsets[key] {
                 if offset == .max { return overflow.insert(line).inserted }
@@ -168,8 +191,11 @@ enum TextLines {
                 let end = start + range.count
                 // The earlier occurrence has a line break after it. Check that
                 // boundary before accepting an exact byte match.
-                if end < bytes.count, lineBreak(bytes, at: end) != nil,
-                   bytes[start..<end].elementsEqual(bytes[range]) { return false }
+                if end < bytes.count, let width = lineBreak(bytes, at: end),
+                   equalBytes(bytes, at: start, and: range.lowerBound, count: range.count) {
+                    repeatAfter = end + width
+                    return false
+                }
 
                 // Equivalent spellings (é and e + ◌́) can have different lengths.
                 // Recover the complete first line before comparing graphemes.
@@ -189,6 +215,10 @@ enum TextLines {
                 offsets[key] = .max
                 overflow.insert(first)
             } else if let offset = UInt32(exactly: range.lowerBound), offset != .max {
+                // Limit initial storage even on very long pastes.
+                if offsets.isEmpty, bytes.count >= 4_096 {
+                    offsets.reserveCapacity(min(1_024, bytes.count / max(64, range.count)))
+                }
                 offsets[key] = offset
                 return true
             }
@@ -203,7 +233,7 @@ enum TextLines {
         return try lines(in: input, trim: true) { line, _, _, result in
             guard let first = line.unicodeScalars.first else {
                 paragraphBreak = true
-                return
+                return nil
             }
             if !result.isEmpty {
                 if paragraphBreak {
@@ -218,14 +248,56 @@ enum TextLines {
             }
             result.append(contentsOf: line)
             paragraphBreak = false
+            return nil
         }
+    }
+
+    private static func equalBytes(
+        _ bytes: UnsafeBufferPointer<UInt8>, at x: Int, and y: Int, count: Int
+    ) -> Bool {
+        #if canImport(Darwin) || canImport(Glibc)
+        guard let base = bytes.baseAddress else { return count == 0 }
+        return memcmp(base + x, base + y, count) == 0
+        #else
+        return bytes[x..<(x + count)].elementsEqual(bytes[y..<(y + count)])
+        #endif
+    }
+
+    // Both offsets follow the same complete line. When later bytes also
+    // match, every complete line in the later run has already occurred.
+    // Overlap is safe because each copy starts strictly before its match.
+    private static func skipRepeats(
+        _ bytes: UnsafeBufferPointer<UInt8>, from start: Int, matching earlier: Int
+    ) throws -> Int {
+        let minimum = 64
+        guard bytes.count - start >= minimum, earlier < start,
+              equalBytes(bytes, at: start, and: earlier, count: minimum) else { return start }
+        let delta = start - earlier
+        var end = start + minimum, width = 16_384
+        while width >= minimum {
+            if width <= bytes.count - end, equalBytes(bytes, at: end, and: end - delta, count: width) {
+                end += width
+                try Task.checkCancellation()
+            } else {
+                width /= 2
+            }
+        }
+        // Resume after a full separator. A partial CRLF and the final
+        // unterminated line both stay on the ordinary scanner.
+        var i = end
+        while i > start {
+            i -= 1
+            if i.isMultiple(of: 16_384) { try Task.checkCancellation() }
+            if let size = lineBreak(bytes, at: i), i + size <= end { return i + size }
+        }
+        return start
     }
 
     // Specialize the scan for each visitor so deduplication skips all trimming.
     @inline(__always)
     private static func lines(
         in input: String, trim: Bool,
-        visit: (Substring, Range<Int>, UnsafeBufferPointer<UInt8>, inout String) throws -> Void
+        visit: (Substring, Range<Int>, UnsafeBufferPointer<UInt8>, inout String) throws -> Int?
     ) throws -> String {
         // Force a contiguous representation once, including for NSString-backed input.
         var text = input
@@ -234,11 +306,11 @@ enum TextLines {
             var result = ""
             result.reserveCapacity(bytes.count)
             var start = 0, end = 0, cursor = 0
-            var nextCheck = 0
-            func emit() throws {
+            var nextCheck = 0, nextProbe = 0
+            func emit() throws -> Int? {
                 let lower = text.utf8.index(text.startIndex, offsetBy: start)
                 let upper = text.utf8.index(lower, offsetBy: end - start)
-                try visit(text[lower..<upper], start..<end, bytes, &result)
+                return try visit(text[lower..<upper], start..<end, bytes, &result)
             }
             while cursor < bytes.count {
                 if cursor >= nextCheck {
@@ -252,8 +324,13 @@ enum TextLines {
                     if run == 8 { continue }
                 }
                 if let width = lineBreak(bytes, at: cursor) {
-                    try emit()
+                    let prior = try emit()
                     cursor += width
+                    if let prior, cursor >= nextProbe {
+                        // Do not probe every short row of shuffled duplicates.
+                        nextProbe = cursor + 256
+                        cursor = try skipRepeats(bytes, from: cursor, matching: prior)
+                    }
                     start = cursor
                     end = cursor
                 } else if trim, let width = space(bytes, at: cursor, trimZeroWidthSpace: true) {
@@ -266,7 +343,7 @@ enum TextLines {
             }
             // A single unchanged line needs neither hashing nor a second copy.
             if start == 0 && end == bytes.count { return text }
-            try emit()
+            _ = try emit()
             return result
         }
     }
