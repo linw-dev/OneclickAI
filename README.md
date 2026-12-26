@@ -55,7 +55,7 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 Press **Esc** to return to the review. Your hand edits stay in this review until you close it. Press **⇧⌘E** to resume. If you changed a checkbox, restore the earlier choices to continue or discard your edits to start from the current preview.
 
-**⇧⌘C copies the view you’re in.** In review it copies the checked preview. Return to the editor to copy your hand edits or use them as input before closing. In the editor **⌘Z** undoes typing. In review it undoes a decision.
+**⇧⌘C copies the view you’re in.** In review it copies the checked preview. Return to the editor to copy your hand edits or use them as input before closing. In review, **⌘Z** undoes a choice. In the editor, it undoes typing. After you resume, you can undo or redo the edits saved at **Esc** as one step. Edits you’d already undone are left out.
 
 The two comparison drafts stay in the workbench until you close the window. The app never writes back to the files you opened.
 </details>

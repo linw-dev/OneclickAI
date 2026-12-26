@@ -29,7 +29,8 @@ private final class ReviewHost {
         window = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        host = NSHostingView(rootView: sheet.environment(\.controlActiveState, .key))
+        host = NSHostingView(rootView: sheet.environment(\.controlActiveState, .key)
+            .environment(\.accessibilityEnabled, true))
         window.contentView = host
         window.setContentSize(area.size)
     }
@@ -111,8 +112,10 @@ private final class ReviewHost {
     _ = try await host.reading(host.candidate)
     #expect(editor.window == nil && editor.delegate == nil)
     try #require(try host.send(14, "e", [.command, .shift]))
-    try await waitForAppState { host.editors().contains { $0 === editor } }
-    #expect(editor.undoManager?.canUndo == true)
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    let resumed = try #require(host.editors().first { $0.isEditable })
+    #expect(resumed !== editor && resumed.undoManager?.canUndo == true)
+    #expect(resumed.string.utf8.elementsEqual(editor.string.utf8))
 }
 
 @MainActor
@@ -231,7 +234,7 @@ private final class ReviewHost {
 }
 
 @MainActor
-@Test func editingRoundTripKeepsNativeUndoButCopiesOnlyTheVisibleOutput() async throws {
+@Test func editingRoundTripRestoresAnUndoableSnapshotAndCopiesOnlyTheVisibleOutput() async throws {
     var copies = [String]()
     let host = try await ReviewHost(copyText: { copies.append($0); return true })
     defer { host.close() }
@@ -259,18 +262,95 @@ private final class ReviewHost {
     _ = try await host.reading(host.candidate)
     try #require(try host.send(14, "e", [.command, .shift]))
     try await waitForAppState {
-        host.editors().contains { $0 === editor } && host.window.firstResponder === editor
+        host.editors().contains { $0.isEditable && host.window.firstResponder === $0 }
     }
-    #expect(editor.selectedRange() == range && editor.undoManager === undo)
-    #expect(editor.string.utf8.elementsEqual(draft.utf8))
+    let resumed = try #require(host.editors().first { $0.isEditable })
+    let history = try #require(resumed.undoManager)
+    #expect(resumed !== editor && history !== undo && resumed.textStorage !== editor.textStorage)
+    #expect(!undo.canUndo && !undo.canRedo)
+    editor.setSelectedRange(NSRange())
+    editor.insertText("Late ", replacementRange: NSRange())
+    undo.undo()
+    undo.redo()
+    #expect(resumed.selectedRange() == range && resumed.string.utf8.elementsEqual(draft.utf8))
     try #require(try host.send(8, "c", [.command, .shift]))
     try #require(copies.count == 2)
     #expect(copies[0].utf8.elementsEqual(mixed.utf8))
     #expect(copies[1].utf8.elementsEqual(draft.utf8))
-    undo.undo()
-    #expect(editor.string.utf8.elementsEqual(host.candidate.utf8))
-    undo.redo()
-    #expect(editor.string.utf8.elementsEqual(draft.utf8))
+    // A new keystroke stays separate from the entire saved copy.
+    resumed.insertText("Now ", replacementRange: NSRange())
+    resumed.breakUndoCoalescing()
+    history.undo()
+    #expect(resumed.string.utf8.elementsEqual(draft.utf8))
+    history.undo()
+    #expect(resumed.string.utf8.elementsEqual(host.candidate.utf8) && !history.canUndo)
+    history.redo()
+    #expect(resumed.string.utf8.elementsEqual(draft.utf8))
+    history.redo()
+    #expect(resumed.string.utf8.elementsEqual(("Now " + draft).utf8) && !history.canRedo)
+}
+
+@MainActor
+@Test func returningAndResumingInOneLayoutStillRetiresTheOldNativeEditor() async throws {
+    var copies = [String]()
+    let host = try await ReviewHost(copyText: { copies.append($0); return true })
+    defer { host.close() }
+    _ = try await host.reading(host.candidate)
+    let buttons = (host.host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+    let reopen = try #require(buttons.first { $0.accessibilityLabel?() == tr("微调成稿") })
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    let previous = try #require(host.editors().first { $0.isEditable })
+    previous.insertText("Saved ", replacementRange: NSRange())
+    previous.breakUndoCoalescing()
+    try #require(try host.send(53, "\u{1b}", []))
+    // A retained, in-process button may still accept a press before
+    // the next layout. Other AppKit versions can reject the old button.
+    _ = reopen.accessibilityPerformPress?()
+    try await waitForAppState {
+        let fields = host.editors()
+        return !fields.isEmpty && fields.allSatisfy { $0 !== previous }
+    }
+    if host.editors().count == 1 { try #require(try host.send(14, "e", [.command, .shift])) }
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    let resumed = try #require(host.editors().first { $0.isEditable })
+    previous.insertText("Late ", replacementRange: NSRange())
+    #expect(previous.window == nil && resumed.undoManager?.canUndo == true)
+    try #require(try host.send(8, "c", [.command, .shift]))
+    #expect(copies == ["Saved " + host.candidate])
+}
+
+@MainActor
+@Test func pausedEditsIgnoreLateTypingAndKeepExactBlankOrUnicodeSnapshots() async throws {
+    for empty in [false, true] {
+        var copies = [String]()
+        let host = try await ReviewHost(copyText: { copies.append($0); return true })
+        defer { host.close() }
+        _ = try await host.reading(host.candidate)
+        try #require(try host.send(14, "e", [.command, .shift]))
+        try await waitForAppState { host.editors().contains { $0.isEditable } }
+        let retired = try #require(host.editors().first { $0.isEditable })
+        let saved = empty ? "" : host.candidate.precomposedStringWithCanonicalMapping
+        #expect(!saved.utf8.elementsEqual(host.candidate.utf8))
+        retired.insertText(saved, replacementRange: NSRange(location: 0, length: retired.string.utf16.count))
+        retired.breakUndoCoalescing()
+        try #require(try host.send(53, "\u{1b}", []))
+        _ = try await host.reading(host.candidate)
+        retired.insertText("Late", replacementRange: NSRange())
+        try #require(try host.send(14, "e", [.command, .shift]))
+        try await waitForAppState { host.editors().contains { $0.isEditable } }
+        let current = try #require(host.editors().first { $0.isEditable })
+        let history = try #require(current.undoManager)
+        #expect(current !== retired && current.string.utf8.elementsEqual(saved.utf8))
+        history.undo()
+        #expect(current.string.utf8.elementsEqual(host.candidate.utf8))
+        history.redo()
+        #expect(current.string.utf8.elementsEqual(saved.utf8))
+        current.insertText("Next ", replacementRange: NSRange())
+        try await waitForAppState { host.editors().contains { $0.string.hasPrefix("Next ") } }
+        try #require(try host.send(8, "c", [.command, .shift]))
+        #expect(copies.count == 1 && copies.first?.utf8.elementsEqual(("Next " + saved).utf8) == true)
+    }
 }
 
 @MainActor

@@ -43,7 +43,7 @@ For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and
 Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
 
 - [ ] In an isolated preview, select **Compare** with ⌘2 and load the sample. Open review with ⇧⌘D. Keep the original time, undo and redo. Both languages should show the new wording with **15:00**. Inspect a long edit with ⌘I. With text already in Tools, check for **Replace workbench input**, press ⌥⌘↩ and restore the prior input with ⌥⌘Z. Revisit both drafts.
-- [ ] Use **Edit final text** (⇧⌘E) to add a sentence, select part of it and switch the reference. Press Esc and copy the checked preview. Resume with ⇧⌘E and verify the text, selection, undo and redo. Copy the edited text. Both copies should match the visible view.
+- [ ] Use **Edit final text** (⇧⌘E) to add a sentence, select part of it and switch the reference. Press Esc and copy the checked preview. Resume with ⇧⌘E and verify the text and selection. Type a word. Undo that word first, then undo the edits saved at Esc together. Redo twice. In an isolated test, target the previous editor and its undo manager after resuming. Confirm the active text stays unchanged. Copy the edited text. Both copies should match the visible view.
 - [ ] Return with Esc, change a checkbox, then try to resume. Cancel once, restore the earlier choices and resume, then repeat and discard. Verify confirmation before closing a changed draft or using the preview in its place. In an isolated test, verify that old commands cannot act on a new review or export during a warning.
 - [ ] Run `Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt`. Expect six edits and four flags. Add `--keep-flagged` immediately after `review` to restore 15:00 and 20°C twice. Both files should be unchanged.
 - [ ] Follow the [private HTML walkthrough](CLI.md#offline-review--离线审阅) in a new directory. Verify both languages, undo and redo, the original and revision tabs, the confirmation before downloading from a reference view and the UTF-8 bytes of `oneclick-final.txt`. Check that the page itself makes no requests, reloading resets choices and a second export to the same path fails with code 74. Keep all private files out of the release.
@@ -57,7 +57,7 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 - [ ] In a floating result with a simulated copy failure, check that **Copy** stays in place when the retry message clears. Check both languages with and without an adjacent action.
 - [ ] With fictional history, change the search while results are pending. Check that the details and Delete command apply only to a current match.
 
-分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、调序时的缺失和重复提醒、微调后返回再继续、复制的内容和按钮位置、JSON 修复、输入法和窄窗口。用虚构文件核对离线 HTML 的文件权限、下载内容和重复导出保护。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
+分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、调序时的缺失和重复提醒、微调后返回再继续、恢复的手改能否整组撤销和重做、复制的内容和按钮位置、JSON 修复、输入法和窄窗口。用虚构文件核对离线 HTML 的文件权限、下载内容和重复导出保护。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
 
 ## Try the browser demo · 网页演示
 

@@ -42,6 +42,9 @@ struct DraftReviewSheet: View {
                     close()
                     useAsInput(text)
                 })
+                // A saved button can reopen editing before SwiftUI draws
+                // the intervening review. Retire the previous editor anyway.
+                .id(visit.id)
             } else if let session {
                 header(session)
                 HStack(alignment: .top, spacing: 14) {

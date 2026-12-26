@@ -19,23 +19,9 @@ struct NativeTextPane: NSViewRepresentable {
         fileprivate var position: ReadingPosition?
         private var navigationRevision: UInt64 = 0
 
-        // Only a manually edited final copy requests this handoff. Keeping
-        // the native editor together with its undo manager preserves TextKit
-        // history, selection and scroll position across a return to review.
-        fileprivate var kept: (scroll: NSScrollView, coordinator: Coordinator, reading: ReadingPosition?)?
-
-        func keepForReview() {
-            guard let view, !isComposing, let scroll = view.enclosingScrollView,
-                  let coordinator = view.delegate as? Coordinator, coordinator.editor === self else { return }
-            view.breakUndoCoalescing()
-            kept = (scroll, coordinator, ReadingPosition(view, text: coordinator.rendered))
-        }
-
         func discardFinalCopy() {
-            kept?.coordinator.undo.removeAllActions()
-            kept = nil
-            // Never capture a reading bookmark containing discarded text
-            // when SwiftUI dismantles the old editor on its next layout.
+            // The previous view can still be waiting for SwiftUI to
+            // dismantle it. Don't save another bookmark when it leaves.
             position = nil
             view = nil
         }
@@ -265,19 +251,14 @@ struct NativeTextPane: NSViewRepresentable {
         }
     }
 
-    func makeCoordinator() -> Coordinator { editor?.kept?.coordinator ?? Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let kept = editor?.kept
-        let scroll = kept?.scroll ?? Self.makeScrollView()
-        editor?.kept = nil
+        let scroll = Self.makeScrollView()
         if let view = scroll.documentView as? NSTextView {
             view.delegate = context.coordinator
             context.coordinator.editor = editor
             editor?.view = view
-            // Non-contiguous layout can change the estimated document
-            // height on reattachment. Restore a passage, not a y offset.
-            kept?.reading?.restore(in: view, coordinator: context.coordinator)
         }
         return scroll
     }
@@ -323,15 +304,6 @@ struct NativeTextPane: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         if let editor = coordinator.editor, let view = scroll.documentView as? NSTextView, editor.view === view {
-            if editor.kept?.scroll === scroll {
-                // No responder, callback or binding into the old hierarchy
-                // should be able to edit the copy until it is remounted.
-                editor.view = nil
-                view.delegate = nil
-                coordinator.editor = nil
-                coordinator.onEdit = nil
-                return
-            }
             // A format or restore can be waiting for the next layout when
             // Compare removes this still-outdated editor.
             if editor.position == nil {
@@ -347,6 +319,10 @@ struct NativeTextPane: NSViewRepresentable {
         coordinator.rendered = nil
     }
 
+    static func font(monospaced: Bool, size: CGFloat) -> NSFont {
+        monospaced ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular) : NSFont.systemFont(ofSize: size)
+    }
+
     func apply(to scroll: NSScrollView, coordinator: Coordinator? = nil) {
         guard let view = scroll.documentView as? NSTextView else { return }
         let editable = editor != nil
@@ -357,8 +333,7 @@ struct NativeTextPane: NSViewRepresentable {
         if view.allowsUndo != editable { view.allowsUndo = editable }
         if view.textContainerInset != inset { view.textContainerInset = inset }
         view.setAccessibilityLabel(label)
-        let font = monospaced ? NSFont.monospacedSystemFont(ofSize: pointSize, weight: .regular)
-                              : NSFont.systemFont(ofSize: pointSize)
+        let font = Self.font(monospaced: monospaced, size: pointSize)
         // NSTextView.font reports the first run, which may use a CJK
         // or emoji fallback. Reapplying the base font restyles every run.
         let previous = coordinator?.rendered ?? WorkbenchText.snapshot(view.string)

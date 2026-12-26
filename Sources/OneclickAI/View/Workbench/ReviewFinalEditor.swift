@@ -5,7 +5,7 @@ import SwiftUI
 /// mapped back to arbitrary review choices, so keep their undo stacks apart.
 @MainActor
 final class ReviewFinalCopy: ObservableObject {
-    let editor = NativeTextPane.Editor()
+    private(set) var editor = NativeTextPane.Editor()
     let original: DraftReview.Preview
     let revision: DraftReview.Preview
     let indices: Set<Int>
@@ -52,6 +52,50 @@ final class ReviewFinalCopy: ObservableObject {
         text = value
     }
 
+    // A queued command can target the previous text view or undo manager
+    // even after another visit. Carry only immutable text and reading ranges.
+    func pauseEditing() {
+        let next = NativeTextPane.Editor()
+        if let view = editor.view, !editor.isComposing,
+           WorkbenchText.equal(WorkbenchText.snapshot(view.string), text) {
+            next.prepareRestore(.init(view, text: text))
+        }
+        editor.discardFinalCopy()
+        editor = next
+    }
+
+    // The saved edits form one earlier group. Isolate it even when a
+    // new keystroke arrives before the run loop closes its current event.
+    fileprivate func restoreHistory(in field: NSTextView, font: NSFont) {
+        guard hasChanges, editor.view === field, let undo = field.undoManager,
+              undo.groupingLevel == 0, !undo.canUndo, !undo.canRedo, !editor.isComposing,
+              WorkbenchText.equal(WorkbenchText.snapshot(field.string), text) else { return }
+        let groups = undo.groupsByEvent
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        Self.registerChange(in: field, replacing: text, with: startingText, font: font)
+        undo.endUndoGrouping()
+        undo.groupsByEvent = groups
+    }
+
+    private static func registerChange(in field: NSTextView, replacing expected: String,
+                                       with text: String, font: NSFont) {
+        field.undoManager?.registerUndo(withTarget: field) { view in
+            guard let store = view.textStorage, let coordinator = view.delegate as? NativeTextPane.Coordinator,
+                  let editor = coordinator.editor, editor.view === view, !editor.isComposing,
+                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), expected) else { return }
+            registerChange(in: view, replacing: text, with: expected, font: font)
+            view.breakUndoCoalescing()
+            // A plain replacement would inherit the previous first glyph's
+            // fallback font or lose all paragraph styling in an empty view.
+            var attributes = view.typingAttributes
+            attributes[.font] = font
+            attributes[.paragraphStyle] = view.defaultParagraphStyle
+            store.setAttributedString(NSAttributedString(string: text, attributes: attributes))
+            view.didChangeText()
+        }
+    }
+
     // SwiftUI can keep the previous view or an alert action alive after
     // its last use. Drop the hand edits and native undo buffer explicitly.
     func discardChanges() {
@@ -95,7 +139,7 @@ struct ReviewFinalEditor: View {
         .interactiveDismissDisabled()
         .resultCopyFeedback($feedback, revision: draft.version)
         .alert(tr("放弃对成稿的手动修改？"), isPresented: $prompts.confirmDiscard) {
-            Button(tr("继续编辑"), role: .cancel) { draft.editor.focus() }
+            Button(tr("继续编辑"), role: .cancel) { if isCurrent() { draft.editor.focus() } }
             Button(tr("放弃修改"), role: .destructive) {
                 if isCurrent(), !draft.editor.isComposing { back(true) }
             }
@@ -132,7 +176,8 @@ struct ReviewFinalEditor: View {
     }
 
     private var final: some View {
-        VStack(spacing: 0) {
+        let size: CGFloat = 14
+        return VStack(spacing: 0) {
             HStack {
                 Text(tr("成稿")).font(.headline)
                 Spacer()
@@ -152,13 +197,14 @@ struct ReviewFinalEditor: View {
             .padding(.horizontal, 14).frame(height: 36)
             Divider()
             NativeTextPane(text: draft.text, monospaced: monospaced, label: tr("成稿"),
-                           pointSize: 14, editor: draft.editor) { text in
+                           pointSize: size, editor: draft.editor) { text in
                 guard isCurrent() else { return }
                 waiting = false
                 draft.edit(text)
             }
             .onAppear {
-                guard let view = draft.editor.view else { return }
+                guard isCurrent(), let view = draft.editor.view else { return }
+                draft.restoreHistory(in: view, font: NativeTextPane.font(monospaced: monospaced, size: size))
                 ReviewTextPane.whenAttached(view) { field, window in
                     guard isCurrent(), draft.editor.view === field, !draft.editor.isComposing,
                           window.firstResponder == nil || window.firstResponder === window else { return }

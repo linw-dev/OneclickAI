@@ -1,8 +1,8 @@
 import Foundation
 import OneclickReview
 
-/// One editing buffer per sheet. A new visit gets a fresh command identity,
-/// even if it resumes the same native text view and undo history.
+/// Keep one saved copy per sheet. Each visit gets a new command identity
+/// and native editor so delayed actions cannot reach a resumed copy.
 @MainActor
 struct ReviewEditingSession {
     struct Visit {
@@ -40,7 +40,7 @@ struct ReviewEditingSession {
     mutating func leave(_ current: Visit, discarding: Bool) {
         guard visit?.id == current.id else { return }
         if !discarding && current.draft.hasChanges {
-            current.draft.editor.keepForReview()
+            current.draft.pauseEditing()
             saved = current.draft
         } else if discarding {
             current.draft.discardChanges()
