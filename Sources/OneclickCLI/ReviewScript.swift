@@ -13,7 +13,8 @@ extension ReviewPage {
             accept: "Use all", keep: "Keep flagged originals", show: "Select a draft",
             final: "Final text", original: "Original", revision: "Revision", reader: "Draft preview",
             applied: (used, total) => used + " of " + total + " applied",
-            line: n => "Line " + n, empty: "Empty", blank: "No text in this draft.",
+            line: n => "Line " + n, change: n => "Change " + n,
+            empty: "Empty", blank: "No text in this draft.",
             spaces: "Spaces", tabs: "Tabs", nbsp: "Nonbreaking spaces", absent: "No text",
             points: n => n + " code points",
             proposal: "From revision", kept: "Kept original", use: "Use revision",
@@ -34,7 +35,8 @@ extension ReviewPage {
             accept: "全部采用", keep: "提醒处保留原文", show: "选择预览稿件",
             final: "定稿", original: "原文", revision: "修订稿", reader: "草稿预览",
             applied: (used, total) => "已采用 " + used + " / " + total + " 处",
-            line: n => "第 " + n + " 行", empty: "空", blank: "此稿件内容为空。",
+            line: n => "第 " + n + " 行", change: n => "改动 " + n,
+            empty: "空", blank: "此稿件内容为空。",
             spaces: "空格", tabs: "制表符", nbsp: "不换行空格", absent: "无内容",
             points: n => n + " 个码位",
             proposal: "采用修订", kept: "保留原文", use: "采用修订",
@@ -222,12 +224,23 @@ extension ReviewPage {
               byId("all").textContent = t.all + " " + total;
               byId("flagged").querySelector("span").textContent = t.flagged + " " + flagged;
               paper.dataset.empty = t.blank;
-              for (const { line, row, locate, from, to, flags } of changes) {
-                const [oldText, newText] = excerpts(from, to);
-                row.querySelector(".line").textContent = t.line(line);
+              // Two edits on one line can have identical excerpts. Number that
+              // line's edits in draft order so filters never renumber a choice.
+              const seen = new Set(), numbered = new Set();
+              const labels = changes.map(({ from, to, line }) => {
+                const pair = excerpts(from, to);
+                const key = [line, ...pair].join(", ").replace(/\p{Default_Ignorable_Code_Point}/gu, "").normalize();
+                if (seen.has(key)) numbered.add(line);
+                seen.add(key);
+                return pair;
+              });
+              for (const { id, line, row, locate, flags } of changes) {
+                const [oldText, newText] = labels[id];
+                const title = t.line(line) + (numbered.has(line) ? " · " + t.change(id + 1) : "");
+                row.querySelector(".line").textContent = title;
                 row.querySelector(".from").textContent = oldText;
                 row.querySelector(".to").textContent = newText;
-                const words = [t.line(line), oldText, newText, ...flags.map(key => t[key])];
+                const words = [title, oldText, newText, ...flags.map(key => t[key])];
                 locate.setAttribute("aria-label", [t.locate, ...words].join(", "));
                 locate.title = [t.locate, ...flags.map(key => t[key])].join(" · ");
                 row.querySelector(".sr").textContent = [t.use, ...words].join(", ");

@@ -222,6 +222,12 @@ printf '%s' '["09:00 Lights\n10:00 Sound\n11:00 Seating","09:00 Seating\n10:00 L
 
 页面本身不联网，勾选只存在内存中。请留意浏览器、扩展、下载目录、备份和云同步的隐私设置。仅打开自己用可信版本生成的审阅页，请勿发布或附在公开反馈里。
 
+**Unreleased · 本地候选版**
+
+When two edits on one line show the same before and after text, the list numbers all changes on that line. For example, **Line 2 · Change 4** is the fourth change in the whole draft. Filtering to **Flagged** keeps the same numbers. For moved tasks, the checkbox description includes any current warning and the other line to check. If undoing or redoing removes a focused **Next task** button, focus returns to the changed checkbox.
+
+同一行中有两处改动的前后摘要相同时，列表会给这一行的每处改动加上全稿序号。例如，**第 2 行 · 改动 4** 指全文第 4 处改动。筛选到**提醒**后序号不变。调序任务出现重复或缺失时，复选框的辅助说明会带上提醒和对应行号。如果撤销或重做使当前聚焦的**下一项**按钮消失，焦点会回到刚改动的复选框。
+
 ## Check a file without writing · 检查文件但不改写
 
 ```sh

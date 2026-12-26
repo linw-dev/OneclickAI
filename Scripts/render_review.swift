@@ -188,6 +188,38 @@ func renderOfflineExample() async throws {
     print("Offline task warnings and keyboard focus: \(state ?? "unknown")")
     guard state == "ok" else { throw RenderError.example }
 
+    // Three identical number edits share one line. Identify them in the
+    // full draft, even when filtering hides the intervening wording change.
+    try "Today\nRoom 4, red box 4, aisle 4.".write(to: left, atomically: true, encoding: .utf8)
+    try "Tomorrow\nRoom 5, new box 5, aisle 5.".write(to: right, atomically: true, encoding: .utf8)
+    try await load("numbers.html", left.path, right.path)
+    let numbers = """
+    (() => {
+      const rows = [...document.querySelectorAll('#list li')];
+      if (rows.length !== 5) return false;
+      for (const zh of [false, true]) {
+        if (document.documentElement.lang.startsWith('zh') !== zh) document.getElementById('language').click();
+        for (const filter of ['all', 'flagged']) {
+          document.getElementById(filter).click();
+          for (const [i, row] of rows.entries()) {
+            const title = i === 0 ? (zh ? '第 1 行' : 'Line 1')
+              : (zh ? '第 2 行 · 改动 ' : 'Line 2 · Change ') + (i + 1);
+            if (row.hidden !== (filter === 'flagged' && (i === 0 || i === 2)) ||
+                row.querySelector('.line').textContent !== title ||
+                !row.querySelector('.sr').textContent.includes(title + ', ') ||
+                !row.querySelector('.locate').getAttribute('aria-label').includes(title + ', ')) return false;
+          }
+          rows[3].querySelector('input').click();
+          if (!document.getElementById('paper').textContent.endsWith('Room 5, new box 4, aisle 5.')) return false;
+          document.getElementById('undo').click();
+        }
+      }
+      return document.getElementById('paper').textContent.endsWith('Room 5, new box 5, aisle 5.');
+    })()
+    """
+    guard try await page.evaluateJavaScript(numbers) as? Bool == true else { throw RenderError.example }
+    print("Verified distinct change numbers across filtering, language changes and undo")
+
     // Keep long, heavily fragmented marks inline. Per-line decoration cloning
     // can stall the browser even when the content is a single decision.
     let long = String(repeating: "x\n", count: 2048)
