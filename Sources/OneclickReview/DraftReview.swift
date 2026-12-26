@@ -263,11 +263,11 @@ public struct DraftReview: Sendable {
 
         // Bound UI work even if every line in a paste has a spacing change.
         var size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
-        if !coarse, rawCount <= groupLimit, ranges.count > 1 {
-            if rotatedProse(input, result, ranges) {
+        if !coarse, rawCount <= groupLimit {
+            if ranges.count > 1 && rotatedProse(input, result, ranges) {
                 size = ranges.count
             } else {
-                try restoreMeasurementLabels(input, result, &ranges)
+                try refineMeasurements(input, result, &ranges)
             }
         }
         var edits = [Edit]()
@@ -297,24 +297,37 @@ public struct DraftReview: Sendable {
         return DraftReview(edits: edits, grouped: coarse || rawCount > groupLimit, unchanged: shared)
     }
 
-    // Keep the existing two choices. A title may gain or lose its last
-    // character next to a reading. Only move that boundary on aligned rows.
-    private static func restoreMeasurementLabels(_ a: String, _ b: String, _ edits: inout [Change]) throws {
+    // Refine fields only after deciding which changes need to travel
+    // together. Never cross an earlier edit or borrow a different row.
+    private static func refineMeasurements(_ a: String, _ b: String, _ edits: inout [Change]) throws {
         var rowDelta = 0, checked = 0
-        for i in edits.indices.dropFirst() where edits[i].2 == .number && edits[i - 1].2.isEmpty {
-            let prior = edits[i - 1], current = edits[i]
-            guard let (x, y) = ReviewDetails.quantityAfterLabel(a[current.0], b[current.1], after: prior),
-                  i + 1 == edits.count ||
-                    (x.upperBound <= edits[i + 1].0.lowerBound && y.upperBound <= edits[i + 1].1.lowerBound)
-            else { continue }
+        func aligned(_ index: Int) throws -> Bool {
             try Task.checkCancellation()
             // Unchanged spans contribute the same number of line breaks.
-            while checked < i {
+            while checked < index {
                 let part = edits[checked]
                 rowDelta += lineBreaks(a[part.0]) - lineBreaks(b[part.1])
                 checked += 1
             }
-            guard rowDelta == 0 else { continue }
+            return rowDelta == 0
+        }
+        for i in edits.indices {
+            let current = edits[i]
+            if current.2.isEmpty {
+                guard current.0.isEmpty != current.1.isEmpty,
+                      let (x, y) = ReviewDetails.missingUnit(a[current.0], b[current.1]),
+                      i == 0 || (x.lowerBound >= edits[i - 1].0.upperBound && y.lowerBound >= edits[i - 1].1.upperBound),
+                      a.utf8[x.lowerBound..<current.0.lowerBound].elementsEqual(b.utf8[y.lowerBound..<current.1.lowerBound]),
+                      try aligned(i) else { continue }
+                edits[i] = (x, y, .number)
+                continue
+            }
+            guard current.2 == .number, i > 0, edits[i - 1].2.isEmpty else { continue }
+            let prior = edits[i - 1]
+            guard let (x, y) = ReviewDetails.quantityAfterLabel(a[current.0], b[current.1], after: prior),
+                  i + 1 == edits.count ||
+                    (x.upperBound <= edits[i + 1].0.lowerBound && y.upperBound <= edits[i + 1].1.lowerBound),
+                  try aligned(i) else { continue }
             edits[i - 1] = (prior.0.lowerBound..<x.lowerBound, prior.1.lowerBound..<y.lowerBound, [])
             edits[i] = (x, y, .number)
         }

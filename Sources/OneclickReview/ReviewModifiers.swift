@@ -567,6 +567,97 @@ extension ReviewDetails {
         return capacityName(name)
     }
 
+    private enum DimensionCue { case weight, length, temperature }
+
+    // A sentence can lose just the unit. Only widen an isolated insertion
+    // or deletion next to exactly the same number in the other draft.
+    static func missingUnit(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        guard a.isEmpty != b.isEmpty else { return nil }
+        let edit = a.isEmpty ? b : a
+        guard edit.utf8.count <= 14 else { return nil }
+        let name = dropLeadingSpace(dropTrailingSpace(edit))
+        let kind: DimensionCue
+        switch name {
+        case "°C", "°F", "℃", "℉": kind = .temperature
+        case "kg", "mg", "g", "µg", "μg", "lb", "kilogram", "kilograms", "pound", "pounds",
+             "公斤", "千克", "克", "斤", "磅", "吨", "噸": kind = .weight
+        case "µm", "μm", "mm", "cm", "m", "km", "ft", "mi",
+             "inch", "inches", "foot", "feet", "米", "厘米", "毫米", "公里", "千米", "英里": kind = .length
+        default: return nil
+        }
+        guard let fullSide = Window(name), let bareSide = Window(a.isEmpty ? a : b) else { return nil }
+        let label = fullSide.local, gap = bareSide.local
+        guard let value = labeledValue(label), case .measure = value.kind, value.range.upperBound == label.endIndex,
+              dropLeadingSpace(label.base[value.number.endIndex..<label.endIndex]).startIndex == label.startIndex
+        else { return nil }
+        // A single unspaced letter might be a section or seat identifier.
+        guard name.utf8.count > 1 || value.number.endIndex < label.startIndex else { return nil }
+        let number = label.base[value.range.lowerBound..<value.number.endIndex]
+        // A shared space may precede the unit on one side and follow it
+        // on the other. Keep exactly the same bytes after both readings.
+        let other = dropTrailingSpace(gap.base[..<gap.startIndex]).suffix(number.count)
+        guard number.utf8.elementsEqual(other.utf8),
+              edit[name.endIndex...].utf8.elementsEqual(gap.base[other.endIndex..<gap.startIndex].utf8)
+        else { return nil }
+
+        guard let x = readingLabel(label.base[value.range], kind),
+              let y = readingLabel(other, kind), x.utf8.elementsEqual(y.utf8),
+              let full = fullSide.restore(value.range), let bare = bareSide.restore(other.startIndex..<other.endIndex)
+        else { return nil }
+        return a.isEmpty ? (bare, full) : (full, bare)
+    }
+
+    // “Tag 145ft” can be an identifier. Look for an explicit physical
+    // property, then require the same label beside the other reading.
+    // Both inputs are from the existing short UTF-8 windows.
+    private static func readingLabel(_ field: Substring, _ kind: DimensionCue) -> Substring? {
+        let prefix = field.base[..<field.startIndex], tail = field.base[field.endIndex...]
+        if let c = tail.first, !c.isNewline {
+            if space(c) {
+                let word = tail.dropFirst().prefix(13).prefix(while: \.isLetter)
+                guard !word.isEmpty, !isReadingUnit(word), !["x", "by", "per"].contains(word.lowercased())
+                else { return nil }
+            } else if !".,;!?，。；！？、".contains(c) || !unitBoundary(tail) { return nil }
+        }
+
+        var head = dropTrailingSpace(prefix)
+        if head.last?.isNewline != false {
+            // A short standalone reading with final punctuation such as
+            // “4℃。” has no surrounding words. Leave whole rows alone.
+            guard head.endIndex == prefix.endIndex, let c = tail.first, ".!?。！？".contains(c),
+                  tail.dropFirst().first?.isNewline != false else { return nil }
+            return prefix.suffix(0)
+        }
+        if head.last == ":" || head.last == "：" { head = dropTrailingSpace(withoutLast(head)) }
+        if let c = head.last, "为為是约約".contains(c) { head = withoutLast(head) }
+        let han: [String], english: [String]
+        switch kind {
+        case .temperature:
+            han = ["温", "溫", "温度", "溫度"]
+            english = ["temperature", "temp", "thermostat", "chill", "refrigerate", "freeze", "preheat"]
+        case .weight:
+            han = ["重", "重量", "质量", "質量"]
+            english = ["weigh", "weighs", "weighing", "weight", "mass"]
+        case .length:
+            han = ["高", "宽", "寬", "长", "長", "厚", "深", "高度", "宽度", "寬度", "长度", "長度",
+                   "厚度", "深度", "距离", "距離", "直径", "直徑"]
+            english = ["width", "height", "length", "depth", "thickness", "distance", "diameter", "span", "measures"]
+        }
+        for label in han where head.hasSuffix(label) {
+            return prefix[head.suffix(label.count).startIndex...]
+        }
+        let end = head.suffix(32)
+        let row = end.lastIndex(where: \.isNewline).map { end[end.index(after: $0)...] } ?? end
+        let words = row.split(whereSeparator: space)
+        guard var word = words.last else { return nil }
+        if ["is", "of", "about", "as", "at", "to"].contains(word.lowercased()), words.count > 1 {
+            word = words[words.count - 2]
+        }
+        guard english.contains(word.lowercased()), space(prefix.last) || prefix.last == ":",
+              word.startIndex == prefix.startIndex || prefix[..<word.startIndex].last?.isWhitespace == true else { return nil }
+        return prefix[word.startIndex...]
+    }
+
     private static func addedOrRemovedUnit(_ a: Substring, _ b: Substring) -> Bool {
         // Include any shared space between the integer and the edit.
         // More than one space could separate adjacent columns.

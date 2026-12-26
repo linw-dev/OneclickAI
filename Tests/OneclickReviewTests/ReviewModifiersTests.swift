@@ -237,7 +237,60 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     }
 }
 
-@Test func addingAUnitLikeWordNeedsOneCompleteQuantityOnItsOwnLine() async throws {
+@Test func aLabeledReadingCanLoseOnlyItsUnitInASentence() async throws {
+    for (full, number, lead, tail) in [
+        ("3米", "3", "长", "。"),
+        ("4℃", "4", "", "。"),
+        ("−18\u{202f}°C", "−18", "The temperature is ", "."),
+        ("１．２米", "１．２", "净宽", "，可通行。"),
+        ("450 g", "450", "This parcel weighs ", " including packaging."),
+        ("12 kg", "12", "包装总重为", "，请核对。"),
+        ("١٢٫٥\u{a0}cm", "١٢٫٥", "📐\r\nWidth: ", ".")
+    ] {
+        try await checkLabel(full, number, lead: lead, tail: tail)
+    }
+    for line in ["\r\n", "\r", "\n", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"] {
+        try await checkLabel("9 mm", "9", lead: "Guide" + line + "Length: ", tail: "." + line + "Done.")
+    }
+}
+
+@Test func retainingTheReadingDoesNotUndoTheOtherWording() async throws {
+    let a = "Original weight is 12 kg.", b = "Listed weight is 12."
+    let result = try await DraftReview.compare(a, b)
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [[], .number])
+    #expect(review.preview(rejecting: [1]).text == "Listed weight is 12 kg.")
+    #expect(review.preview(rejecting: [0]).text == "Original weight is 12.")
+}
+
+@Test func inlineUnitsStayOutOfCodesAndUnrelatedReadings() async throws {
+    for (left, right) in [
+        ("Keep at 20°C.", "Version 20."), ("Tag 145ft.", "Tag 145."),
+        ("Print “24°C” here.", "Print “24” here."), ("零件批号为530mm。", "零件批号为530。"),
+        ("Ticket 204 kg.", "Ticket 204."), ("Width: 3 kg.", "Width: 3."),
+        ("Mass: 12 kg/day.", "Mass: 12/day."), ("Width: 12cm.txt", "Width: 12.txt"),
+        ("长3米饭。", "长3饭。"), ("Weight: 12 kg per pack.", "Weight: 12 per pack."),
+        ("Summary\nMass: 5 kg.", "Summary\nExtra\nMass: 5.")
+    ] {
+        for (a, b) in [(left, right), (right, left)] {
+            let result = try await DraftReview.compare(a, b)
+            let review = try #require(result)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(a) → \(b)")
+        }
+    }
+}
+
+@Test func groupedReadingsLeaveTheIntroductoryChoiceAlone() async throws {
+    let a = "Old.\n" + String(repeating: "Mass: 12 kg.\n", count: 253) + "Send 3 kg now."
+    let b = "New.\n" + String(repeating: "Mass: 12.\n", count: 253) + "Store 4 lb later."
+    let result = try await DraftReview.compare(a, b)
+    let review = try #require(result)
+    #expect(review.grouped)
+    let flagged = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+    #expect(review.preview(rejecting: flagged).text.hasPrefix("New.\n"))
+}
+
+@Test func ambiguousUnitsDoNotBorrowDigitsFromOtherFields() async throws {
     for (left, right) in [
         ("12  kg", "12 "), ("12\u{a0} kg", "12\u{a0}"), ("12\tkg", "12"),
         ("12 gal", "12"), ("12 l", "12"), ("12 升职", "12"), ("SKU-12 kg", "SKU-12"),

@@ -130,6 +130,22 @@ In 1.5.0, a change such as `12 litres` to `12 gallons` can trigger a number flag
 
 从 1.5.0 起，`12 升` 改成 `12 加仑` 也可能触发数字标记。新增或删去单位时，新规则只检查两稿中行号相同、数量独占一行的整数，不处理 `gal` 和 `l` 等有歧义的简写。前面增删过行、有小数或分栏时请自行核对。工具不会换算单位。
 
+**Unreleased · 本地候选版**
+
+When a revision adds or drops a unit, you can keep it with the number in some sentences. This branch looks for the same signed number on the same line, with a matching weight, length or temperature label. It also recognizes short readings on a line by themselves with final punctuation, such as `4℃。`.
+
+本分支也能提醒部分句中单位的增删。两稿的数字、正负号和行号须相同，数字前还须有相同的重量、长度或温度提示词。独占一行并带有句末标点的 `4℃。` 也能识别。下面的命令保留新措辞和原单位。
+
+```sh
+printf '%s' '["前件净重 2 kg。","新件净重 2。"]' | Build/bin/oneclick review --keep-flagged
+```
+
+Output · 输出 `新件净重 2 kg。`
+
+Look over the mixed draft. A word such as `weight` can also refer to a field name. Unlabeled readings and rewritten labels may go unflagged.
+
+请核对混合后的完整草稿。「重量」也可能是字段名，工具无法判断文字的真实含义。缺少提示词、改写了标签或单位紧连其他词时，可能没有标记。
+
 If you feed the result back into `review`, check its UTF-8 byte count first. Keeping some original edits and accepting others can produce a draft larger than the **128 KiB input limit**.
 
 若要将成稿再次送入 `review`，请先检查 UTF-8 字节数。混合保留原文和采用修订后，成稿可能超过 **128 KiB 的单稿输入上限**。

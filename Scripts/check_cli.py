@@ -236,6 +236,10 @@ def check_reviews(binary):
     inspect("目标均速16 km/h", "建议速度5 m/s", "建议速度16 km/h", [[], ["number"]])
     inspect("建议速度5 m/s", "目标均速16 km/h", "目标均速5 m/s", [[], ["number"]])
     inspect("Store at 20°C.", "Keep at 20 °C.", "Keep at 20 °C.", [[], []])
+    inspect("Original weight is 12 kg.", "Listed weight is 12.", "Listed weight is 12 kg.", [[], ["number"]])
+    inspect("Listed weight is 12.", "Original weight is 12 kg.", "Original weight is 12.", [[], ["number"]])
+    inspect("前件净重 2 kg。", "新件净重 2。", "新件净重 2 kg。", [[], ["number"]])
+    inspect("Tag 145ft.", "Tag 145.", "Tag 145.", [[]])
     inspect("Pack\r\n12 kg\r\n19", "Send\r\n12\r\n19 公升",
             "Send\r\n12 kg\r\n19", [[], ["number"], ["number"]], [1, 2, 3])
     inspect("价格为２５．５元/公斤，自提。", "价格为４０．７元/斤，送货。",
