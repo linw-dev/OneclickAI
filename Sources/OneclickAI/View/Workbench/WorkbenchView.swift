@@ -63,7 +63,9 @@ struct WorkbenchView: View {
         VStack(alignment: .leading, spacing: 18) {
             header
             if model.mode == .compare {
-                DraftComparisonView(model: model.comparison, ready: model.readyForAction, workbenchInput: model.input) { text, version in
+                DraftComparisonView(model: model.comparison,
+                                    ready: { model.mode == .compare && model.readyForAction() },
+                                    workbenchInput: model.input) { text, version in
                     if model.acceptReview(text, from: version) { focusAfterReview = model.generation }
                 }
             } else {
@@ -246,6 +248,22 @@ struct WorkbenchView: View {
                               inset: .zero, editor: editor, onEdit: { model.edit($0) })
     }
 
+    var inputRestoreButton: some View {
+        Button {
+            guard model.mode != .compare, model.canRestore,
+                  let root = editor.view?.window?.contentView else { return }
+            model.restoreInput()
+            // Deliver the restored draft before the next queued edit reaches TextKit.
+            root.layoutSubtreeIfNeeded()
+            editor.focus()
+        } label: {
+            Label(tr("撤销"), systemImage: "arrow.uturn.backward")
+        }
+        .buttonStyle(.borderless)
+        .keyboardShortcut("z", modifiers: [.command, .option])
+        .help(tr("恢复上一次操作前的原文 (⌥⌘Z)"))
+    }
+
     private var inputPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -254,17 +272,7 @@ struct WorkbenchView: View {
                     Text(tr("示例")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if model.canRestore {
-                    Button {
-                        model.restoreInput()
-                        editor.focus()
-                    } label: {
-                        Label(tr("撤销"), systemImage: "arrow.uturn.backward")
-                    }
-                    .buttonStyle(.borderless)
-                    .keyboardShortcut("z", modifiers: [.command, .option])
-                    .help(tr("恢复上一次操作前的原文 (⌥⌘Z)"))
-                }
+                if model.canRestore { inputRestoreButton }
                 Button {
                     guard model.readyForAction() else { return }
                     if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {

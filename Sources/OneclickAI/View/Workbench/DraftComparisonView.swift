@@ -71,7 +71,13 @@ struct DraftComparisonView: View {
             }
             .disabled(model.pair.original.isEmpty && model.pair.revision.isEmpty)
             if model.canUndo {
-                Button { if ready() { model.undo() } } label: {
+                Button {
+                    let window = model.originalEditor.view?.window ?? model.revisionEditor.view?.window
+                    guard let root = window?.contentView, ready() else { return }
+                    model.undo()
+                    // The next queued edit can reach TextKit before SwiftUI renders either draft.
+                    root.layoutSubtreeIfNeeded()
+                } label: {
                     Label(tr("撤销"), systemImage: "arrow.uturn.backward")
                 }
                 .keyboardShortcut("z", modifiers: [.command, .option])

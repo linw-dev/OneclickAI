@@ -227,6 +227,7 @@ Tests/OneclickAITests/WorkbenchImportTests.swift
 Tests/OneclickAITests/WorkbenchIntegrationTests.swift
 Tests/OneclickAITests/WorkbenchProviderTests.swift
 Tests/OneclickAITests/WorkbenchRecoveryTests.swift
+Tests/OneclickAITests/WorkbenchRestoreShortcutTests.swift
 Tests/OneclickAITests/WorkbenchTests.swift
 Tests/OneclickAITests/WorkbenchTextTests.swift
 Tests/OneclickAITests/WorkflowMappingTests.swift
