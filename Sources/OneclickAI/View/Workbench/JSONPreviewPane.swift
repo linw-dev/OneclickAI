@@ -106,8 +106,9 @@ struct JSONPreviewPane: NSViewRepresentable {
             return true
         }
 
-        // Bound the comparison to small changes near the end. Verify the
-        // entire prefix and require both edits to end at Character boundaries.
+        // Keep the quick tail check. For an earlier, tiny edit in a long
+        // paragraph, reuse only when at least the first third is unchanged.
+        // Both edits still have to end at Character boundaries.
         private static func change(from before: String, to after: String) -> (range: NSRange, text: String)? {
             var source = before, result = after
             let shared = source.withUTF8 { a in
@@ -115,11 +116,16 @@ struct JSONPreviewPane: NSViewRepresentable {
                     let count = min(a.count, b.count)
                     var start = count - 8_192
                     guard start > 0, abs(a.count - b.count) <= 2_048,
-                          let lhs = a.baseAddress, let rhs = b.baseAddress,
-                          memcmp(lhs, rhs, start) == 0 else { return nil }
+                          let lhs = a.baseAddress, let rhs = b.baseAddress else { return nil }
+                    let earlier = memcmp(lhs, rhs, start) != 0
+                    if earlier {
+                        start = count / 3
+                        guard count >= 65_536, memcmp(lhs, rhs, start) == 0 else { return nil }
+                    }
                     while start < count, a[start] == b[start] { start += 1 }
                     var end = 0
                     while start + end < count, a[a.count - end - 1] == b[b.count - end - 1] { end += 1 }
+                    if earlier, max(a.count, b.count) - start - end > 128 { return nil }
                     return (start, end)
                 }
             }

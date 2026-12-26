@@ -105,7 +105,7 @@ private func measureJSONOutput(bytes: Int, site: PreviewSite) async throws {
         try #require(current.string.utf8.elementsEqual(expected[index].utf8))
         try #require(current.window === window && !current.isEditable && current.usesFindBar)
         try #require(current.visibleRect.origin == .zero && current.selectedRange() == NSRange())
-        try #require(!reused || site == .tail)
+        try #require(!reused || site == .tail || site == .middle)
         if sample > 0 {
             print("JSONPreview,\(site.rawValue),\(bytes),\(sample),\(elapsed),\(reused ? 1 : 0)")
         }

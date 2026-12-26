@@ -76,3 +76,82 @@ import Testing
     surface.clear()
     #expect(surface.subviews.isEmpty && clear.window == nil)
 }
+
+@MainActor
+@Test func smallChangesInTheMiddleOfALongJSONParagraphKeepNativeLayout() throws {
+    let unit = "提案 🧑🏾‍💻 簡繁體 café e\u{301} ABC "
+    let half = String(repeating: unit, count: 1_024)
+    let opening = "{\n  \"draft\": \""
+    let closing = "\",\n  \"index\": 1\n}"
+    let prefix = opening + half
+    let suffix = half + closing
+    let area = NSRect(x: 0, y: 0, width: 566, height: 320)
+    let window = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.isRestorable = false
+    let surface = JSONPreviewPane.Surface(frame: area)
+    window.contentView = surface
+    defer {
+        surface.clear()
+        window.contentView = nil
+        window.close()
+    }
+    func show(_ text: String) throws -> NSTextView {
+        surface.display("", label: "Pending")
+        #expect(surface.subviews.isEmpty)
+        surface.display(text, label: "Result")
+        surface.layoutSubtreeIfNeeded()
+        let scroll = try #require(surface.subviews.first as? NSScrollView)
+        let view = try #require(scroll.documentView as? NSTextView)
+        let manager = try #require(view.layoutManager)
+        let container = try #require(view.textContainer)
+        let origin = view.textContainerOrigin
+        let rect = view.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        manager.ensureLayout(forBoundingRect: rect, in: container)
+        #expect(!window.isVisible && view.window === window)
+        #expect(view.visibleRect.origin == .zero && view.selectedRange() == NSRange())
+        #expect(view.usesFindBar && view.isSelectable && !view.isEditable)
+        #expect(view.accessibilityLabel() == "Result" && view.accessibilitySelectedTextRange() == NSRange())
+        #expect(view.accessibilityNumberOfCharacters() == text.utf16.count)
+        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), text))
+        return view
+    }
+
+    let original = prefix + "A" + suffix
+    let first = try show(original)
+    let layout = try #require(first.layoutManager)
+    let laid = layout.firstUnlaidCharacterIndex()
+    let updated = try show(prefix + "B" + suffix)
+    // Layout beyond the viewport varies by OS. A fully measured document
+    // must still be rebuilt to preserve its next native scroll position.
+    if laid >= original.utf16.count - 8_192 && laid < original.utf16.count {
+        #expect(updated === first)
+    } else {
+        #expect(updated !== first)
+    }
+    // A selection that arrives during the debounce still belongs to
+    // the detached document. It must not follow a middle replacement.
+    surface.display("", label: "Pending")
+    let oldRange = NSRange(location: prefix.utf16.count, length: 1)
+    updated.setSelectedRange(oldRange)
+    let unselected = try show(prefix + "C" + suffix)
+    #expect(unselected !== updated && updated.window == nil)
+    #expect(updated.selectedRange() == oldRange && updated.accessibilitySelectedText() == "B")
+
+    let wide = String(repeating: "x", count: 129)
+    let substantial = try show(prefix + wide + suffix)
+    #expect(substantial !== unselected)
+    // The byte ranges can split a combining sequence or span a line break.
+    let acute = try show(prefix + "e\u{301}" + suffix)
+    let diaeresis = try show(prefix + "e\u{308}" + suffix)
+    #expect(diaeresis !== acute)
+    let separated = try show(prefix + "x\u{2028}y" + suffix)
+    #expect(separated !== diaeresis)
+    let front = try show(opening + "!" + half + "x\u{2028}y" + suffix)
+    #expect(front !== separated)
+    let target = NSRange(location: front.string.utf16.count - 1, length: 1)
+    front.setSelectedRange(target)
+    front.scrollRangeToVisible(target)
+    #expect(front.accessibilitySelectedTextRange() == target && front.visibleRect.minY > 0)
+    #expect(NSLocationInRange(target.location, front.accessibilityVisibleCharacterRange()))
+}
