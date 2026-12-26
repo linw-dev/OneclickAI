@@ -14,7 +14,7 @@ enum TextLines {
         return try text.withUTF8 { [text] bytes in
             // Keep an already clean paste in its existing storage. When only a
             // suffix changes, copy the verified prefix once and resume there.
-            let start = try unchangedPrefix(bytes)
+            let start = try unchangedPrefix(in: text, bytes)
             if start == bytes.count { return text }
             return try String(unsafeUninitializedCapacity: bytes.count) { output in
                 if start > 0 {
@@ -25,25 +25,38 @@ enum TextLines {
         }
     }
 
-    // Stop at the first uncertain space, including one followed by a non-ASCII
-    // scalar that might belong to the same grapheme. No space is pending on return.
-    private static func unchangedPrefix(_ bytes: UnsafeBufferPointer<UInt8>) throws -> Int {
-        var cursor = 0, nextCheck = 0
+    // A plain space can stay before a word if its next scalar can't form
+    // a whitespace grapheme with it or start another space or line break.
+    // Keep grapheme lookup out of the common byte scan.
+    @inline(never)
+    private static func startsUnicodeWord(
+        _ bytes: UnsafeBufferPointer<UInt8>, at i: Int, in text: String
+    ) -> Bool {
+        guard space(bytes, at: i) == nil, lineBreak(bytes, at: i) == nil else { return false }
+        if !mayAttachToSpace(bytes, at: i) { return true }
+        let index = text.utf8.index(text.startIndex, offsetBy: i)
+        return String.Index(index, within: text) != nil
+    }
+
+    // Stop at the first uncertain space. No space is pending on return.
+    private static func unchangedPrefix(in text: String, _ bytes: UnsafeBufferPointer<UInt8>) throws -> Int {
+        var cursor = 0
         while cursor < bytes.count {
-            if cursor >= nextCheck {
-                try Task.checkCancellation()
-                nextCheck = cursor + 16_384
+            try Task.checkCancellation()
+            let end = min(bytes.count, cursor + 16_384)
+            while cursor < end {
+                let run = ordinaryPrefix(bytes, at: cursor, trim: true)
+                cursor += run
+                if run == 8 { continue }
+                if bytes[cursor] == 32 {
+                    let next = cursor + 1
+                    guard cursor > 0, bytes[cursor - 1] != 10, next < bytes.count, bytes[next] > 32,
+                          bytes[next] < 128 || startsUnicodeWord(bytes, at: next, in: text) else { return cursor }
+                } else if bytes[cursor] != 10 && (lineBreak(bytes, at: cursor) != nil || space(bytes, at: cursor) != nil) {
+                    return cursor
+                }
+                cursor += 1
             }
-            let run = ordinaryPrefix(bytes, at: cursor, trim: true)
-            cursor += run
-            if run == 8 { continue }
-            if bytes[cursor] == 32 {
-                guard cursor > 0, bytes[cursor - 1] != 10, cursor + 1 < bytes.count,
-                      (33...127).contains(bytes[cursor + 1]) else { return cursor }
-            } else if bytes[cursor] != 10 && (lineBreak(bytes, at: cursor) != nil || space(bytes, at: cursor) != nil) {
-                return cursor
-            }
-            cursor += 1
         }
         return cursor
     }
@@ -133,10 +146,14 @@ enum TextLines {
 
     // Skip grapheme lookups around ordinary Latin, punctuation, ideographs and
     // emoji. Leave join controls, skin tones and other scripts to Swift.
+    @inline(__always)
     private static func mayAttachToSpace(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Bool {
         switch bytes[i] {
         case 0...0xcb, 0xe4...0xe9: return false   // U+0000…02FF and U+4000…9FFF
-        case 0xe3: return bytes[i + 1] < 0x90       // U+3400…3FFF
+        case 0xe3:
+            // The ideographic space U+3000 stands apart from another
+            // horizontal space. U+3400…3FFF are ordinary ideographs.
+            return bytes[i + 1] < 0x90 && (bytes[i + 1] != 0x80 || bytes[i + 2] != 0x80)
         case 0xe2 where bytes[i + 1] == 0x80:       // U+2000…203F except ZWNJ and ZWJ
             return bytes[i + 2] == 0x8c || bytes[i + 2] == 0x8d
         case 0xf0 where bytes[i + 1] == 0x9f:       // U+1F000…1FAFF except skin tones

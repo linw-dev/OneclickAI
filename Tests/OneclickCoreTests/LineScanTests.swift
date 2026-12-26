@@ -36,6 +36,33 @@ import Testing
     }
 }
 
+@Test func singleSpacesBeforeMultilingualWordsPreserveEveryByte() throws {
+    let row = "提交 PDF 文稿 3 份，周五 14:00 前完成。 Cafe\u{301} 👩🏽‍💻 한국어 हिन्दी العربية\n"
+    for width in [0, 1, 7, 8, 9, 16_382, 16_383, 16_384, 16_385] {
+        let clean = String(repeating: "x", count: width) + "A " + row
+        let dirty = clean + "\t  B\u{3000}\u{3000}中文\u{3000}\r\n"
+        for input in [clean, NSString(string: clean) as String] {
+            #expect(try TextTool.cleanSpacing.apply(to: input).utf8.elementsEqual(clean.utf8))
+        }
+        #expect(try TextTool.cleanSpacing.apply(to: dirty).utf8.elementsEqual((clean + "B 中文\n").utf8))
+    }
+}
+
+@Test func spacesBeforeMarksSeparatorsAndFullWidthSpacesStillCollapse() throws {
+    for (input, wanted) in [
+        ("甲 \u{85}乙 \u{2028}丙 \u{2029}丁", "甲\n乙\n丙\n丁"),
+        ("A \u{a0}B \u{2002}C \u{202f}D \u{3000}E", "A B C D E"),
+        ("A \u{200c}B \u{93e}C \u{e33}D \u{1f3fb}E", "A B C D E"),
+        ("A\u{3000}\u{301}\u{3000}B", "A B"),
+        ("\u{605}\u{3000}\u{3000}B", "\u{605}\u{3000} B"),
+        ("A \u{200b}B \u{2060}C", "A \u{200b}B \u{2060}C")
+    ] {
+        for prefix in ["", "  "] {
+            #expect(try TextTool.cleanSpacing.apply(to: prefix + input).utf8.elementsEqual(wanted.utf8))
+        }
+    }
+}
+
 @Test func collapsingASpaceStillRespectsPrependAndAttachedMarks() throws {
     let head = "abcde\u{301}f  👩🏽‍💻\n"
     let expected = "abcde\u{301}f 👩🏽‍💻\n"
