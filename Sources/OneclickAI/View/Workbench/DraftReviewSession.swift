@@ -112,6 +112,12 @@ struct DraftReviewSession {
         record(use ? [] : Set(review.edits.indices), at: focus)
     }
 
+    /// Returning to the decisions behind a saved copy is one undoable choice.
+    mutating func restoreChoices(_ choices: Set<Int>) {
+        guard choices.isSubset(of: review.edits.indices) else { return }
+        record(choices, at: focus)
+    }
+
     mutating func undo() {
         guard canUndo else { return }
         position -= 1

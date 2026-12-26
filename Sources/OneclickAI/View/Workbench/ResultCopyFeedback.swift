@@ -24,10 +24,11 @@ struct ResultCopyFeedback<Revision: Equatable> {
 /// same point must not hit the neighboring review or replace action.
 struct ResultCopyLabel: View {
     let copied: Bool
+    var title = tr("复制结果")
 
     var body: some View {
         ZStack {
-            Label(tr("复制结果"), systemImage: "doc.on.doc")
+            Label(title, systemImage: "doc.on.doc")
                 .opacity(copied ? 0 : 1)
                 .accessibilityHidden(copied)
             Label(tr("已复制"), systemImage: "checkmark")

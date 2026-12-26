@@ -13,14 +13,16 @@ private final class ReviewHost {
     let review: DraftReview
     let candidate: String
 
-    init(isCurrent: @escaping () -> Bool = { true }) async throws {
+    init(isCurrent: @escaping () -> Bool = { true },
+         copyText: @escaping (String) -> Bool = { _ in Issue.record("Unexpected copy"); return false }) async throws {
         let input = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}."
         let candidate = "Share the draft at 16:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}."
         self.candidate = candidate
         let comparison = try await DraftReview.compare(input, candidate)
         review = try #require(comparison)
         try #require(review.edits.count == 2)
-        let sheet = DraftReviewSheet(input: input, result: candidate, monospaced: false, isCurrent: isCurrent) { _ in
+        let sheet = DraftReviewSheet(input: input, result: candidate, monospaced: false,
+                                     isCurrent: isCurrent, copyText: copyText) { _ in
             Issue.record("A navigation action should never replace text")
         }
         let area = NSRect(x: 0, y: 0, width: 752, height: 448)
@@ -91,7 +93,7 @@ private final class ReviewHost {
 }
 
 @MainActor
-@Test func queuedReplaceCannotBypassTheDiscardConfirmation() async throws {
+@Test func queuedReplaceCannotExportTheEditorAfterReturningToReview() async throws {
     let host = try await ReviewHost()
     defer { host.close() }
     _ = try await host.reading(host.candidate)
@@ -102,10 +104,14 @@ private final class ReviewHost {
     editor.breakUndoCoalescing()
     try #require(editor.string == "手改 " + host.candidate)
     try #require(try host.send(53, "\u{1b}", []))
-    // The old button can still receive this shortcut before the alert
-    // takes over. ReviewHost reports an issue if it exports any text.
+    // The old button can still receive a shortcut before the next layout.
+    // ReviewHost reports an issue if it exports any text.
     try host.send(36, "\r", [.command, .option])
     #expect(editor.string == "手改 " + host.candidate)
+    _ = try await host.reading(host.candidate)
+    #expect(editor.window == nil && editor.delegate == nil)
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState { host.editors().contains { $0 === editor } }
     #expect(editor.undoManager?.canUndo == true)
 }
 
@@ -222,4 +228,47 @@ private final class ReviewHost {
     _ = try await host.reading(one)
     try #require(try host.send(6, "z", .command))
     _ = try await host.reading(host.candidate)
+}
+
+@MainActor
+@Test func editingRoundTripKeepsNativeUndoButCopiesOnlyTheVisibleOutput() async throws {
+    var copies = [String]()
+    let host = try await ReviewHost(copyText: { copies.append($0); return true })
+    defer { host.close() }
+    _ = try await host.reading(host.candidate)
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    let editor = try #require(host.editors().first { $0.isEditable })
+    let suffix = " 手改👩🏽‍💻 e\u{301}\r\n"
+    let draft = host.candidate + suffix
+    let range = NSRange(location: host.candidate.utf16.count, length: suffix.utf16.count)
+    editor.insertText(suffix, replacementRange: NSRange(location: range.location, length: 0))
+    editor.breakUndoCoalescing()
+    editor.setSelectedRange(range)
+    let undo = try #require(editor.undoManager)
+
+    try #require(try host.send(53, "\u{1b}", []))
+    try host.send(8, "c", [.command, .shift])
+    _ = try await host.reading(host.candidate)
+    #expect(copies.isEmpty && editor.window == nil && editor.delegate == nil)
+    try #require(try host.send(40, "k", .command))
+    let mixed = host.review.preview(rejecting: [0]).text
+    _ = try await host.reading(mixed)
+    try #require(try host.send(8, "c", [.command, .shift]))
+    try #require(try host.send(6, "z", .command))
+    _ = try await host.reading(host.candidate)
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState {
+        host.editors().contains { $0 === editor } && host.window.firstResponder === editor
+    }
+    #expect(editor.selectedRange() == range && editor.undoManager === undo)
+    #expect(editor.string.utf8.elementsEqual(draft.utf8))
+    try #require(try host.send(8, "c", [.command, .shift]))
+    try #require(copies.count == 2)
+    #expect(copies[0].utf8.elementsEqual(mixed.utf8))
+    #expect(copies[1].utf8.elementsEqual(draft.utf8))
+    undo.undo()
+    #expect(editor.string.utf8.elementsEqual(host.candidate.utf8))
+    undo.redo()
+    #expect(editor.string.utf8.elementsEqual(draft.utf8))
 }

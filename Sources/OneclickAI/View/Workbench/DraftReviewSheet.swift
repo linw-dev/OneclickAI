@@ -17,6 +17,7 @@ struct DraftReviewSheet: View {
     // the working text that “Use as input” would replace.
     var workbenchInput: String? = nil
     var isCurrent: () -> Bool = { true }
+    var copyText: (String) -> Bool = { PasteboardManager.shared.copy($0) }
     let useAsInput: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -24,21 +25,20 @@ struct DraftReviewSheet: View {
     @ViewState private var copyFeedback = ResultCopyFeedback<Set<Int>>()
     @ViewState private var prompts = ReviewPrompts()
     @ViewState private var showingDetails = false
-    @ViewState private var finalCopy: ReviewFinalCopy?
+    @ViewState private var editing = ReviewEditingSession()
     @ViewState private var readingSelection = ReviewTextPane.ReadingSelection()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            if let finalCopy {
-                ReviewFinalEditor(draft: finalCopy, monospaced: monospaced,
+            if let visit = editing.visit {
+                ReviewFinalEditor(draft: visit.draft, monospaced: monospaced,
                                   destination: workbenchInput ?? input,
                                   replacesInput: workbenchInput?.isEmpty == false,
-                                  isCurrent: { self.finalCopy === finalCopy && isCurrent() },
-                                  back: {
-                    guard self.finalCopy === finalCopy, isCurrent() else { return }
-                    self.finalCopy = nil
-                }, use: { text in
-                    guard self.finalCopy === finalCopy, isCurrent(), canUseAsInput(text) else { return }
+                                  isCurrent: { isEditing(visit) },
+                                  back: { discard in
+                    if isEditing(visit) { editing.leave(visit, discarding: discard) }
+                }, copyText: copyText, use: { text in
+                    guard isEditing(visit), canUseAsInput(text) else { return }
                     close()
                     useAsInput(text)
                 })
@@ -47,6 +47,14 @@ struct DraftReviewSheet: View {
                 HStack(alignment: .top, spacing: 14) {
                     choices(session)
                     reviewedOutput(session)
+                }
+                if let saved = editing.saved {
+                    let hint = saved.matches(session)
+                        ? tr("已保留你的成稿。此处只复制勾选的预览，不含手动修改。")
+                        : tr("勾选已更改。先前的成稿仍保留，此处只复制当前预览。")
+                    Label(hint, systemImage: "pencil.and.list.clipboard")
+                        .font(.callout).foregroundStyle(Color.reviewContext)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 footer(session)
             } else {
@@ -61,7 +69,22 @@ struct DraftReviewSheet: View {
             guard !Task.isCancelled, isCurrent() else { return }
             if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
         }
+        .interactiveDismissDisabled(editing.visit != nil || editing.saved != nil)
         .resultCopyFeedback($copyFeedback, revision: session?.excluded)
+        .alert(confirmationTitle, isPresented: $editing.isConfirming, presenting: editing.confirmation) { question in
+            Button(resumeTitle) { resolve(question, resume: true) }
+            Button(discardTitle, role: .destructive) { resolve(question, resume: false) }
+            Button(tr("取消"), role: .cancel) { editing.cancel(question) }
+        } message: { question in
+            switch question.intent {
+            case .close:
+                Text(tr("成稿只保留到本次审阅结束。要留下修改，请先回到成稿复制或用作原文。"))
+            case .usePreview:
+                Text(tr("工作台将使用当前勾选的预览。手动修改不会写入原文，关闭审阅后无法找回。"))
+            case .startOver:
+                Text(tr("可以恢复先前的勾选并继续编辑，也可以放弃手动修改，从当前预览重新开始。"))
+            }
+        }
         .alert(tr("无法复制到剪贴板，请重试。"), isPresented: $prompts.copyFailed) {
             Button(tr("好"), role: .cancel) {}
         }
@@ -70,7 +93,60 @@ struct DraftReviewSheet: View {
     // SwiftUI can still deliver commands to the previous controls until
     // the next layout pass. Read the live state before acting on a choice.
     private var reviewing: Bool {
-        !prompts.blocksCommands && finalCopy == nil && session != nil && isCurrent()
+        !prompts.blocksCommands && editing.canReview && session != nil && isCurrent()
+    }
+
+    private func isEditing(_ visit: ReviewEditingSession.Visit) -> Bool {
+        editing.visit?.id == visit.id && session != nil && isCurrent()
+    }
+
+    private func openEditor(_ current: DraftReviewSession) {
+        editing.open(current)
+        guard editing.visit != nil else { return }
+        copyFeedback.invalidateUnlessCurrent(nil)
+        showingDetails = false
+        readingSelection.remember(current.preview)
+    }
+
+    private var confirmationTitle: String {
+        switch editing.confirmation?.intent {
+        case .close: tr("关闭审阅并放弃手动修改？")
+        case .usePreview: tr("使用预览并放弃手动修改？")
+        case .startOver: tr("勾选已更改，要继续上次的微调吗？")
+        case nil: ""
+        }
+    }
+
+    private var resumeTitle: String {
+        if let session, editing.saved?.matches(session) == true { return tr("继续微调") }
+        return tr("恢复原勾选并继续微调")
+    }
+
+    private var discardTitle: String {
+        switch editing.confirmation?.intent {
+        case .close: tr("放弃并关闭")
+        case .usePreview: tr("放弃修改并使用预览")
+        case .startOver: tr("放弃修改并重新微调")
+        case nil: ""
+        }
+    }
+
+    private func resolve(_ question: ReviewEditingSession.Confirmation, resume: Bool) {
+        guard !prompts.blocksCommands, isCurrent(), var current = session,
+              resume || question.intent != .usePreview || canUseAsInput(current.preview.text) else {
+            editing.cancel(question)
+            return
+        }
+        guard editing.resolve(question, in: &current, restoringChoices: resume) else { return }
+        if resume || question.intent == .startOver {
+            session = current
+            openEditor(current)
+        } else if question.intent == .close {
+            close()
+        } else {
+            close()
+            useAsInput(current.preview.text)
+        }
     }
 
     private func updateReview(_ change: (inout DraftReviewSession) -> Void) {
@@ -397,7 +473,7 @@ struct DraftReviewSheet: View {
 
     private func close() {
         // A late button or key event must not export text after dismissal.
-        finalCopy = nil
+        editing.finish()
         session = nil
         dismiss()
     }
@@ -424,9 +500,13 @@ struct DraftReviewSheet: View {
         let text = state.preview.text
         let copied = copyFeedback.confirmed == state.excluded
         return HStack {
-            Button(tr("关闭")) { if reviewing { close() } }
-                .keyboardShortcut(.cancelAction)
-                .help(tr("关闭 (Esc)"))
+            Button(tr("关闭")) {
+                guard reviewing, let session else { return }
+                if editing.saved != nil { editing.request(.close, in: session) }
+                else { close() }
+            }
+            .keyboardShortcut(.cancelAction)
+            .help(tr("关闭 (Esc)"))
             if let focus = state.focus {
                 let use = state.excluded.contains(focus)
                 Button { updateReview { $0.toggleFocused() } } label: {
@@ -440,27 +520,31 @@ struct DraftReviewSheet: View {
                 .keyboardShortcut("k", modifiers: .command)
                 .help(tr("切换当前改动的选择 (⌘K)"))
             }
+            let sameChoices = editing.saved?.matches(state) == true
             Button {
                 guard reviewing, let session else { return }
-                copyFeedback.invalidateUnlessCurrent(nil)
-                showingDetails = false
-                readingSelection.remember(session.preview)
-                finalCopy = ReviewFinalCopy(session)
+                openEditor(session)
             } label: {
-                Label(tr("微调成稿"), systemImage: "pencil")
+                Label(sameChoices ? tr("继续微调") : tr("微调成稿"), systemImage: "pencil")
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
-            .help(tr("编辑成稿副本，保留审阅选择 (⇧⌘E)"))
+            .help(sameChoices ? tr("继续编辑保留的成稿 (⇧⌘E)") : tr("编辑成稿副本，保留审阅选择 (⇧⌘E)"))
             Spacer()
             ReviewOutputActions(title: inputActionTitle, hint: inputActionHelp(state),
                                 canUse: canUseAsInput(text), canCopy: !text.isEmpty, copied: copied,
+                                copyTitle: editing.saved == nil ? tr("复制结果") : tr("复制预览"),
+                                copyHint: editing.saved == nil ? tr("复制结果 (⇧⌘C)") : tr("只复制当前勾选的预览 (⇧⌘C)"),
                                 use: {
-                guard reviewing, let text = session?.preview.text, canUseAsInput(text) else { return }
+                guard reviewing, let session, canUseAsInput(session.preview.text) else { return }
+                if editing.saved != nil {
+                    editing.request(.usePreview, in: session)
+                    return
+                }
                 close()
-                useAsInput(text)
+                useAsInput(session.preview.text)
             }, copy: {
                 guard reviewing, let session, !session.preview.text.isEmpty else { return }
-                let success = PasteboardManager.shared.copy(session.preview.text)
+                let success = copyText(session.preview.text)
                 copyFeedback.record(session.excluded, succeeded: success)
                 prompts.copyFailed = !success
             })
@@ -474,14 +558,20 @@ struct ReviewOutputActions: View {
     let canUse: Bool
     let canCopy: Bool
     let copied: Bool
+    let copyTitle: String
+    let copyHint: String
     let use: () -> Void
     let copy: () -> Void
 
     var body: some View {
         Button(action: use) {
-            HStack(spacing: 6) {
+            // Keep the replacement destination legible with longer translations.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text(title)
+                    Text(verbatim: "⌥⌘↩").foregroundStyle(Color.reviewContext)
+                }.fixedSize()
                 Text(title)
-                Text(verbatim: "⌥⌘↩").foregroundStyle(Color.reviewContext)
             }
         }
         .accessibilityLabel(title)
@@ -489,11 +579,11 @@ struct ReviewOutputActions: View {
         .help(hint)
         .disabled(!canUse)
         Button(action: copy) {
-            ResultCopyLabel(copied: copied)
+            ResultCopyLabel(copied: copied, title: copyTitle)
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut("c", modifiers: [.command, .shift])
-        .help(tr("复制结果 (⇧⌘C)"))
+        .help(copyHint)
         .disabled(!canCopy)
     }
 }

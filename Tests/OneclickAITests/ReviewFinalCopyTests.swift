@@ -58,7 +58,7 @@ import Testing
     let manual = ReviewFinalCopy(state)
     let view = ReviewFinalEditor(draft: manual, monospaced: false, destination: "Unrelated",
                                  replacesInput: true, isCurrent: { true },
-                                 back: {}, use: { _ in Issue.record("Unexpected export") })
+                                 back: { _ in }, use: { _ in Issue.record("Unexpected export") })
     let host = NSHostingView(rootView: view.frame(width: 712, height: 408))
     host.frame.size = NSSize(width: 712, height: 408)
     host.layoutSubtreeIfNeeded()
@@ -167,7 +167,7 @@ import Testing
     let compared = try await DraftReview.compare("Buy a ticket.", "Book a ticket.")
     let draft = ReviewFinalCopy(DraftReviewSession(try #require(compared)))
     let editor = ReviewFinalEditor(draft: draft, monospaced: false, destination: "", replacesInput: false,
-                                   isCurrent: { true }, back: {}, use: { _ in })
+                                   isCurrent: { true }, back: { _ in }, use: { _ in })
     let host = NSHostingView(rootView: editor.frame(width: 712, height: 408))
     host.layoutSubtreeIfNeeded()
     let view = try #require(draft.editor.view)

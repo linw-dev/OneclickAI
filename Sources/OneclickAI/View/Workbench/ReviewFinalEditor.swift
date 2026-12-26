@@ -9,6 +9,9 @@ final class ReviewFinalCopy: ObservableObject {
     let original: DraftReview.Preview
     let revision: DraftReview.Preview
     let indices: Set<Int>
+    let excluded: Set<Int>
+    private let sessionID: UUID
+    @Published var showOriginal = false
     let focus: Int?
     let offset: Int
     private let startingText: String
@@ -19,6 +22,8 @@ final class ReviewFinalCopy: ObservableObject {
 
     init(_ session: DraftReviewSession) {
         let ids = Set(session.review.edits.indices)
+        sessionID = session.id
+        excluded = session.excluded
         indices = ids
         original = session.review.preview(rejecting: ids)
         revision = session.review.preview()
@@ -33,12 +38,25 @@ final class ReviewFinalCopy: ObservableObject {
         insertionPoint = Range(caret, in: startingText) != nil ? caret : NSRange()
     }
 
+    func belongs(to session: DraftReviewSession) -> Bool { sessionID == session.id }
+
+    func matches(_ session: DraftReviewSession) -> Bool {
+        belongs(to: session) && excluded == session.excluded
+    }
+
     var hasChanges: Bool { !WorkbenchText.equal(text, startingText) }
 
     func edit(_ value: String) {
         guard !WorkbenchText.equal(text, value) else { return }
         version &+= 1
         text = value
+    }
+
+    // SwiftUI can keep the previous view or an alert action alive after
+    // its last use. Drop the hand edits and native undo buffer explicitly.
+    func discardChanges() {
+        editor.discardFinalCopy()
+        if hasChanges { edit(startingText) }
     }
 
     func canExport(liveText: String, composing: Bool, current: Bool, allowEmpty: Bool = false) -> Bool {
@@ -52,10 +70,10 @@ struct ReviewFinalEditor: View {
     let destination: String
     let replacesInput: Bool
     let isCurrent: () -> Bool
-    let back: () -> Void
+    let back: (_ discarding: Bool) -> Void
+    var copyText: (String) -> Bool = { PasteboardManager.shared.copy($0) }
     let use: (String) -> Void
 
-    @ViewState private var showOriginal = false
     @ViewState private var waiting = false
     @ViewState private var feedback = ResultCopyFeedback<Int>()
     @ViewState private var prompts = ReviewPrompts()
@@ -65,7 +83,7 @@ struct ReviewFinalEditor: View {
             HStack(spacing: 12) {
                 Label(tr("微调成稿"), systemImage: "pencil").font(.title2.weight(.semibold))
                     .accessibilityHeading(.h1)
-                Text(tr("可直接编辑右侧副本。两份草稿和审阅选择均会保留。"))
+                Text(tr("返回审阅时保留手动修改。关闭前可复制成稿或用作原文。"))
                     .font(.callout).foregroundStyle(Color.reviewContext)
             }
             HStack(alignment: .top, spacing: 14) {
@@ -78,7 +96,9 @@ struct ReviewFinalEditor: View {
         .resultCopyFeedback($feedback, revision: draft.version)
         .alert(tr("放弃对成稿的手动修改？"), isPresented: $prompts.confirmDiscard) {
             Button(tr("继续编辑"), role: .cancel) { draft.editor.focus() }
-            Button(tr("放弃修改"), role: .destructive) { if isCurrent() { back() } }
+            Button(tr("放弃修改"), role: .destructive) {
+                if isCurrent(), !draft.editor.isComposing { back(true) }
+            }
         } message: {
             Text(tr("返回后仍会保留所有审阅选择。"))
         }
@@ -92,7 +112,7 @@ struct ReviewFinalEditor: View {
             HStack {
                 Text(tr("对照")).font(.headline)
                 Spacer()
-                Picker(tr("对照"), selection: $showOriginal) {
+                Picker(tr("对照"), selection: $draft.showOriginal) {
                     Text(tr("原稿")).tag(true)
                     Text(tr("修订稿")).tag(false)
                 }
@@ -102,10 +122,10 @@ struct ReviewFinalEditor: View {
             Divider()
             // This is a reference, not the active set of decisions. Show
             // the focused location without green acceptance highlights.
-            ReviewTextPane(preview: showOriginal ? draft.original : draft.revision,
+            ReviewTextPane(preview: draft.showOriginal ? draft.original : draft.revision,
                            excluded: draft.indices, focus: draft.focus, reveal: 0,
                            monospaced: monospaced, focusOffset: draft.offset,
-                           label: showOriginal ? tr("原稿") : tr("修订稿"), isReference: true)
+                           label: draft.showOriginal ? tr("原稿") : tr("修订稿"), isReference: true)
         }
         .frame(width: 340)
         .reviewPanel()
@@ -133,16 +153,17 @@ struct ReviewFinalEditor: View {
             Divider()
             NativeTextPane(text: draft.text, monospaced: monospaced, label: tr("成稿"),
                            pointSize: 14, editor: draft.editor) { text in
+                guard isCurrent() else { return }
                 waiting = false
                 draft.edit(text)
             }
             .onAppear {
                 guard let view = draft.editor.view else { return }
                 ReviewTextPane.whenAttached(view) { field, window in
-                    guard isCurrent(), draft.editor.view === field, draft.version == 0,
-                          !field.hasMarkedText(), field.selectedRange() == NSRange(),
+                    guard isCurrent(), draft.editor.view === field, !draft.editor.isComposing,
                           window.firstResponder == nil || window.firstResponder === window else { return }
-                    draft.editor.focus(selecting: draft.insertionPoint)
+                    let initial = draft.version == 0 && field.selectedRange() == NSRange()
+                    draft.editor.focus(selecting: initial ? draft.insertionPoint : nil)
                 }
             }
         }
@@ -152,7 +173,7 @@ struct ReviewFinalEditor: View {
 
     private func ready(allowEmpty: Bool = false) -> Bool {
         guard !prompts.blocksCommands, isCurrent(), let view = draft.editor.view else { return false }
-        let composing = view.hasMarkedText()
+        let composing = draft.editor.isComposing
         if composing {
             waiting = true
             draft.editor.focus()
@@ -167,25 +188,33 @@ struct ReviewFinalEditor: View {
         HStack {
             Button {
                 guard ready(allowEmpty: true) else { return }
-                if draft.hasChanges { prompts.confirmDiscard = true } else { back() }
+                back(false)
             } label: {
                 Label(tr("返回审阅"), systemImage: "chevron.left")
             }
             .keyboardShortcut(.cancelAction)
-            .help(tr("返回审阅 (Esc)"))
+            .help(tr("返回审阅并保留手动修改 (Esc)"))
+            if draft.hasChanges {
+                Button(tr("放弃修改…")) {
+                    guard ready(allowEmpty: true), draft.hasChanges else { return }
+                    prompts.confirmDiscard = true
+                }
+                .help(tr("放弃成稿中的手动修改，保留审阅选择"))
+            }
             Spacer()
             ReviewOutputActions(
                 title: replacesInput ? tr("替换工作台原文") : tr("用作原文"),
                 hint: replacesInput ? tr("用成稿替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。") : tr("用作原文 (⌥⌘↩)"),
                 canUse: !draft.text.isEmpty && !WorkbenchText.equal(draft.text, destination),
                 canCopy: !draft.text.isEmpty, copied: feedback.confirmed == draft.version,
+                copyTitle: tr("复制成稿"), copyHint: tr("复制完整成稿 (⇧⌘C)"),
                 use: {
                     guard ready(), !WorkbenchText.equal(draft.text, destination) else { return }
                     use(draft.text)
                 },
                 copy: {
                     guard ready() else { return }
-                    let success = PasteboardManager.shared.copy(draft.text)
+                    let success = copyText(draft.text)
                     feedback.record(draft.version, succeeded: success)
                     prompts.copyFailed = !success
                 }
