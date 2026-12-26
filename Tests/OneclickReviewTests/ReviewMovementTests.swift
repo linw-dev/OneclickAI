@@ -85,6 +85,38 @@ import Testing
     }
 }
 
+@Test func clippedClockAndTwoWordsKeepBothTaskChoices() async throws {
+    for gap in ["\n", "\r\n", "\u{85}", "\u{2028}"] {
+        let prefix = String(repeating: "same ", count: 125) + gap
+        let suffix = gap + String(repeating: "memo ", count: 125)
+        func draft(_ first: String, _ last: String) -> String {
+            prefix + "07:15 " + first + gap + "16:30 " + last + suffix
+        }
+        for (x, y) in [("Read", "Please Read"), ("Walk Walk", "Walk")] {
+            let value = try await DraftReview.compare(draft(x, y), draft(y, x))
+            let review = try #require(value)
+            try #require(review.edits.map(\.line) == [2, 3])
+            #expect(review.edits.allSatisfy { $0.details.isEmpty })
+            #expect(review.taskMoves.map(\.proposedID) == [1, 0])
+            #expect(review.taskMoves.compactMap { $0.conflict(rejecting: [0]) } == [.duplicate, .missing])
+            #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(draft(x, x).utf8))
+            #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual(draft(y, y).utf8))
+        }
+    }
+}
+
+@Test func clippedClockStillRequiresCompleteUnambiguousTasks() async throws {
+    let prefix = String(repeating: "same ", count: 125) + "\n"
+    let suffix = "\n" + String(repeating: "memo ", count: 125)
+    for first in ["16:30 ", "26:00 ", "10:00 Read\n11:00 ", "06:00 Pay €15\n07:15 "] {
+        let a = prefix + first + "Read\n16:30 Please Read" + suffix
+        let b = prefix + first + "Please Read\n16:30 Read" + suffix
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.taskMoves.isEmpty)
+    }
+}
+
 @Test func movesUseCompleteTasksAndStayInsideEachList() async throws {
     let x = "1. Call Alex\n2. Call Lee", y = "1. Call Lee\n2. Call Alex"
     let value = try await DraftReview.compare("Today\n\(x)\n\n\(y)", "Tomorrow\n\(y)\n\n\(x)")

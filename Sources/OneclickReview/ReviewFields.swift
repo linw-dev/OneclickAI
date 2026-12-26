@@ -73,7 +73,21 @@ enum ReviewFields {
         var paired = false
         var cuts = try fieldBoundaries(a, b, before, after, coarse: coarse,
                                        matches: &matches, moved: &moved, paired: &paired)
-        if !coarse, !paired, !matches.isEmpty, min(before.count, after.count) >= 4 {
+        // A common prefix and suffix can leave just a clock and two
+        // words from two changed slots. Require a shared complete HH:mm
+        // before asking the full task verifier to reconsider that move.
+        func clippedClock() -> Bool {
+            guard before.count == 3, after.count == 3, !moved.isEmpty,
+                  a.startIndex > a.base.startIndex, a.endIndex < a.base.endIndex,
+                  b.startIndex > b.base.startIndex, b.endIndex < b.base.endIndex else { return false }
+            return before.contains { token in
+                let stamp = a[token.range]
+                guard stamp.utf8.count == 5, after.contains(where: { $0.id == token.id }) else { return false }
+                var clock = ReviewDetails.Clock(rest: stamp)
+                return clock.time(short: false) && clock.rest.isEmpty
+            }
+        }
+        if !coarse, !paired, !matches.isEmpty, min(before.count, after.count) >= 4 || clippedClock() {
             try taskAnchors(a, b, before, after, matches: &matches, cuts: &cuts, moved: &moved)
         }
         return cuts
