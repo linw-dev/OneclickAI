@@ -278,9 +278,18 @@ extension ReviewPage {
               conflicts = [];
               for (const move of moves) {
                 const [a, b] = move;
-                const link = changes[a].conflict;
+                const { checkbox, conflict: link } = changes[a];
                 const resolved = accepted[a] === accepted[b];
-                if (link.hidden !== resolved) link.hidden = resolved;
+                if (link.hidden !== resolved) {
+                  // Next task and arrow keys focus the checkbox. A directly
+                  // referenced warning can still be read after it is hidden.
+                  link.hidden = resolved;
+                  if (resolved) checkbox.removeAttribute("aria-describedby");
+                  else {
+                    link.id = "task-conflict-" + a;
+                    checkbox.setAttribute("aria-describedby", link.id);
+                  }
+                }
                 if (resolved) continue;
                 conflicts.push(move);
                 const message = (accepted[a] ? t.missing : t.duplicate) + " → " + t.line(changes[b].line);
@@ -321,10 +330,13 @@ extension ReviewPage {
               changes[id].checkbox.focus();
             }
             function apply(next, id) {
+              const nextHadFocus = document.activeElement === byId("next");
               accepted = next;
               view = "final";
               draw();
               reveal(id);
+              // Undo or Redo can remove the focused Next task button.
+              if (nextHadFocus && !conflicts.length) changes[id].checkbox.focus();
             }
             function choose(next) {
               const changed = ({ id }) => next[id] !== accepted[id];

@@ -147,6 +147,47 @@ func renderOfflineExample() async throws {
     guard try await page.evaluateJavaScript(labels) as? Bool == true else { throw RenderError.example }
     print("Verified bilingual labels and accessible names for spaces, invisible text and empty edits")
 
+    // Each conflict belongs to a task in a particular row. Describe it only
+    // while it is visible. Undo from Next must leave focus on a visible edit.
+    try "１）三脚架\n２）灯光".write(to: left, atomically: true, encoding: .utf8)
+    try "１）灯光\n２）三脚架".write(to: right, atomically: true, encoding: .utf8)
+    try await load("tasks.html", left.path, right.path)
+    let tasks = """
+    (() => {
+      const boxes = [...document.querySelectorAll('#list input')];
+      const next = document.getElementById('next');
+      const warning = document.getElementById('warning');
+      const clear = () => warning.hidden && boxes.every(b => !b.hasAttribute('aria-describedby'));
+      if (boxes.length !== 2 || !clear()) return 'initial';
+      boxes[0].click();
+      for (const zh of [false, true]) {
+        if (document.documentElement.lang.startsWith('zh') !== zh) document.getElementById('language').click();
+        const expected = zh ? ['任务重复 → 第 2 行', '任务缺失 → 第 1 行']
+                            : ['Task repeated → Line 2', 'Task missing → Line 1'];
+        for (const [i, box] of boxes.entries()) {
+          const link = document.getElementById(box.getAttribute('aria-describedby'));
+          if (!link || link.hidden || !box.closest('li').contains(link) || link.textContent !== expected[i]) {
+            return 'task description';
+          }
+        }
+      }
+      next.focus();
+      if (document.activeElement !== next) return 'next';
+      const undo = () => next.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }));
+      undo();
+      if (!clear() || !boxes.every(b => b.checked)) return 'stale hint';
+      if (document.activeElement !== boxes[0]) return 'lost focus';
+      document.getElementById('redo').click();
+      if (warning.hidden || boxes[0].checked || !boxes[1].checked) return 'redo';
+      next.focus();
+      next.click();
+      return document.activeElement === boxes[1] && boxes[1].hasAttribute('aria-describedby') ? 'ok' : 'jump';
+    })()
+    """
+    let state = try await page.evaluateJavaScript(tasks) as? String
+    print("Offline task warnings and keyboard focus: \(state ?? "unknown")")
+    guard state == "ok" else { throw RenderError.example }
+
     // Keep long, heavily fragmented marks inline. Per-line decoration cloning
     // can stall the browser even when the content is a single decision.
     let long = String(repeating: "x\n", count: 2048)
