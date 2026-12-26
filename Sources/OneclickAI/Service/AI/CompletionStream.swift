@@ -17,6 +17,7 @@ struct CompletionStream {
     private var receivedStreamData = false
     private var receivedCompletion = false
     private var accumulated = CompletionDecoder.ReplyText()
+    private var previews = StreamPreviewBuffer()
 
     init(structured: Bool) {
         self.structured = structured
@@ -62,6 +63,7 @@ struct CompletionStream {
         if event.finished { receivedCompletion = true }
         guard let delta = event.content, !delta.value.isEmpty else { return .skip }
         if structured { structuredText.append(accumulated.value.isEmpty ? delta.envelope : delta.value) }
+        else { accumulated.prepareAppend(using: &previews) }
         accumulated.append(delta)
         // A restored marker by itself must not consume the next visible frame.
         if delta.value.unicodeScalars.allSatisfy({ $0 == "\u{feff}" }) { return .skip }
@@ -71,6 +73,7 @@ struct CompletionStream {
         let preview = structured ? structuredText.snapshot() : accumulated.value
         guard let preview else { return .skip }
         lastPreview = time
+        if !structured { previews.didPublish(preview) }
         return .preview(preview)
     }
 
@@ -80,6 +83,52 @@ struct CompletionStream {
         }
         guard receivedCompletion else { throw CompletionDecoder.incompleteStream }
         return try CompletionDecoder.finalize(accumulated, structured: structured)
+    }
+}
+
+/// Only append to the corresponding text. The displayed String stays shared
+/// until the next preview replaces it. Swift still preserves older snapshots
+/// when a client retains more than one frame.
+struct StreamPreviewBuffer {
+    private enum Preparation { case none, reserve, reuse }
+    private var next = Preparation.none
+    private var spare = ""
+    private var publishedBytes = 0
+
+    mutating func didPublish(_ text: String) {
+        // Avoid traversing a bridged string, and leave short replies and
+        // infrequent large updates to Swift's normal growth policy.
+        let count = text.isContiguousUTF8 ? text.utf8.count : 0
+        let growth = count - publishedBytes
+        publishedBytes = count
+        if count < 16_384 || !(1...65_536).contains(growth) {
+            next = .none
+        } else {
+            next = growth <= 4_096 ? .reuse : .reserve
+        }
+        if next != .reuse { spare = "" }
+    }
+
+    mutating func prepareAppend(to text: inout String) {
+        guard next != .none else { return }
+        defer { next = .none }
+        // Grow geometrically so shared snapshots do not allocate a different
+        // buffer size for every frame. Only keep a spare for small changes.
+        let capacity = 1 << (Int.bitWidth - publishedBytes.leadingZeroBitCount)
+        if next == .reserve {
+            text.reserveCapacity(capacity)
+            return
+        }
+        guard !spare.isEmpty else {
+            spare = text
+            return
+        }
+        // A former end is still a scalar boundary but can now lie inside a
+        // grapheme, for example before a newly appended combining mark.
+        let start = text.utf8.index(text.startIndex, offsetBy: spare.utf8.count)
+        spare.reserveCapacity(capacity)
+        spare.append(String(text.unicodeScalars[start...]))
+        swap(&text, &spare)
     }
 }
 
@@ -117,6 +166,10 @@ enum CompletionDecoder {
         }
 
         fileprivate var asParsed: String { original ?? value }
+
+        fileprivate mutating func prepareAppend(using previews: inout StreamPreviewBuffer) {
+            previews.prepareAppend(to: &value)
+        }
 
         fileprivate mutating func append(_ fragment: Self) {
             if value.isEmpty {

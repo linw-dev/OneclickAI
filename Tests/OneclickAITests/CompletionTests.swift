@@ -85,6 +85,37 @@ func sse(_ text: String) throws -> String {
     #expect(try CompletionDecoder.finalize(structured).text == "Ready")
 }
 
+@Test(arguments: [false, true])
+func retainedPreviewsSurviveSplitGraphemesAndLargeJumps(structured: Bool) throws {
+    let pieces = [
+        String(repeating: "x", count: 16_384), "e", "\u{301}", "👩", "🏽", "\u{200d}", "💻", "\u{feff}中",
+        String(repeating: "r", count: 4_097), "a", "b", String(repeating: "z", count: 65_537), "🇨", "🇳", "end",
+    ]
+    var stream = CompletionStream(structured: structured)
+    var held = [(String, Data)]()
+    var expected = ""
+    var raw = ""
+    for (index, piece) in pieces.enumerated() {
+        var delta = piece
+        if structured && index == 0 { delta = #"{"transformed_text":""# + delta }
+        if structured && index == pieces.count - 1 { delta += #""}"# }
+        expected.append(piece)
+        raw.append(delta)
+        let event = try stream.receive(sse(delta), elapsed: .milliseconds(index * 40))
+        guard case .preview(let value) = event else {
+            Issue.record("A complete visible scalar should be published")
+            return
+        }
+        #expect(value.utf8.elementsEqual(expected.utf8))
+        if index.isMultiple(of: 3) { held.append((value, Data(expected.utf8))) }
+    }
+    #expect(try stream.receive("data: [DONE]") == .done)
+    let result = try stream.finish()
+    #expect(result.text.utf8.elementsEqual(expected.utf8))
+    #expect(result.raw.utf8.elementsEqual(raw.utf8))
+    for (frame, bytes) in held { #expect(frame.utf8.elementsEqual(bytes)) }
+}
+
 @Test func streamBurstDoesNotQueueOneUIUpdatePerToken() throws {
     var stream = CompletionStream(structured: false)
     let delta = try sse("中 🌊")

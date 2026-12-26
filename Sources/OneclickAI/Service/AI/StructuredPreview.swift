@@ -18,11 +18,13 @@ struct StructuredPreview {
     private var code: UInt32 = 0
     private var remaining = 0
     private var value = ""
+    private var previews = StreamPreviewBuffer()
     private var changed = false
     private var visibleChange = false
     private var deferredBytes: Int?
 
     mutating func append(_ delta: String) {
+        previews.prepareAppend(to: &value)
         for character in delta.unicodeScalars {
             switch state {
             case .complete, .disabled:
@@ -138,6 +140,7 @@ struct StructuredPreview {
         changed = false
         guard visibleChange else { return nil }
         visibleChange = false
+        previews.didPublish(value)
         return value
     }
 
