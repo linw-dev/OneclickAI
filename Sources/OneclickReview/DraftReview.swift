@@ -366,6 +366,13 @@ public struct DraftReview: Sendable {
         return rest.elementsEqual(text.utf8[last.endIndex...])
     }
 
+    // The high bit is set in each zero byte. Clearing the high bits
+    // before adding 127 prevents carries into adjacent bytes.
+    private static func zeroBytes(_ x: UInt64) -> UInt64 {
+        let low: UInt64 = 0x7f7f_7f7f_7f7f_7f7f
+        return ~(((x & low) &+ low) | x | low)
+    }
+
     // CRLF is one newline. The remaining scalars counted by isNewline
     // are ASCII, U+0085, U+2028 and U+2029.
     private static func lineBreaks(_ text: Substring) -> Int {
@@ -374,12 +381,6 @@ public struct DraftReview: Sendable {
             // bytes always have the indicated continuation bytes.
             var lines = 0, offset = 0
             let raw = UnsafeRawBufferPointer(bytes)
-            // The high bit is set in each zero byte. Clearing the high
-            // bits before adding 127 prevents carries into adjacent bytes.
-            func zero(_ x: UInt64) -> UInt64 {
-                let low: UInt64 = 0x7f7f_7f7f_7f7f_7f7f
-                return ~(((x & low) &+ low) | x | low)
-            }
             let ones: UInt64 = 0x0101_0101_0101_0101
             // Classify 8 starting bytes with 2 bytes of lookahead, including
             // CRLF and Unicode separators that span adjacent blocks.
@@ -390,10 +391,10 @@ public struct DraftReview: Sendable {
                 // Mask the low bit for 10/11 and 12/13. In a CRLF only
                 // the LF contributes one line.
                 let even = a & ~ones
-                let ascii = zero(even ^ (10 * ones)) | zero(even ^ (12 * ones))
-                let crlf = zero((a ^ (13 * ones)) | (b ^ (10 * ones)))
-                let nel = zero((a ^ (0xc2 * ones)) | (b ^ (0x85 * ones)))
-                let separator = zero((a ^ (0xe2 * ones)) | (b ^ (0x80 * ones)) | ((c | ones) ^ (0xa9 * ones)))
+                let ascii = zeroBytes(even ^ (10 * ones)) | zeroBytes(even ^ (12 * ones))
+                let crlf = zeroBytes((a ^ (13 * ones)) | (b ^ (10 * ones)))
+                let nel = zeroBytes((a ^ (0xc2 * ones)) | (b ^ (0x85 * ones)))
+                let separator = zeroBytes((a ^ (0xe2 * ones)) | (b ^ (0x80 * ones)) | ((c | ones) ^ (0xa9 * ones)))
                 lines += ((ascii & ~crlf) | nel | separator).nonzeroBitCount
                 offset += 8
             }
@@ -521,6 +522,36 @@ public struct DraftReview: Sendable {
         return false
     }
 
+    // k substitutions suffice to reach the end of two equal-length
+    // token lists. At distance 2k Myers visits the center before the
+    // positive diagonals, so it compares on at most 4k diagonals. Each
+    // comparison advances the position on that diagonal, even after a
+    // mismatch (the next visit includes a deletion and an insertion).
+    private static func withinBudget(_ a: Substring, _ b: Substring, substitutions k: Int) -> Bool {
+        if k == 0 { return true }
+        let limit = alignmentBudget / (4 * k)
+        if min(a.utf8.count, b.utf8.count) <= limit { return true }
+        // Each token needs at least one scalar other than an ASCII space
+        // or line break. Count possible starts, leaving any final partial
+        // block in the estimate. This only tightens an upper bound.
+        return a.utf8.withContiguousStorageIfAvailable { bytes in
+            let raw = UnsafeRawBufferPointer(bytes)
+            let ones: UInt64 = 0x0101_0101_0101_0101
+            var bound = bytes.count, offset = 0
+            while offset <= bytes.count - 8 {
+                let word = raw.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+                let continuations = word & ~(word << 1) & (128 * ones)
+                let space = zeroBytes(word ^ (32 * ones))
+                let even = word & ~ones
+                let breaks = zeroBytes(even ^ (10 * ones)) | zeroBytes(even ^ (12 * ones))
+                bound -= (continuations | space | breaks).nonzeroBitCount
+                if bound <= limit { return true }
+                offset += 8
+            }
+            return false
+        } ?? (utf16Length(a) <= limit)
+    }
+
     // Keep both token lists so a changed space or phrase can use the
     // same neighborhoods without a second scan or a new ID dictionary.
     private typealias SparseWindow = (Substring, Substring, [Token], [Token])
@@ -536,8 +567,7 @@ public struct DraftReview: Sendable {
         for (_, _, x, y) in windows {
             for i in x.indices where x[i].id != y[i].id { k += 1 }
         }
-        let limit = alignmentBudget / (4 * k + 1)
-        guard k <= 8, min(a.utf8.count, b.utf8.count) <= limit || utf16Length(a) <= limit else { return nil }
+        guard k <= 8, withinBudget(a, b, substitutions: k) else { return nil }
 
         var changes = [(Token, Token)]()
         var edits = [ReviewFields.Pair]()
@@ -570,8 +600,12 @@ public struct DraftReview: Sendable {
                           new[y[i].range].allSatisfy(\.isLetter) else { return nil }
                 }
                 if changed {
-                    guard head || i >= k, tail || x.count - i > k else { return nil }
-                    for j in max(0, i - k)..<min(i + k + 1, x.count) {
+                    // Every earlier change already forced a skip on each
+                    // side. Even if all k opposite skips came first, the
+                    // lead at this token can be at most k minus that count.
+                    let ahead = k - changes.count
+                    guard head || i >= k, tail || x.count - i > ahead else { return nil }
+                    for j in max(0, i - k)..<min(i + ahead + 1, x.count) {
                         if x[j].id == y[i].id || y[j].id == x[i].id { return nil }
                     }
                     changes.append((x[i], y[i]))
@@ -606,11 +640,7 @@ public struct DraftReview: Sendable {
     private static func isolatedSubstitutions(_ a: Substring, _ b: Substring) throws -> [ReviewFields.Pair]? {
         guard let windows = ReviewRegion.windows(a, b) else { return nil }
         let k = windows.count
-        // Myers can reach distance 2k on at most 4k + 1 diagonals, moving
-        // forward on each. Keep even that upper bound within the original
-        // comparison budget. Each token uses at least one UTF-16 code unit.
-        let limit = alignmentBudget / (4 * k + 1)
-        guard min(a.utf8.count, b.utf8.count) <= limit || utf16Length(a) <= limit else { return nil }
+        guard withinBudget(a, b, substitutions: k) else { return nil }
         var ids = [[UInt8]: Int]()
         var parts = [SparseWindow]()
         parts.reserveCapacity(windows.count)
