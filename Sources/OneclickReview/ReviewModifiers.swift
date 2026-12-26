@@ -5,7 +5,7 @@ import Foundation
 /// a short replacement before deciding it is ordinary prose.
 extension ReviewDetails {
     private enum Period { case morning, afternoon }
-    private enum Kind { case clock(Period?, Substring), date, price, measure }
+    private enum Kind { case clock(Period?, Substring), date, price, measure, pairedVolume }
     private struct Value {
         let kind: Kind
         let number: Substring
@@ -267,6 +267,14 @@ extension ReviewDetails {
             guard space(first), numeric || !a.allSatisfy(space) || !b.allSatisfy(space) else { return nil }
         }
         if !numeric && !nearDigits(a) { return nil }
+        if !numeric, let x = wholeAmount(a), let y = wholeAmount(b), x.utf8.elementsEqual(y.utf8) {
+            let from = capacityName(a), to = capacityName(b)
+            if (from != nil && to != nil && from != to)
+                || (measurementNames.contains(a) && measurementNames.contains(b))
+                || (isCurrencyUnit(a) && isCurrencyUnit(b)) {
+                return (x.startIndex..<a.endIndex, y.startIndex..<b.endIndex, false)
+            }
+        }
         let size = mayContainSize(a)
         if numeric, size, let range = dimension(a), range.upperBound == a.endIndex,
            let other = dimension(b), other.upperBound == b.endIndex { return nil }
@@ -448,6 +456,52 @@ extension ReviewDetails {
         switch (x.kind, y.kind) {
         case let (.clock(p, z), .clock(q, t)) where p != q || z != t: return (x.range, y.range)
         case (.price, .price), (.measure, .measure): return (x.range, y.range)
+        case (.measure, .pairedVolume), (.pairedVolume, .measure), (.pairedVolume, .pairedVolume):
+            guard let from = capacity(x), let to = capacity(y), from != to else { return nil }
+            return (x.range, y.range)
+        default: return nil
+        }
+    }
+
+    // Only pair ambiguous labels such as l and gal with a different,
+    // complete unit of volume. Leave names, paths and rates alone.
+    private enum Capacity { case millilitres, litres, gallons }
+
+    private static func capacity(_ value: Value) -> Capacity? {
+        let text = value.number.base
+        if let c = text[..<value.range.lowerBound].last,
+           !c.isWhitespace && !":：,，([（［「『".contains(c),
+           !(0x3400...0x9fff).contains(c.unicodeScalars.first?.value ?? 0) { return nil }
+        let name = dropLeadingSpace(text[value.number.endIndex..<value.range.upperBound])
+        let rest = text[value.range.upperBound...]
+        if let c = rest.first, !c.isWhitespace && !".,;!?，。；、！？)]）］」』".contains(c) { return nil }
+        let next = rest.drop(while: space)
+        if next.first == "/" || next.first == "／"
+            || (next.prefix(3) == "per" && space(next.dropFirst(3).first)) { return nil }
+        return capacityName(name)
+    }
+
+    // Whole rows of integer quantities need no general lookaround.
+    private static func wholeAmount(_ label: Substring) -> Substring? {
+        let text = label.base
+        guard !label.isEmpty, label.utf8.count <= 12, text[label.endIndex...].first?.isNewline != false else { return nil }
+        let head = dropTrailingSpace(text[..<label.startIndex])
+        var start = head.endIndex
+        while start > head.startIndex {
+            let i = head.index(before: start)
+            let c = head[i]
+            if c.isNewline { break }
+            guard c.isASCII && c.isNumber && head.utf8[i...].count <= 16 else { return nil }
+            start = i
+        }
+        return start < head.endIndex ? head[start...] : nil
+    }
+
+    private static func capacityName(_ name: Substring) -> Capacity? {
+        switch name {
+        case "ml", "mL", "毫升": return .millilitres
+        case "l", "L", "升", "公升": return .litres
+        case "gal", "gallon", "gallons", "加仑", "加侖": return .gallons
         default: return nil
         }
     }
@@ -651,7 +705,7 @@ extension ReviewDetails {
     // index outside the edit only when the preceding reading stays put.
     private static func unitIndex(_ edit: Substring) -> Substring? {
         guard edit.utf8.count <= 64, edit.utf8.contains(95), let i = edit.firstIndex(of: "_"),
-              measurementName(dropLeadingSpace(edit[..<i])),
+              measurementNames.contains(dropLeadingSpace(edit[..<i])),
               dropTrailingSpace(edit.base[..<edit.startIndex]).unicodeScalars.last.map(isDigit) == true
         else { return nil }
         let digits = edit[edit.index(after: i)...], tail = edit.base[edit.endIndex...]
@@ -661,19 +715,24 @@ extension ReviewDetails {
         return edit[i...]
     }
 
-    private static func measurementName(_ name: Substring) -> Bool {
-        switch name {
-        case "°C", "°F", "℃", "℉", "µm", "μm", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
-             "px", "pt", "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet",
-             "kilogram", "kilograms", "pound", "pounds",
-             "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "mins", "h", "W", "kW", "Wh", "kWh",
-             "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
-             "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
-             "克", "斤", "磅", "吨", "噸",
-             "秒", "分钟", "分鐘", "小时", "小時", "天": return true
-        default: return false
-        }
+    // Used only to verify whole rows. A name like 毫克 need not
+    // identify a change of scale by itself in arbitrary prose.
+    static func isReadingUnit(_ suffix: Substring) -> Bool {
+        guard suffix.utf8.count <= 16 else { return false }
+        let name = suffix.drop(while: space)
+        return capacityName(name) != nil || measurementNames.contains(name) || name == "毫克" || isCurrencyUnit(name)
     }
+
+    private static let measurementNames: Set<Substring> = [
+        "°C", "°F", "℃", "℉", "µm", "μm", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
+        "px", "pt", "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet",
+        "kilogram", "kilograms", "pound", "pounds",
+        "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "mins", "h", "W", "kW", "Wh", "kWh",
+        "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
+        "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
+        "克", "斤", "磅", "吨", "噸",
+        "秒", "分钟", "分鐘", "小时", "小時", "天"
+    ]
 
     private static func measurement(at digits: Substring, in edit: Substring) -> Value? {
         let text = digits.base
@@ -763,10 +822,18 @@ extension ReviewDetails {
                 return nil
             }
         }
+        var kind: Kind = currency ? .price : .measure
         if !rate, currency {
             if prefix { end = digits.endIndex }
-        } else if !rate && !measurementName(name) { return nil }
+        } else if !rate && !measurementNames.contains(name) {
+            guard capacityName(name) != nil else { return nil }
+            if name == "gal" || name == "l" {
+                let next = text[end...].drop(while: space)
+                if next.first?.isLetter == true && next.prefix(3) != "of " { return nil }
+            }
+            kind = .pairedVolume
+        }
         guard unitBoundary(text[end...]) else { return nil }
-        return Value(kind: currency ? .price : .measure, number: digits, range: start..<end)
+        return Value(kind: kind, number: digits, range: start..<end)
     }
 }

@@ -70,6 +70,7 @@ enum ReviewFields {
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
         coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair]
     ) throws -> [Pair] {
+        if !coarse { alignReadingNumbers(a, b, before, after, matches: &matches) }
         var paired = false
         var cuts = try fieldBoundaries(a, b, before, after, coarse: coarse,
                                        matches: &matches, moved: &moved, paired: &paired)
@@ -462,6 +463,93 @@ enum ReviewFields {
             return inside[left] || left != right
         }
         return cuts
+    }
+
+    // A repeated unit such as 公升 can match across the line break
+    // instead of the next quantity. Use the numbers only if every one
+    // stays in order and both ends delimit the same complete column.
+    private static func alignReadingNumbers(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token], matches: inout [(Int, Int)]
+    ) {
+        guard min(before.count, after.count) >= 3, max(before.count, after.count) <= sizeTokenLimit,
+              matches.contains(where: { $0.0 != $0.1 }) else { return }
+        let left = before.indices.filter { number(a, before[$0]) }
+        let right = after.indices.filter { number(b, after[$0]) }
+        guard left.count == right.count, zip(left, right).allSatisfy({ before[$0].id == after[$1].id }) else { return }
+
+        // Find the first match crossing an otherwise stable number.
+        var p = 0
+        guard let skipped = left.indices.first(where: { k in
+            let i = left[k], j = right[k]
+            while p < matches.count, matches[p].0 < i && matches[p].1 < j { p += 1 }
+            return p < matches.count && matches[p] != (i, j) && (matches[p].0 <= i || matches[p].1 <= j)
+        }) else { return }
+
+        // A date, version or clock cannot start a reading.
+        func quantity(_ part: Substring) -> Bool {
+            guard part.utf8.count <= 24 else { return false }
+            var point = false
+            for c in part where !c.isNumber {
+                guard !point && c == "." else { return false }
+                point = true
+            }
+            return true
+        }
+        func rows(_ n: Substring) -> (prior: Substring, gap: Character, end: String.Index)? {
+            let head = n.base[..<n.startIndex]
+            guard let gap = head.last, gap.isNewline, quantity(n) else { return nil }
+            var end = n.endIndex
+            while end < n.base.endIndex, !n.base[end].isNewline {
+                n.base.formIndex(after: &end)
+                if n.base.utf8[n.endIndex..<end].count > 16 { return nil }
+            }
+            guard ReviewDetails.isReadingUnit(n.base[n.endIndex..<end]) else { return nil }
+            // A shared long prefix can hide the previous amount.
+            let text = ReviewDetails.withoutLast(head)
+            var start = text.endIndex
+            while start > text.startIndex {
+                let i = text.index(before: start)
+                if text[i].isNewline { break }
+                guard text.utf8[i...].count <= 40 else { return nil }
+                start = i
+            }
+            guard let i = ReviewDetails.numberEnd(text[start...]), quantity(text[start..<i]),
+                  ReviewDetails.isReadingUnit(text[i...]) else { return nil }
+            return (text[start..<i], gap, end)
+        }
+
+        var anchors = [(Int, Int)]()
+        var start: (String.Index, String.Index)?, end: (String.Index, String.Index)?
+        for k in left.indices {
+            if k > skipped + 1 && anchors.isEmpty { return }
+            let (i, j) = (left[k], right[k])
+            guard let x = rows(a[before[i].range]), let y = rows(b[after[j].range]),
+                  x.gap.utf8.elementsEqual(y.gap.utf8), x.prior.utf8.elementsEqual(y.prior.utf8) else { continue }
+            if let (p, q) = anchors.last {
+                guard before[p].range.lowerBound == x.prior.startIndex,
+                      after[q].range.lowerBound == y.prior.startIndex else { return }
+            } else {
+                let l = x.prior.startIndex, r = y.prior.startIndex
+                start = (l, r)
+                if l >= a.startIndex || r >= b.startIndex {
+                    guard k > 0, before[left[k - 1]].range.lowerBound == l,
+                          after[right[k - 1]].range.lowerBound == r else { return }
+                    anchors.append((left[k - 1], right[k - 1]))
+                }
+            }
+            anchors.append((i, j))
+            end = (x.end, y.end)
+        }
+
+        // Never remove a match reaching into neighboring text.
+        func boundary(_ x: String.Index, _ y: String.Index) -> Int? {
+            guard let k = matches.firstIndex(where: { before[$0].range.lowerBound >= x || after[$1].range.lowerBound >= y })
+            else { return matches.count }
+            return before[matches[k].0].range.lowerBound >= x && after[matches[k].1].range.lowerBound >= y ? k : nil
+        }
+        guard let start, let end, anchors.contains(where: { $0.0 == left[skipped] }),
+              let lo = boundary(start.0, start.1), let hi = boundary(end.0, end.1), lo < hi else { return }
+        matches.replaceSubrange(lo..<hi, with: anchors)
     }
 
     /// With a column of measurements, “100 毫升” and “0.1 公升”

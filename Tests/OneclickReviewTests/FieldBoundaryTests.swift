@@ -31,6 +31,42 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
     }
 }
 
+@Test func aRepeatedUnitCannotConsumeTheNextQuantity() async throws {
+    let padding = String(repeating: "x", count: 2_281)
+    for gap in ["\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        let a = ["09:15 读", "13:30 细读", "100 毫升", "12 公升" + gap + padding]
+        let b = ["09:15 细读", "13:30 读", "100 公升", "12 加侖" + gap + padding]
+        for (old, new) in [(a, b), (b, a)] {
+            let review = try await checkFields(old, new, separatedBy: gap)
+            #expect(review.taskMoves.count == 2)
+            #expect(review.edits.map(\.details) == [[], [], .number, .number])
+            #expect(review.edits.map(\.line) == [1, 2, 3, 4])
+        }
+        _ = try await checkFields([padding + gap + "100 毫升", "12 公升"],
+                                  [padding + gap + "100 公升", "12 加仑"], separatedBy: gap)
+    }
+}
+
+@Test func repeatedQuantitiesKeepTheirSlotsAcrossTheColumn() async throws {
+    _ = try await checkFields(["Planned", "12磅", "12公斤"], ["Actual", "12公斤", "12克"], separatedBy: "\u{85}")
+    let gap = "\u{2029}"
+    let old = ["15 欧元", "12 美元", "12 英镑", "15 美元" + gap + "12 美元", "12 加元"]
+    let new = ["15 加元", "12 欧元", "12 美元", "15 英镑" + gap + "12 美元", "12 美元"]
+    _ = try await checkFields(old, new, separatedBy: gap)
+}
+
+@Test func unchangedReadingsAndTaskTitlesKeepTheirRoles() async throws {
+    let column = "\n100 毫升\n12 公升\n"
+    let comparison = try await DraftReview.compare("Before" + column + "After", "New" + column + "End")
+    let review = try #require(comparison)
+    #expect(review.edits.map(\.line) == [1, 4])
+    #expect(review.edits.map(\.details) == [[], []])
+    #expect(review.preview(rejecting: [1]).text == "New" + column + "After")
+    let tasks = try await checkFields(["09:15 升", "13:30 加仑"], ["09:15 加仑", "13:30 升"], separatedBy: "\n")
+    #expect(tasks.taskMoves.count == 2)
+    #expect(tasks.edits.map(\.details) == [[], []])
+}
+
 @Test func exchangedClocksAndAmountsStayInTheirOwnRowsOrColumns() async throws {
     for gap in ["\n", "\t", "\r\n", "\t \t"] {
         for pair in [["15:00", "16:30"], ["3 千米", "4 千码"], ["US$ 12.34", "CA$ 56.78"]] {

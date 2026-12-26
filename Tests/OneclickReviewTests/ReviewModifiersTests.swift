@@ -193,6 +193,39 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     }
 }
 
+@Test func volumeChangesKeepTheQuantityWhenTheDigitsStayPut() async throws {
+    for (a, b) in [
+        ("12 升", "12 加仑"), ("12公升", "12加侖"), ("12 毫升", "12 加仑"),
+        ("12 ml", "12 l"), ("12 L", "12 gal"), ("12 mL", "12 gallons"),
+        ("1 l", "1 gallon"), ("１.５\u{202f}公升", "１.５\u{202f}gal")
+    ] {
+        try await checkLabel(a, b, lead: "🫙\r\n容量 ", tail: "。")
+    }
+    try await checkLabel("12 升", "12 加仑")
+    try await checkLabel("4 gal", "4 L", lead: "Use ", tail: " of water.")
+}
+
+@Test func ambiguousVolumeLabelsNeedACompleteChangeOfScale() async throws {
+    for (a, b) in [
+        ("升职", "加仑"), ("上升", "加侖"), ("毫升字样", "加仑字样"), ("公升字样", "加仑"),
+        ("Gal Gadot", "L Gadot"), ("gallonage", "L"), ("gal pals", "L pals"),
+        ("gal.log", "L.log"), ("gal/notes", "L/notes"), ("gal@a.invalid", "L@a.invalid"),
+        ("l", "L"), ("gal", "gallons"), ("加仑", "加侖"), ("l", "s"), ("gal", "g")
+    ] {
+        for (x, y) in [(a, b), (b, a)] {
+            let value = try await DraftReview.compare("12 " + x, "12 " + y)
+            let review = try #require(value)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(x) → \(y)")
+        }
+    }
+    let a = "https://example.invalid/p?amount=12gal", b = "https://example.invalid/p?amount=12L"
+    let value = try await DraftReview.compare(a, b)
+    let review = try #require(value)
+    #expect(review.edits.map(\.details) == [[.link, .number]])
+    #expect(review.edits.map(\.original) == [a[...]])
+    #expect(review.edits.map(\.proposed) == [b[...]])
+}
+
 @Test func unchangedAmountsStillExposeChangesOfScaleAndRate() async throws {
     for (old, new) in [
         ("1\u{202f}234,56 EUR", "1\u{202f}234,56 USD"), ("1\u{a0}000 mg", "1\u{a0}000 kg"),
