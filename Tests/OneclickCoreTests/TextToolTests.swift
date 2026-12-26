@@ -55,6 +55,33 @@ import Testing
     }
 }
 
+@Test func listMarkersAndTheirSpacesMustBeWholeGraphemes() throws {
+    let lists = ["- todo", "* done", "☐ task", "• 内容", "‣ title", "42. now", "23) next", "1、开会"]
+    let prose = [
+        "-", "-\u{200d} todo", "*\u{fe0f} done", "☐ \u{fe0f}task", "• \u{200d}text", "‣\tword",
+        "12. \u{301}yes", "13) \u{20e3}title", "1、\u{301}内容", "12.\u{3000}item", "1)", "3.14", "2026-12-26"
+    ]
+    for (items, separator) in [(lists, "\n"), (prose, " ")] {
+        for item in items {
+            let input = "Lead\r\n   " + item + "\t "
+            let expected = "Lead" + separator + item
+            #expect(try TextTool.joinLines.apply(to: input).utf8.elementsEqual(expected.utf8))
+        }
+    }
+}
+
+@Test func numericListPrefixesPreserveKeycapsCombiningMarksAndMixedDigits() throws {
+    for count in [0, 1, 7, 8, 15, 16, 16_383, 16_384, 16_385] {
+        let digits = String(repeating: "8", count: count)
+        for suffix in ["1️⃣) item", "1２. first", "1三、next", "1\u{301}. note", "1、"] {
+            let input = "Lead\n" + digits + suffix
+            #expect(try TextTool.joinLines.apply(to: input).utf8.elementsEqual(input.utf8))
+        }
+        let id = digits + "1件"
+        #expect(try TextTool.joinLines.apply(to: "Lead\n" + id) == "Lead " + id)
+    }
+}
+
 @Test func joiningRepeatedMarksKeepsTheOriginalGraphemeBase() throws {
     let input = "甲" + String(repeating: "\n\u{301}", count: 3_200) + "\nEnglish\nword\n\nend"
     let expected = "甲" + String(repeating: "\u{301}", count: 3_200) + "English word\n\nend"

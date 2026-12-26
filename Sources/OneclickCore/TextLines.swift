@@ -411,14 +411,31 @@ enum TextLines {
     }
 
     private static func isListItem(_ line: Substring, first: Unicode.Scalar) -> Bool {
+        // A plain U+0020 must start a whole grapheme. A mark or selector
+        // attached to the marker or to its space changes list recognition.
+        func standaloneSpace(at i: String.Index) -> Bool {
+            i < line.endIndex && line.utf8[i] == 32 && line[i] == " "
+        }
+        var number = line
         switch first {
         case "-", "*", "•", "☐", "‣":
-            return line.first == Character(first) && line.dropFirst().first == " "
-        case "0"..."9": break
+            return standaloneSpace(at: line.unicodeScalars.index(after: line.startIndex))
+        case "0"..."9":
+            guard let marker = line.utf8.firstIndex(where: { !(48...57).contains($0) }) else { return false }
+            switch line.unicodeScalars[marker] {
+            case ".", ")": return standaloneSpace(at: line.utf8.index(after: marker))
+            case "、": return line[marker] == "、"
+            case let other where other.isASCII: return false
+            default:
+                // Only the last ASCII digit can carry a following mark.
+                // Keep it when falling back for keycaps and mixed numerals.
+                let digit = line.utf8.index(before: marker)
+                if digit > line.startIndex { number = line[digit...] }
+            }
         default:
             guard !first.isASCII && first.properties.numericType != nil else { return false }
         }
-        let rest = line.drop(while: \.isNumber)
+        let rest = number.drop(while: \.isNumber)
         return rest.hasPrefix(". ") || rest.hasPrefix(") ") || rest.hasPrefix("、")
     }
 
