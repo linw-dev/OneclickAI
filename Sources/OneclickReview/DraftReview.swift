@@ -255,6 +255,9 @@ public struct DraftReview: Sendable {
         // edits per amount. Allow both halves before the UI groups them.
         if !coarse, ranges.count <= groupLimit * 2 {
             ReviewDetails.markLabels(input, result, &ranges)
+            if rawCount <= groupLimit, ranges.count <= groupLimit {
+                try ReviewFields.protectTaskTimes(input, result, &ranges)
+            }
             rawCount = max(rawCount, ranges.count)
         }
 
@@ -407,7 +410,7 @@ public struct DraftReview: Sendable {
         } ?? text.lazy.filter(\.isNewline).count
     }
 
-    private typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
+    typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
     private typealias Token = ReviewFields.Token
 
     /// Whitespace is part of the gap between anchors, so a long reflow or

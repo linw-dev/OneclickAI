@@ -176,6 +176,52 @@ import Testing
     }
 }
 
+@Test func mixedNotesNeverTradeAnUnchangedTimeForAnotherLine() async throws {
+    let pad = String(repeating: "x", count: 2_281)
+    for gap in ["\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        for (first, last) in [("看", "看看"), ("读", "细读"), ("Go now!", "Go Go")] {
+            let old = ["09:15 " + first, "13:30 " + last, "11 kg"]
+            let new = ["09:15 " + last, "13:30 " + first, "13 g"]
+            for (head, tail) in [("", ""), ("", gap + pad), (pad + gap, ""), ("备注" + gap, gap + pad)] {
+                func draft(_ rows: [String]) -> String { head + rows.joined(separator: gap) + tail }
+                let result = try await DraftReview.compare(draft(old), draft(new))
+                let review = try #require(result)
+                try #require(review.edits.map(\.details) == [[], [], .number])
+                #expect(review.taskMoves.map(\.proposedID) == [1, 0])
+                for mask in 0..<8 {
+                    let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
+                    let expected = draft(old.indices.map { keep.contains($0) ? old[$0] : new[$0] })
+                    #expect(review.preview(rejecting: keep).text.utf8.elementsEqual(expected.utf8))
+                }
+            }
+        }
+    }
+}
+
+@Test func changingATitlePriceDoesNotPullInTheNextTimeSlot() async throws {
+    let head = String(repeating: "📦", count: 600) + "\u{85}"
+    let old = ["Charge €25.00", "09:15 Go now!", "13:30 Go Go"]
+    let new = ["Charge €26.00", "09:15 Go Go", "13:30 Go now!"]
+    func draft(_ rows: [String]) -> String { head + rows.joined(separator: "\u{85}") }
+    let result = try await DraftReview.compare(draft(old), draft(new))
+    let review = try #require(result)
+    try #require(review.edits.map(\.details) == [.number, [], []])
+    #expect(review.taskMoves.map { [$0.originalID, $0.proposedID] } == [[1, 2], [2, 1]])
+    #expect(review.preview(rejecting: [0, 1]).text == draft([old[0], old[1], new[2]]))
+}
+
+@Test func clocksInsideTaskNamesDoNotBecomePlainMoves() async throws {
+    for gap in ["\n", "\u{85}"] {
+        let tail = gap + "11 kg" + gap + String(repeating: "x", count: 2_281)
+        let a = "09:15 到上午九点" + gap + "13:30 到下午五点" + tail
+        let b = "09:15 到下午五点" + gap + "13:30 到上午九点" + tail
+        let result = try await DraftReview.compare(a, b)
+        let review = try #require(result)
+        #expect(review.taskMoves.isEmpty)
+        #expect(review.edits.allSatisfy { $0.details == .number })
+    }
+}
+
 @Test func movesUseCompleteTasksAndStayInsideEachList() async throws {
     let x = "1. Call Alex\n2. Call Lee", y = "1. Call Lee\n2. Call Alex"
     let value = try await DraftReview.compare("Today\n\(x)\n\n\(y)", "Tomorrow\n\(y)\n\n\(x)")

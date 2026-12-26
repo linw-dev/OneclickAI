@@ -244,6 +244,10 @@ extension ReviewFields {
             var clock = ReviewDetails.Clock(rest: rest)
             return !(clock.time(short: false) && clock.rest.isEmpty)
         }
+        func hasClock(_ row: Substring) -> Bool {
+            (row.contains("点") || row.contains("點")) &&
+                row.indices.contains { ReviewDetails.isChinesePeriod(row[$0...].prefix(2)) }
+        }
         var runs = [TaskRun]()
         var start = 0
         for i in 0...old.count {
@@ -270,15 +274,12 @@ extension ReviewFields {
                   timed == alsoTimed, before.count == i - start, after.count == before.count,
                   before.indices.allSatisfy({ a[before[$0].header].utf8.elementsEqual(b[after[$0].header].utf8) }),
                   plainTaskRotation(before, after), Set(before.map(\.body)).count == before.count else { continue }
+            if window == nil, before.contains(where: { hasClock($0.body) }) { continue }
             runs.append(TaskRun(start: start, old: before, new: after))
         }
         if window != nil, !runs.isEmpty {
             // A clipped title can hide part of a price, link or written time.
             // Keep existing choices if another changed line carries a cue.
-            func hasClock(_ row: Substring) -> Bool {
-                (row.contains("点") || row.contains("點")) &&
-                    row.indices.contains { ReviewDetails.isChinesePeriod(row[$0...].prefix(2)) }
-            }
             func plain(_ row: Substring) -> Bool {
                 row.utf8.count <= scheduleLimit && ReviewDetails.inChange(row).isEmpty && !hasClock(row)
             }
@@ -419,6 +420,68 @@ extension ReviewFields {
         }
     }
 
+    // A short task can resemble a unit after HH:mm. Token matching can
+    // then move an unchanged time to a different row. Repair only an
+    // isolated, verified rotation. Never reach into a neighboring edit.
+    static func protectTaskTimes(
+        _ a: String, _ b: String,
+        _ changes: inout [DraftReview.Change]
+    ) throws {
+        guard max(a.utf8.count, b.utf8.count) <= taskByteLimit else { return }
+        func clock(_ part: DraftReview.Change) -> Bool {
+            guard part.2 == .number else { return false }
+            let u = a.utf8[part.0], v = b.utf8[part.1]
+            // A replacement of 15:00 by 16:00 cannot be a moved task.
+            // The label either travels with a line break, or is identical
+            // at the start of the two choices for a complete row.
+            guard (6...scheduleLimit).contains(max(u.count, v.count)), u.contains(58) || v.contains(58) else { return false }
+            if a[part.0].contains(where: \.isNewline) || b[part.1].contains(where: \.isNewline) { return true }
+            return changes.count > 1 && u.prefix(5).contains(58) && u.prefix(6).elementsEqual(v.prefix(6))
+        }
+        guard changes.contains(where: clock) else { return }
+        var start = 0
+        for run in try taskRuns(a, b) {
+            let x = run.old[0].header.lowerBound, y = run.new[0].header.lowerBound
+            guard a.utf8[run.old[0].header].contains(58),
+                  let p = run.old.last?.body.endIndex, let q = run.new.last?.body.endIndex,
+                  let i = changes[start...].firstIndex(where: { $0.0.upperBound > x || $0.1.upperBound > y })
+            else { continue }
+            let j = changes[i...].firstIndex { $0.0.lowerBound >= p && $0.1.lowerBound >= q } ?? changes.count
+            guard i < j, changes[i..<j].contains(where: clock),
+                  changes[i].0.lowerBound >= x, changes[i].1.lowerBound >= y,
+                  changes[j - 1].0.upperBound <= p, changes[j - 1].1.upperBound <= q else { continue }
+
+            // Both boundaries must agree within their unchanged gaps.
+            let left = i == 0 ? a.startIndex : changes[i - 1].0.upperBound
+            let right = i == 0 ? b.startIndex : changes[i - 1].1.upperBound
+            let endA = j == changes.count ? a.endIndex : changes[j].0.lowerBound
+            let endB = j == changes.count ? b.endIndex : changes[j].1.lowerBound
+            guard a.utf8[left..<x].elementsEqual(b.utf8[right..<y]),
+                  a.utf8[p..<endA].elementsEqual(b.utf8[q..<endB]) else { continue }
+
+            var decisions = [DraftReview.Change]()
+            for (old, new) in zip(run.old, run.new) {
+                var u = old.body, v = new.body
+                if u.utf8.elementsEqual(v.utf8) { continue }
+                // Retain word tokens. A shared ideograph can stand on its own.
+                while let first = u.first, !ReviewDetails.isWord(first),
+                      let other = v.first, first.utf8.elementsEqual(other.utf8) {
+                    u.removeFirst()
+                    v.removeFirst()
+                }
+                while let last = u.last, !ReviewDetails.isWord(last),
+                      let other = v.last, last.utf8.elementsEqual(other.utf8) {
+                    u.removeLast()
+                    v.removeLast()
+                }
+                decisions.append((u.startIndex..<u.endIndex, v.startIndex..<v.endIndex, []))
+            }
+            guard changes.count - (j - i) + decisions.count <= DraftReview.groupLimit else { continue }
+            changes.replaceSubrange(i..<j, with: decisions)
+            start = i + decisions.count
+        }
+    }
+
     // Only one decision may control the complete difference on each
     // moved row. Never join matching words across distinct lists.
     fileprivate static func taskMoves(_ edits: [DraftReview.Edit]) throws -> [DraftReview.TaskMove] {
@@ -452,6 +515,7 @@ extension ReviewFields {
                     continue
                 }
                 guard let source = owner[run.start + i], let dest = owner[run.start + j], source >= 0, dest >= 0,
+                      edits[source].details.isEmpty, edits[dest].details.isEmpty,
                       edits[source].original.startIndex >= before[i].body.startIndex,
                       edits[source].original.endIndex <= before[i].body.endIndex,
                       edits[dest].proposed.startIndex >= after[j].body.startIndex,
