@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
 
 extension DraftReview {
     /// Two edit IDs that control the same task before and after a reordering.
@@ -52,6 +55,7 @@ extension ReviewFields {
 
     private static let scheduleLimit = 2_048
     private static let taskByteLimit = 16_384
+    private static let taskLineLimit = 512
 
     private static func rowNumber(_ text: Substring) -> Substring? {
         let label = text.prefix(5).prefix(while: \.isNumber)
@@ -196,7 +200,9 @@ extension ReviewFields {
 
     // The UTF-8 view is well formed. These scalars are always grapheme
     // boundaries except for CRLF, which must be consumed together.
-    private static func taskLines(_ text: String, limit: Int) -> [Substring] {
+    private static func taskLines<S: StringProtocol>(
+        _ text: S, limit: Int
+    ) -> [Substring] where S.SubSequence == Substring {
         text.utf8.withContiguousStorageIfAvailable { bytes in
             var rows = [Substring]()
             var start = text.startIndex, i = 0
@@ -224,11 +230,9 @@ extension ReviewFields {
     private static func taskRuns(
         _ a: String, _ b: String, window: (Substring, Substring)? = nil
     ) throws -> [TaskRun] {
-        guard mayHaveTaskLabels(a) else { return [] }
-        let limit = 512
-        let old = taskLines(a, limit: limit)
-        let new = taskLines(b, limit: limit)
-        guard old.count == new.count, old.count <= limit else { return [] }
+        guard window != nil || mayHaveTaskLabels(a) else { return [] }
+        let old = taskLines(a, limit: taskLineLimit), new = taskLines(b, limit: taskLineLimit)
+        guard old.count == new.count, old.count <= taskLineLimit else { return [] }
         func possible(_ line: Substring) -> Bool {
             let rest = line.drop { $0 == " " || $0 == "\t" }
             guard let label = rowNumber(rest) else { return false }
@@ -279,39 +283,74 @@ extension ReviewFields {
             }
             guard !runs.contains(where: { $0.old.contains(where: { hasClock($0.body) }) }) else { return [] }
             let covered = Set(runs.flatMap { $0.start..<($0.start + $0.old.count) })
-            for i in old.indices where !covered.contains(i) && !old[i].utf8.elementsEqual(new[i].utf8) {
+            for i in old.indices where !covered.contains(i) {
+                var x = old[i], y = new[i]
+                // Compare complete rows, including unchanged long edges.
+                let same = x.withUTF8 { p in y.withUTF8 { q in
+                    guard let l = p.baseAddress, let r = q.baseAddress else { return p.isEmpty && q.isEmpty }
+                    return p.count == q.count && memcmp(l, r, p.count) == 0
+                } }
+                if same { continue }
                 guard plain(old[i]), plain(new[i]) else { return [] }
             }
         }
         return runs
     }
 
-    // One header may have been skipped, but a later label must be visible.
-    // In-place substitutions already give one decision per row unless a
-    // shared token separates two changes or a row label no longer lines up.
-    private static func needsRowRepair(
-        _ a: Substring, _ before: [Token], _ after: [Token], displaced: Bool
-    ) -> Bool {
-        var needed = before.count != after.count || displaced, labeled = false
-        var prior: Int?
-        for i in before.indices {
-            let start = before[i].range.lowerBound, byte = a.utf8[start]
-            let prev = i > 0 ? before[i - 1].range.upperBound : a.startIndex
-            let changed = i >= after.count || before[i].id != after[i].id
-            if (48...57).contains(byte) || byte >= 128, prev < start,
-               a[prev..<start].contains(where: \.isNewline), a[start].isNumber, let n = rowNumber(a[start...]),
-               a[n.endIndex] == ":" || isListMark(a[n.endIndex...]) {
-                labeled = true
-                needed = needed || changed
-            }
-            if !needed, changed {
-                if let prior, prior + 1 < i,
-                   !a[before[prior].range.upperBound..<start].contains(where: \.isNewline) { needed = true }
-                prior = i
-            }
-            if labeled && needed { return true }
+    // The original task at the last changed slot must end an earlier
+    // proposed row. Read both bodies on the full strings in case a
+    // shared prefix or suffix was skipped. Only whole runs prove moves.
+    private static func mayReorder(_ a: Substring, _ b: Substring) -> Bool {
+        let old = taskLines(a, limit: taskLineLimit), new = taskLines(b, limit: taskLineLimit)
+        guard old.count == new.count, old.count <= taskLineLimit else { return false }
+        var scanned = 0
+        for i in old.indices.dropFirst() where !old[i].utf8.elementsEqual(new[i].utf8) {
+            let line = old[i], rest = line.drop { $0 == " " || $0 == "\t" }
+            guard let label = rowNumber(rest) else { continue }
+            let end = a.base[line.endIndex...].firstIndex(where: \.isNewline) ?? a.base.endIndex
+            guard a.base.utf8[line.startIndex..<end].count <= scheduleLimit else { continue }
+            let tail = a.base[label.endIndex..<end]
+            let task = tail.dropFirst(tail.first == ":" ? 3 : 1).drop { $0 == " " || $0 == "\t" }
+            guard !task.isEmpty else { continue }
+            // Bound repeated searches. The fallback still checks all rows.
+            scanned += b.utf8[..<new[i].startIndex].count
+            if scanned > scheduleLimit { return true }
+            if new[..<i].contains(where: {
+                b.base.utf8[..<$0.endIndex].suffix(task.utf8.count).elementsEqual(task.utf8)
+            }), ReviewDetails.inChange(task).isEmpty { return true }
         }
         return false
+    }
+
+    // A longer title can shift every token index without splitting a
+    // task. Skip the full scan only when the current anchors leave one
+    // plain phrase per changed row and all outer whitespace is intact.
+    private static func independentRows(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
+        _ matches: [(Int, Int)], _ cuts: [Pair]
+    ) -> Bool {
+        func phrase(_ gap: Substring) -> Substring? {
+            guard let first = gap.firstIndex(where: { !$0.isWhitespace }),
+                  let last = gap.lastIndex(where: { !$0.isWhitespace }),
+                  gap[first...last].allSatisfy({ $0.isLetter || $0 == " " }) else { return nil }
+            return gap[first...last]
+        }
+        var anchors = cuts + matches.map { (before[$0.0].range, after[$0.1].range) }
+        anchors.sort { $0.0.lowerBound < $1.0.lowerBound }
+        anchors.append((a.endIndex..<a.endIndex, b.endIndex..<b.endIndex))
+        var x = a.startIndex, y = b.startIndex, prior: String.Index?
+        for (u, v) in anchors {
+            guard x <= u.lowerBound, y <= v.lowerBound else { return false }
+            let old = a[x..<u.lowerBound], new = b[y..<v.lowerBound]
+            defer { x = u.upperBound; y = v.upperBound }
+            if old.utf8.elementsEqual(new.utf8) { continue }
+            guard let p = phrase(old), let q = phrase(new),
+                  old[..<p.startIndex].utf8.elementsEqual(new[..<q.startIndex].utf8),
+                  old[p.endIndex...].utf8.elementsEqual(new[q.endIndex...].utf8) else { return false }
+            if let prior, !a[prior..<p.startIndex].contains(where: \.isNewline) { return false }
+            prior = p.endIndex
+        }
+        return prior != nil
     }
 
     // A changed title or footer can make token matches jump across a row
@@ -328,9 +367,8 @@ extension ReviewFields {
         let clipped = a.startIndex != a.base.startIndex || a.endIndex != a.base.endIndex
             || b.startIndex != b.base.startIndex || b.endIndex != b.base.endIndex
         if clipped {
-            guard mayHaveTaskLabels(a, clipped: true) else { return }
-            let displaced = !moved.isEmpty || matches.contains { $0.0 != $0.1 }
-            guard needsRowRepair(a, before, after, displaced: displaced) else { return }
+            guard mayHaveTaskLabels(a, clipped: true), mayReorder(a, b) else { return }
+            if moved.isEmpty, independentRows(a, b, before, after, matches, cuts) { return }
         }
         for run in try taskRuns(a.base, b.base, window: clipped ? (a, b) : nil) {
             var x = run.old[0].header.lowerBound, y = run.new[0].header.lowerBound
