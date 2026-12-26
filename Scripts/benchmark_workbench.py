@@ -48,10 +48,21 @@ SOURCES_131 = {
     "Sources/OneclickReview/ReviewWrittenClock.swift": "b5a830cf646871c92dd9ae9ce5720c88bc91d673c804a37a86cf157be062a55a",
     SELECTION: "d669cc8e5f6c479ca6a6c6045f6058fc51c665eb552a0ec85cb8670488dd87f3",
 }
+SOURCES_14 = {
+    **SOURCES_131,
+    "Sources/OneclickReview/DraftReview.swift": "3d8c3701c3c234f721662bd7d03bf941841888253ee1b579bbff83bed8d55d55",
+    "Sources/OneclickReview/ReviewBindings.swift": "fc5962defe7c3a3d7417e4598779c28878e3b925cd45ec3f292205c9fa848453",
+    "Sources/OneclickReview/ReviewFields.swift": "f96e64ebcacae788c8ad54e35ec1aa0c8eb06da8a8146a9907078de9da4cd7c2",
+    "Sources/OneclickReview/ReviewModifiers.swift": "9410a9491552fe936f81b85237d3c94c48956bc09f9c71f8b9c5823d1033a0af",
+    "Sources/OneclickReview/ReviewRows.swift": "3751ae1834f0791e82789d373238a1e6f88ceeff9afd905759e64ff1be98dbfb",
+    "Sources/OneclickReview/ReviewValues.swift": "647e585559c1e708c1381bab9dc6ed3ea8a12f99789491c0cf98354c5d0ad5ec",
+    "Sources/OneclickAI/View/Workbench/JSONSelection.swift": "0e820c94d26b00b291d0aa3a501a2607a5dbccc9584c5e52d13e369d011bc140",
+}
 BASELINES = {
     "v1.2.0": ("020e02555bf82844eb2ab2e84cf58f5b43796b0c", SOURCES_12),
     "v1.3.0": ("df6ebe516b6ea51e0d45f6fe62714ac5940be677", SOURCES_13),
     "v1.3.1": ("bb1af36742e40e1503c99f00751b6c7d117e2881", SOURCES_131),
+    "v1.4.0": ("7253cd02f57fd3748dff475aa71ce2b8f2d22b3d", SOURCES_14),
 }
 
 
@@ -104,6 +115,8 @@ def measure(folder, rounds, version, extended):
             continue
         binary = folder / label
         flags = ["-D", "LEGACY_GROUPED_REVIEW"] if label == "v1.2.0" else []
+        if label in ("v1.2.0", "v1.3.0", "v1.3.1"):
+            flags += ["-D", "LEGACY_VALUE_GROUPS"]
         subprocess.run(["swiftc", "-swift-version", "6", "-O", "-whole-module-optimization", *flags,
                         ROOT / "Scripts/BenchmarkWorkbench.swift", *sources, "-o", binary], check=True)
         binaries.append(binary)
@@ -175,7 +188,7 @@ def summarize(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", choices=BASELINES, help=f"local release to compare (default: {DEFAULT})")
-    parser.add_argument("--extended", action="store_true", help="add five cases covering draft review, spacing and deduplication")
+    parser.add_argument("--extended", action="store_true", help="also measure distant edits, unit spacing, repeated names and lines")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rounds", type=int, choices=range(1, 10), help="measurement rounds (default: 3)")
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize p50, p95 and paired ratios in an existing CSV")

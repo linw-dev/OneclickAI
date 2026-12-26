@@ -234,6 +234,26 @@ enum BenchmarkWorkbench {
         #endif
         try await review("review_repeated_words", owners([0, 1]), owners([]))
 
+        // An extra space can accompany a unit change. Keep unchanged
+        // wording, a compact size and a nearby repeat as separate controls.
+        let paragraph = "Please confirm delivery by Friday. 如需改期，请联系门店。\r\n"
+        let appendix = " parcel. " + String(repeating: paragraph, count: 1_500) + " Report: "
+        for (name, x, y, u, v) in [
+            ("temperature", "Send", "Ship", "25°C", "25 °F"),
+            ("weight", "Send", "Ship", "25 kg", "25lb"),
+            ("phrase", "May shipment", "June delivery", "red coat", "blue bag"),
+            ("word", "Send", "Ship", "now", "later"),
+            ("dimensions", "Send", "Ship", "4 x 6 cm", "4 x 6mm")
+        ] {
+            func note(_ kept: Set<Int>) -> String {
+                (kept.contains(0) ? x : y) + appendix + (kept.contains(1) ? u : v) + "."
+            }
+            #if !LEGACY_VALUE_GROUPS
+            try await checkChoices(2, note)
+            #endif
+            try await review("review_distant_" + name, note([0, 1]), note([]))
+        }
+
         let clean = String(repeating: "设计稿已核对，今天交付。\n", count: 40_000)
         try transform("clean_cjk_ready", tools: [.cleanSpacing], input: clean, expected: clean)
     }
