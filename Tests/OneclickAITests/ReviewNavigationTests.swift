@@ -354,6 +354,35 @@ private final class ReviewHost {
 }
 
 @MainActor
+@Test func rapidTaskJumpsUseTheCurrentWarningBeforeTheNextLayout() async throws {
+    let host = try await ReviewHost(input: "1. Read\n2. Walk", candidate: "1. Walk\n2. Read")
+    defer { host.close() }
+    let flags: NSEvent.ModifierFlags = [.command, .option]
+    _ = try await host.reading(host.candidate)
+    try #require(try host.send(40, "k", .command))
+    let mixed = host.review.preview(rejecting: [0]).text
+    let reader = try await host.reading(mixed)
+    try #require(host.window.makeFirstResponder(reader))
+    #expect(try !host.send(11, "b", flags))
+    #expect(try !host.send(37, "L", [.command, .shift, .option]))
+    // Jump to the missing task and back while Back still looks disabled.
+    try #require(try host.send(38, "j", flags))
+    try #require(try host.send(11, "b", flags))
+    #expect(try !host.send(11, "b", flags))
+    // The destination of the newly focused task is the first row.
+    // Resolving the old row instead would change the second checkbox.
+    try #require(try host.send(38, "J", [.command, .option, .capsLock]))
+    try #require(try host.send(37, "¬", flags, ignoring: "l"))
+    try #require(try host.send(40, "k", .command))
+    _ = try await host.reading(host.candidate)
+    #expect(host.window.firstResponder === reader)
+    #expect(try !host.send(37, "l", flags))
+    try #require(try host.send(6, "z", .command))
+    _ = try await host.reading(mixed)
+    #expect(try !host.send(11, "b", flags))
+}
+
+@MainActor
 @Test func taskJumpsUseWindowShortcutsOnlyWhileThePreviewNeedsThem() async throws {
     let host = try await ReviewHost(input: "1. Read\n2. Walk", candidate: "1. Walk\n2. Read")
     defer { host.close() }

@@ -194,11 +194,16 @@ struct DraftReviewSheet: View {
                     .disabled(!state.canRedo)
             }
             .labelStyle(.iconOnly)
-            .background(ReviewHistoryKeys { action in
+            .background(ReviewCommandKeys { action in
                 guard reviewing, !showingDetails, var current = session else { return false }
                 switch action {
                 case .undo where current.canUndo: current.undo()
                 case .redo where current.canRedo: current.redo()
+                case .nextTask where !current.taskWarnings.isEmpty: current.nextTaskWarning()
+                case .taskDestination:
+                    guard let id = current.focus, current.taskWarnings[id] != nil else { return false }
+                    current.locateTaskDestination(id)
+                case .taskBack where current.canReturnFromTask: current.returnFromTask()
                 default: return false
                 }
                 session = current
@@ -299,7 +304,6 @@ struct DraftReviewSheet: View {
                         Label(label, systemImage: "arrow.turn.down.right")
                     }
                     .buttonStyle(.link).font(.callout)
-                    .keyboardShortcut(focused ? KeyboardShortcut("l", modifiers: [.command, .option]) : nil)
                     .help(tr("定位到该任务在修订稿中的位置，保留勾选。选中此行后按 ⌥⌘L。"))
                 }
             }
@@ -606,11 +610,9 @@ struct ReviewTaskNotice: View {
             Spacer(minLength: 0)
             Button(action: back) { Label(tr("返回上次定位"), systemImage: "chevron.backward") }
                 .labelStyle(.iconOnly)
-                .keyboardShortcut("b", modifiers: [.option, .command])
                 .help(tr("返回上次定位 (⌥⌘B)"))
                 .disabled(!canReturn)
             Button(tr("下一项"), action: next)
-                .keyboardShortcut("j", modifiers: [.option, .command])
                 .accessibilityLabel(tr("定位下一项缺失或重复的任务"))
                 .help(tr("定位下一项缺失或重复的任务 (⌥⌘J)"))
         }
@@ -711,11 +713,11 @@ extension View {
     }
 }
 
-// Route history inside the review window. SwiftUI can match either "z"
-// shortcut when Undo and Redo are both enabled. Never install an event
-// monitor or replace the application's standard text-editing commands.
-private struct ReviewHistoryKeys: NSViewRepresentable {
-    enum Action { case undo, redo }
+// Keep shortcuts in the review window. A lazy row can leave the screen
+// or still represent the previous task when the next key arrives. Read
+// the live focus, and distinguish Undo from Redo when both are enabled.
+private struct ReviewCommandKeys: NSViewRepresentable {
+    enum Action { case undo, redo, nextTask, taskDestination, taskBack }
     let perform: (Action) -> Bool
 
     final class KeyView: NSView {
@@ -727,13 +729,17 @@ private struct ReviewHistoryKeys: NSViewRepresentable {
             guard event.type == .keyDown, let window, event.window === window,
                   !isHiddenOrHasHiddenAncestor, window.attachedSheet == nil,
                   !window.isVisible || window.isKeyWindow,
-                  event.charactersIgnoringModifiers?.lowercased() == "z" else { return false }
+                  let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
             if let editor = window.firstResponder as? NSTextView, editor.isEditable || editor.hasMarkedText() {
                 return false
             }
-            switch event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) {
-            case .command: return perform?(.undo) == true
-            case [.command, .shift]: return perform?(.redo) == true
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+            switch (key, flags) {
+            case ("z", .command): return perform?(.undo) == true
+            case ("z", [.command, .shift]): return perform?(.redo) == true
+            case ("j", [.command, .option]): return perform?(.nextTask) == true
+            case ("l", [.command, .option]): return perform?(.taskDestination) == true
+            case ("b", [.command, .option]): return perform?(.taskBack) == true
             default: return false
             }
         }
