@@ -1,4 +1,4 @@
-"""Compare local libraries against verified Git objects or run two local CLI builds."""
+"""Compare libraries or the stream decoder with local Git objects, or run two local CLI builds."""
 import argparse
 from contextlib import nullcontext
 import csv
@@ -62,6 +62,10 @@ SOURCES_14 = {
     "Sources/OneclickReview/ReviewValues.swift": "647e585559c1e708c1381bab9dc6ed3ea8a12f99789491c0cf98354c5d0ad5ec",
     "Sources/OneclickAI/View/Workbench/JSONSelection.swift": "0e820c94d26b00b291d0aa3a501a2607a5dbccc9584c5e52d13e369d011bc140",
 }
+STREAM_14 = {
+    "Sources/OneclickAI/Service/AI/CompletionStream.swift": "f1e76ab6139631c20d9014fcfbbd51e93c1814153fb381f6c4204dbecfa0fbd6",
+    "Sources/OneclickAI/Service/AI/StructuredPreview.swift": "6ee0eec818c60d82f4e66734a732f0ae14a9c3d34d7a7ceb6ac48beccef8140e",
+}
 BASELINES = {
     "v1.2.0": ("020e02555bf82844eb2ab2e84cf58f5b43796b0c", SOURCES_12),
     "v1.3.0": ("df6ebe516b6ea51e0d45f6fe62714ac5940be677", SOURCES_13),
@@ -70,10 +74,12 @@ BASELINES = {
 }
 
 
-def baseline(folder, label):
+def baseline(folder, label, stream=False):
     if not (ROOT / ".git").exists() or not shutil.which("git"):
         return None
     commit, sources = BASELINES[label]
+    if stream:
+        sources = STREAM_14
     # Also deny transports on older Git versions without GIT_NO_LAZY_FETCH.
     env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
     files = []
@@ -234,15 +240,17 @@ def measure_cli(paths, rounds, label, regular_file):
                     print(f"{run + 1},{version},{prefix}{name},{len(data)},21,{values[10]},{values[19]},,", flush=True)
 
 
-def measure(folder, rounds, version, extended):
-    # The pinned and current versions stage same-named files including JSONSelection.swift.
+def measure(folder, rounds, version, extended, stream=False):
+    # Keep each pinned source in a separate directory from its current counterpart.
     pinned = folder / "baseline"
     pinned.mkdir()
-    files = baseline(pinned, version)
+    files = baseline(pinned, version, stream)
     if not files:
         print(f"Local {version} history unavailable. Measuring current sources only.", file=sys.stderr)
     binaries = []
-    for label, sources in [(version, files), ("current", current(folder))]:
+    latest = [ROOT / name for name in STREAM_14] if stream else current(folder)
+    harness = ROOT / ("Scripts/BenchmarkStream.swift" if stream else "Scripts/BenchmarkWorkbench.swift")
+    for label, sources in [(version, files), ("current", latest)]:
         if not sources:
             continue
         binary = folder / label
@@ -250,15 +258,23 @@ def measure(folder, rounds, version, extended):
         if label in ("v1.2.0", "v1.3.0", "v1.3.1"):
             flags += ["-D", "LEGACY_VALUE_GROUPS"]
         subprocess.run(["swiftc", "-swift-version", "6", "-O", "-whole-module-optimization", *flags,
-                        ROOT / "Scripts/BenchmarkWorkbench.swift", *sources, "-o", binary], check=True)
+                        harness, *sources, "-o", binary], check=True)
         binaries.append(binary)
 
     suites = ("editor", "unique", "extended", "duplicates") if extended else ("editor", "unique")
+    if stream:
+        # Start a fresh process per fixture, including the retained-snapshot controls.
+        suites = subprocess.check_output([binaries[-1], "--list"], text=True).splitlines()
+        if not suites or len(set(suites)) != len(suites) or any(not re.fullmatch(r"[a-z0-9_]+", s) for s in suites):
+            raise SystemExit("Expected one unique stream fixture per line")
     print(HEADER, flush=True)
     for index in range(rounds):
         for binary in binaries if index % 2 == 0 else reversed(binaries):
             for suite in suites:
-                output = subprocess.check_output([binary, suite], text=True)
+                args = ["--csv", suite] if stream else [suite]
+                output = subprocess.check_output([binary, *args], text=True)
+                if stream and (len(output.splitlines()) != 1 or not output.startswith(f"stream_{suite},")):
+                    raise SystemExit(f"Incorrect stream report for {suite}")
                 for line in output.splitlines():
                     print(f"{index + 1},{binary.name},{line}", flush=True)
             if extended:
@@ -301,7 +317,8 @@ def summarize(path):
 
     if len(versions) > 2:
         raise SystemExit("Expected at most one baseline per CSV")
-    label = next(iter(versions - {"current"}), DEFAULT)
+    # A source-only checkout may have no baseline at all.
+    label = next(iter(versions - {"current"}), "baseline")
     pair = (label, "current")
     print(f"fixture,input_bytes,{label}_p50_ms,current_p50_ms,{label}_p95_ms,current_p95_ms,median_ratio,"
           f"{label}_edits,current_edits,{label}_peak_MiB,current_peak_MiB")
@@ -327,6 +344,7 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", choices=BASELINES, help=f"local release to compare (default: {DEFAULT})")
     suite = parser.add_mutually_exclusive_group()
     suite.add_argument("--extended", action="store_true", help="also measure distant edits and more offline filters")
+    suite.add_argument("--stream", action="store_true", help="compare the macOS stream decoder with v1.4.0")
     suite.add_argument("--cli", type=Path, nargs=2, metavar=("OLD", "NEW"),
                        help="run two local oneclick binaries with fresh pipes (default baseline v1.4.0)")
     suite.add_argument("--cli-file", type=Path, nargs=2, metavar=("OLD", "NEW"),
@@ -336,7 +354,7 @@ if __name__ == "__main__":
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize p50, p95 and paired ratios in an existing CSV")
     options = parser.parse_args()
     if options.summary:
-        if options.baseline or options.extended or options.cli or options.cli_file:
+        if options.baseline or options.extended or options.cli or options.cli_file or options.stream:
             parser.error("--summary reads the versions and fixtures from the CSV")
         try:
             summarize(options.summary)
@@ -350,7 +368,11 @@ if __name__ == "__main__":
         except (OSError, subprocess.SubprocessError) as error:
             parser.error(str(error))
         sys.exit(0)
+    if options.stream:
+        if sys.platform != "darwin" or options.baseline not in (None, "v1.4.0"):
+            parser.error("--stream requires macOS and supports --baseline v1.4.0")
+        options.baseline = "v1.4.0"
     build = ROOT / ".build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="workbench-", dir=build) as scratch:
-        measure(Path(scratch), options.rounds or 3, options.baseline or DEFAULT, options.extended)
+        measure(Path(scratch), options.rounds or 3, options.baseline or DEFAULT, options.extended, options.stream)
