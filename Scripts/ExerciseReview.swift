@@ -175,6 +175,13 @@ struct ExerciseReview {
                 }
                 return (plan(0), plan(3))
             }
+            if step % 80 == 68 {
+                // A clipped task can share a word with its neighbor. The
+                // unrelated measurement must remain a third, separate choice.
+                let tail = line + String(repeating: "x", count: 2_281)
+                return ("09:15 看" + line + "13:30 看看" + line + "11 kg" + tail,
+                        "09:15 看看" + line + "13:30 看" + line + "13 g" + tail)
+            }
             if step % 40 == 18 {
                 let paragraph = "Please confirm delivery by Friday. 如需改期，请联系门店。" + line
                 let body = " parcel. " + String(repeating: paragraph, count: 1_500) + " Report: "
@@ -324,6 +331,24 @@ struct ExerciseReview {
                           issue == (count == 0 ? .missing : count == 2 ? .duplicate : nil)
                     else { throw Failure.details(step) }
                 }
+            }
+        }
+        if step % 80 == 68 {
+            let moves = review.taskMoves
+            guard review.edits.map(\.line) == [1, 2, 3], review.edits.map(\.details) == [[], [], .number],
+                  moves.map(\.originalID) == [0, 1], moves.map(\.proposedID) == [1, 0],
+                  let separator = before.first(where: \.isNewline)
+            else { throw Failure.details(step) }
+            let old = before.split(separator: separator), new = after.split(separator: separator)
+            guard old.count == 4, new.count == 4 else { throw Failure.details(step) }
+            for mask in 0..<8 {
+                let rejected = Set(ids.filter { mask & (1 << $0) != 0 })
+                let chosen = old.indices.map { rejected.contains($0) ? old[$0] : new[$0] }
+                let text = review.preview(rejecting: rejected).text
+                guard text.utf8.elementsEqual(chosen.joined(separator: String(separator)).utf8),
+                      moves.compactMap({ $0.conflict(rejecting: rejected) }).count
+                          == (rejected.contains(0) == rejected.contains(1) ? 0 : 2)
+                else { throw Failure.details(step) }
             }
         }
         if step % 40 == 18 {
