@@ -15,11 +15,13 @@ struct JSONPreviewPane: NSViewRepresentable {
     final class Surface: NSView {
         private var previous: NSScrollView?
         private var rendered: String?
+        private var pendingSelection: NSRange?
 
         func clear() {
             previous?.removeFromSuperview()
             previous = nil
             rendered = nil
+            pendingSelection = nil
         }
 
         func display(_ text: String, label: String) {
@@ -28,8 +30,10 @@ struct JSONPreviewPane: NSViewRepresentable {
                     (previous.documentView as? NSTextView)?.setAccessibilityLabel(label)
                     return
                 }
-                if canReuse(previous) { previous.removeFromSuperview() }
-                else { clear() }
+                if let range = reusableSelection(previous) {
+                    pendingSelection = range
+                    previous.removeFromSuperview()
+                } else { clear() }
             }
             guard !text.isEmpty else { return }
 
@@ -42,49 +46,64 @@ struct JSONPreviewPane: NSViewRepresentable {
             let chosen: NSScrollView
             // A queued selection or scroll can still reach a detached pane.
             // Recheck all its state immediately before changing the storage.
-            if let previous, let rendered, previous.frame.size == bounds.size, canReuse(previous),
-               Self.update(previous, from: rendered, to: text, comparing: next) {
-                (previous.documentView as? NSTextView)?.setAccessibilityLabel(label)
-                chosen = previous
+            if let previous, let rendered, let pendingSelection, previous.frame.size == bounds.size,
+               reusableSelection(previous) == pendingSelection,
+               let updated = Self.update(previous, from: rendered, to: text, comparing: next) {
+                (updated.documentView as? NSTextView)?.setAccessibilityLabel(label)
+                chosen = updated
             } else {
                 chosen = next
             }
+            pendingSelection = nil
             previous = chosen
             rendered = text
             addSubview(chosen)
         }
 
-        private func canReuse(_ scroll: NSScrollView) -> Bool {
+        private func reusableSelection(_ scroll: NSScrollView) -> NSRange? {
             // Keep at most one document during the next debounce. An input
             // with deep nesting can expand into many MiB of indentation.
             guard let rendered, rendered.utf8.count <= 512 * 1_024,
                   let view = scroll.documentView as? NSTextView, let storage = view.textStorage,
-                  let manager = view.layoutManager, !view.isEditable, !view.hasMarkedText(), !scroll.isFindBarVisible,
-                  view.window?.firstResponder !== view, view.visibleRect.origin == .zero,
-                  view.selectedRange() == NSRange(), view.selectedRanges.count == 1 else { return false }
+                  let manager = view.layoutManager, view.isSelectable, !view.isEditable, !view.hasMarkedText(),
+                  !scroll.isFindBarVisible, window?.firstResponder !== view, view.window?.firstResponder !== view,
+                  view.visibleRect.origin == .zero, scroll.contentView.bounds.origin == .zero,
+                  view.selectedRanges.count == 1 else { return nil }
+            let range = view.selectedRange()
+            guard range == NSRange() || (range.length > 0 && Range(range, in: rendered) != nil) else { return nil }
             // A fresh pane usually needs only the visible paragraphs. Reuse
             // matters when TextKit already laid out a long range near the end.
             let laid = manager.firstUnlaidCharacterIndex()
             // Once the final paragraphs were measured, TextKit remembers
             // their height after scrolling back to the top. A new jump can
             // land a line below the position in a newly mounted document.
-            return laid >= 32_768 && laid >= storage.length - 8_192 && laid < storage.length
+            guard laid >= 32_768 && laid >= storage.length - 8_192 && laid < storage.length else { return nil }
+            return range
         }
 
         private static func update(
             _ previous: NSScrollView, from source: String, to result: String, comparing next: NSScrollView
-        ) -> Bool {
-            guard previous.superview == nil, let view = previous.documentView as? NSTextView,
+        ) -> NSScrollView? {
+            guard previous.superview == nil, var view = previous.documentView as? NSTextView,
                   view.window == nil, let storage = view.textStorage, let manager = view.layoutManager,
                   let expected = (next.documentView as? NSTextView)?.textStorage,
                   let change = change(from: source, to: result),
-                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), source) else { return false }
+                  WorkbenchText.equal(WorkbenchText.snapshot(view.string), source) else { return nil }
             // Layout-only highlights are absent from NSTextStorage. Reject
             // them even when their range is outside the current viewport.
             let all = NSRange(location: 0, length: storage.length)
             var span = NSRange()
             let temporary = manager.temporaryAttributes(atCharacterIndex: 0, longestEffectiveRange: &span, in: all)
-            guard temporary.isEmpty, span == all else { return false }
+            guard temporary.isEmpty, span == all else { return nil }
+            let pane: NSScrollView
+            if view.selectedRange().length > 0 {
+                guard let replacement = replaceSelected(previous, view, source),
+                      let fresh = replacement.documentView as? NSTextView else { return nil }
+                pane = replacement
+                view = fresh
+            } else {
+                pane = previous
+            }
             let inLayout = manager.firstUnlaidCharacterIndex() > change.range.location
             if change.range.length > 0 || !change.text.isEmpty {
                 var attributes = view.typingAttributes
@@ -95,7 +114,7 @@ struct JSONPreviewPane: NSViewRepresentable {
             }
             expected.ensureAttributesAreFixed(in: NSRange(location: 0, length: expected.length))
             guard WorkbenchText.equal(WorkbenchText.snapshot(view.string), result), storage.isEqual(to: expected) else {
-                return false
+                return nil
             }
             // Retain only a complete paragraph estimate. Leaving an edited
             // tail unmeasured shifts the scrollbar on the first jump.
@@ -103,12 +122,46 @@ struct JSONPreviewPane: NSViewRepresentable {
                 let start = min(change.range.location, storage.length - 1)
                 manager.ensureLayout(forCharacterRange: NSRange(location: start, length: 1))
             }
-            return true
+            return pane
         }
 
-        // Keep the quick tail check. For an earlier, tiny edit in a long
-        // paragraph, reuse only when at least the first third is unchanged.
-        // Both edits still have to end at Character boundaries.
+        // A selected view can receive a late command even after detachment.
+        // Swap the views while both TextKit stacks contain the old text.
+        // The original view keeps its selection on a private copy. Only
+        // the new view receives the incremental update to the old layout.
+        private static func replaceSelected(_ scroll: NSScrollView, _ old: NSTextView,
+                                            _ source: String) -> NSScrollView? {
+            let replacement = NativeTextPane.makeScrollView()
+            replacement.frame = scroll.frame
+            replacement.autoresizingMask = scroll.autoresizingMask
+            NativeTextPane(text: source, monospaced: true).apply(to: replacement)
+            guard let fresh = replacement.documentView as? NSTextView,
+                  let measured = old.textContainer, let copy = fresh.textContainer,
+                  measured.textView === old, copy.textView === fresh,
+                  let oldStorage = old.textStorage, let newStorage = fresh.textStorage,
+                  let manager = old.layoutManager, let other = fresh.layoutManager,
+                  old.window == nil, fresh.window == nil, old.delegate == nil,
+                  manager.textContainers.count == 1, other.textContainers.count == 1,
+                  oldStorage.layoutManagers.count == 1, newStorage.layoutManagers.count == 1,
+                  measured.size == copy.size else { return nil }
+            let selected = old.selectedRange()
+            fresh.frame = old.frame
+            // Keep both networks alive while neither has a text view.
+            return withExtendedLifetime((oldStorage, newStorage, manager, other)) {
+                measured.textView = nil
+                copy.textView = nil
+                measured.textView = fresh
+                copy.textView = old
+                guard manager.firstTextView === fresh, other.firstTextView === old,
+                      fresh.textStorage === oldStorage, old.textStorage === newStorage,
+                      fresh.selectedRange() == NSRange(), old.selectedRange() == selected else { return nil }
+                return replacement
+            }
+        }
+
+        // Keep the quick tail check. TextKit reflows a long paragraph from
+        // the edit onward. For an earlier, tiny edit, preserve at least
+        // 16 KiB and one eighth of the text before paying to compare it all.
         private static func change(from before: String, to after: String) -> (range: NSRange, text: String)? {
             var source = before, result = after
             let shared = source.withUTF8 { a in
@@ -119,7 +172,7 @@ struct JSONPreviewPane: NSViewRepresentable {
                           let lhs = a.baseAddress, let rhs = b.baseAddress else { return nil }
                     let earlier = memcmp(lhs, rhs, start) != 0
                     if earlier {
-                        start = count / 3
+                        start = max(16_384, count / 8)
                         guard count >= 65_536, memcmp(lhs, rhs, start) == 0 else { return nil }
                     }
                     while start < count, a[start] == b[start] { start += 1 }

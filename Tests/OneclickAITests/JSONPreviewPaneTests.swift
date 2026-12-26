@@ -138,9 +138,33 @@ import Testing
     #expect(unselected !== updated && updated.window == nil)
     #expect(updated.selectedRange() == oldRange && updated.accessibilitySelectedText() == "B")
 
+    // With a stable selection only the old layout may be recycled.
+    // The outgoing view must retain its original text and selection.
+    unselected.setSelectedRange(oldRange)
+    let measured = try #require(unselected.layoutManager)
+    let position = measured.firstUnlaidCharacterIndex()
+    let active = try show(prefix + "D" + suffix)
+    #expect(active !== unselected && active.textStorage !== unselected.textStorage)
+    #expect(unselected.window == nil && unselected.accessibilitySelectedText() == "C")
+    if position >= original.utf16.count - 8_192 && position < original.utf16.count {
+        #expect(active.layoutManager === measured)
+    }
+    unselected.setSelectedRange(NSRange(location: 2, length: 3))
+    unselected.string = "Late change to the retired view"
+    #expect(active.selectedRange() == NSRange())
+    #expect(WorkbenchText.equal(WorkbenchText.snapshot(active.string), prefix + "D" + suffix))
+
+    // Clearing a prior selection while detached invalidates the handoff.
+    active.setSelectedRange(oldRange)
+    let stale = try #require(active.layoutManager)
+    surface.display("", label: "Pending")
+    active.setSelectedRange(NSRange())
+    let restarted = try show(prefix + "E" + suffix)
+    #expect(restarted !== active && restarted.layoutManager !== stale)
+
     let wide = String(repeating: "x", count: 129)
     let substantial = try show(prefix + wide + suffix)
-    #expect(substantial !== unselected)
+    #expect(substantial !== restarted)
     // The byte ranges can split a combining sequence or span a line break.
     let acute = try show(prefix + "e\u{301}" + suffix)
     let diaeresis = try show(prefix + "e\u{308}" + suffix)
@@ -154,4 +178,23 @@ import Testing
     front.scrollRangeToVisible(target)
     #expect(front.accessibilitySelectedTextRange() == target && front.visibleRect.minY > 0)
     #expect(NSLocationInRange(target.location, front.accessibilityVisibleCharacterRange()))
+
+    // Both the minimum prefix and the size-dependent cutoff count UTF-8 bytes.
+    for (size, boundary) in [(65_536, 16_384), (163_840, 20_480)] {
+        let head = opening + String(repeating: "字", count: 100)
+        let before = head + String(repeating: "x", count: boundary - head.utf8.count - 1)
+        let after = String(repeating: "y", count: size - boundary - 1 - closing.utf8.count) + closing
+        let first = try show(before + "AA" + after)
+        let second = try show(before + "BA" + after)
+        #expect(first !== second)
+        let layout = try #require(second.layoutManager)
+        let laid = layout.firstUnlaidCharacterIndex()
+        let length = second.string.utf16.count
+        let third = try show(before + "BB" + after)
+        if laid >= length - 8_192 && laid < length {
+            #expect(second === third)
+        } else {
+            #expect(second !== third)
+        }
+    }
 }
