@@ -68,6 +68,21 @@ struct PanelTests {
         #expect(state.onPrimaryAction == nil)
     }
 
+    @Test func liveRowsPreserveWhitespaceAndGraphemeBoundaries() {
+        let suffixes = ["", "\t\r\n\u{0b}\u{0c}", "\u{a0}\u{3000}", "\u{301}", " \u{301}",
+                        "\r\n中", "\u{feff}", "\u{0}", "\u{200d}", "🌊"]
+        for length in [0, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65, 4096] {
+            let prefix = String(repeating: " ", count: length)
+            for suffix in suffixes {
+                let text = prefix + suffix
+                let row = ResultPanelServiceGroup(serviceName: "A", contentText: text, isStreaming: true)
+                let expected = text.contains { !$0.isWhitespace }
+                #expect(row.hasOutput == expected)
+                #expect(row.contentText.utf8.elementsEqual(text.utf8))
+            }
+        }
+    }
+
     @Test func customWorkflowKeepsDisplayAndWriteBackSeparate() {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }

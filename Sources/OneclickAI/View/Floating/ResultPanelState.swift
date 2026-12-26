@@ -41,10 +41,44 @@ struct ResultPanelServiceGroup: Identifiable, Hashable {
         self.providerName = providerName
         self.contentText = contentText
         // Multiple buttons and layout passes consult this immutable response.
-        containsText = contentText.contains { !$0.isWhitespace }
+        containsText = Self.containsNonWhitespace(contentText)
         self.isPrimary = isPrimary
         self.isError = isError
         self.isStreaming = isStreaming
+    }
+
+    private static func containsNonWhitespace(_ text: String) -> Bool {
+        // Streaming can repeatedly publish a long blank prefix. Check ASCII blocks
+        // first, then use Character.isWhitespace for the remaining text.
+        let skipped = text.utf8.withContiguousStorageIfAvailable { bytes in
+            var index = 0
+            while bytes.count - index >= 16 {
+                // Treat tab through carriage return as spaces. Any other byte
+                // leaves at least one differing bit, even across multiple lanes.
+                var differences: UInt8 = 0
+                for lane in 0..<16 {
+                    let byte = bytes[index + lane]
+                    let normalized = (9...13).contains(byte) ? 0x20 : byte
+                    differences |= normalized ^ 0x20
+                }
+                guard differences == 0 else { break }
+                index += 16
+            }
+            while index < bytes.count, bytes[index] == 0x20 || (9...13).contains(bytes[index]) {
+                index += 1
+            }
+            return index
+        } ?? 0
+        guard skipped > 0 else { return text.contains { !$0.isWhitespace } }
+        guard skipped < text.utf8.count else { return false }
+
+        // A following mark can belong to the last space. In that case, include
+        // the space too. Only slice at a verified Character boundary.
+        let index = text.utf8.index(text.startIndex, offsetBy: skipped)
+        let start = String.Index(index, within: text)
+            ?? String.Index(text.utf8.index(before: index), within: text)
+            ?? text.startIndex
+        return text[start...].contains { !$0.isWhitespace }
     }
 }
 
