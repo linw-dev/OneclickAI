@@ -9,7 +9,7 @@
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
   <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0">v1.5.0 源码预览版</a> ·
   <a href="docs/CLI.md">命令行与 Swift</a> · <a href="docs/WORKFLOWS.md">工作流</a> ·
-  <a href="docs/PERFORMANCE.md">性能实测</a> · <a href="PRIVACY.md">隐私说明</a>
+  <a href="docs/PERFORMANCE.md">性能实测</a> · <a href="PRIVACY.md#中文说明">隐私说明</a>
 </p>
 
 一份会议通知经过润色，时间却从 **15:00** 变成了 **16:00**。取消勾选时间改动，保留新措辞，再补一句“请带上最新的草图。”两份草稿都原样保留。
@@ -42,7 +42,7 @@ make run
 
 1. 在工作台点**对比**，或按 **⌘2**。未编辑时首次打开会看到两份会议通知示例。已有输入时，可点**载入示例**并确认替换两份草稿。
 2. 按 **⇧⌘D** 审阅，取消勾选时间改动，或选择**1 处标记 → 标记处保留原文**。
-3. 按 **⇧⌘E** 微调成稿。在右侧副本补上“请带上最新的草图。”左侧可随时切换原稿和修订稿，边写边核对。
+3. 按 **⇧⌘E** 微调成稿。在右侧副本按 **⌘↓** 移到文末，再按回车，补上“请带上最新的草图。”左侧可随时切换原稿和修订稿，边写边核对。
 4. 按 **⇧⌘C** 复制完整成稿，或按 **⌥⌘↩** 带回本地工具。工作台已有文字时，按钮会显示**替换工作台原文**。替换后可立即按 **⌥⌘Z** 撤销。
 
 <details>
@@ -109,14 +109,14 @@ make run
 
 在**通用 → 外观与菜单栏 → 界面语言**选择简体中文或英语，重启后生效。在支持查找的设置列表中可按 **⌘F** 搜索。
 
-运行 `./script/build_and_run.sh --preview` 可使用独立的应用标识和偏好设置。再次运行会重启该预览应用，请先保存草稿。独立预览版不注册 macOS“服务”，请直接粘贴到预览窗口。要试用系统服务，请用 `make run` 构建标准版。升级前请阅读[钥匙串迁移说明](PRIVACY.md)。
+运行 `./script/build_and_run.sh --preview` 可使用独立的应用标识和偏好设置。再次运行会重启该预览应用，请先保存草稿。独立预览版不注册 macOS“服务”，请直接粘贴到预览窗口。要试用系统服务，请用 `make run` 构建标准版。升级前请阅读[钥匙串迁移说明](PRIVACY.md#哪些数据保存在本机)。
 
 <br clear="right">
 </details>
 
 ### 命令行与 Swift
 
-在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)。
+在 macOS 或 Linux 上准备好 Swift 6 和 Make。还没有源码时，可下载 [v1.5.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256)。解压后，在终端进入含 `Makefile` 的目录，先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)。
 
 ```sh
 make cli
@@ -125,7 +125,7 @@ Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Dem
 
 用浏览器打开 `Build/review.html`，无需服务器。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留。检查另外两处措辞，点**保存定稿**下载 `oneclick-final.txt`。
 
-**请妥善保管 HTML。** 里面有两份未经加密的完整草稿，也能看到你舍弃的内容。每次生成时请使用新的文件名。刷新会重置勾选。[离线操作和文件安全](docs/CLI.md#offline-review--离线审阅)
+**审阅自己的文件时**，把 `--files` 后的两个路径依次换成原稿和修订稿路径，分别加上引号。在私有目录中为 `.html` 选择新文件名。里面有两份未经加密的完整草稿，也能看到你舍弃的内容。刷新会重置勾选。[离线操作和文件安全](docs/CLI.md#offline-review--离线审阅)
 
 <img src="docs/images/zh/offline.png" width="100%" alt="本地离线审阅页的六处改动中，勾选了 share 和“分享”。四处提醒保留原文，定稿中的时间和温度仍为 15:00 和 20°C。">
 
@@ -211,7 +211,7 @@ Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` �
 
 较大的历史记录会在后台保存。正常退出时应用会补写，强制退出可能丢失最近尚未保存的记录。
 
-供应商密钥和工作流请求头值保存在钥匙串。URL、提示词、模板和已开启的历史保存在偏好设置中，请勿在这些字段放入密钥。全文变量可能发送选区之外的内容，剪贴板工具可能保留临时副本。[数据流与权限说明](PRIVACY.md) · [私密报告漏洞](SECURITY.md)
+供应商密钥和工作流请求头值保存在钥匙串。URL、提示词、模板和已开启的历史保存在偏好设置中，请勿在这些字段放入密钥。全文变量可能发送选区之外的内容，剪贴板工具可能保留临时副本。[数据流与权限说明](PRIVACY.md#哪些操作会发送数据) · [私密报告漏洞](SECURITY.md)
 
 <br clear="right">
 

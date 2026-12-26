@@ -42,7 +42,7 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
-3. Press **⇧⌘E** to edit a separate copy. Add “Please bring your latest sketches.” You can switch the reference on the left between Original and Revision while you write.
+3. Press **⇧⌘E** to edit a separate copy. In the right pane, press **⌘↓** to go to the end, then Return. Type “Please bring your latest sketches.” Switch the left pane between Original and Revision to check your work.
 4. Press **⇧⌘C** to copy the full text or **⌥⌘↩** to use it in Tools. If there’s already text in Tools, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately afterward to restore it.
 
 <details>
@@ -109,14 +109,14 @@ Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench
 
 Choose English or Simplified Chinese in **General → Appearance & menu bar → Interface language**, then relaunch. Press **⌘F** in a searchable settings list.
 
-Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Paste into the preview window directly. Only the standard build from `make run` registers the macOS Service. Read the [migration notes](PRIVACY.md) before upgrading.
+Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Paste into the preview window directly. Only the standard build from `make run` registers the macOS Service. Read the [migration notes](PRIVACY.md#what-is-stored) before upgrading.
 
 <br clear="right">
 </details>
 
 ### Terminal and Swift
 
-On macOS or Linux with Swift 6, run these commands from the source directory. Start with the sample [original](Demo/original.txt) and [revision](Demo/revision.txt).
+You'll need Swift 6 and Make on macOS or Linux. Download the [v1.5.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) if you don't have a checkout. Unzip it and open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
 
 ```sh
 make cli
@@ -125,7 +125,7 @@ Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Dem
 
 Open `Build/review.html` in a browser. Choose **Keep flagged originals** to keep **15:00** and **20°C** in both languages. Inspect the other two edits and choose **Save final text** to download `oneclick-final.txt`. No server is needed.
 
-**Keep the HTML private.** It contains both complete drafts, including rejected text, without encryption. Use a new output name each time. Reloading resets the choices. [Offline controls and file safety](docs/CLI.md#offline-review--离线审阅)
+**For your own drafts**, replace the two paths after `--files` with the original and revision, each in quotes. Pick a new `.html` path in a private folder. The page contains both complete drafts, including rejected text, without encryption. Reloading resets the choices. [Offline controls and file safety](docs/CLI.md#offline-review--离线审阅)
 
 <img src="docs/images/offline.png" width="100%" alt="Private browser review after keeping four flagged originals. The preview uses share and 分享 while both notices still say 15:00 and 20°C.">
 

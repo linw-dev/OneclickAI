@@ -6,6 +6,12 @@ The `oneclick` command uses the same four tools and draft review engine as the M
 
 [Private HTML review · 离线审阅](#offline-review--离线审阅) · [Compare files · 对比文件](#read-two-text-files--读取两份文本文件) · [Swift API](#use-swift-package-manager--接入-swift-项目) · [Task order · 调序](#check-moved-tasks--核对调序任务)
 
+## Get the source · 获取源码
+
+Download the [v1.5.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and its [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) into the same folder. Before unpacking, run `shasum -a 256 -c OneclickAI-1.5.0-source.zip.sha256` on macOS or `sha256sum -c OneclickAI-1.5.0-source.zip.sha256` on Linux. Check for `OK`. Unzip the archive and open a terminal in the folder with `Makefile`. You need Swift 6 and Make.
+
+将 [v1.5.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) 放到同一目录。在该目录运行上方对应系统的校验命令，确认结果为 `OK` 后解压。在终端进入含 `Makefile` 的目录，准备好 Swift 6 和 Make。
+
 ## Try a pipe · 管道示例
 
 From the source directory, run the following commands. The first pipe produces two lines, `green tea` and `茶`. The second exits with 0 and prints nothing.
@@ -136,9 +142,9 @@ The report contains **six edits**. Four are flagged because the time moved to 16
 
 ## Offline review · 离线审阅
 
-Use **oneclick 1.5.0** or newer to review two files in a browser on macOS or Linux. The page contains **both full drafts in readable form**. Keep it in a private local folder. Anyone with the file can read both texts, including rejected edits.
+[Download and verify the source ZIP](#get-the-source--获取源码) if you're starting from the demo. Use Swift 6 and Make from the folder with `Makefile` on macOS or Linux. HTML export requires **oneclick 1.5.0** or newer. The page contains **both full drafts in readable form**. Keep it in a private local folder. Anyone with the file can read both texts, including rejected edits.
 
-在 macOS 或 Linux 上用 **oneclick 1.5.0** 或更高版本生成离线审阅页。**HTML 内含两份完整草稿，未经加密**。拿到文件的人能读到被你舍弃的文字。请存放在私有本地目录中。
+从演示页来到这里，可以先[下载并校验源码 ZIP](#get-the-source--获取源码)。在 macOS 或 Linux 上准备好 Swift 6 和 Make，进入含 `Makefile` 的目录。离线审阅页需要 **oneclick 1.5.0** 或更高版本。**HTML 内含两份完整草稿，未经加密**。拿到文件的人能读到被你舍弃的文字。请存放在私有本地目录中。
 
 ```sh
 make cli
@@ -152,6 +158,10 @@ Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Dem
 用启用 JavaScript 的浏览器在本地打开 `Build/review.html`，无需服务器、模型或账号。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留，另两处采用 **share** 和**分享**。点击改动可定位，聚焦复选框后用 ↑ 和 ↓ 移动，空格切换勾选。用 ⌘Z 或 Ctrl+Z 撤销，加 Shift 重做。焦点在列表里时，撤销和重做都会回到刚修改的那一行。
 
 在**原文**、**修订稿**和**定稿**之间切换，点**保存定稿**会请求下载 `oneclick-final.txt`。即使正在对照原文，下载的仍是按当前勾选生成的 UTF-8 定稿。查看参考稿或有调序冲突时会先请你确认。请确认浏览器已完成下载，刷新页面会重置勾选。
+
+**Review your own files.** Replace the two sample paths after `--files` with the paths to your original and revision, each in quotes. Replace `Build/review.html` with a fresh `.html` path in a private local directory. Use UTF-8 files of at most 128 KiB each.
+
+**审阅自己的文件时**，将 `--files` 后的两个示例路径依次换成原稿和修订稿的路径，分别加引号。把 `Build/review.html` 换成本机私有目录中新的 `.html` 路径。两份输入都要使用 UTF-8 编码，每份最多 128 KiB。
 
 In the change list, `·` can stand for a space, `↵` for a line feed and `U+2060` for an invisible word joiner. These labels help you tell similar passages apart. The downloaded text keeps the characters you chose.
 
