@@ -481,6 +481,22 @@ extension ReviewPage {
                 if (total) showItem(changes[current].mark, paper);
               };
             }
+            // A wheel or pointer gesture can leave the checkbox focused while reading elsewhere.
+            // Resume following the keyboard on the next key press.
+            let followKeyboard = false;
+            const pauseFollowing = () => { followKeyboard = false; };
+            document.addEventListener("wheel", pauseFollowing, { passive: true });
+            document.addEventListener("pointerdown", pauseFollowing, { passive: true });
+            // Leave room for the 3px outline and its 2px offset.
+            window.addEventListener("resize", () => {
+              const box = document.activeElement;
+              if (!followKeyboard || !list.contains(box) || !box.matches("input:focus-visible")) return;
+              const rect = box.getBoundingClientRect(), area = list.getBoundingClientRect();
+              const top = area.top + list.clientTop;
+              if (rect.top < Math.max(top, 0) + 5 || rect.bottom > Math.min(top + list.clientHeight, innerHeight) - 5) {
+                box.scrollIntoView({ block: "center", inline: "nearest" });
+              }
+            });
             list.addEventListener("keydown", event => {
               if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey || event.isComposing) return;
               const row = event.target.closest("li");
@@ -499,6 +515,7 @@ extension ReviewPage {
               }
             });
             document.addEventListener("keydown", event => {
+              followKeyboard = true;
               if (!(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing) return;
               const key = event.key.toLowerCase();
               if (key !== "z" && key !== "y") return;
