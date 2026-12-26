@@ -122,6 +122,8 @@ enum CompletionDecoder {
         fileprivate var envelope: String {
             guard let original, original.unicodeScalars.first != "\u{feff}",
                   value.unicodeScalars.first == "\u{feff}" else { return value }
+            // If that was the only insertion, the envelope is already available.
+            if value.utf16.count == original.utf16.count + 1 { return original }
             return (value as NSString).substring(from: 1)
         }
     }
