@@ -426,27 +426,33 @@ enum TextLines {
         func standaloneSpace(at i: String.Index) -> Bool {
             i < line.endIndex && line.utf8[i] == 32 && line[i] == " "
         }
+        // A non-ASCII continuation can still be part of the number.
+        // Return nil when a Character scan is needed to decide.
+        func listEnd(at i: String.Index) -> Bool? {
+            switch line.unicodeScalars[i] {
+            case ".", ")": return standaloneSpace(at: line.utf8.index(after: i))
+            case "、": return line[i] == "、"
+            case let other where other.isASCII: return false
+            default: return nil
+            }
+        }
         var number = line
         switch first {
         case "-", "*", "•", "☐", "‣":
             return standaloneSpace(at: line.unicodeScalars.index(after: line.startIndex))
         case "0"..."9":
             guard let marker = line.utf8.firstIndex(where: { !(48...57).contains($0) }) else { return false }
-            switch line.unicodeScalars[marker] {
-            case ".", ")": return standaloneSpace(at: line.utf8.index(after: marker))
-            case "、": return line[marker] == "、"
-            case let other where other.isASCII: return false
-            default:
-                // Only the last ASCII digit can carry a following mark.
-                // Keep it when falling back for keycaps and mixed numerals.
-                let digit = line.utf8.index(before: marker)
-                if digit > line.startIndex { number = line[digit...] }
-            }
+            if let result = listEnd(at: marker) { return result }
+            // The last ASCII digit may have marks or a keycap attached.
+            let digit = line.utf8.index(before: marker)
+            if digit > line.startIndex { number = line[digit...] }
         default:
             guard !first.isASCII && first.properties.numericType != nil else { return false }
         }
-        let rest = number.drop(while: \.isNumber)
-        return rest.hasPrefix(". ") || rest.hasPrefix(") ") || rest.hasPrefix("、")
+        // Scan mixed-script prefixes as complete Characters so a mark or keycap
+        // stays with its digit. Check the delimiter once.
+        guard let end = number.firstIndex(where: { !$0.isNumber }) else { return false }
+        return listEnd(at: end) ?? false
     }
 
     private static func needsSeparator(

@@ -111,3 +111,17 @@ import Testing
     task.cancel()
     await #expect(throws: CancellationError.self) { _ = try await task.value }
 }
+
+@Test func mixedScriptListDelimitersAndTheFollowingSpacesKeepTheirMarks() throws {
+    for number in ["1二", "٢３", "3️⃣", "⑷", "Ⅻ"] {
+        for suffix in [". First", ") Second", "、第三"] {
+            let input = "Lead\n" + number + suffix
+            #expect(try TextTool.joinLines.apply(to: input).utf8.elementsEqual(input.utf8))
+        }
+        for suffix in [". \u{301}First", ")\u{fe0f} Next", "、\u{301}third", ".\u{a0}line", "． Next"] {
+            let row = number + suffix
+            let actual = try TextTool.joinLines.apply(to: "Lead\n" + row)
+            #expect(actual.utf8.elementsEqual(("Lead " + row).utf8))
+        }
+    }
+}
