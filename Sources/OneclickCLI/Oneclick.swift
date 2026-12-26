@@ -46,12 +46,13 @@ struct Oneclick {
                       edits from the original. Flags can miss changes. Reread it.
       --html NEW.html Create a new interactive offline review. The private HTML
                       file contains both full drafts in plain form. Do not share
-                      it. Open it locally and save the final text separately.
+                      it. Use ./-review.html for a dash-prefixed name. Open the
+                      page locally and save your final text separately.
 
     Examples:
       printf 'red   tea\\nred tea\\n' | oneclick clean-spacing unique-lines
-      oneclick format-json < response.json > formatted.json
-      oneclick --check format-json < formatted.json
+      printf '%s' '{"n":1}' | oneclick format-json
+      printf '%s' '{"n":1}' | oneclick format-json | oneclick --check format-json
       oneclick review --files original.txt revision.txt
       oneclick review --html review.html --files original.txt revision.txt
       printf '["Send at 15:00","Share at 16:00"]' | oneclick review
@@ -137,7 +138,7 @@ struct Oneclick {
         return left == right || memcmp(left, right, lhs.count) == 0
     }
 
-    static func readInput(limitMiB: Int) throws -> String {
+    static func readInput(limitMiB: Int, guidance: String = "Use a smaller UTF-8 input.") throws -> String {
         guard isatty(STDIN_FILENO) == 0 else {
             fail("Pipe UTF-8 text into oneclick, or use < input.txt. Run oneclick --help for examples.", code: 64)
         }
@@ -145,7 +146,7 @@ struct Oneclick {
         let flags = fcntl(STDIN_FILENO, F_GETFL)
         guard flags >= 0, flags & O_ACCMODE != O_WRONLY else { throw POSIXError(.EBADF) }
         return try readUTF8(.standardInput, limit: limitMiB * 1_024 * 1_024,
-                            excess: "Input exceeds \(limitMiB) MiB. Split the input before running oneclick.",
+                            excess: "Input exceeds \(limitMiB) MiB. \(guidance)",
                             invalid: "Expected UTF-8 text on standard input.")
     }
 

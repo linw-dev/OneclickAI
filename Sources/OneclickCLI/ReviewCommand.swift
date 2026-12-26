@@ -27,7 +27,9 @@ extension Oneclick {
         if source.isEmpty {
             // A pair has an unambiguous order even with embedded line breaks,
             // NUL bytes or repeated text. Never echo a decoder error or excerpt.
-            let input = try readInput(limitMiB: 2)
+            let input = try readInput(
+                limitMiB: 2, guidance: "Use --files ORIGINAL REVISION with two UTF-8 files of up to 128 KiB each."
+            )
             guard let pair = try? JSONDecoder().decode(DraftPair.self, from: Data(input.utf8)) else {
                 fail("Expected a JSON array of two strings [\"original\", \"revision\"].", code: 65)
             }

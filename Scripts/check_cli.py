@@ -268,7 +268,7 @@ def check_reviews(binary):
     with tempfile.TemporaryFile() as source:
         source.truncate(size + 2)
         source.seek(0)
-        check(binary, verify, source, code=65, message=b"2 MiB")
+        check(binary, verify, source, code=65, message=b"2 MiB. Use --files ORIGINAL REVISION")
         if source.tell() != size + 1:
             raise SystemExit("Read past the review envelope limit")
 
@@ -464,6 +464,13 @@ def check_documented_examples(binary, root):
     expected = source.replace("send", "share").replace("发送", "分享")
     if expected.count("15:00") != 2 or expected.count("20°C") != 2:
         raise SystemExit("Check the original invitation")
+    examples = ("Build/bin/oneclick --check clean-spacing < Demo/original.txt",
+                """printf '%s' '{"n":1}' | Build/bin/oneclick --check format-json""")
+    if not all(command in guides["docs/CLI.md"].splitlines() for command in examples):
+        raise SystemExit("Check the non-writing examples in docs/CLI.md")
+    with (root / paths[0]).open("rb") as notice:
+        check(binary, ["--check", "clean-spacing"], notice, code=int("\r" in source))
+    check(binary, ["--check", "format-json"], b'{"n":1}', code=1)
     sample_files = [root / p for p in paths]
     files = ["--files", *sample_files]
     report = json.loads(check(binary, ["review", *files], b"", expected=None))
@@ -497,7 +504,9 @@ def main():
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
-    check(binary, ["--help"], b"", expected=None)
+    usage = check(binary, ["--help"], b"", expected=None)
+    if b"./-review.html" not in usage or b"> formatted.json" in usage:
+        raise SystemExit("Check the output examples in --help")
     check(binary, ["unknown"], b"private sample", code=64, message=b"Usage")
     boundary = b"x" * (64 * 1_024 - 1)
     valid = boundary + "🍵\x00e\u0301\ufffd".encode()

@@ -25,9 +25,18 @@ printf '{"n":1e9000,"n":-0}' | Build/bin/oneclick format-json
 }
 ```
 
-For a command on your PATH, run `make install-cli`. The default location is `$HOME/.local/bin/oneclick`. Change the parent with `make install-cli PREFIX="$HOME/tools"`. The installer stops if a file or link already exists. The workbench's **Combine → Copy shell command** copies just `oneclick` and the tool names. You can use the built path in its place.
+You can keep using `Build/bin/oneclick` from the source directory. To run `oneclick` from anywhere, install it and add its directory to this shell’s `PATH`. The installer stops if a file or link already exists. It leaves your shell settings alone.
 
-在源码目录执行 `make cli`。可直接调用 `Build/bin/oneclick`，或用 `make install-cli` 安装到 `$HOME/.local/bin` 并确保该目录在 PATH 中。遇到现有文件或符号链接时安装会停止。工作台的**组合 → 复制命令行指令**只包含程序和工具名称，不复制正文。
+在源码目录执行 `make cli` 后，可以直接用 `Build/bin/oneclick`。想在任意目录使用 `oneclick`，可按下面的步骤安装，并为当前终端添加搜索路径。安装命令不会改动 Shell 配置，遇到已有文件或符号链接时会停止。
+
+```sh
+make install-cli
+"$HOME/.local/bin/oneclick" --version
+export PATH="$HOME/.local/bin:$PATH"
+oneclick --version
+```
+
+The workbench’s **Combine → Copy shell command** copies just `oneclick` and the tool names. You can substitute the built path. 工作台的**组合 → 复制命令行指令**只复制命令和工具名，不复制正文。
 
 **Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.5.0 alongside an existing installation, use a separate prefix.
 
@@ -152,22 +161,24 @@ To try a schedule, uncheck the first edit. **Lights** appears twice and **Seatin
 printf '%s' '["09:00 Lights\n10:00 Sound\n11:00 Seating","09:00 Seating\n10:00 Lights\n11:00 Sound"]' | Build/bin/oneclick review --html Build/schedule.html
 ```
 
-- Put `--html NEW.html` immediately after `review`. Use either the JSON pipe or `--files ORIGINAL REVISION`. The same input limits apply. Leave out `--check`, `--keep-flagged` and shell redirection.
+- Put `--html NEW.html` immediately after `review`. Use either the JSON pipe or `--files ORIGINAL REVISION`. The same input limits apply. Leave out `--check`, `--keep-flagged` and shell redirection. Quote paths containing spaces. For a name starting with a dash, use `./-review.html`.
 - A successful export creates a new file with mode `0600` subject to the process umask. It writes nothing to stdout. An existing output path, including a symlink, returns **74**. Choose a fresh name when repeating the command. A failed write can leave a file behind.
 - The page stores decisions in memory and makes no network requests. Your browser, extensions, downloads, backups and cloud sync have their own data policies. Use only files you generated from trusted builds. Never publish a private review or attach it to an issue. [Privacy](../PRIVACY.md)
 
-`--html 新文件.html` 紧跟 `review`，输入可用 JSON 管道或 `--files 原稿 修订稿`，大小限制相同。无需重定向，不能与 `--check` 或 `--keep-flagged` 同用。成功时只创建新文件，申请权限 `0600`，受系统 umask 约束。输出路径已存在时，即使是符号链接，也会返回 **74**。再次执行请换新文件名。写入失败后可能留下文件。
+`--html 新文件.html` 紧跟 `review`，输入可用 JSON 管道或 `--files 原稿 修订稿`，大小限制相同。无需重定向，不能与 `--check` 或 `--keep-flagged` 同用。带空格的路径请加引号，文件名以短横线开头时请写成 `./-review.html`。成功时只创建新文件，申请权限 `0600`，受系统 umask 约束。输出路径已存在时，即使是符号链接，也会返回 **74**。再次执行请换新文件名。写入失败后可能留下文件。
 
 页面本身不联网，勾选只存在内存中。请留意浏览器、扩展、下载目录、备份和云同步的隐私设置。仅打开自己用可信版本生成的审阅页，请勿发布或附在公开反馈里。
 
 ## Check a file without writing · 检查文件但不改写
 
 ```sh
-Build/bin/oneclick format-json < response.json > formatted.json
-Build/bin/oneclick --check format-json < formatted.json
+Build/bin/oneclick --check clean-spacing < Demo/original.txt
+printf '%s' '{"n":1}' | Build/bin/oneclick --check format-json
 ```
 
-`--check` compares UTF-8 bytes including line endings and any final newline. It writes no result. A file may contain valid JSON and still need formatting. Check the exit status before treating it as an error.
+Both checks are silent. The bundled notice with LF line endings returns **0**. The JSON is valid but needs indentation, so the second command returns **1**. Run `echo $?` immediately after either command to see its exit code. `--check` compares every UTF-8 byte, including line endings and any final newline.
+
+两条命令都不会输出正文或改写文件。示例通知使用 LF 换行时，第一条返回 **0**。第二条的 JSON 合法，但需要缩进，返回 **1**。在任一命令后立即执行 `echo $?` 可查看退出码。`--check` 逐字节比较 UTF-8，包括换行形式和末尾换行。
 
 | Exit | Meaning · 含义 |
 | ---: | --- |
