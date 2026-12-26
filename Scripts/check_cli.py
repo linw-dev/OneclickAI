@@ -234,6 +234,8 @@ def check_reviews(binary):
     inspect("上午八点二十分", "下午两点五十分", "上午八点二十分", [["number"]])
     inspect("Store at 20°C.", "Keep at 20 °F.", "Keep at 20°C.", [[], ["number"]])
     inspect("Store at 20°C.", "Keep at 20 °C.", "Keep at 20 °C.", [[], []])
+    inspect("Pack\r\n12 kg\r\n19", "Send\r\n12\r\n19 公升",
+            "Send\r\n12 kg\r\n19", [[], ["number"], ["number"]], [1, 2, 3])
     inspect("价格为２５．５元/公斤，自提。", "价格为４０．７元/斤，送货。",
             "价格为２５．５元/公斤，送货。", [["number"], []])
     inspect("café", "cafe\u0301", "cafe\u0301", [[]])

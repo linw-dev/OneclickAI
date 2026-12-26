@@ -205,6 +205,52 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     try await checkLabel("4 gal", "4 L", lead: "Use ", tail: " of water.")
 }
 
+@Test func addingOrRemovingAUnitOnAnIntegerRowKeepsTheQuantityInView() async throws {
+    for label in ["公升", " 毫克", " kg", "°C", "\u{a0}mL", "\u{202f}millilitres", " gallons"] {
+        try await checkLabel("12" + label, "12", lead: "🫙\r\n", tail: "\u{2028}End")
+    }
+    try await checkLabel("12 ", "12kg")
+    try await checkLabel("12\u{a0}", "12 kg")
+    for gap in ["\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        let result = try await DraftReview.compare("12 kg" + gap + "12", "12" + gap + "12 kg")
+        let review = try #require(result)
+        #expect(review.edits.map(\.line) == [1, 2])
+        #expect(review.edits.map(\.details) == [.number, .number])
+        #expect(review.edits.map(\.original) == ["12 kg", "12"])
+        #expect(review.edits.map(\.proposed) == ["12", "12 kg"])
+        #expect(review.preview(rejecting: [0]).text == "12 kg" + gap + "12 kg")
+        #expect(review.preview(rejecting: [1]).text == "12" + gap + "12")
+    }
+}
+
+@Test func repeatedAmountsOnDifferentRowsDoNotBorrowEachOthersUnits() async throws {
+    for gap in ["\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        // Moving the line "x" can align "1m" on line four with "1"
+        // on line three. Both middle lines are actually unchanged.
+        let old = ["1g", "x", "1", "1m", "1m"].joined(separator: gap)
+        let new = ["1m", "1g", "1", "1m", "x"].joined(separator: gap)
+        let result = try await DraftReview.compare(old, new)
+        let review = try #require(result)
+        #expect(review.edits.filter { $0.details.contains(.number) }.map(\.line) == [1])
+        #expect(review.preview().text == new)
+        #expect(review.preview(rejecting: Set(review.edits.indices)).text == old)
+    }
+}
+
+@Test func addingAUnitLikeWordNeedsOneCompleteQuantityOnItsOwnLine() async throws {
+    for (left, right) in [
+        ("12  kg", "12 "), ("12\u{a0} kg", "12\u{a0}"), ("12\tkg", "12"),
+        ("12 gal", "12"), ("12 l", "12"), ("12 升职", "12"), ("SKU-12 kg", "SKU-12"),
+        ("12kg.txt", "12.txt"), ("12 kg/day", "12/day")
+    ] {
+        for (a, b) in [(left, right), (right, left)] {
+            let result = try await DraftReview.compare(a, b)
+            let review = try #require(result)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(a) → \(b)")
+        }
+    }
+}
+
 @Test func spelledOutVolumesNeedACompleteChangeOfScale() async throws {
     for (a, b) in [
         ("12 liters", "12 gallons"), ("1 litre", "1 gallon"), ("0.5 litres", "0.5 millilitres"),

@@ -76,6 +76,10 @@ struct ExerciseReview {
                 let tail = String(repeating: gap + right, count: 80)
                 return (head + "07:35" + tail, head + "06:00" + tail)
             }
+            if step % 80 == 61 {
+                let gap = breaks[(step / 80 + 5) % breaks.count]
+                return ("12 kg" + gap + "19", "12" + gap + "19 公升")
+            }
             let value = String(repeating: word + line, count: 1 + step % 63)
             return (value, value)
         case 2: return ("", word + line)
@@ -258,6 +262,14 @@ struct ExerciseReview {
         if step % 80 == 41 {
             guard review.edits.map(\.line) == [97], review.edits.map(\.details) == [.number],
                   review.edits.map(\.original) == ["07:35"], review.edits.map(\.proposed) == ["06:00"]
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 61 {
+            guard let separator = before.first(where: \.isNewline) else { throw Failure.details(step) }
+            let gap = String(separator)
+            guard review.edits.map(\.line) == [1, 2], review.edits.map(\.details) == [.number, .number],
+                  review.preview(rejecting: [0]).text == "12 kg" + gap + "19 公升",
+                  review.preview(rejecting: [1]).text == "12" + gap + "19"
             else { throw Failure.details(step) }
         }
         if step % 160 == 37 {

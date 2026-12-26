@@ -46,6 +46,22 @@ extension ReviewDetails {
             return (old.startIndex..<old.endIndex, new.startIndex..<new.endIndex, [])
         }
 
+        // Two identical amounts on different rows can align when a list
+        // moves. Check the line offset only if a unit appears on one side.
+        // Unchanged text contributes equally, even across a long document.
+        var shifted: Set<String.Index>?
+        func sameRow(_ position: String.Index) -> Bool {
+            if let shifted { return !shifted.contains(position) }
+            var offset = 0, otherRows = Set<String.Index>()
+            for (x, y, _) in edits {
+                if offset != 0 { otherRows.insert(x.lowerBound) }
+                offset += a[x].lazy.filter(\.isNewline).count
+                offset -= b[y].lazy.filter(\.isNewline).count
+            }
+            shifted = otherRows
+            return !otherRows.contains(position)
+        }
+
         var i = 0
         while i < edits.count {
             defer { i += 1 }
@@ -58,7 +74,8 @@ extension ReviewDetails {
             }
             let prior = i > 0 && !edits[i - 1].2.isEmpty ? edits[i - 1] : nil
             guard current.2.isEmpty || numeric,
-                  let (x, y, wholeSize) = labeledChange(a[current.0], b[current.1], numeric: numeric, after: prior)
+                  let (x, y, wholeSize) = labeledChange(a[current.0], b[current.1], numeric: numeric,
+                                                       after: prior, sameRow: sameRow)
             else { continue }
 
             // In 25°C → 25 °F the inserted space is a separate edit before
@@ -258,7 +275,8 @@ extension ReviewDetails {
     }
 
     private static func labeledChange(
-        _ a: Substring, _ b: Substring, numeric: Bool, after previousValue: Change?
+        _ a: Substring, _ b: Substring, numeric: Bool, after previousValue: Change?,
+        sameRow: (String.Index) -> Bool
     ) -> (Range<String.Index>, Range<String.Index>, wholeSize: Bool)? {
         guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first else { return nil }
         // A shared word can leave just the space before a value in
@@ -268,8 +286,11 @@ extension ReviewDetails {
         }
         if !numeric && !nearDigits(a) { return nil }
         if !numeric, let x = wholeAmount(a), let y = wholeAmount(b), x.utf8.elementsEqual(y.utf8) {
+            // An entire row can lose its unit while keeping the digits.
+            // Leave ambiguous volume abbreviations to paired labels.
             let from = capacityName(a), to = capacityName(b)
-            if (from != nil && to != nil && from != to)
+            if (addedOrRemovedUnit(a.base[x.endIndex..<a.endIndex], b.base[y.endIndex..<b.endIndex]) && sameRow(a.startIndex))
+                || (from != nil && to != nil && from != to)
                 || (measurementNames.contains(a) && measurementNames.contains(b))
                 || (isCurrencyUnit(a) && isCurrencyUnit(b)) {
                 return (x.startIndex..<a.endIndex, y.startIndex..<b.endIndex, false)
@@ -481,10 +502,20 @@ extension ReviewDetails {
         return capacityName(name)
     }
 
+    private static func addedOrRemovedUnit(_ a: Substring, _ b: Substring) -> Bool {
+        // Include any shared space between the integer and the edit.
+        // More than one space could separate adjacent columns.
+        let left = dropLeadingSpace(a), right = dropLeadingSpace(b)
+        guard left.isEmpty != right.isEmpty else { return false }
+        let name = left.isEmpty ? right : left
+        return name != "gal" && name != "l" && isMeasurementUnit(name)
+    }
+
     // Whole rows of integer quantities need no general lookaround.
     private static func wholeAmount(_ label: Substring) -> Substring? {
         let text = label.base
-        guard !label.isEmpty, label.utf8.count <= 12, text[label.endIndex...].first?.isNewline != false else { return nil }
+        // Allow “millilitres” with a narrow no-break space.
+        guard label.utf8.count <= 14, text[label.endIndex...].first?.isNewline != false else { return nil }
         let head = dropTrailingSpace(text[..<label.startIndex])
         var start = head.endIndex
         while start > head.startIndex {
@@ -720,7 +751,11 @@ extension ReviewDetails {
     static func isReadingUnit(_ suffix: Substring) -> Bool {
         guard suffix.utf8.count <= 16 else { return false }
         let name = suffix.drop(while: space)
-        return capacityName(name) != nil || measurementNames.contains(name) || name == "毫克" || isCurrencyUnit(name)
+        return isMeasurementUnit(name) || isCurrencyUnit(name)
+    }
+
+    private static func isMeasurementUnit(_ name: Substring) -> Bool {
+        capacityName(name) != nil || measurementNames.contains(name) || name == "毫克"
     }
 
     private static let measurementNames: Set<Substring> = [
