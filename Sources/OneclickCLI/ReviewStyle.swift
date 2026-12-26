@@ -212,10 +212,12 @@ extension ReviewPage {
         mark {
           color: inherit;
           border-radius: .14em;
-          box-decoration-break: clone;
-          -webkit-box-decoration-break: clone;
           box-shadow: 0 0 0 .07em var(--fill);
           background: var(--fill);
+        }
+        mark:not(.long) {
+          box-decoration-break: clone;
+          -webkit-box-decoration-break: clone;
         }
         mark.proposal, .proposal::before { --fill: var(--mint); }
         mark.kept, .kept::before { --fill: var(--sky); }

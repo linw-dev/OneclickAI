@@ -146,6 +146,33 @@ func renderOfflineExample() async throws {
     """
     guard try await page.evaluateJavaScript(labels) as? Bool == true else { throw RenderError.example }
     print("Verified bilingual labels and accessible names for spaces, invisible text and empty edits")
+
+    // Keep long, heavily fragmented marks inline. Per-line decoration cloning
+    // can stall the browser even when the content is a single decision.
+    let long = String(repeating: "x\n", count: 2048)
+    let short = String(repeating: "b\n", count: 2047) + "a"
+    try long.write(to: left, atomically: true, encoding: .utf8)
+    try short.write(to: right, atomically: true, encoding: .utf8)
+    try await load("long.html", left.path, right.path)
+    let decoration = """
+    const paper = document.querySelector('#paper');
+    const mark = paper.querySelector('mark');
+    function matches(text, mode) {
+      const style = getComputedStyle(mark);
+      return style.display === 'inline' && (style.boxDecorationBreak || style.webkitBoxDecorationBreak) === mode &&
+        paper.textContent === text && mark.textContent === text;
+    }
+    if (!matches(after, 'clone')) return false;
+    document.querySelector('#list input').click();
+    if (!matches(before, 'slice')) return false;
+    document.querySelector('#undo').click();
+    return matches(after, 'clone');
+    """
+    let inline = try await page.callAsyncJavaScript(
+        decoration, arguments: ["before": long, "after": short], in: nil, contentWorld: .page
+    )
+    guard inline as? Bool == true else { throw RenderError.example }
+    print("Verified inline highlights across the long text boundary and undo")
 }
 
 let app = NSApplication.shared

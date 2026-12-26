@@ -267,6 +267,8 @@ extension ReviewPage {
                   change.proposal = proposal;
                   const selected = proposal ? to : from;
                   mark.replaceChildren(draftText(selected));
+                  // Cloning the decoration on thousands of lines can make a single edit stall.
+                  mark.classList.toggle("long", selected.length >= 4096);
                   mark.classList.toggle("boundary", !selected || /^\p{Default_Ignorable_Code_Point}+$/u.test(selected));
                   mark.classList.toggle("proposal", proposal);
                   mark.classList.toggle("kept", !proposal);
