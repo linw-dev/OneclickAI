@@ -113,7 +113,7 @@ public struct DraftReview: Sendable {
     public static func compare(_ input: String, _ result: String) async throws -> DraftReview? {
         guard supported(input, result) else { return nil }
         try Task.checkCancellation()
-        guard var (old, new) = ReviewRegion.changed(input, result) else {
+        guard var (old, new) = try ReviewRegion.changed(input, result) else {
             try Task.checkCancellation()
             return DraftReview(edits: [], grouped: false, unchanged: [input[...]])
         }
@@ -398,14 +398,10 @@ public struct DraftReview: Sendable {
                 lines += ((ascii & ~crlf) | nel | separator).nonzeroBitCount
                 offset += 8
             }
-            for i in offset..<bytes.count {
-                switch bytes[i] {
-                case 10...12: lines += 1
-                case 13: if i + 1 == bytes.count || bytes[i + 1] != 10 { lines += 1 }
-                case 0xc2 where bytes[i + 1] == 0x85: lines += 1
-                case 0xe2 where bytes[i + 1] == 0x80 && (bytes[i + 2] == 0xa8 || bytes[i + 2] == 0xa9): lines += 1
-                default: break
-                }
+            while offset < bytes.count {
+                let width = ReviewRegion.breakWidth(bytes, at: offset)
+                if width > 0 { lines += 1 }
+                offset += max(1, width)
             }
             return lines
         } ?? text.lazy.filter(\.isNewline).count

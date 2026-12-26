@@ -207,14 +207,8 @@ extension ReviewFields {
             var rows = [Substring]()
             var start = text.startIndex, i = 0
             while i < bytes.count, rows.count < limit {
-                let width: Int
-                switch bytes[i] {
-                case 10...12: width = 1
-                case 13: width = i + 1 < bytes.count && bytes[i + 1] == 10 ? 2 : 1
-                case 0xc2 where bytes[i + 1] == 0x85: width = 2
-                case 0xe2 where bytes[i + 1] == 0x80 && (0xa8...0xa9).contains(bytes[i + 2]): width = 3
-                default: i += 1; continue
-                }
+                let width = ReviewRegion.breakWidth(bytes, at: i)
+                guard width > 0 else { i += 1; continue }
                 let end = text.utf8.index(text.startIndex, offsetBy: i)
                 rows.append(text[start..<end])
                 start = text.utf8.index(end, offsetBy: width)
@@ -223,6 +217,13 @@ extension ReviewFields {
             rows.append(text[start...])
             return rows
         } ?? text.split(maxSplits: limit, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    }
+
+    static func containsTaskRun(_ a: Substring, _ b: Substring) throws -> Bool {
+        guard max(a.utf8.count, b.utf8.count) <= scheduleLimit,
+              max(a.base.utf8.count, b.base.utf8.count) <= taskByteLimit,
+              mayHaveTaskLabels(a, clipped: true) else { return false }
+        return try !taskRuns(a.base, b.base, window: (a, b)).isEmpty
     }
 
     // Verify whole runs, including unchanged rows. A task with two possible

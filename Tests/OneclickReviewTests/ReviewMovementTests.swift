@@ -117,6 +117,65 @@ import Testing
     }
 }
 
+@Test func clippedClockTasksKeepTheirSharedWordAndTime() async throws {
+    let pad = String(repeating: "x", count: 2_281)
+    for gap in ["\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        for (head, tail) in [("", gap + pad), (pad + gap, ""), (pad + gap, gap + pad)] {
+            for indent in ["", "  "] {
+                func draft(_ a: String, _ b: String) -> String {
+                    head + indent + "09:15 " + a + gap + indent + "13:30 " + b + tail
+                }
+                let result = try await DraftReview.compare(draft("读", "细读"), draft("细读", "读"))
+                let review = try #require(result)
+                try #require(review.edits.map(\.original) == ["", "细"])
+                #expect(review.edits.map(\.proposed) == ["细", ""])
+                #expect(review.edits.allSatisfy { $0.details.isEmpty })
+                #expect(review.taskMoves.map(\.proposedID) == [1, 0])
+                #expect(review.preview(rejecting: [0]).text == draft("读", "读"))
+                #expect(review.preview(rejecting: [1]).text == draft("细读", "细读"))
+            }
+        }
+    }
+}
+
+@Test func clippedReadingsNeedAnExactScheduleBeforeReportingMoves() async throws {
+    let suffix = "\u{2028}" + String(repeating: "x", count: 2_281)
+    for (first, second, a, b) in [
+        ("09:15", "13:99", "读", "细读"), ("09:15", "09:15", "读", "细读"),
+        ("09:15", "12", "读", "细读"), ("10", "12", "毫升", "升")
+    ] {
+        func draft(_ x: String, _ y: String) -> String {
+            first + " " + x + "\u{2028}" + second + " " + y + suffix
+        }
+        let result = try await DraftReview.compare(draft(a, b), draft(b, a))
+        let review = try #require(result)
+        try #require(review.edits.map(\.line) == [1, 2])
+        #expect(review.taskMoves.isEmpty)
+        #expect(review.preview(rejecting: [0]).text == draft(a, a))
+        #expect(review.preview(rejecting: [1]).text == draft(b, b))
+    }
+}
+
+@Test func shortClockRotationsKeepAdjacentReadingsIndependent() async throws {
+    let original = ["09:15 读", "13:30 细读"]
+    let proposal = ["09:15 细读", "13:30 读"]
+    let bare = try await DraftReview.compare(original.joined(separator: "\n"), proposal.joined(separator: "\n"))
+    let rotation = try #require(bare)
+    #expect(rotation.taskMoves.map(\.proposedID) == [1, 0])
+    #expect(rotation.edits.allSatisfy { $0.details.isEmpty })
+
+    let old = original + ["100 毫升", "12 升"]
+    let new = proposal + ["150 公升", "13 加仑"]
+    let value = try await DraftReview.compare(old.joined(separator: "\n"), new.joined(separator: "\n"))
+    let review = try #require(value)
+    try #require(review.edits.map(\.line) == [1, 2, 3, 4])
+    for mask in 0..<16 {
+        let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
+        let lines = old.indices.map { keep.contains($0) ? old[$0] : new[$0] }
+        #expect(review.preview(rejecting: keep).text == lines.joined(separator: "\n"))
+    }
+}
+
 @Test func movesUseCompleteTasksAndStayInsideEachList() async throws {
     let x = "1. Call Alex\n2. Call Lee", y = "1. Call Lee\n2. Call Alex"
     let value = try await DraftReview.compare("Today\n\(x)\n\n\(y)", "Tomorrow\n\(y)\n\n\(x)")

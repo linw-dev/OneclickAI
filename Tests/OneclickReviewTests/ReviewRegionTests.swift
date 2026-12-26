@@ -25,6 +25,42 @@ private func compare(_ original: String, _ proposal: String) async throws -> Dra
     }
 }
 
+@Test func unicodeLineBreaksLeaveBothNumberedTasksSelectableAfterLongNotes() async throws {
+    for gap in ["\u{85}", "\u{2028}", "\u{2029}"] {
+        let head = String(repeating: "xx" + gap, count: 508)
+        let tail = gap + String(repeating: "z", count: 3_250)
+        let first = "Book the blue room", second = "Call the blue team"
+        func list(_ x: String, _ y: String) -> String {
+            head + "１．" + x + gap + "２．" + y + tail
+        }
+        let review = try await compare(list(first, second), list(second, first))
+        try #require(review.edits.map(\.line) == [509, 510])
+        #expect(review.edits.allSatisfy { $0.details.isEmpty })
+        #expect(review.taskMoves.map(\.proposedID) == [1, 0])
+        #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(list(first, first).utf8))
+        #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual(list(second, second).utf8))
+    }
+}
+
+@Test func unicodeBreaksKeepWholeValuesAndWhitespaceBetweenUnspacedLines() async throws {
+    let fields: [(String, String, ReviewDetails)] = [
+        ("15:00", "16:00", .number), ("12\u{202f}340.50", "12\u{202f}540.50", .number),
+        ("https://a.invalid/unit", "https://b.invalid/unit", .link), ("  \t   ", "  \t ", [])
+    ]
+    for gap in ["\u{85}", "\u{2028}", "\u{2029}"] {
+        let head = String(repeating: "📎" + gap, count: 211)
+        let tail = gap + String(repeating: "z", count: 1_200)
+        for (x, y, cue) in fields {
+            let review = try await compare(head + x + tail, head + y + tail)
+            try #require(review.edits.map(\.line) == [212])
+            #expect(review.edits[0].original.utf8.elementsEqual(x.utf8))
+            #expect(review.edits[0].proposed.utf8.elementsEqual(y.utf8))
+            #expect(review.edits[0].details == cue)
+            #expect(review.preview().ranges == [NSRange(location: head.utf16.count, length: y.utf16.count)])
+        }
+    }
+}
+
 @Test func preferEarlierMatchesWhenOneRepeatedWordFitsTheSharedSuffix() async throws {
     let echo = String(repeating: "echo ", count: 180)
     let review = try await compare("start " + echo, "start  echo " + echo)

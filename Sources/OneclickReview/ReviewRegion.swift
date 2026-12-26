@@ -7,12 +7,14 @@ import Glibc
 /// whitespace runs inside the comparison so indentation and line endings
 /// retain their exact ranges. Ambiguous boundaries fall back to full text.
 enum ReviewRegion {
+    private typealias Edges = (head: Int, tail: Int)
+
     /// nil means the two drafts match, including their Unicode spelling.
-    static func changed(_ original: String, _ revision: String) -> (Substring, Substring)? {
+    static func changed(_ original: String, _ revision: String) throws -> (Substring, Substring)? {
         var a = original, b = revision
         let edges = a.withUTF8 { left in b.withUTF8 { right in sharedEdges(left, right) } }
         guard let edges else { return nil }
-        func region(_ text: String) -> Substring? {
+        func region(_ text: String, _ edges: Edges) -> Substring? {
             var start = text.startIndex, end = text.endIndex
             if edges.head > 0 {
                 let offset = text.utf8.index(start, offsetBy: edges.head)
@@ -26,10 +28,26 @@ enum ReviewRegion {
             }
             return text[start..<end]
         }
-        guard let before = region(original), let after = region(revision) else {
+        // A block of short tasks and adjacent measurements can look like
+        // one table when its surroundings disappear. Only take a closer
+        // cut through Unicode line breaks for one line or verified tasks.
+        if let lines = edges.lines, let before = region(original, lines), let after = region(revision, lines) {
+            if singleLine(before) && singleLine(after) { return (before, after) }
+            if try ReviewFields.containsTaskRun(before, after) { return (before, after) }
+        }
+        guard let before = region(original, edges.base), let after = region(revision, edges.base) else {
             return (original[...], revision[...])
         }
         return (before, after)
+    }
+
+    private static func singleLine(_ part: Substring) -> Bool {
+        var body = part
+        if body.first?.isNewline == true { body.removeFirst() }
+        if body.last?.isNewline == true { body.removeLast() }
+        return body.utf8.withContiguousStorageIfAvailable { bytes in
+            !bytes.indices.contains { breakWidth(bytes, at: $0) > 0 }
+        } ?? !body.contains(where: \.isNewline)
     }
 
     /// Check each spelling separately. A byte can be part of a larger
@@ -49,6 +67,18 @@ enum ReviewRegion {
         return ideograph(text[text.index(before: index)]) && ideograph(text[index])
     }
 
+    // Count and split using the same UTF-8 spelling. A CRLF occupies
+    // two bytes but is one newline. The input is a complete String view.
+    static func breakWidth(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Int {
+        switch bytes[i] {
+        case 10...12: return 1
+        case 13: return i + 1 < bytes.count && bytes[i + 1] == 10 ? 2 : 1
+        case 0xc2 where bytes[i + 1] == 0x85: return 2
+        case 0xe2 where bytes[i + 1] == 0x80 && (0xa8...0xa9).contains(bytes[i + 2]): return 3
+        default: return 0
+        }
+    }
+
     private static func adjacent(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Bool {
         // E4...E9 starts a three-byte scalar in U+4000...U+9FFF.
         (0xe4...0xe9).contains(bytes[i - 3]) && (0xe4...0xe9).contains(bytes[i])
@@ -56,14 +86,15 @@ enum ReviewRegion {
 
     private static func sharedEdges(
         _ left: UnsafeBufferPointer<UInt8>, _ right: UnsafeBufferPointer<UInt8>
-    ) -> (head: Int, tail: Int)? {
+    ) -> (base: Edges, lines: Edges?)? {
+        let full: (base: Edges, lines: Edges?) = ((head: 0, tail: 0), nil)
         guard let p = left.baseAddress, let q = right.baseAddress else {
-            return left.isEmpty && right.isEmpty ? nil : (0, 0)
+            return left.isEmpty && right.isEmpty ? nil : full
         }
         let count = min(left.count, right.count)
         if left.count == right.count, p == q || memcmp(p, q, count) == 0 { return nil }
         let block = 512
-        guard count >= block else { return (0, 0) }
+        guard count >= block else { return full }
 
         // Compare disjoint blocks, then finish the two partial blocks.
         var head = 0, tail = 0
@@ -94,7 +125,29 @@ enum ReviewRegion {
             if start == nil { start = prefix.dropFirst(3).dropLast(2).last(where: { adjacent(left, at: $0) }) }
             if end == nil { end = suffix.dropFirst(3).dropLast(2).first(where: { adjacent(left, at: $0) }) }
         }
-        return (start ?? 0, end.map { left.count - $0 } ?? 0)
+        // Unspaced lines can use NEL, LS or PS instead of LF. Only cut
+        // at complete shared separators. The String boundary check above
+        // still rejects a cut inside a larger whitespace run.
+        func offsets() -> Edges { (start ?? 0, end.map { left.count - $0 } ?? 0) }
+        let base = offsets()
+        if start == nil {
+            start = prefix.last { i in
+                guard i > 0, left[i] >= 128 else { return false }
+                let width = breakWidth(left, at: i)
+                return width > 0 && i + width <= head
+            }
+        }
+        if end == nil {
+            for i in suffix where left[i] >= 128 {
+                let width = breakWidth(left, at: i)
+                if width > 0, i + width < left.count {
+                    end = i + width
+                    break
+                }
+            }
+        }
+        let lines = offsets()
+        return (base, lines == base ? nil : lines)
     }
 
     /// Look for a handful of widely separated edits. Only tokenize a small

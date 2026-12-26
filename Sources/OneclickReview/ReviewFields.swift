@@ -71,8 +71,9 @@ enum ReviewFields {
         coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair]
     ) throws -> [Pair] {
         var paired = false
+        var readings: [Pair]?
         var cuts = try fieldBoundaries(a, b, before, after, coarse: coarse,
-                                       matches: &matches, moved: &moved, paired: &paired)
+                                       matches: &matches, moved: &moved, paired: &paired, readings: &readings)
         // A common prefix and suffix can leave just a clock and two
         // words from two changed slots. Require a shared complete HH:mm
         // before asking the full task verifier to reconsider that move.
@@ -90,12 +91,21 @@ enum ReviewFields {
         if !coarse, !paired, !matches.isEmpty, min(before.count, after.count) >= 4 || clippedClock() {
             try taskAnchors(a, b, before, after, matches: &matches, cuts: &cuts, moved: &moved)
         }
+        // Every reading separator must belong to the next task header.
+        // A partial match would lose decisions on adjacent measurements.
+        if let readings, !readings.indices.allSatisfy({ i in
+            i + 1 < cuts.count && cuts[i + 1].0.contains(readings[i].0.lowerBound)
+                && cuts[i + 1].1.contains(readings[i].1.lowerBound)
+        }) {
+            matches.removeAll()
+            return readings
+        }
         return cuts
     }
 
     private static func fieldBoundaries(
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
-        coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair], paired: inout Bool
+        coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair], paired: inout Bool, readings: inout [Pair]?
     ) throws -> [Pair] {
         let limit = min(before.count, after.count)
         if !coarse, limit > 1, max(before.count, after.count) <= sizeTokenLimit,
@@ -148,6 +158,17 @@ enum ReviewFields {
         }
         if !coarse, let cuts = repeatedReadings(a, b, before, after, matches: &matches, moved: &moved) { return cuts }
         if let rows = try readingRows(a, b, before, after, coarse: coarse) {
+            // A short task after HH:mm can look like a unit of measure.
+            // Keep the readings as a fallback until the full task check.
+            if moved.isEmpty, let first = before.first, first.id == after.first?.id,
+               a[first.range].utf8.count == 5, a[first.range].contains(":"),
+               rows.allSatisfy({ gap, _ in
+                   let text = a[gap]
+                   return text.first?.isNewline == true && !text.dropFirst().contains(where: \.isNewline)
+               }) {
+                readings = rows
+                return []
+            }
             matches.removeAll()
             return rows
         }
