@@ -1,25 +1,32 @@
 # Release checklist · 发布前检查
 
-v1.4.0 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.5.0 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
 - [ ] Match `VERSION`, the CLI version, `CFBundleVersion`, both READMEs, changelog and the intended tag. Review the MIT license, [third-party notices](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
-- [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
+- [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
 - [ ] Commit the final files locally. In a trusted checkout, `make verify-source` **rebuilds the ZIP and checksum** and compares the new archive with **HEAD**. To check an existing pair in `Build` without overwriting it, use `python3 Scripts/verify_source.py`. Inspect untracked files separately.
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.3.1 --check
+git diff v1.4.0 --check
 make verify integration check-replays check-package verify-source
 ./script/build_and_run.sh --verify
 make universal device-check
 make benchmark-text benchmark-stream benchmark
-python3 Scripts/benchmark_workbench.py --baseline v1.3.1 --extended --rounds 5 > Build/measurements.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.4.0 --extended --rounds 5 > Build/measurements.csv
 python3 Scripts/benchmark_workbench.py --summary Build/measurements.csv
+old="$(mktemp -d)"
+git archive v1.4.0 | tar -x -C "$old"
+make -C "$old" cli
+python3 Scripts/benchmark_workbench.py --cli "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/pipes.csv
+python3 Scripts/benchmark_workbench.py --summary Build/pipes.csv
+python3 Scripts/benchmark_workbench.py --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/files.csv
+python3 Scripts/benchmark_workbench.py --summary Build/files.csv
 make benchmark-draft > Build/draft.csv
 python3 Scripts/benchmark_draft.py --summary Build/draft.csv
 make benchmark-preview > Build/preview.csv
@@ -36,27 +43,31 @@ For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and
 Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
 
 - [ ] In an isolated preview, select **Compare** with ⌘2 and load the sample. Open review with ⇧⌘D. Keep the original time, undo and redo. Both languages should show the new wording with **15:00**. Inspect a long edit with ⌘I. With text already in Tools, check for **Replace workbench input**, press ⌥⌘↩ and restore the prior input with ⌥⌘Z. Revisit both drafts.
-- [ ] Use **Edit final text** (⇧⌘E) to add a sentence. Switch the reference, undo and redo the sentence, and copy. Request a return to review, cancel once, then discard the sentence. Check that your time choice and selection survive. In an isolated test, verify a queued export is ignored while a discard or copy warning is pending.
+- [ ] Use **Edit final text** (⇧⌘E) to add a sentence, select part of it and switch the reference. Press Esc and copy the checked preview. Resume with ⇧⌘E and verify the text, selection, undo and redo. Copy the edited text. Both copies should match the visible view.
+- [ ] Return with Esc, change a checkbox, then try to resume. Cancel once, restore the earlier choices and resume, then repeat and discard. Verify confirmation before closing a changed draft or using the preview in its place. In an isolated test, verify that old commands cannot act on a new review or export during a warning.
 - [ ] Run `Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt`. Expect six edits and four flags. Add `--keep-flagged` immediately after `review` to restore 15:00 and 20°C twice. Both files should be unchanged.
+- [ ] Follow the [private HTML walkthrough](CLI.md#offline-review--离线审阅) in a new directory. Verify both languages, undo and redo, the original and revision tabs, the confirmation before downloading from a reference view and the UTF-8 bytes of `oneclick-final.txt`. Check that the page itself makes no requests, reloading resets choices and a second export to the same path fails with code 74. Keep all private files out of the release.
 - [ ] Change "Send" to "Share" and "20°C" to "68°F" in the same note. Keep just the flagged edit. Check for "Share" and "20°C", then undo, redo and reject all. Repeat with "20°F" as the proposal. The number and unit must stay together. Check that the copy confirmation clears on a new decision.
-- [ ] In a short schedule, rotate three plain tasks under **08:20**, **09:40** and **11:15**. Toggle each change. Verify all three time labels remain in place. Check that the chosen tasks appear on their intended lines.
+- [ ] Use the [three-task example](CLI.md#check-moved-tasks--核对调序任务). Uncheck 09:00. Lights should appear twice and Seating should be missing. Try ⌥⌘J, ⌥⌘L and ⌥⌘B. Verify that navigation preserves all choices. Restore the first checkbox. The warnings should clear and all three time labels should stay in place.
 - [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.
 - [ ] Format `{"items":[1,2,]}`, select and remove the extra comma, then undo. Select the second of two identical JSON values, adopt the formatted result, and undo the adoption. Verify the same occurrence is selected in both views. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
+- [ ] Check complete dimensions next to a separate time or price. Compare `2 × 3 ft` with `2 × 3 in`, then keep the flagged original. Test a long JSON value with changes near the middle and the end, with and without a selection. Check mixed right-to-left text and scroll back to verify the result.
 - [ ] With fixtures, stop a provider midstream. Check that unfinished workbench output cannot replace the input. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied, compared and applied. Check that new destinations cannot receive a request from an old selection.
 - [ ] Confirm the panel distinguishes an edit that was never sent from one that was sent but unconfirmed. Switch answers and back before a queued action starts. Check that the old action stays cancelled.
 - [ ] In a floating result with a simulated copy failure, check that **Copy** stays in place when the retry message clears. Check both languages with and without an adjacent action.
 - [ ] With fictional history, change the search while results are pending. Check that the details and Delete command apply only to a current match.
 
-分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、日程调序时的行首时间、复制反馈时的按钮位置、JSON 修复、输入法和窄窗口。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
+分别试用英文和简体中文示例。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、调序时的缺失和重复提醒、微调后返回再继续、复制的内容和按钮位置、JSON 修复、输入法和窄窗口。用虚构文件核对离线 HTML 的文件权限、下载内容和重复导出保护。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
 
 ## Try the browser demo · 网页演示
 
-- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. The demo should make no further requests while reviewing samples.
-- [ ] Open **Edit final text**. At phone width and with a larger default font, check for both actions, full text and a visible focus indicator. Switch the reference, add the sample line, undo it and redo it. Return with Esc or the button and verify focus, choices and review history. With native dialogs unavailable the review itself should still work.
+- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. Check all 60 combinations of choices across five examples in each of two languages. The demo should make no further requests while reviewing samples.
+- [ ] Open **Edit final text**. At phone width and with a larger default font, check for both actions, full text and a visible focus indicator. Switch the reference, add the sample line, undo it and redo it. Return with Esc or the button and verify focus, choices and review history. Resume the saved edit. Return again, change a checkbox and try **Restore choices** and **Discard edit** separately. With native dialogs unavailable the review itself should still work.
+- [ ] Open `#en/tasks` and `#zh/tasks`. Uncheck the first row. Follow both task warnings to their other rows, check that focus moves without toggling any choice, then reset.
 - [ ] Open `#en/units` and `#zh/units` directly. Verify that changing languages preserves independent choices. An example link must contain only the language and sample name.
 - [ ] Publish only `index.html`, `.nojekyll` and `social-preview.png` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
 
-检查八组中英文示例和所有选择。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开温度示例，切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
+检查十组中英文示例的 60 种勾选组合。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，定位缺失或重复的任务。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
 
 ## Test the source archive · 源码复核
 
@@ -81,9 +92,9 @@ cmp "Build/$name" "$scratch/OneclickAI/Build/$name"
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.4.0 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.4.0-source.zip*'
-python3 Scripts/verify_source.py --ref v1.4.0 "$downloads/OneclickAI-1.4.0-source.zip"
+gh release download v1.5.0 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.5.0-source.zip*'
+python3 Scripts/verify_source.py --ref v1.5.0 "$downloads/OneclickAI-1.5.0-source.zip"
 ```
 
 - [ ] Compare the release asset digest and size with the local build. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
