@@ -499,8 +499,8 @@ extension ReviewDetails {
 
     private static func capacityName(_ name: Substring) -> Capacity? {
         switch name {
-        case "ml", "mL", "毫升": return .millilitres
-        case "l", "L", "升", "公升": return .litres
+        case "ml", "mL", "毫升", "milliliter", "milliliters", "millilitre", "millilitres": return .millilitres
+        case "l", "L", "ℓ", "升", "公升", "liter", "liters", "litre", "litres": return .litres
         case "gal", "gallon", "gallons", "加仑", "加侖": return .gallons
         default: return nil
         }

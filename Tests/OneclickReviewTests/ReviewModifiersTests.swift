@@ -205,6 +205,25 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     try await checkLabel("4 gal", "4 L", lead: "Use ", tail: " of water.")
 }
 
+@Test func spelledOutVolumesNeedACompleteChangeOfScale() async throws {
+    for (a, b) in [
+        ("12 liters", "12 gallons"), ("1 litre", "1 gallon"), ("0.5 litres", "0.5 millilitres"),
+        ("12 milliliters", "12 L"), ("1 milliliter", "1 liter"), ("１.５ ℓ", "１.５ 加仑"),
+        ("1 millilitre", "1 gal")
+    ] {
+        try await checkLabel(a, b, lead: "Please reserve ", tail: " of water.")
+    }
+    for (a, b) in [
+        ("litres", "liters"), ("milliliter", "millilitre"), ("litre", "L"), ("ℓ", "l"),
+        ("litres.md", "gallons.md"), ("liters_old", "gallons_old"), ("literature", "gallons"),
+        ("litres/hour", "gallons/hour"), ("milliliters per day", "liters per day")
+    ] {
+        let value = try await DraftReview.compare("12 " + a, "12 " + b)
+        let review = try #require(value)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(a) → \(b)")
+    }
+}
+
 @Test func ambiguousVolumeLabelsNeedACompleteChangeOfScale() async throws {
     for (a, b) in [
         ("升职", "加仑"), ("上升", "加侖"), ("毫升字样", "加仑字样"), ("公升字样", "加仑"),
