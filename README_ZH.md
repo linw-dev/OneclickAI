@@ -232,7 +232,7 @@ Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` �
 
 ## 构建与贡献
 
-在 macOS 或 Linux 上检查两个库、命令行、源码包和离线示例。
+检查两个库、命令行、源码包和离线示例需要 Swift 6、Make、Python 3 和 Git。可使用 Linux，或装有 Swift Testing 的 macOS 14 及以上版本。
 
 ```sh
 make test check-cli check-package check-replays

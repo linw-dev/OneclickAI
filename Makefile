@@ -24,7 +24,7 @@ cli:
 	$(stage_cli)
 
 check-cli: cli
-	python3 Scripts/check_cli.py "$(CLI)"
+	python3 -X utf8 Scripts/check_cli.py "$(CLI)"
 
 demo:
 	python3 -B Demo/build.py
@@ -105,7 +105,7 @@ benchmark:
 	ONECLICK_BENCHMARK=1 swift test --disable-xctest -c release --no-parallel --filter benchmark
 
 verify: test build test-release
-	python3 Scripts/check_cli.py "$(CLI)"
+	python3 -X utf8 Scripts/check_cli.py "$(CLI)"
 	bash Scripts/verify_bundle.sh $(APP_BUNDLE)
 
 # If both checks were requested, validate the staged pair before either

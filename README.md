@@ -232,7 +232,7 @@ We timed synthetic inputs on one Apple M6 Mac. The first three rows include the 
 
 ## Build and contribute
 
-On macOS or Linux, check the libraries, CLI, source package and offline examples.
+To test the libraries, CLI, source package and offline examples, use Swift 6, Make, Python 3 and Git. Use Linux or a Mac with macOS 14+ and Swift Testing.
 
 ```sh
 make test check-cli check-package check-replays
