@@ -38,7 +38,7 @@ git switch --detach v1.5.0
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256). Unpack the ZIP and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
@@ -116,7 +116,7 @@ Run `./script/build_and_run.sh --preview` for a separate app identity and prefer
 
 ### Terminal and Swift
 
-You'll need Swift 6 and Make on macOS or Linux. Download the [v1.5.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) if you don't have a checkout. Unzip it and open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
+You'll need Swift 6 and Make on macOS or Linux. Download the [v1.5.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
 
 ```sh
 make cli
