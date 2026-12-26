@@ -246,6 +246,75 @@ func renderOfflineExample() async throws {
     )
     guard inline as? Bool == true else { throw RenderError.example }
     print("Verified inline highlights across the long text boundary and undo")
+
+    // Check the decision at the original pointer location after the task
+    // warnings appear and disappear. A repeated click must not edit its neighbor.
+    window.setContentSize(NSSize(width: 390, height: 844))
+    page.configuration.preferences.minimumFontSize = 24
+    try "09:00 Lights\n10:00 Sound\n11:00 Seating".write(to: left, atomically: true, encoding: .utf8)
+    try "09:00 Seating\n10:00 Lights\n11:00 Sound".write(to: right, atomically: true, encoding: .utf8)
+    try await load("schedule.html", left.path, right.path)
+    let repeatDecision = """
+    (() => {
+      const boxes = [...document.querySelectorAll('#list input')];
+      if (boxes.length !== 3) return false;
+      const box = boxes[1], row = box.closest('li');
+      for (const zh of [false, true]) {
+        if (document.documentElement.lang.startsWith('zh') !== zh) document.getElementById('language').click();
+        boxes[0].focus();
+        for (const key of ['Home', 'ArrowDown']) {
+          document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        }
+        const b = box.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+        for (let i = 0; i < 4; i++) {
+          const hit = document.elementFromPoint(x, y);
+          if (document.activeElement !== box || (hit !== box && hit?.closest('label')?.control !== box)) return false;
+          box.click();
+          if (box.checked !== Boolean(i % 2) || !boxes[0].checked || !boxes[2].checked) return false;
+          const paired = row.querySelector('.related');
+          if (!paired || paired.hidden === box.checked || row.querySelector('.conflict').hidden !== box.checked ||
+              paired.textContent !== (zh ? '关联第 3 行' : 'Paired with Line 3')) return false;
+        }
+      }
+      return true;
+    })()
+    """
+    guard try await page.evaluateJavaScript(repeatDecision) as? Bool == true else { throw RenderError.example }
+    print("Verified repeated decisions and related lines as task warnings appear and clear")
+
+    // A long grouped review must leave room for both scroll regions when
+    // enlarged controls wrap. Use the browser's font preference, not page zoom.
+    window.setContentSize(NSSize(width: 320, height: 568))
+    page.configuration.preferences.minimumFontSize = 20
+    try String(repeating: "20°C\n", count: 257).write(to: left, atomically: true, encoding: .utf8)
+    try String(repeating: "68°F\n", count: 257).write(to: right, atomically: true, encoding: .utf8)
+    try await load("groups.html", left.path, right.path)
+    let compact = """
+    (() => {
+      const list = document.getElementById('list');
+      const paper = document.getElementById('paper');
+      const boxes = list.querySelectorAll('input');
+      if (innerWidth !== 320 || innerHeight !== 568 || parseFloat(getComputedStyle(list).fontSize) < 20)
+        return 'viewport or font';
+      if (document.getElementById('grouped').hidden || boxes.length < 2) return 'grouping';
+      for (const zh of [false, true]) {
+        if (document.documentElement.lang.startsWith('zh') !== zh) document.getElementById('language').click();
+        if (document.documentElement.scrollWidth > innerWidth || paper.clientHeight < 40 ||
+            list.clientHeight < 60 || list.scrollHeight <= list.clientHeight) return 'scroll regions';
+        boxes[0].focus();
+        for (const [key, index] of [['End', boxes.length - 1], ['Home', 0]]) {
+          document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+          const box = boxes[index], rect = box.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          if (document.activeElement !== box || hit !== box) return key;
+        }
+      }
+      return 'ok';
+    })()
+    """
+    let layout = try await page.evaluateJavaScript(compact) as? String
+    print("Compact bilingual review with enlarged text: \(layout ?? "unknown")")
+    guard layout == "ok" else { throw RenderError.example }
 }
 
 let app = NSApplication.shared

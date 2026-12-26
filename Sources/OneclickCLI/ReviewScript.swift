@@ -21,6 +21,7 @@ extension ReviewPage {
             number: "Number", link: "Link", locate: "Locate in preview",
             same: "The two drafts are identical.",
             grouped: "Some changes are grouped. Check the full text before saving.",
+            clear: "No task warnings", related: n => "Paired with Line " + n,
             duplicate: "Task repeated", missing: "Task missing", next: "Next task",
             conflicts: n => n === 1 ? "Check 1 moved task" : "Check " + n + " moved tasks",
             caution: "Some tasks appear twice or are missing. Check the final text.",
@@ -42,6 +43,7 @@ extension ReviewPage {
             proposal: "采用修订", kept: "保留原文", use: "采用修订",
             number: "数字", link: "链接", locate: "在预览中定位",
             same: "两份草稿完全相同。", grouped: "部分改动已合并，保存前请核对全文。",
+            clear: "暂无调序提醒", related: n => "关联第 " + n + " 行",
             duplicate: "任务重复", missing: "任务缺失", next: "下一项",
             conflicts: n => "请核对 " + n + " 项调序任务",
             caution: "有任务重复或缺失，请核对定稿。", reference: "当前显示的是参考稿。",
@@ -210,6 +212,23 @@ extension ReviewPage {
             byId("flagged").disabled = byId("keep").disabled = !flagged;
             document.querySelector(".key").hidden = !total;
 
+            // Keep the first decision in place when the warning row appears.
+            if (moves.length) {
+              const note = document.createElement("p");
+              note.id = "moveNote";
+              note.dataset.label = "clear";
+              note.setAttribute("aria-hidden", "true");
+              byId("warning").before(note);
+              // Show the other position even while both edits agree. Sharing
+              // a row with the warning reduces movement during repeat clicks.
+              for (const [a] of moves) {
+                const related = document.createElement("span");
+                related.className = "related";
+                changes[a].related = related;
+                changes[a].conflict.before(related);
+              }
+            }
+
             function localize() {
               const zh = t === chinese;
               document.documentElement.lang = zh ? "zh-Hans" : "en";
@@ -244,6 +263,9 @@ extension ReviewPage {
                 locate.setAttribute("aria-label", [t.locate, ...words].join(", "));
                 locate.title = [t.locate, ...flags.map(key => t[key])].join(" · ");
                 row.querySelector(".sr").textContent = [t.use, ...words].join(", ");
+              }
+              for (const [a, b] of moves) {
+                changes[a].related.textContent = t.related(changes[b].line);
               }
               draw();
             }
@@ -297,6 +319,7 @@ extension ReviewPage {
                   // Next task and arrow keys focus the checkbox. A directly
                   // referenced warning can still be read after it is hidden.
                   link.hidden = resolved;
+                  changes[a].related.hidden = !resolved;
                   if (resolved) checkbox.removeAttribute("aria-describedby");
                   else {
                     link.id = "task-conflict-" + a;
@@ -309,6 +332,7 @@ extension ReviewPage {
                 if (link.textContent !== message) link.textContent = message;
               }
               byId("warning").hidden = conflicts.length === 0;
+              if (moves.length) byId("moveNote").hidden = conflicts.length > 0;
               byId("count").textContent = t.conflicts(conflicts.length);
               byId("status").textContent = [t[view], count, conflicts.length ? t.conflicts(conflicts.length) : ""]
                 .filter(Boolean).join(" · ");
@@ -327,29 +351,52 @@ extension ReviewPage {
             }
             // Moving between edits changes only two rows. Keep the preview and its
             // live status intact so arrow keys never re-announce every decision.
-            function reveal(id) {
+            function reveal(id, focus = false, before = null) {
               if (filtered && !changes[id].flags.length) filter(false);
               if (id !== current) {
                 indicate(changes[current], false);
                 current = id;
                 indicate(changes[current], true);
               }
-              const { row, mark } = changes[id];
+              const { row, mark, checkbox } = changes[id];
               showItem(row, list);
               showItem(mark, paper);
+              if (focus) checkbox.focus();
+              // A new warning can move the decision off screen. Some browsers
+              // update the focused element without moving the outer viewport.
+              if (checkbox === document.activeElement) {
+                let box = checkbox.getBoundingClientRect();
+                // Keep a repeated click on the same decision as a warning appears or disappears.
+                if (before && before.top >= 0 && before.bottom <= innerHeight) {
+                  const top = Math.max(6, Math.min(before.top, innerHeight - box.height - 6));
+                  const delta = Math.round(box.top) - Math.round(top);
+                  if (delta && moves.length && list.scrollHeight > list.clientHeight) {
+                    // Use available room inside the list without hiding any part of this row.
+                    const start = list.getBoundingClientRect().top + list.clientTop;
+                    const bounds = row.getBoundingClientRect();
+                    const up = Math.max(0, Math.floor(bounds.top - start));
+                    const down = Math.max(0, Math.floor(start + list.clientHeight - bounds.bottom));
+                    list.scrollTop += Math.max(-down, Math.min(up, delta));
+                    box = checkbox.getBoundingClientRect();
+                  }
+                  window.scrollBy(0, Math.round(box.top) - Math.round(top));
+                } else if (box.top < 0 || box.bottom > innerHeight) {
+                  window.scrollBy(0, box.top < 0 ? box.top - 6 : box.bottom - innerHeight + 6);
+                }
+              }
             }
             function jump(id) {
-              reveal(id);
-              changes[id].checkbox.focus();
+              reveal(id, true);
             }
-            function apply(next, id) {
+            function apply(next, id, focus = false) {
               const nextHadFocus = document.activeElement === byId("next");
+              const checkbox = changes[id].checkbox;
+              const before = checkbox === document.activeElement ? checkbox.getBoundingClientRect() : null;
               accepted = next;
               view = "final";
               draw();
-              reveal(id);
               // Undo or Redo can remove the focused Next task button.
-              if (nextHadFocus && !conflicts.length) changes[id].checkbox.focus();
+              reveal(id, focus || (nextHadFocus && !conflicts.length), before);
             }
             function choose(next) {
               const changed = ({ id }) => next[id] !== accepted[id];
@@ -368,8 +415,7 @@ extension ReviewPage {
               const inList = list.contains(document.activeElement);
               const previous = source.pop();
               destination.push({ accepted, target: previous.target });
-              apply(previous.accepted, previous.target);
-              if (inList) changes[previous.target].checkbox.focus();
+              apply(previous.accepted, previous.target, inList);
             }
 
             function save() {

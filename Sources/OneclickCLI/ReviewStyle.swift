@@ -146,6 +146,15 @@ extension ReviewPage {
         .bulk button + button::before { height: 60%; }
         #warning, .conflict { color: var(--amber); font-size: .9rem; }
         #warning { padding-bottom: .5em; }
+        #moveNote, .related {
+          display: flex;
+          align-items: center;
+          min-height: max(2.25rem, 40px);
+          font-size: .9rem;
+          color: var(--dim);
+        }
+        #moveNote { margin-bottom: .5em; }
+        .related { grid-column: 2; overflow-wrap: anywhere; }
         #next, .conflict { font-weight: 600; text-decoration: underline; text-underline-offset: .18em; }
         #list, #paper { overflow: auto; }
         #list { list-style: none; border-top: 1px solid var(--rule); padding: 0; }
@@ -246,7 +255,8 @@ extension ReviewPage {
           #app { padding: .25rem .5rem .6rem; min-height: 34rem; }
           .wide, h1 span { display: none; }
           .compact { display: inline; }
-          header { margin: 0 .35rem; gap: .4rem; }
+          header { margin: 0 .35rem; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+          #language, #save { flex-shrink: 0; }
           h1 { font-size: 1.17rem; }
           #language { font-size: .9rem; min-width: 2.6rem; }
           .history { padding-left: .25rem; gap: 0; }
@@ -290,6 +300,11 @@ extension ReviewPage {
             padding: .42rem 0;
           }
         }
+        /* A reordered task also has a related line. Give the list a little
+           more room on portrait displays without changing ordinary reviews. */
+        @media (max-width: 55em) and (height > 42em) and (width > 19em) {
+          #decisions:has(.related) + #reader { height: 36%; }
+        }
         @media (max-width: 55em) and (max-height: 42em) {
           #reader { height: 41.25%; }
           .locate { min-height: 3.13rem; padding: .36rem 0; }
@@ -306,6 +321,15 @@ extension ReviewPage {
           .switch button { padding: .22em .4em; }
           .key { gap: .2em .9em; }
           .locate { grid-template-columns: minmax(0, 1fr) 1.15rem minmax(0, 1fr) 1.18rem; }
+        }
+        /* In the fixed-height layout, let larger controls grow the page.
+           The two scroll panes contribute a floor, independent of draft length. */
+        @media (width > 55em), (width > 19em) and (height > 32em) {
+          main, section { min-height: min-content; }
+          #list, #paper { contain: size; }
+          #list { flex: 1; min-height: 6rem; min-height: max(6rem, 4.25lh); }
+          #paper { min-height: 4rem; }
+          #reader { flex-shrink: 1; }
         }
         @media (max-width: 19em), (max-width: 55em) and (max-height: 32em) {
           #app { height: auto; min-height: 100vh; min-height: 100dvh; }

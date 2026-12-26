@@ -32,7 +32,7 @@ enum ReviewPage {
         <html lang="en" translate="no">
         <head>
           <meta charset="utf-8">
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-p7bvMlWiirCf8sKJU0LnL+/E3W8TSGBsfexVxxBFdUI='; script-src 'sha256-pVG2GShvqH8FwiboEyhOTVKpP5AhUzxNfQH9dEO3UX4='; base-uri 'none'; form-action 'none'">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-D9YsBifbP8Q4dI3/kBmZFYyoZot4iu8i7ZLFNOg0NGQ='; script-src 'sha256-/609avrD47j4QTTSwfjyCdc1AzdRVl+61SQBjilRrpk='; base-uri 'none'; form-action 'none'">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="referrer" content="no-referrer">
           <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
