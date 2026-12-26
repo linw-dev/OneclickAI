@@ -66,12 +66,13 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 ## Try the browser demo · 网页演示
 
 - [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. Check all 60 combinations of choices across five examples in each of two languages. The demo should make no further requests while reviewing samples.
+- [ ] Set the default font to 32 px and the viewport to 320 px wide. Switch from **Tasks** to **Link**, then back again. Check that all five tabs keep their positions even if the row wraps. Repeat with the arrow keys and check the underline in forced colors.
 - [ ] Open **Edit final text**. At phone width and with a larger default font, check for both actions, full text and a visible focus indicator. Switch the reference, add the sample line, undo it and redo it. Return with Esc or the button and verify focus, choices and review history. Resume the saved edit. Return again, change a checkbox and try **Restore choices** and **Discard edit** separately. With native dialogs unavailable the review itself should still work.
 - [ ] Open `#en/tasks` and `#zh/tasks`. Uncheck the first row. Follow both task warnings to their other rows, check that focus moves without toggling any choice, then reset.
 - [ ] Open `#en/units` and `#zh/units` directly. Verify that changing languages preserves independent choices. An example link must contain only the language and sample name.
 - [ ] Publish only `index.html`, `.nojekyll` and `social-preview.png` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
 
-检查十组中英文示例的 60 种勾选组合。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，定位缺失或重复的任务。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
+检查十组中英文示例的 60 种勾选组合。在 320 像素宽、默认字号 32 像素的窗口中切换调序和链接，确认英文标签不会跳行。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，定位缺失或重复的任务。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
 
 ## Test the source archive · 源码复核
 

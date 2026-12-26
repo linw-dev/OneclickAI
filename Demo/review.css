@@ -109,8 +109,10 @@ noscript a { display: inline; text-decoration: underline; color: var(--blue); }
   min-height: max(44px, 2.75rem);
   padding: 0 .35rem .09rem;
   font-size: 1.18rem;
+  /* Keep each target in place when changing tabs, even if the row wraps. */
+  font-weight: 480;
 }
-[role="tab"][aria-selected="true"] { color: var(--blue); font-weight: 690; }
+[role="tab"][aria-selected="true"] { color: var(--blue); }
 [role="tab"][aria-selected="true"]::after {
   content: "";
   position: absolute;
