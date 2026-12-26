@@ -287,6 +287,42 @@ func renderOfflineExample() async throws {
     guard try await page.evaluateJavaScript(repeatDecision) as? Bool == true else { throw RenderError.example }
     print("Verified repeated decisions and related lines as task warnings appear and clear")
 
+    // With the list scrolled, a second click can fall below the last checkbox.
+    // Keep the neighboring text and the space above the next row out of the label.
+    page.configuration.preferences.minimumFontSize = 0
+    try await load("targets.html", left.path, right.path)
+    let target = """
+    (() => {
+      const rows = [...document.querySelectorAll('#list li')];
+      const boxes = rows.map(row => row.querySelector('input'));
+      const at = (i, dy) => {
+        const rect = boxes[i].getBoundingClientRect();
+        return document.elementFromPoint(rect.left + rect.width / 2, dy);
+      };
+      for (const zh of [false, true]) {
+        if (document.documentElement.lang.startsWith('zh') !== zh) document.getElementById('language').click();
+        const note = rows[1].querySelector('.related');
+        note.scrollIntoView({ block: 'center' });
+        const divider = at(1, note.getBoundingClientRect().bottom - 8);
+        if (!rows[1].contains(divider) || divider.closest('label, button')) return 'divider';
+        for (const name of ['.related', '.conflict']) {
+          const line = rows[2].querySelector(name);
+          line.scrollIntoView({ block: 'center' });
+          const rect = line.getBoundingClientRect(), y = rect.top + rect.height / 2;
+          if (!line.contains(document.elementFromPoint(rect.left + rect.width / 2, y))) return 'text';
+          const label = at(2, y)?.closest('label');
+          if (label?.control !== boxes[2]) return 'repeat';
+          label.click();
+          if (!boxes[0].checked || !boxes[1].checked || boxes[2].checked !== (name === '.conflict')) return 'choice';
+        }
+      }
+      return 'ok';
+    })()
+    """
+    let ownership = try await page.evaluateJavaScript(target) as? String
+    print("Paired task click targets: \(ownership ?? "unknown")")
+    guard ownership == "ok" else { throw RenderError.example }
+
     // A long grouped review must leave room for both scroll regions when
     // enlarged controls wrap. Use the browser's font preference, not page zoom.
     window.setContentSize(NSSize(width: 320, height: 568))

@@ -305,6 +305,17 @@ extension ReviewPage {
         @media (max-width: 55em) and (height > 42em) and (width > 19em) {
           #decisions:has(.related) + #reader { height: 36%; }
         }
+        /* A repeat click can land beside the paired line after the list scrolls.
+           Leave room for touch correction near the text and the next choice. */
+        @media (19em < width <= 55em) and (height > 32em) {
+          li:has(.related) label::before {
+            content: "";
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: max(0px, 2.86rem - 20px);
+          }
+          li:has(.related):not(:last-child) label::before { bottom: 20px; }
+        }
         @media (max-width: 55em) and (max-height: 42em) {
           #reader { height: 41.25%; }
           .locate { min-height: 3.13rem; padding: .36rem 0; }
