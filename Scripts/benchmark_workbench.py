@@ -190,6 +190,16 @@ def cli_cases(label, regular_file):
             data = json.dumps(pair, ensure_ascii=False, separators=(",", ":")).encode()
             wanted = (verb + body + before + ".").encode()
             yield "review_" + name, ["review", "--keep-flagged"], data, wanted, 1
+        for ending, gap in (("lf", "\n"), ("crlf", "\r\n"), ("nel", "\x85"), ("ls", "\u2028"), ("ps", "\u2029")):
+            rows = [("break", ("draft" + gap) * 7000, (gap + "note") * 3000)]
+            if ending in ("lf", "ls"):
+                items = "".join(f"SKU-{i}{gap}" for i in range(1001, 8001))
+                bins = "".join(f"{gap}仓位{i}" for i in range(1001, 4001))
+                rows.append(("inventory", items, bins))
+            for kind, head, tail in rows:
+                pair = [head + stamp + tail for stamp in ("07:35", "06:00")]
+                data = json.dumps(pair, ensure_ascii=False, separators=(",", ":")).encode()
+                yield f"review_{kind}_{ending}", ["review", "--keep-flagged"], data, pair[0].encode(), 1
     if regular_file:
         # A single unique line at the input limit. No 64 MiB stdout pipe.
         yield "check_64mib", ["--check", "unique-lines"], b"x" * (64 * 1024 * 1024), b"", 0

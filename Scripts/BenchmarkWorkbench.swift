@@ -268,6 +268,22 @@ enum BenchmarkWorkbench {
             try await review("review_distant_" + name, note([0, 1]), note([]))
         }
 
+        // Move a single time in a list of short lines. LF and CRLF are
+        // controls for the same edit with Unicode-only line separators.
+        for (label, gap) in [("lf", "\n"), ("crlf", "\r\n"), ("nel", "\u{85}"),
+                             ("ls", "\u{2028}"), ("ps", "\u{2029}")] {
+            let head = String(repeating: "draft" + gap, count: 7_000)
+            let tail = String(repeating: gap + "note", count: 3_000)
+            try await review("review_break_" + label, head + "07:35" + tail, head + "06:00" + tail,
+                             measurePreview: true)
+            if label == "lf" || label == "ls" {
+                let items = (1_001...8_000).map { "SKU-\($0)" + gap }.joined()
+                let bins = (1_001...4_000).map { gap + "仓位\($0)" }.joined()
+                try await review("review_inventory_" + label, items + "07:35" + bins, items + "06:00" + bins,
+                                 measurePreview: true)
+            }
+        }
+
         let field = "\"" + String(repeating: "abcdefghijklmnop", count: 64) + "\""
         try await diagnostic("json_late", prefix: "[" + String(repeating: " \t\n" + field + ",", count: 1024) + "3",
                              token: ",", suffix: "\n]")
