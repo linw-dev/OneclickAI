@@ -150,6 +150,20 @@ struct ExerciseReview {
             }
             return ("A\t" + word + " B", "A " + word + "\u{A0}B")
         case 8:
+            if step % 80 == 8 {
+                let body = line + String(repeating: "tolerance ", count: 620)
+                return ("Ship" + body + "08:30 × 4 x 6 cm", "Send" + body + "14:15 × 4 x 6mm")
+            }
+            if step % 80 == 48 {
+                // The long shared prefix can hide the first time slot.
+                let lead = String(repeating: "Ready " + word + " ", count: 340) + line
+                let times = ["01:15 ", "04:30 ", "07:15 ", "10:30 "]
+                let names = ["Meet Alex：", "Meet Sam？", "Meet Kelly。", "Meet Jordan..."]
+                func plan(_ shift: Int) -> String {
+                    lead + times.indices.map { times[$0] + names[($0 + shift) % names.count] }.joined(separator: line)
+                }
+                return (plan(0), plan(3))
+            }
             if step % 40 == 18 {
                 let paragraph = "Please confirm delivery by Friday. 如需改期，请联系门店。" + line
                 let body = " parcel. " + String(repeating: paragraph, count: 1_500) + " Report: "
@@ -262,6 +276,34 @@ struct ExerciseReview {
                     let issue = move.conflict(rejecting: rejected)
                     guard (count == 1 && issue == nil) || (count == 0 && issue == .missing)
                             || (count == 2 && issue == .duplicate) else { throw Failure.details(step) }
+                }
+            }
+        }
+        if step % 80 == 8 {
+            guard review.edits.map(\.details) == [[], .number, .number],
+                  review.edits.map(\.original) == ["Ship", "08:30", "4 x 6 cm"],
+                  review.edits.map(\.proposed) == ["Send", "14:15", "4 x 6mm"],
+                  review.preview(rejecting: [2]).text.hasSuffix("14:15 × 4 x 6 cm")
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 48 {
+            let moves = review.taskMoves
+            let old = Array(before.split(whereSeparator: \.isNewline).dropFirst())
+            let new = Array(after.split(whereSeparator: \.isNewline).dropFirst())
+            guard review.edits.map(\.line) == [2, 3, 4, 5], moves.map(\.originalID) == [0, 1, 2, 3],
+                  moves.map(\.proposedID) == [1, 2, 3, 0], old.count == 4, new.count == 4
+            else { throw Failure.details(step) }
+            for mask in 0..<16 {
+                let rejected = Set(ids.filter { mask & (1 << $0) != 0 })
+                let lines = Array(review.preview(rejecting: rejected).text.split(whereSeparator: \.isNewline).dropFirst())
+                guard lines.count == 4 else { throw Failure.details(step) }
+                for i in 0..<4 {
+                    let target = rejected.contains(i) ? old[i] : new[i]
+                    let count = lines.filter { $0.dropFirst(6) == old[i].dropFirst(6) }.count
+                    let issue = moves[i].conflict(rejecting: rejected)
+                    guard lines[i].utf8.elementsEqual(target.utf8),
+                          issue == (count == 0 ? .missing : count == 2 ? .duplicate : nil)
+                    else { throw Failure.details(step) }
                 }
             }
         }

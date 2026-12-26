@@ -33,6 +33,14 @@ struct ExerciseText {
                 let copies = String(repeating: block, count: 16)
                 input = copies + label + gap + copies + "End"
                 expected = (rows + [label, "End"]).joined(separator: "\n")
+            } else if step % 72 == 31 {
+                // A repeated heading precedes similar, yet distinct long rows.
+                let width = [128, 2_048, 65_536][(step / 72) % 3]
+                let common = word + String(repeating: "x", count: width)
+                let rows = (0..<4).map { common + String($0) }
+                let gap = ["\n", "\r\n", "\u{2028}", "\u{85}"][(step / 72) % 4]
+                input = (rows + rows.reversed()).map { "Seed" + gap + $0 }.joined(separator: gap)
+                expected = (["Seed"] + rows).joined(separator: "\n")
             } else if mode == 0 {
                 input = String(repeating: "\tDraft  \(step)   \(word)  " + newline, count: count)
             } else {
@@ -45,6 +53,11 @@ struct ExerciseText {
             guard result.utf8.elementsEqual(expected.utf8) else { throw ReplayError.mismatch(step) }
             let joined = try TextTool.joinLines.apply(to: "draft" + newline + "notes" + newline + newline + label)
             guard joined.utf8.elementsEqual(("draft notes\n\n" + label).utf8) else { throw ReplayError.mismatch(step) }
+            if step % 7 == 3 {
+                let items = ["1. Draft", "2、设计", "３) Notes", "1２. first", "2三、draft", "3️⃣) next"]
+                let list = try TextTool.joinLines.apply(to: items.joined(separator: newline) + newline)
+                guard list.utf8.elementsEqual(items.joined(separator: "\n").utf8) else { throw ReplayError.mismatch(step) }
+            }
             let formatted = try TextTool.formatJSON.apply(to: json)
             guard try TextTool.formatJSON.apply(to: formatted).utf8.elementsEqual(formatted.utf8),
                   formatted.contains("-0.12000000000000000000001") else { throw ReplayError.mismatch(step) }
