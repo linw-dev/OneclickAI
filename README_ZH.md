@@ -76,6 +76,11 @@ make run
 
 **任务少了一项？** 打开[调序示例](https://linw-dev.github.io/OneclickAI/#zh/tasks)取消勾选 09:00，「灯光」会出现两次，「座位」却不见了。Mac 应用可以定位相关改动，勾选由你决定。提醒适用于部分编号或时刻不变、任务名唯一的短清单和日程。复制前仍请通读成稿。[识别范围和 Swift 示例](docs/CLI.md#check-moved-tasks--核对调序任务)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/tasks-dark.png">
+  <img src="docs/images/zh/tasks.png" width="100%" alt="保留原定的 09:00 灯光后，预览中 10:00 也安排了灯光。选中的 11:00 改动提示座位任务去了哪一行。">
+</picture>
+
 | 工作台快捷键 | 操作 |
 | --- | --- |
 | **⌘1** / **⌘2** / **⌘,** | 工作台 / 对比草稿 / 设置 |

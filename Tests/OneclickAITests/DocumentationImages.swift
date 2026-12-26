@@ -104,6 +104,22 @@ func renderDocumentationImages() async throws {
     try await capture(compareView, name: "drafts-large", width: 790, height: 435, dark: false)
     // Use the same controls as a reader following the walkthrough. These
     // in-memory events go only to the hidden sheet, never to the system.
+    @MainActor func press(_ window: NSWindow, _ code: UInt16, _ characters: String,
+                          _ flags: NSEvent.ModifierFlags) async throws {
+        let key = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+        let event = try #require(key)
+        try #require(window.performKeyEquivalent(with: event))
+        try await Task.sleep(for: .milliseconds(125))
+    }
+
+    @MainActor func textViews(in view: NSView) -> [NSTextView] {
+        if let text = view as? NSTextView { return [text] }
+        return view.subviews.flatMap { textViews(in: $0) }
+    }
+
     let edits = try await DraftReview.compare(draft, proposal)
     let sampleReview = try #require(edits)
     let time = try #require(sampleReview.edits.first { $0.original == "15:00" && $0.proposed == "16:00" })
@@ -115,27 +131,14 @@ func renderDocumentationImages() async throws {
         let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false,
                                      workbenchInput: compare.input) { _ in }
         try await capture(sheet, name: dark ? name + "-dark" : name, width: 752, height: 448, dark: dark) { window in
-            @MainActor func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) async throws {
-                let key = NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: characters,
-                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
-                let event = try #require(key)
-                try #require(window.performKeyEquivalent(with: event))
-                try await Task.sleep(for: .milliseconds(125))
-            }
-            for _ in 0..<time.id { try await press(125, "\u{F701}", [.command, .option, .function, .numericPad]) }
-            try await press(40, "k", .command)
-            @MainActor func textViews(in view: NSView) -> [NSTextView] {
-                if let text = view as? NSTextView { return [text] }
-                return view.subviews.flatMap { textViews(in: $0) }
-            }
+            for _ in 0..<time.id { try await press(window, 125, "\u{F701}", [.command, .option, .function, .numericPad]) }
+            try await press(window, 40, "k", .command)
             let root = try #require(window.contentView)
             let reviewed = textViews(in: root)
             try #require(reviewed.contains { !$0.isEditable && $0.string.utf8.elementsEqual(expected.utf8) })
             guard name == "final" else { return }
 
-            try await press(14, "e", [.command, .shift])
+            try await press(window, 14, "e", [.command, .shift])
             let panes = textViews(in: root)
             let writer = try #require(panes.first { $0.isEditable })
             let reader = try #require(panes.first { !$0.isEditable })
@@ -148,6 +151,28 @@ func renderDocumentationImages() async throws {
             try #require(writer.string.utf8.elementsEqual((expected + "\n\n" + note).utf8))
             try #require(reader.string.utf8.elementsEqual(proposal.utf8))
             writer.setSelectedRange(NSRange(location: end.location + 2, length: note.utf16.count))
+        }
+    }
+    // Match the public demo. Uncheck the 09:00 proposal, then locate
+    // the next warning without changing any of the three decisions.
+    let tasks = english ? ["Lights", "Sound", "Seating"] : ["灯光", "音响", "座位"]
+    func schedule(_ order: [Int]) -> String {
+        zip(["09:00", "10:00", "11:00"], order).map { $0 + " " + tasks[$1] }.joined(separator: "\n")
+    }
+    let original = schedule([0, 1, 2]), revision = schedule([2, 0, 1])
+    let rotated = try await DraftReview.compare(original, revision)
+    let checked = try #require(rotated)
+    let issues = checked.taskMoves.compactMap { $0.conflict(rejecting: [0]) }
+    try #require(issues == [.duplicate, .missing])
+    let mixed = schedule([0, 0, 1])
+    try #require(checked.preview(rejecting: [0]).text == mixed)
+    for dark in [false, true] {
+        let sheet = DraftReviewSheet(input: original, result: revision, monospaced: false) { _ in }
+        try await capture(sheet, name: dark ? "tasks-dark" : "tasks", width: 752, height: 448, dark: dark) { window in
+            try await press(window, 40, "k", .command)
+            try await press(window, 38, "j", [.command, .option])
+            let root = try #require(window.contentView)
+            try #require(textViews(in: root).contains { !$0.isEditable && $0.string == mixed })
         }
     }
     let many = DraftReviewSheet(input: String(repeating: "15:00 start\n", count: DraftReview.groupLimit),

@@ -76,6 +76,11 @@ Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the orig
 
 **Did a task disappear?** Try [reordering three tasks](https://linw-dev.github.io/OneclickAI/#en/tasks) and uncheck 09:00. Lights now appears twice and Seating is missing. In the app you can jump between the affected edits without changing a choice. Detection works on some short lists and schedules with unchanged labels and unique tasks. Read through the result before copying. [Limits and Swift example](docs/CLI.md#check-moved-tasks--核对调序任务)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png">
+  <img src="docs/images/tasks.png" width="100%" alt="With 09:00 unchanged, the preview shows Lights at both 09:00 and 10:00. The selected 11:00 edit shows where Seating moved.">
+</picture>
+
 | In the workbench | Action |
 | --- | --- |
 | **⌘1** / **⌘2** / **⌘,** | Workbench / Compare drafts / Settings |

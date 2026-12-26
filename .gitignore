@@ -39,6 +39,8 @@ docs/images/*
 !docs/images/drafts-dark.png
 !docs/images/review.png
 !docs/images/review-dark.png
+!docs/images/tasks.png
+!docs/images/tasks-dark.png
 !docs/images/final.png
 !docs/images/final-dark.png
 !docs/images/pipeline.png
@@ -59,6 +61,8 @@ docs/images/zh/*
 !docs/images/zh/drafts-dark.png
 !docs/images/zh/review.png
 !docs/images/zh/review-dark.png
+!docs/images/zh/tasks.png
+!docs/images/zh/tasks-dark.png
 !docs/images/zh/final.png
 !docs/images/zh/final-dark.png
 !docs/images/zh/pipeline.png

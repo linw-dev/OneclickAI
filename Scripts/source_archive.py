@@ -34,7 +34,7 @@ FIXED = """
     docs/draft-import-v1.4.0.csv docs/draft-preview-v1.4.0.csv
 """.split()
 SCREENSHOTS = """
-    workbench workbench-dark drafts drafts-dark review review-dark final final-dark pipeline json-error mapping
+    workbench workbench-dark drafts drafts-dark review review-dark tasks tasks-dark final final-dark pipeline json-error mapping
     comparison provider menu menu-empty workflow-display workflow-write social-preview
 """.split()
 FIXED.extend(f"docs/images/{language}{name}.png"
