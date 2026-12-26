@@ -51,6 +51,11 @@ extension ReviewDetails {
             defer { i += 1 }
             let current = edits[i]
             let numeric = current.2 == .number
+            if numeric, let x = unitIndex(a[current.0]), let y = unitIndex(b[current.1]),
+               x.utf8.elementsEqual(y.utf8) {
+                edits[i] = (current.0.lowerBound..<x.startIndex, current.1.lowerBound..<y.startIndex, [])
+                continue
+            }
             guard current.2.isEmpty || numeric,
                   let (x, y) = labeledChange(a[current.0], b[current.1], numeric: numeric)
             else { continue }
@@ -642,6 +647,34 @@ extension ReviewDetails {
         return value(digits.startIndex, end, nil)
     }
 
+    // A unit-like identifier such as kg_12 is one token. Leave a shared
+    // index outside the edit only when the preceding reading stays put.
+    private static func unitIndex(_ edit: Substring) -> Substring? {
+        guard edit.utf8.count <= 64, edit.utf8.contains(95), let i = edit.firstIndex(of: "_"),
+              measurementName(dropLeadingSpace(edit[..<i])),
+              dropTrailingSpace(edit.base[..<edit.startIndex]).unicodeScalars.last.map(isDigit) == true
+        else { return nil }
+        let digits = edit[edit.index(after: i)...], tail = edit.base[edit.endIndex...]
+        guard !digits.isEmpty, digits.unicodeScalars.allSatisfy(isDigit),
+              tail.first.map({ $0.isWhitespace || $0.isPunctuation && $0 != ":" }) != false,
+              unitBoundary(tail) else { return nil }
+        return edit[i...]
+    }
+
+    private static func measurementName(_ name: Substring) -> Bool {
+        switch name {
+        case "°C", "°F", "℃", "℉", "µm", "μm", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
+             "px", "pt", "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet",
+             "kilogram", "kilograms", "pound", "pounds",
+             "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "mins", "h", "W", "kW", "Wh", "kWh",
+             "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
+             "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
+             "克", "斤", "磅", "吨", "噸",
+             "秒", "分钟", "分鐘", "小时", "小時", "天": return true
+        default: return false
+        }
+    }
+
     private static func measurement(at digits: Substring, in edit: Substring) -> Value? {
         let text = digits.base
         // Permit a grouped amount such as 1,250.00 but not a date,
@@ -732,19 +765,7 @@ extension ReviewDetails {
         }
         if !rate, currency {
             if prefix { end = digits.endIndex }
-        } else if !rate {
-            switch name {
-            case "°C", "°F", "℃", "℉", "µm", "μm", "mm", "cm", "m", "km", "mi", "ft", "m²", "ft²", "m³", "ft³",
-                 "px", "pt", "pixel", "pixels", "point", "points", "inch", "inches", "foot", "feet",
-                 "kilogram", "kilograms", "pound", "pounds",
-                 "kg", "lb", "g", "mg", "µg", "μg", "L", "mL", "ml", "s", "min", "mins", "h", "W", "kW", "Wh", "kWh",
-                 "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Mbps", "Gbps",
-                 "千米", "千码", "千碼", "米", "厘米", "毫米", "英里", "公里", "毫升", "公升", "升", "千克", "公斤",
-                 "克", "斤", "磅", "吨", "噸",
-                 "秒", "分钟", "分鐘", "小时", "小時", "天": break
-            default: return nil
-            }
-        }
+        } else if !rate && !measurementName(name) { return nil }
         guard unitBoundary(text[end...]) else { return nil }
         return Value(kind: currency ? .price : .measure, number: digits, range: start..<end)
     }

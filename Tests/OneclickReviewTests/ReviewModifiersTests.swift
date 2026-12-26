@@ -351,6 +351,42 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     }
 }
 
+@Test func unchangedIndicesAfterUnitNamesAreOutsideTheEdit() async throws {
+    let prefix = "🧾 Cafe\u{301}\r\n数量 25"
+    for (a, b, index) in [
+        (" kg", "lb", "_0"), ("kg", " lb", "_0"), ("\u{202f}GB", "MB", "_007"),
+        (" mm", "\u{a0}cm", "_١٢"), ("W", "kW", "_309")
+    ] {
+        for (left, right) in [(a, b), (b, a)] {
+            let tail = index + "。"
+            let value = try await DraftReview.compare(prefix + left + tail, prefix + right + tail)
+            let review = try #require(value)
+            #expect(review.edits.map(\.details) == [[]])
+            #expect(review.edits.map(\.original) == [left[...]])
+            #expect(review.edits.map(\.proposed) == [right[...]])
+            for chosen in [false, true] {
+                let part = chosen ? left : right
+                let p = review.preview(rejecting: chosen ? [0] : [])
+                #expect(p.text.utf8.elementsEqual((prefix + part + tail).utf8))
+                #expect(p.ranges == [NSRange(location: prefix.utf16.count, length: part.utf16.count)])
+            }
+        }
+    }
+}
+
+@Test func realReadingsAndChangedOrAmbiguousIndicesStillCarryNumberCues() async throws {
+    for (a, b) in [
+        ("25 kg", "25lb"), ("25 kg_0", "25 lb_1"), ("25 kg_0", "26 lb_0"),
+        ("25 kg_0.csv", "25 lb_0.csv"), ("25 kg_0/row", "25 lb_0/row"),
+        ("25 kg_1_2", "25 lb_1_2"), ("25 kg_1x", "25 lb_1x"), ("25 kg_1₂", "25 lb_1₂"),
+        ("25 SKU_0", "25 REF_0"), ("9 AM_2", "9 PM_2"), ("kg_7", "lb_7")
+    ] {
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.edits.contains { $0.details.contains(.number) }, "\(a) → \(b)")
+    }
+}
+
 @Test func unitSpacingDoesNotFlagFormattingOrCrossFieldBoundaries() async throws {
     for (a, b) in [
         ("25 kg", "25kg"), ("25°C", "25 °C"), ("25 kg", "25\u{202f}kg"),
