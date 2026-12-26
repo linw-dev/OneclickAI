@@ -33,6 +33,26 @@ import Testing
     }
 }
 
+@Test func repeatedHeadersKeepLongRowsWhoseTailsDiffer() throws {
+    for length in [64, 128, 2_048, 16_384] {
+        let common = String(repeating: "x", count: length)
+        let rows = (100...111).map { common + String($0) }
+        for gap in ["\n", "\r\n", "\u{2028}"] {
+            let source = rows.map { "Seed" + gap + $0 }.joined(separator: gap)
+            let expected = (["Seed"] + rows).joined(separator: "\n")
+            #expect(try TextTool.uniqueLines.apply(to: source).utf8.elementsEqual(expected.utf8))
+        }
+    }
+}
+
+@Test func matchingPeriodsNeverResumeInsideCRLF() throws {
+    for count in [63, 127, 511, 16_383] {
+        let row = String(repeating: "z", count: count)
+        let source = String(repeating: row + "\r", count: 5) + "\nlast\n" + row
+        #expect(try TextTool.uniqueLines.apply(to: source) == row + "\nlast")
+    }
+}
+
 @Test func duplicateRunsAvoidRehashingEveryMatchingLine() throws {
     let rows = (100...199).map { "\($0)\n" }.joined()
     let input = String(repeating: rows, count: 100)

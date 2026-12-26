@@ -285,29 +285,38 @@ enum TextLines {
     // Overlap is safe because each copy starts strictly before its match.
     private static func skipRepeats(
         _ bytes: UnsafeBufferPointer<UInt8>, from start: Int, matching earlier: Int
-    ) throws -> Int {
+    ) throws -> (resume: Int, matchedThrough: Int) {
         let minimum = 64
         guard bytes.count - start >= minimum, earlier < start,
-              equalBytes(bytes, at: start, and: earlier, count: minimum) else { return start }
+              equalBytes(bytes, at: start, and: earlier, count: minimum) else { return (start, start) }
         let delta = start - earlier
-        var end = start + minimum, width = 16_384
+        var end = start + minimum, width = minimum
         while width >= minimum {
             if width <= bytes.count - end, equalBytes(bytes, at: end, and: end - delta, count: width) {
                 end += width
+                width = min(16_384, width * 2)
                 try Task.checkCancellation()
             } else {
                 width /= 2
             }
         }
-        // Resume after a full separator. A partial CRLF and the final
-        // unterminated line both stay on the ordinary scanner.
-        var i = end
-        while i > start {
-            i -= 1
-            if i.isMultiple(of: 16_384) { try Task.checkCancellation() }
-            if let size = lineBreak(bytes, at: i), i + size <= end { return i + size }
+        // Each whole period copies earlier..<start, ending in a separator.
+        // Search only short windows in the remainder, so a long shared
+        // line prefix never needs a second linear scan.
+        let boundary = end - (end - start) % delta
+        var distance = 0
+        while distance < end - boundary {
+            let upper = end - distance
+            for i in (max(boundary, upper - 16)..<upper).reversed() {
+                if let size = lineBreak(bytes, at: i), i + size <= end { return (i + size, end) }
+            }
+            distance = max(256, distance * 2)
         }
-        return start
+        // A CR at the end of the match may be part of a new CRLF.
+        if boundary > start, boundary < bytes.count, bytes[boundary - 1] == 13, bytes[boundary] == 10 {
+            return (start, end)
+        }
+        return (boundary, end)
     }
 
     // Specialize the scan for each visitor so deduplication skips all trimming.
@@ -344,9 +353,10 @@ enum TextLines {
                     let prior = try emit()
                     cursor += width
                     if let prior, cursor >= nextProbe {
-                        // Do not probe every short row of shuffled duplicates.
-                        nextProbe = cursor + 256
-                        cursor = try skipRepeats(bytes, from: cursor, matching: prior)
+                        let run = try skipRepeats(bytes, from: cursor, matching: prior)
+                        // Don't reprobe shuffled rows or a long shared prefix.
+                        nextProbe = max(cursor + 256, run.matchedThrough)
+                        cursor = run.resume
                     }
                     start = cursor
                     end = cursor
