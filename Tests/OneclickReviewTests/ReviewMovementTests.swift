@@ -29,6 +29,62 @@ import Testing
     }
 }
 
+@Test func clippedTaskPrefixesKeepTheTimeAndPunctuationWithEachChoice() async throws {
+    let heads = ["\t01:15\t", "\t04:30\t", "\t07:15\t", "\t10:30\t"]
+    let old = ["Meet Alex：", "Meet Sam？", "Meet Kelly。", "Meet Jordan..."]
+    let new = [old[3], old[0], old[1], old[2]]
+    for gap in ["\u{c}", "\r\n", "\u{2028}"] {
+        let prefix = String(repeating: "ready ", count: 721) + gap
+        func draft(_ words: [String]) -> String {
+            prefix + words.indices.map { heads[$0] + words[$0] }.joined(separator: gap)
+        }
+        let value = try await DraftReview.compare(draft(old), draft(new))
+        let review = try #require(value)
+        try #require(review.edits.map(\.line) == [2, 3, 4, 5])
+        #expect(review.edits.allSatisfy { $0.details.isEmpty })
+        #expect(review.taskMoves.map(\.proposedID) == [1, 2, 3, 0])
+        #expect(review.taskMoves.compactMap { $0.conflict(rejecting: [0]) } == [.duplicate, .missing])
+        for mask in 0..<16 {
+            let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
+            let words = old.indices.map { keep.contains($0) ? old[$0] : new[$0] }
+            #expect(review.preview(rejecting: keep).text.utf8.elementsEqual(draft(words).utf8))
+        }
+    }
+}
+
+@Test func clippedTitleAndFooterLeaveTheTwoTaskListsIndependent() async throws {
+    let old = ["Today", "１、送货 🧾", "３、核对包装", "Next", "08:00 Call Alex now!", "12:00 Call Grace now?", "Entry"]
+    let new = ["Tomorrow", "１、核对包装", "３、送货 🧾", "Next", "08:00 Call Grace now?", "12:00 Call Alex now!", "Exit"]
+    for gap in ["\r\n", "\u{85}", "\u{2028}"] {
+        func draft(_ lines: [String]) -> String {
+            String(repeating: "ready ", count: 721) + gap + lines.joined(separator: gap)
+                + gap + String(repeating: "shared ", count: 108)
+        }
+        let value = try await DraftReview.compare(draft(old), draft(new))
+        let review = try #require(value)
+        let lines = review.edits.map(\.line)
+        try #require(lines == [2, 3, 4, 6, 7, 8])
+        #expect(review.taskMoves.map { [$0.originalID, $0.proposedID] } == [[1, 2], [2, 1], [3, 4], [4, 3]])
+        for mask in 0..<64 {
+            let keep = Set(lines.indices.filter { mask & (1 << $0) != 0 })
+            var mixed = new
+            for i in keep { mixed[lines[i] - 2] = old[lines[i] - 2] }
+            #expect(review.preview(rejecting: keep).text.utf8.elementsEqual(draft(mixed).utf8))
+        }
+    }
+}
+
+@Test func clippedTaskRunsStillRejectHiddenDuplicatesAndMarkedTasks() async throws {
+    let prefix = String(repeating: "Notes ", count: 440) + "\n"
+    for filler in ["06:00 Call Alex now!\n", "06:00 Pay €17.50\n", "06:00 Visit https://room.invalid/\n"] {
+        let a = prefix + filler + "08:00 Call Alex now!\n13:00 Call Grace now?"
+        let b = prefix + filler + "08:00 Call Grace now?\n13:00 Call Alex now!"
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.taskMoves.isEmpty)
+    }
+}
+
 @Test func movesUseCompleteTasksAndStayInsideEachList() async throws {
     let x = "1. Call Alex\n2. Call Lee", y = "1. Call Lee\n2. Call Alex"
     let value = try await DraftReview.compare("Today\n\(x)\n\n\(y)", "Tomorrow\n\(y)\n\n\(x)")
