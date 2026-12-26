@@ -47,7 +47,7 @@ A selected result gets a different text view so a delayed command cannot act on 
 | Keep the monospaced font, short JSON | 14 | 0.484270 | 0.491604 | 0.99× |
 | Switch to a monospaced font, equal length | 66,012 | 104.927688 | 105.013896 | 1.00× |
 
-We start with a word selected halfway down the input. We time `openOffline` through SwiftUI delivery and layout of the first character of the new input. This ends before tool completion or drawing. Both versions reach the first character’s layout in about half a millisecond for the short input. The equal-length replacement still takes about 105 ms.
+We start with a word selected halfway down the input. We time `openOffline` through SwiftUI delivery and layout of the first character of the new input. The test does not wait for tool completion or drawing. Both versions reach the first character’s layout in about half a millisecond for the short input. The equal-length replacement still takes about 105 ms.
 
 旧稿有 66,012 个 UTF-16 码元，中段已选中一个单词。换稿从调用 `openOffline` 开始，计时到新稿首字符排版完成，不需要等待结果区的 80 毫秒。换成短稿约需 0.5 毫秒，换成等长稿件约需 105 毫秒。两版差别很小。
 
@@ -130,7 +130,7 @@ Running `join-lines` on the list with mixed digits took longer in all five round
 
 [JSONFormatter](../Sources/OneclickCore/JSONFormatter.swift) can scan ordinary bytes in groups. A long string benefits more than many escapes. The diagnostic rows distinguish parser time (`_diagnose`), asking for a selection on a known issue (`_locate`) and the full interval (`_total`). They use the same trial. The selection call involves actor scheduling. It is checked against a known UTF-16 range.
 
-50 万行去重的差异来自排列顺序。大幅提速的样本将同样的 1,000 个不同编号按原顺序整块重复了 500 次。后续批次逐批打乱后耗时略增。标题相同、每行只共享一段前缀时也可能变慢。混合数字列表包含 `1２.`、`2三、` 和 `3️⃣)`，需要完整的 Unicode 判断。JSON 的定位单项从已有的错误信息开始，含任务调度。判断完整报错延迟请看 `_total`。
+50 万行去重的差异来自排列顺序。大幅提速的样本将同样的 1,000 个不同编号按原顺序整块重复了 500 次。后续批次逐批打乱后耗时略增。标题相同、每行只共享一段前缀时也可能变慢。混合数字列表包含 `1２.`、`2三、` 和 `3️⃣)`，需要完整的 Unicode 判断。JSON 的定位单项从已有的错误信息开始，含任务调度。`_total` 从开始诊断一直计到确定选区，未计入编辑后的等待、滚动或绘制。
 
 ## Stream decoding · 流式解码
 

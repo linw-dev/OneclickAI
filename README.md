@@ -224,7 +224,7 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 | Edit near the start | 429.57 | 428.24 | 1.00× |
 | Compare a new opening verb and a temperature 1,500 paragraphs away | 6.9444 | 0.0379 | 183.15× |
 | Same drafts through a CLI pipe, keeping the original temperature | 11.419 | 4.452 | 2.56× |
-| Run `join-lines` on a mixed-number list, keeping each item on its own line | 7.275 | 7.620 | 0.95× |
+| Preserve mixed-number list items with `joinLines` in Swift | 7.275 | 7.620 | 0.95× |
 
 The **183.15×** result covers just the comparison. Both versions let you accept “Ship” and keep **25°C**. Including process startup, reading both drafts and writing the result gives **2.56×** through a pipe. Processing the list took about 0.34 ms longer.
 
