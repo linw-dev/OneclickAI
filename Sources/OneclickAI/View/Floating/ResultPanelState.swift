@@ -531,7 +531,10 @@ final class ResultPanelState: ObservableObject {
         let previousOrder = serviceOrder.updateValue(order, forKey: id)
         if let index = serviceGroups.firstIndex(where: { $0.id == id }) {
             let previous = serviceGroups[index]
-            guard previous != next || previousOrder != order else { return }
+            // Growing non-ASCII strings can compare the whole shared prefix.
+            // Check exact bytes first, including canonically equivalent edits.
+            if previousOrder == order, WorkbenchText.equal(previous.contentText, contentText),
+               previous == next { return }
             serviceGroups[index] = next
             if previous.isPrimary != isPrimary || previousOrder != order { sortGroups() }
         } else {

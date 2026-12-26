@@ -23,6 +23,21 @@ struct PanelTests {
         return state
     }
 
+    @Test func liveRowsKeepTheLatestUTF8ForEquivalentSpellings() {
+        // Cover both a length change and a same-length reordering of marks.
+        for (first, last) in [("café", "cafe\u{301}"), ("e\u{315}\u{300}", "e\u{300}\u{315}")] {
+            #expect(first == last && !first.utf8.elementsEqual(last.utf8))
+            let state = panel()
+            let id = UUID()
+            for text in [first, last] {
+                state.upsertServiceGroup(id: id, serviceName: "A", contentText: text, order: 0, isStreaming: true)
+            }
+            #expect(state.activeResultText.utf8.elementsEqual(last.utf8))
+            state.keepPartialResult()
+            #expect(state.activeActionText.utf8.elementsEqual(last.utf8))
+        }
+    }
+
     @Test func waitingRowsAreNeverActionable() {
         let state = panel()
         let id = UUID()
