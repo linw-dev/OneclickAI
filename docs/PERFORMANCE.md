@@ -104,7 +104,11 @@ git switch --detach v1.4.0
 mkdir -p .build
 python3 Scripts/benchmark_workbench.py --baseline v1.3.1 --rounds 5 --extended > .build/libraries.csv
 python3 Scripts/benchmark_workbench.py --summary .build/libraries.csv
-# macOS
+```
+
+Continue on macOS for the native tests. 原生测试请在 Mac 上继续。
+
+```sh
 make benchmark-preview > .build/preview.csv
 python3 Scripts/benchmark_draft.py --summary .build/preview.csv
 make benchmark-draft > .build/import.csv
@@ -238,7 +242,11 @@ for version in v1.3.0 v1.2.0; do
   python3 Scripts/benchmark_workbench.py --baseline "$version" --rounds 5 --extended > ".build/$version.csv"
   python3 Scripts/benchmark_workbench.py --summary ".build/$version.csv"
 done
-# macOS
+```
+
+Continue on macOS for the native tests. 原生测试请在 Mac 上继续。
+
+```sh
 make benchmark-draft > .build/draft.csv
 python3 Scripts/benchmark_draft.py --summary .build/draft.csv
 ```

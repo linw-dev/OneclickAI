@@ -23,19 +23,29 @@ English and Chinese are both welcome. A small reproducible example often makes a
 
 Use Swift 6, Python 3, Git and Make. Both libraries and the CLI support macOS and Linux. The GUI targets macOS 13+. Use macOS 14+ with Swift Testing to run the app tests. The bundled [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) sources are used only by the Mac app.
 
+**macOS and Linux · 两个平台通用**
+
 ```sh
-# macOS or Linux
 swift run --package-path Examples OfflineDemo
-make test check-cli check-replays check-package
-# macOS
+make test check-cli check-package check-replays
+```
+
+**Mac app · 仅限 Mac**
+
+```sh
 make verify integration
 ./script/build_and_run.sh --verify
+```
+
+For an interactive preview, save any work in the previous preview before restarting it. 试用交互预览前，请先保存旧预览中的草稿。以下命令会重启预览。
+
+```sh
 ./script/build_and_run.sh --preview
 ```
 
 - `make test` uses synthetic inputs, mock HTTP transports, isolated preferences and in-memory credentials. Keep the general clipboard, real Keychain, remote services and other users' windows out of automated tests.
 - `make test-release` runs the same tests in Release. On macOS, `make verify` runs both configurations and checks the packaged app, resource bundles and CLI.
-- The standalone review ships inside the CLI. Run `make check-cli` after changing its styles or script. Check the page policy in `ReviewPage.swift` against the hashes printed by the test. Keep the policy restrictive and render all draft text as text nodes. Never commit a generated review. 修改离线审阅页后请核对样式和脚本的哈希值，保留页面的内容安全策略。仅使用虚构样例，切勿提交生成的 HTML。
+- The standalone review ships inside the CLI. Run `make check-cli` after changing its styles or script. Check the page policy in `ReviewPage.swift` against the hashes printed by the test. On a Mac, `make screenshots-review` also checks keyboard navigation, undo and redo in the WebKit example. Keep the policy restrictive and render all draft text as text nodes. Never commit a generated review. 修改离线审阅页后请核对样式和脚本的哈希值，保留页面的内容安全策略。Mac 上可用 `make screenshots-review` 验证键盘定位与撤销、重做。仅使用虚构样例，切勿提交生成的 HTML。
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
 - `make check-package` builds the browser demo and a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. It also runs the [CSV summary commands](docs/PERFORMANCE.md#reproduce--复现) in the extracted copy. Include new public files in [the archive manifest](Scripts/source_archive.py).

@@ -232,10 +232,18 @@ These tests ran on one Mac. They exclude typing, drawing, network and models. [S
 
 ## Build and contribute
 
+On macOS or Linux, check the libraries, CLI, source package and offline examples.
+
 ```sh
-make test check-cli check-package check-replays  # macOS and Linux
-make verify integration                          # macOS app and loopback HTTP
-make universal                                   # arm64 + x86_64 with a supported Mac SDK
+make test check-cli check-package check-replays
 ```
 
-Use macOS 14+ with Swift Testing for app tests. Images show real views rendered with fictional data and illustrative model replies. [Contributing](CONTRIBUTING.md) · [Report a bug or propose a feature](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [Changes](CHANGELOG.md) · [Release checks](docs/RELEASE_CHECKLIST.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Third-party licenses](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)
+On a Mac with macOS 14+ and Swift Testing, verify the app in Debug and Release and test HTTP over loopback.
+
+```sh
+make verify integration
+```
+
+To build for both arm64 and x86_64, run `make universal` with a Mac SDK that supports both.
+
+Images show real views rendered with fictional data and illustrative model replies. [Contributing](CONTRIBUTING.md) · [Report a bug or propose a feature](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [Changes](CHANGELOG.md) · [Release checks](docs/RELEASE_CHECKLIST.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Third-party licenses](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)

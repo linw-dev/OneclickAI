@@ -232,10 +232,18 @@ Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` �
 
 ## 构建与贡献
 
+在 macOS 或 Linux 上检查两个库、命令行、源码包和离线示例。
+
 ```sh
-make test check-cli check-package check-replays  # macOS 与 Linux
-make verify integration                          # macOS 应用和本机 HTTP 回环
-make universal                                   # 在支持双架构的 Mac SDK 上生成 arm64 + x86_64 应用
+make test check-cli check-package check-replays
 ```
 
-应用测试建议使用 macOS 14+ 和 Swift Testing。图片来自真实界面，内容和模型回复均为虚构示例。[参与贡献](CONTRIBUTING.md) · [提交问题或建议](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [更新记录](CHANGELOG.md) · [发布检查](docs/RELEASE_CHECKLIST.md) · [致谢](ACKNOWLEDGEMENTS.md) · [第三方许可](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)
+在装有 Swift Testing 的 macOS 14 或更高版本上，验证应用的 Debug 和 Release 构建，并在本机进行 HTTP 回环测试。
+
+```sh
+make verify integration
+```
+
+如需构建同时支持 arm64 与 x86_64 的应用，请使用支持这两种架构的 Mac SDK 运行 `make universal`。
+
+图片来自真实界面，内容和模型回复均为虚构示例。[参与贡献](CONTRIBUTING.md) · [提交问题或建议](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [更新记录](CHANGELOG.md) · [发布检查](docs/RELEASE_CHECKLIST.md) · [致谢](ACKNOWLEDGEMENTS.md) · [第三方许可](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)
