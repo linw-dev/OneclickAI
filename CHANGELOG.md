@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.5.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0) · Source preview · 源码预览版 · 2026-12-26
+
+[Find the missing task](https://linw-dev.github.io/OneclickAI/#en/tasks). Uncheck **09:00**. The schedule now lists **Lights** twice and leaves out **Seating**. Follow the warning back to the row you can change. [Build on Mac](README.md#start-here) · [Review two files offline](docs/CLI.md#offline-review--离线审阅)
+
+[找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks)。取消勾选 **09:00**，你会看到「灯光」出现了两次，「座位」不见了。点提醒回到对应行，重新勾选即可找回任务。[构建指南](README_ZH.md#快速开始) · [本次改动](https://github.com/linw-dev/OneclickAI/compare/v1.4.0...v1.5.0)
+
+### Review on your own device · 在本机审阅
+
+- **Mac.** While editing the final text, press **Esc** to check your decisions and **⇧⌘E** to resume. The text and selection come back. Undo new typing first, then undo the restored edits as one step. **⇧⌘C** copies the current view. 微调成稿时按 **Esc** 返回，按 **⇧⌘E** 接着写。改动勾选后可以恢复原来的选择，或放弃微调从当前预览重新开始。手动修改仅保留到本次审阅结束。
+- **macOS and Linux.** Run `make cli`, then `Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt`. Open the new file locally, choose edits and save the UTF-8 result. Keep the HTML private. It includes both complete drafts in plain text. 选择**提醒处保留原文**后，两段通知都保留 **15:00** 和 **20°C**。新建的 HTML 含两份未经加密的完整草稿，包含舍弃的内容。请放在私有目录中。刷新会重置勾选，重复导出需要另选文件名。
+- **Task moves.** The app, offline HTML and [Swift API](docs/CLI.md#check-moved-tasks--核对调序任务) can flag missing or repeated tasks after mixed choices on short lists. Check the full result, especially after renaming a task or changing its time. Mac 上用 **⌥⌘J** 查看下一处提醒，**⌥⌘L** 定位到拟移入的位置，**⌥⌘B** 返回。这些操作不改变勾选。任务重名、改名或时刻变化时可能漏报。
+- **Numbers and units.** Review more dimensions and volume changes together. A quantity on its own line can stay flagged when a unit disappears. 尺寸和单位可以一起取舍。同一行独立的 `12 kg` 被改成 `12` 时，可保留完整的 `12 kg`。数字标记可能遗漏或带上相邻措辞。工具不会换算单位。
+
+### Upgrading · 旧版升级
+
+If the history switch was never saved, recording starts off. If neither a global action nor the older auto-replace switch was saved, the default action is **Preview only**. Previously stored settings, app-specific rules and saved history remain in place. Before working in another app, [check your settings](PRIVACY.md#what-is-stored).
+
+缺少历史设置时默认不记录。没有保存全局完成动作和旧版自动替换设置时，默认**仅浮窗显示**。旧版保存过的值仍会生效，包括写入过的默认值。升级后首次跨应用操作前，请[核对历史开关和写回设置](PRIVACY.md#哪些数据保存在本机)。
+
+### Local measurements · 本机实测
+
+- Two changes separated by 1,500 repeated bilingual paragraphs took **6.944 → 0.038 ms** to compare. Reading both drafts and writing the chosen result through a new CLI process took **11.419 → 4.452 ms** via a pipe. [Six reports, slower cases and reproduction steps](docs/PERFORMANCE.md)
+- Editing the middle of 256 KiB of JSON took **432 → 225 ms** through first viewport layout. The start still took about **428 ms**. 已在旧预览顶部选中文字时，再改同一份 JSON 末段，结果首屏排版耗时由 **429 降至 138 毫秒**，含 80 毫秒等待。
+- With 16,384 simulated structured events, keeping the previous preview took **85.93 → 37.58 ms** in the local decoder. Keeping two took **91.47 → 95.59 ms**. 本机回放中，一次保留两份旧预览时略慢。混合数字编号列表处理也稍慢。测试使用单台 Apple M6 Mac 和合成输入，不含网络或模型耗时。
+
+The release contains a source ZIP and its SHA-256 checksum. 本版仅提供源码和校验文件，未提供经 Apple 公证的安装包。
+
 ## [1.4.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.4.0) · Source preview · 源码预览版 · 2026-12-25
 
 [Try the invitation](https://linw-dev.github.io/OneclickAI/#en). Keep **15:00**, choose **Edit final text** and add a reminder to bring sketches. The [browser demo](Demo/README.md) uses a preset sentence. In the Mac app you can write your own.

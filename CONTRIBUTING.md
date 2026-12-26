@@ -59,6 +59,12 @@ For an interactive preview, save any work in the previous preview before restart
 
 应用测试建议使用 macOS 14+。`make verify` 会运行 Debug 和 Release 两套测试，单独复测 Release 可以用 `make test-release`。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，请先保存草稿。预览版独立保存偏好和凭据，不注册系统服务。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时请在[源码清单](Scripts/source-files.txt)按路径排序，每行一项。清单外的文件不会进入 ZIP。`make source-archive` 会打包清单内的本地修改。发布前请提交经过检查的改动，再用 `make verify-source` 核对临时生成的 ZIP 和校验文件。与 HEAD 不一致时会保留原来的版本包。
 
+### If the compiler cannot start · 编译器无法启动
+
+The demo and package checks run short-lived programs from the temporary directory. If you set a custom `TMPDIR` on macOS and even `swiftc --version` fails, try `env -u TMPDIR swiftc --version`. If it succeeds, use `env -u TMPDIR make check-package` to run the check with the system default. On Linux, point `TMPDIR` at a private directory where you can run your own builds.
+
+演示和源码包检查会在临时目录中运行小程序。实测 Apple Swift 6.4.4 可以在中文项目目录中构建，但将 `TMPDIR` 指向中文目录时，连版本查询也可能失败。上述 `env -u TMPDIR` 只对当前命令使用系统默认临时目录。Linux 上请选用允许执行本地构建的私有临时目录。
+
 ## Before a pull request · 提交前
 
 1. Reproduce the behavior with a short example. Add a test for the edge case and describe how to run it. For performance work include the input size, machine, reference, checks for identical output and [measurement method](docs/PERFORMANCE.md).
