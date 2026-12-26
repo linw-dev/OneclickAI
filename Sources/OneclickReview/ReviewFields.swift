@@ -67,6 +67,19 @@ enum ReviewFields {
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
         coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair]
     ) throws -> [Pair] {
+        var paired = false
+        var cuts = try fieldBoundaries(a, b, before, after, coarse: coarse,
+                                       matches: &matches, moved: &moved, paired: &paired)
+        if !coarse, !paired, !matches.isEmpty, min(before.count, after.count) >= 4 {
+            try taskAnchors(a, b, before, after, matches: &matches, cuts: &cuts, moved: &moved)
+        }
+        return cuts
+    }
+
+    private static func fieldBoundaries(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
+        coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair], paired: inout Bool
+    ) throws -> [Pair] {
         let limit = min(before.count, after.count)
         if !coarse, limit > 1, max(before.count, after.count) <= sizeTokenLimit,
            let gaps = sizeBoundaries(a, b, before, after, matches: &matches) {
@@ -110,6 +123,8 @@ enum ReviewFields {
             if exchange?.hasLabel != true, !matches.isEmpty,
                movedValue(a, b, left, right, matches: &matches, moved: &moved) { return [] }
             if let exchange {
+                // The two terms already have a stable separator.
+                paired = true
                 matches.removeAll { left.indices.contains($0.0) }
                 return [exchange.gap]
             }

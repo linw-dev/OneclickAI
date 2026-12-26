@@ -161,47 +161,148 @@ extension ReviewFields {
         return tasks.isEmpty
     }
 
-    // Inspect complete rows, including unchanged ones. Matching just the edited
-    // words could mistake "Call Alex / Meet Lee" for a swap of entire tasks.
-    fileprivate static func taskMoves(_ edits: [DraftReview.Edit]) throws -> [DraftReview.TaskMove] {
-        guard let first = edits.first else { return [] }
-        let a = first.original.base, b = first.proposed.base
+    // A run needs two labels. Check only the marks after possible digits
+    // before splitting ordinary prose into lines. Every non-ASCII digit ends
+    // in a continuation byte, so leave its interpretation to rowNumber.
+    private static func mayHaveTaskLabels(_ text: String) -> Bool {
+        text.utf8.withContiguousStorageIfAvailable { bytes in
+            var seen = false
+            for i in bytes.indices.dropFirst() {
+                switch bytes[i] {
+                case 41, 46, 58: break // ) . :
+                case 0xe3: // 、
+                    guard i + 2 < bytes.count, bytes[i + 1] == 0x80, bytes[i + 2] == 0x81 else { continue }
+                case 0xef: // ） ．
+                    guard i + 2 < bytes.count, bytes[i + 1] == 0xbc,
+                          bytes[i + 2] == 0x89 || bytes[i + 2] == 0x8e else { continue }
+                default: continue
+                }
+                let prior = bytes[i - 1]
+                guard (48...57).contains(prior) || prior >= 128 else { continue }
+                if seen { return true }
+                seen = true
+            }
+            return false
+        } ?? true
+    }
+
+    private struct TaskRun {
+        let start: Int
+        let old: [LabeledRow]
+        let new: [LabeledRow]
+    }
+
+    // Verify whole runs, including unchanged rows. A task with two possible
+    // destinations, or a number that changed along with a task, is ambiguous.
+    private static func taskRuns(_ a: String, _ b: String) throws -> [TaskRun] {
+        guard mayHaveTaskLabels(a) else { return [] }
         let limit = 512
-        guard max(a.utf8.count, b.utf8.count) <= 16_384,
-              edits.allSatisfy({ !$0.original.contains(where: \.isNewline) && !$0.proposed.contains(where: \.isNewline) })
-        else { return [] }
         let old = a.split(maxSplits: limit, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         let new = b.split(maxSplits: limit, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         guard old.count == new.count, old.count <= limit else { return [] }
-
-        // A single decision must control the entire difference on each moved row.
-        let owner = Dictionary(edits.map { ($0.line - 1, $0.id) }, uniquingKeysWith: { _, _ in -1 })
         func possible(_ line: Substring) -> Bool {
             let rest = line.drop { $0 == " " || $0 == "\t" }
             guard let label = rowNumber(rest) else { return false }
-            return rest[label.endIndex] == ":" || isListMark(rest[label.endIndex...])
+            if rest[label.endIndex] != ":" { return isListMark(rest[label.endIndex...]) }
+            // An isolated HH:mm value with no separator or task can be a
+            // separate field just above a numbered list or schedule.
+            guard rest.utf8.count == 5 else { return true }
+            var clock = ReviewDetails.Clock(rest: rest)
+            return !(clock.time(short: false) && clock.rest.isEmpty)
         }
-        func inspect(_ rows: Range<Int>) throws -> [DraftReview.TaskMove] {
-            let start = rows.lowerBound, last = rows.upperBound - 1
-            let x = a[old[start].startIndex..<old[last].endIndex]
-            let y = b[new[start].startIndex..<new[last].endIndex]
-            guard let (before, timed) = try labeledRows(x, from: x.startIndex, to: x.endIndex),
+        var runs = [TaskRun]()
+        var start = 0
+        for i in 0...old.count {
+            if i.isMultiple(of: 64) { try Task.checkCancellation() }
+            if i < old.count, possible(old[i]) || possible(new[i]) { continue }
+            defer { start = i + 1 }
+            guard i - start >= 2 else { continue }
+            let x = a[old[start].startIndex..<old[i - 1].endIndex]
+            let y = b[new[start].startIndex..<new[i - 1].endIndex]
+            guard !x.utf8.elementsEqual(y.utf8),
+                  let (before, timed) = try labeledRows(x, from: x.startIndex, to: x.endIndex),
                   let (after, alsoTimed) = try labeledRows(y, from: y.startIndex, to: y.endIndex),
-                  timed == alsoTimed, before.count == rows.count, after.count == rows.count,
-                  plainTaskRotation(before, after) else { return [] }
-            var destinations = [Substring: Int]()
-            for i in before.indices {
-                guard a[before[i].header].utf8.elementsEqual(b[after[i].header].utf8),
-                      destinations.updateValue(i, forKey: after[i].body) == nil else { return [] }
+                  timed == alsoTimed, before.count == i - start, after.count == before.count,
+                  before.indices.allSatisfy({ a[before[$0].header].utf8.elementsEqual(b[after[$0].header].utf8) }),
+                  plainTaskRotation(before, after), Set(before.map(\.body)).count == before.count else { continue }
+            runs.append(TaskRun(start: start, old: before, new: after))
+        }
+        return runs
+    }
+
+    // A changed title or footer can make token matches jump across a row
+    // number or time. Preserve every existing cut outside each permutation,
+    // replacing only the alignment of the list and matches across its edges.
+    static func taskAnchors(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token],
+        matches: inout [(Int, Int)], cuts: inout [Pair], moved: inout [Pair]
+    ) throws {
+        guard max(a.utf8.count, b.utf8.count) <= scheduleLimit,
+              a.startIndex == a.base.startIndex, a.endIndex == a.base.endIndex,
+              b.startIndex == b.base.startIndex, b.endIndex == b.base.endIndex,
+              // All supported breaks start with LF...CR, C2 or E2.
+              a.utf8.contains(where: { (10...13).contains($0) || $0 == 0xc2 || $0 == 0xe2 }) else { return }
+        for run in try taskRuns(a.base, b.base) {
+            var x = run.old[0].header.lowerBound, y = run.new[0].header.lowerBound
+            // A standalone time above the schedule can equal its first
+            // label. Keep the preceding break with the label as well.
+            if x > a.startIndex, y > b.startIndex {
+                let i = a.index(before: x), j = b.index(before: y)
+                if a[i].utf8.elementsEqual(b[j].utf8) { x = i; y = j }
             }
+            guard let p = run.old.last?.body.endIndex, let q = run.new.last?.body.endIndex else { continue }
+            func intersects(_ u: Range<String.Index>, _ v: Range<String.Index>) -> Bool {
+                !(u.upperBound <= x && v.upperBound <= y || u.lowerBound >= p && v.lowerBound >= q)
+            }
+            // A word crossing a fixed time is part of this rotation. Keep
+            // unrelated compound fields atomic outside the run.
+            guard moved.allSatisfy({ u, v in
+                !intersects(u, v) || u.lowerBound >= x && u.upperBound <= p && v.lowerBound >= y && v.upperBound <= q
+            }) else { continue }
+            moved.removeAll { intersects($0.0, $0.1) }
+            matches.removeAll { intersects(before[$0.0].range, after[$0.1].range) }
+            let lo = cuts.firstIndex { $0.0.upperBound > x || $0.1.upperBound > y } ?? cuts.endIndex
+            let hi = cuts[lo...].firstIndex { $0.0.lowerBound >= p && $0.1.lowerBound >= q } ?? cuts.endIndex
+            var headers = zip(run.old, run.new).map { ($0.header, $1.header) }
+            headers[0] = (x..<headers[0].0.upperBound, y..<headers[0].1.upperBound)
+            headers.append((p..<p, q..<q))
+            cuts.replaceSubrange(lo..<hi, with: headers)
+        }
+    }
+
+    // Only one decision may control the complete difference on each
+    // moved row. Never join matching words across distinct lists.
+    fileprivate static func taskMoves(_ edits: [DraftReview.Edit]) throws -> [DraftReview.TaskMove] {
+        guard let first = edits.first else { return [] }
+        let a = first.original.base, b = first.proposed.base
+        guard max(a.utf8.count, b.utf8.count) <= 16_384 else { return [] }
+        let runs = try taskRuns(a, b)
+        guard !runs.isEmpty else { return [] }
+        // A title can span more than one line. Exclude every line it
+        // touches, and require identical line breaks in every choice.
+        var owner = [Int: Int]()
+        for edit in edits {
+            let first = edit.line - 1
+            let breaks = Array(edit.original.lazy.filter(\.isNewline))
+            guard breaks.elementsEqual(edit.proposed.lazy.filter(\.isNewline)) else { return [] }
+            if breaks.isEmpty, owner[first] == nil {
+                owner[first] = edit.id
+            } else {
+                for i in first...(first + breaks.count) { owner[i] = -1 }
+            }
+        }
+        func inspect(_ run: TaskRun) -> [DraftReview.TaskMove] {
+            let before = run.old, after = run.new
+            var destinations = [Substring: Int]()
+            for i in after.indices { destinations[after[i].body] = i }
             var moves = [DraftReview.TaskMove]()
             for i in before.indices {
                 guard let j = destinations[before[i].body] else { return [] }
                 if i == j {
-                    guard owner[start + i] == nil else { return [] }
+                    guard owner[run.start + i] == nil else { return [] }
                     continue
                 }
-                guard let source = owner[start + i], let dest = owner[start + j], source >= 0, dest >= 0,
+                guard let source = owner[run.start + i], let dest = owner[run.start + j], source >= 0, dest >= 0,
                       edits[source].original.startIndex >= before[i].body.startIndex,
                       edits[source].original.endIndex <= before[i].body.endIndex,
                       edits[dest].proposed.startIndex >= after[j].body.startIndex,
@@ -210,14 +311,7 @@ extension ReviewFields {
             }
             return moves
         }
-        var result = [DraftReview.TaskMove]()
-        var start = 0
-        for i in 0...old.count {
-            if i.isMultiple(of: 64) { try Task.checkCancellation() }
-            if i < old.count, possible(old[i]) || possible(new[i]) { continue }
-            if i - start > 1 { result += try inspect(start..<i) }
-            start = i + 1
-        }
+        let result = runs.flatMap(inspect)
         try Task.checkCancellation()
         return result
     }

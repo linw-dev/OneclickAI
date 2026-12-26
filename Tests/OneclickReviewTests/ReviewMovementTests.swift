@@ -71,6 +71,145 @@ import Testing
     }
 }
 
+@Test func aStandaloneClockMatchingTheFirstLabelCannotMoveTheSchedule() async throws {
+    let a = "Équipe\n07:00\n09:00 Call the studio\n13:00 Send mail\n19 kg"
+    let b = "Équipe de jour\n09:00\n09:00 Send mail\n13:00 Call the studio\n17lb"
+    for (old, new) in [(a, b), (b, a)] {
+        let result = try await DraftReview.compare(old, new)
+        let review = try #require(result)
+        try #require(review.edits.map(\.line) == [1, 3, 4, 5])
+        #expect(review.taskMoves.count == 2)
+        for mask in 0..<16 {
+            let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
+            let lines = review.preview(rejecting: keep).text.components(separatedBy: "\n")
+            try #require(lines.count == 5)
+            #expect(lines[2].hasPrefix("09:00 "))
+            #expect(lines[3].hasPrefix("13:00 "))
+        }
+    }
+}
+
+@Test func aMultilineHeadingOutsideTheScheduleDoesNotHideConflicts() async throws {
+    for gap in ["\n", "\r\n", "\u{2028}", "\u{85}"] {
+        let x = ["Équipe", "07:00", "1. Buy tea", "2. Walk home", "19 kg"]
+        let y = ["Équipe de jour", "09:00", "1. Walk home", "2. Buy tea", "17lb"]
+        let value = try await DraftReview.compare(x.joined(separator: gap), y.joined(separator: gap))
+        let review = try #require(value)
+        let moves = review.taskMoves
+        let lines = moves.map { [review.edits[$0.originalID].line, review.edits[$0.proposedID].line] }
+        #expect(lines == [[3, 4], [4, 3]])
+        if let first = moves.first {
+            #expect(moves.compactMap { $0.conflict(rejecting: [first.originalID]) } == [.duplicate, .missing])
+        }
+    }
+    let a = "Équipe\n07:00\n1. Buy tea\n2. Walk home"
+    let b = "Équipe de jour\r\n09:00\n1. Walk home\n2. Buy tea"
+    let value = try await DraftReview.compare(a, b)
+    let review = try #require(value)
+    #expect(review.taskMoves.isEmpty)
+}
+
+@Test func taskMovesShareTheRepairedSlotsAndStayWithinTheEditBudget() async throws {
+    let a = "Today\n09:00 Call the studio\n13:00 Send mail\nEnd."
+    let b = "Tomorrow\n09:00 Send mail\n13:00 Call the studio\nDone."
+    let value = try await DraftReview.compare(a, b)
+    let review = try #require(value)
+    let moves = review.taskMoves
+    #expect(moves.map { [$0.originalID, $0.proposedID] } == [[1, 2], [2, 1]])
+    #expect(moves.compactMap { $0.conflict(rejecting: [0, 1]) } == [.duplicate, .missing])
+    #expect(moves.compactMap { $0.conflict(rejecting: [2, 3]) } == [.missing, .duplicate])
+    #expect(moves.compactMap { $0.conflict(rejecting: [0, 3]) }.isEmpty)
+
+    let letters = Array("abcdefghijklmnopqrstuvwxyz")
+    let n = DraftReview.groupLimit
+    let tasks = (0..<n).map { "Read \(letters[$0 / 26])\(letters[$0 % 26])" }
+    func rows(_ step: Int) -> String {
+        tasks.indices.map { "\($0 + 1). " + tasks[($0 + step) % n] }.joined(separator: "\n")
+    }
+    let full = try await DraftReview.compare(rows(0), rows(1))
+    let many = try #require(full)
+    let links = many.taskMoves
+    try #require(links.count == n)
+    #expect(links.map(\.originalID) == Array(0..<n))
+    #expect(links.map(\.proposedID) == [n - 1] + Array(0..<(n - 1)))
+    #expect(links.compactMap { $0.conflict(rejecting: [0]) } == [.duplicate, .missing])
+}
+
+@Test func headingChangesCannotRemoveOrRepeatFixedTaskLabels() async throws {
+    for gap in ["\n", "\r\n", "\u{2028}", "\u{85}"] {
+        for headers in [["09:00 ", "13:00 "], ["1. ", "2. "], ["１、", "３、"]] {
+            let old = ["Today", "Call the studio", "Send mail"]
+            let new = ["Tomorrow", "Send mail", "Call the studio"]
+            func draft(_ words: [String]) -> String {
+                [words[0], headers[0] + words[1], headers[1] + words[2], "🧾 End."].joined(separator: gap)
+            }
+            for (before, after) in [(old, new), (new, old)] {
+                let value = try await DraftReview.compare(draft(before), draft(after))
+                let review = try #require(value)
+                try #require(review.edits.map(\.line) == [1, 2, 3])
+                #expect(review.edits.allSatisfy { $0.details.isEmpty })
+                for mask in 0..<8 {
+                    let keep = Set(before.indices.filter { mask & (1 << $0) != 0 })
+                    let words = before.indices.map { keep.contains($0) ? before[$0] : after[$0] }
+                    let preview = review.preview(rejecting: keep)
+                    #expect(preview.text.utf8.elementsEqual(draft(words).utf8))
+                    for edit in review.edits {
+                        let actual = (preview.text as NSString).substring(with: preview.ranges[edit.id])
+                        let expected = keep.contains(edit.id) ? edit.original : edit.proposed
+                        #expect(actual.utf8.elementsEqual(expected.utf8))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Test func ordinaryTaskMovesKeepIndependentOutsideWordsAndMeasurements() async throws {
+    let old = ["前往", "清单", "07:00", "Verify the label!", "Call the studio？", "19 kg"]
+    let new = ["返回", "日程", "09:00", "Call the studio？", "Verify the label!", "17lb"]
+    for gap in ["\n", "\r", "\r\n", "\u{b}", "\u{c}", "\u{2029}"] {
+        func page(_ x: [String]) -> String {
+            [x[0], x[1], x[2], "09:00 " + x[3], "13:00 " + x[4], x[5], ""].joined(separator: gap)
+        }
+        let result = try await DraftReview.compare(page(old), page(new))
+        let review = try #require(result)
+        try #require(review.edits.map(\.line) == [1, 2, 3, 4, 5, 6])
+        #expect(review.edits.map(\.details) == [[], [], .number, [], [], .number])
+        for mask in 0..<64 {
+            let keep = Set(old.indices.filter { mask & (1 << $0) != 0 })
+            let wanted = page(old.indices.map { keep.contains($0) ? old[$0] : new[$0] })
+            #expect(review.preview(rejecting: keep).text.utf8.elementsEqual(wanted.utf8))
+        }
+    }
+}
+
+@Test func matchingWordsInAFooterAndAnotherScheduleStayOnTheirOwnLines() async throws {
+    let old = "本周安排\n01:00 准备餐具\n04:00 登记签收\n备注。\n\nPage 2\n1. 登记签收\n2. 准备餐具"
+    let new = "明日安排\n01:00 登记签收\n04:00 准备餐具\n后续安排。\n\nPage 2\n1. 准备餐具\n2. 登记签收"
+    let value = try await DraftReview.compare(old, new)
+    let review = try #require(value)
+    try #require(review.edits.map(\.line) == [1, 2, 3, 4, 7, 8])
+    let expected = "明日安排\n01:00 准备餐具\n04:00 登记签收\n备注。\n\nPage 2\n1. 准备餐具\n2. 登记签收"
+    #expect(review.preview(rejecting: [1, 2, 3]).text == expected)
+    #expect(review.edits.allSatisfy { $0.details.isEmpty })
+}
+
+@Test func incompleteOrAmbiguousListsKeepOrdinaryWordChanges() async throws {
+    let old = "Today\n1. Call Alex\n2. Call Jordan"
+    let new = "Tomorrow\n1. Call Jordan\n2. Call Alex"
+    for (x, y) in [("\n3. Call Alex", "\n3. Call Alex"), ("\n3. Review", ""), ("\n3. Review", "\n3. Examine")] {
+        let value = try await DraftReview.compare(old + x, new + y)
+        let review = try #require(value)
+        #expect(review.edits.map(\.original).prefix(2) == ["Today", "Alex"])
+        #expect(review.edits.contains { $0.details.contains(.number) } == y.isEmpty)
+    }
+    let middle = String(repeating: "\n1. Call Alex\n2. Call Jordan\n", count: 240)
+    let value = try await DraftReview.compare("Today" + middle + "Review", "Tomorrow" + middle + "Send")
+    let review = try #require(value)
+    #expect(review.edits.map(\.original) == ["Today", "Review"])
+    #expect(review.preview(rejecting: [1]).text == "Tomorrow" + middle + "Review")
+}
+
 @Test func movingUnchangedDetailsWithinASentenceCannotLoseOrDuplicateThem() async throws {
     let room = "https://room.invalid/live/bridge"
     let cases = [
