@@ -92,6 +92,46 @@ import Testing
     }
 }
 
+@Test func JSONKeepsEscapesWhenWordScanningResumes() throws {
+    for pad in 0...24 {
+        let gap = String(repeating: "x", count: pad)
+        for group in [#"\r\n"#, #"\\\"\/"#, #"\uD83D\ude80\t\n"#, String(repeating: #"\t"#, count: 10)] {
+            let value = "\"" + gap + group + "报告📝e\u{301}" + gap + group + " #] 保留原拼写\""
+            let source = "{" + value + ":1e500," + value + ":" + value + "}"
+            let expected = "{\n  " + value + ": 1e500,\n  " + value + ": " + value + "\n}"
+            let result = try TextTool.formatJSON.apply(to: source)
+            #expect(result.utf8.elementsEqual(expected.utf8))
+        }
+    }
+}
+
+@Test func JSONFindsTheFirstInvalidByteAfterEscapes() throws {
+    for pad in 0...23 {
+        let line = "🔎e\u{301}" + #"\r\n"# + String(repeating: "z", count: 32) + #"\uD83D\uDE80"# +
+            String(repeating: "a", count: pad)
+        let source = "[\r\n\"注\u{2028}" + line
+        func check(_ bad: String, after count: Int, reason: JSONIssue.Reason) throws {
+            do {
+                _ = try TextTool.formatJSON.apply(to: source + bad)
+                Issue.record("Expected an invalid string")
+            } catch let issue as JSONIssue {
+                #expect(issue.reason == reason)
+                #expect(issue.utf8Offset == source.utf8.count + count)
+                #expect(issue.utf16Offset == source.utf16.count + count)
+                #expect(issue.line == 3 && issue.column == line.count + count + 1)
+            }
+        }
+        for byte in UInt8(0)...31 {
+            try check(String(UnicodeScalar(byte)) + " #]abcdefgh\"]", after: 0, reason: .string)
+        }
+        try check(#"\qabcdefgh"]"#, after: 1, reason: .escape)
+        try check(#"\uD800\uDC0X"]"#, after: 11, reason: .escape)
+        try check(#"\r\n\uDFFF"]"#, after: 10, reason: .escape)
+        try check(#"\uD800\"#, after: 7, reason: .escape)
+        try check("\"#abcdefg]", after: 1, reason: .separator)
+    }
+}
+
 @Test func JSONLayoutReuseRequiresIdenticalBytesAndACompleteRoot() throws {
     let quoted = "\"" + String(repeating: "e\u{301}中📎", count: 4_096) + "\""
     for value in [quoted, "1.00E-92", "true", "false", "null"] {

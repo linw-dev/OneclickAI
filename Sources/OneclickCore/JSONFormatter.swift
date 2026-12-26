@@ -212,17 +212,44 @@ enum JSONFormatter {
 
         mutating func quotedString() throws {
             cursor += 1
+            let minimumSpan = 20
+            var runStart = cursor
+            var previousRun = minimumSpan
             // Match a quote, a backslash or an unescaped C0 byte.
-            // Subtraction may mark a later byte too. Only skip a
-            // complete word when all eight bytes are ordinary.
+            // Subtraction can flag later lanes after an earlier hit.
+            // Read in byte order and trust only the first marked lane.
             while input.count - cursor >= 8 {
-                let bytes = UnsafeRawBufferPointer(input).loadUnaligned(fromByteOffset: cursor, as: UInt64.self)
+                let raw = UnsafeRawBufferPointer(input).loadUnaligned(fromByteOffset: cursor, as: UInt64.self)
+                let bytes = UInt64(littleEndian: raw)
                 let ones: UInt64 = 0x0101_0101_0101_0101
                 let quote = bytes ^ (34 * ones)
                 let slash = bytes ^ (92 * ones)
                 let low = (bytes &- 32 * ones) & ~bytes
                 let hits = low | ((quote &- ones) & ~quote) | ((slash &- ones) & ~slash)
-                if hits & 0x8080_8080_8080_8080 != 0 { break }
+                let special = hits & 0x8080_8080_8080_8080
+                if special != 0 {
+                    cursor += special.trailingZeroBitCount / 8
+                    if input[cursor] == 34 {
+                        cursor += 1
+                        return
+                    }
+                    // Resume word scanning after short escape groups such as \r\n.
+                    // Two nearby runs with little plain text, or a word starting
+                    // with dense escapes, are cheaper in the byte loop below.
+                    // Extra marked lanes can only select that fallback.
+                    let run = cursor - runStart
+                    guard run + previousRun >= minimumSpan, input[cursor] == 92,
+                          run != 0 || special.nonzeroBitCount < 4 else { break }
+                    previousRun = run
+                    let end = min(input.count, cursor + 16)
+                    repeat {
+                        cursor += 1
+                        try escape()
+                        try checkCancellation()
+                    } while cursor < end && input[cursor] == 92
+                    runStart = cursor
+                    continue
+                }
                 cursor += 8
                 try checkCancellation()
             }
