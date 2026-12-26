@@ -19,6 +19,33 @@ func sse(_ text: String) throws -> String {
     #expect(try stream.finish().text == "data: 🍵\n中文 data:!")
 }
 
+@Test func compactAndPaddedSSEObjectsUseTheSameValidation() throws {
+    let object = #"{"choices":[{"index":1,"text":"other","finish_reason":"length"},"# +
+        #"{"index":0,"delta":{"content":[{"text":"  data: "},{"content":"\uFEFFe\u0301 🍵 "}]}}]}"#
+    let expected = "  data: \u{feff}e\u{301} 🍵 "
+    for (before, after) in [("", ""), (" ", ""), ("\t", " "), ("\u{2009}", "\u{a0}")] {
+        var stream = CompletionStream(structured: false)
+        let prefix = "data:" + before
+        let frame = try stream.receive(prefix + object + after)
+        guard case .preview(let value) = frame else {
+            Issue.record("Expected the selected alternative")
+            continue
+        }
+        #expect(value.utf8.elementsEqual(expected.utf8))
+        #expect(try stream.receive("data: [DONE]") == .done)
+        let result = try stream.finish()
+        #expect(result.text.utf8.elementsEqual(expected.utf8))
+        #expect(result.raw.utf8.elementsEqual(expected.utf8))
+
+        for invalid in [#"{"content":"ignored","other":"\ud800"}"#,
+                        #"{"choices":[{"delta":{"refusal":"no","content":"ignored"}}]}"#,
+                        #"{"error":true,"content":"ignored"}"#] {
+            var rejected = CompletionStream(structured: false)
+            #expect(throws: AIServiceError.self) { try rejected.receive(prefix + invalid + after) }
+        }
+    }
+}
+
 @Test func structuredPreviewHidesEnvelopesAndSplitEscapes() throws {
     var stream = CompletionStream(structured: true)
     #expect(try stream.receive(sse(#"{"transformed_text":"line\n\"ok\""#), elapsed: .zero) == .preview("line\n\"ok\""))

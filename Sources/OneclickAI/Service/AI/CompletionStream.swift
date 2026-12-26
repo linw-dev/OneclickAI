@@ -40,13 +40,24 @@ struct CompletionStream {
             return .skip
         }
         // Strip only the SSE field prefix. "data:" can be part of generated text.
-        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
-        if payload == "[DONE]" {
-            receivedCompletion = true
-            return .done
+        // A JSON object with braces at both ends needs no String trimming
+        // after SSE's optional space. Still validate the complete document.
+        let field = line.dropFirst(5)
+        var bytes = field.utf8
+        if bytes.first == 0x20 { bytes = bytes.dropFirst() }
+        let payload: Data
+        if bytes.first == 0x7b, bytes.last == 0x7d {
+            payload = Data(bytes)
+        } else {
+            let text = field.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text == "[DONE]" {
+                receivedCompletion = true
+                return .done
+            }
+            guard !text.isEmpty else { return .skip }
+            payload = Data(text.utf8)
         }
-        guard !payload.isEmpty else { return .skip }
-        let event = try CompletionDecoder.decode(Data(payload.utf8))
+        let event = try CompletionDecoder.decode(payload)
         receivedStreamData = true
         if event.finished { receivedCompletion = true }
         guard let delta = event.content, !delta.value.isEmpty else { return .skip }
@@ -144,7 +155,7 @@ enum CompletionDecoder {
             return ReplyText(text, tagged: tagged).asParsed
         }
         var finished = false
-        if let choices = object["choices"] as? [[String: Any]], !choices.isEmpty {
+        if let choices = object["choices"] as? [NSDictionary], !choices.isEmpty {
             // A stream can interleave alternatives, even one per event. Only
             // choice zero can contribute text or finish the selected reply.
             // Older providers omit indices and put their first choice first.
@@ -164,11 +175,11 @@ enum CompletionDecoder {
             // Complete messages may omit finish_reason. A lone, unfinished
             // streaming chunk cannot stand in for a whole JSON response.
             if standalone, !finished,
-               choice["delta"] is [String: Any] || metadata(object["object"]) == "chat.completion.chunk" {
+               choice["delta"] is NSDictionary || metadata(object["object"]) == "chat.completion.chunk" {
                 throw incompleteStream
             }
             for key in ["message", "delta"] {
-                if let message = choice[key] as? [String: Any] {
+                if let message = choice[key] as? NSDictionary {
                     if let refusal = metadata(message["refusal"]), !refusal.isEmpty {
                         throw AIServiceError.message(tr("供应商拒绝了本次请求。"))
                     }
@@ -185,7 +196,7 @@ enum CompletionDecoder {
 
     private static func string(from content: Any?, tagged: Bool) -> ReplyText? {
         if let text = content as? String { return ReplyText(text, tagged: tagged) }
-        guard let parts = content as? [[String: Any]] else { return nil }
+        guard let parts = content as? [NSDictionary] else { return nil }
         var result: ReplyText?
         for part in parts {
             guard let text = (part["text"] ?? part["content"]) as? String else { continue }
@@ -196,11 +207,13 @@ enum CompletionDecoder {
         return result
     }
 
-    private static func parse(_ data: Data, recover: Bool = true) throws -> ([String: Any], Bool)? {
+    private static func parse(_ data: Data, recover: Bool = true) throws -> (NSDictionary, Bool)? {
         if data.count >= 16_384 { try Task.checkCancellation() }
         let tagged = recover ? try protectPrefixes(in: data) : nil
         if tagged != nil { try Task.checkCancellation() }
-        guard let object = try? JSONSerialization.jsonObject(with: tagged ?? data) as? [String: Any] else { return nil }
+        // Keep Foundation's containers while reading the reply. Casting the
+        // full choices and content arrays still checks every element.
+        guard let object = try? JSONSerialization.jsonObject(with: tagged ?? data) as? NSDictionary else { return nil }
         if data.count >= 16_384 { try Task.checkCancellation() }
         return (object, tagged != nil)
     }
