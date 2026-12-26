@@ -196,9 +196,7 @@ public struct DraftReview: Sendable {
         }
         if min(old.utf8.count, new.utf8.count) >= 4_096,
            let substitutions = try isolatedSubstitutions(old, new) {
-            for (x, y) in substitutions {
-                visit(x.range, y.range)
-            }
+            for (x, y) in substitutions { visit(x, y) }
         } else {
             var identifiers = [[UInt8]: Int]()
             var before = try tokens(old, identifiers: &identifiers)
@@ -523,6 +521,80 @@ public struct DraftReview: Sendable {
         return false
     }
 
+    // Keep both token lists so a changed space or phrase can use the
+    // same neighborhoods without a second scan or a new ID dictionary.
+    private typealias SparseWindow = (Substring, Substring, [Token], [Token])
+
+    /// A short phrase or its inner spacing can change, as in “25°C” → “68 °F”.
+    /// A space costs no token. With k substitutions, each changed token
+    /// absent from the opposite k-band forces a skip. Forcing all k skips
+    /// on both sides leaves only the matching tokens, in their original slots.
+    private static func alignedRuns(
+        _ a: Substring, _ b: Substring, _ windows: [SparseWindow]
+    ) throws -> [ReviewFields.Pair]? {
+        var k = 0
+        for (_, _, x, y) in windows {
+            for i in x.indices where x[i].id != y[i].id { k += 1 }
+        }
+        let limit = alignmentBudget / (4 * k + 1)
+        guard k <= 8, min(a.utf8.count, b.utf8.count) <= limit || utf16Length(a) <= limit else { return nil }
+
+        var changes = [(Token, Token)]()
+        var edits = [ReviewFields.Pair]()
+        var nearSize = false
+        for (old, new, x, y) in windows {
+            try Task.checkCancellation()
+            let head = old.startIndex == a.startIndex && new.startIndex == b.startIndex
+            let tail = old.endIndex == a.endIndex && new.endIndex == b.endIndex
+            // Keep the interval after the last matched token open until
+            // the next anchor. The last iteration flushes a trailing edit.
+            var p = old.startIndex, q = new.startIndex
+            for i in 0...x.count {
+                let end = i == x.count
+                let l = end ? old.endIndex : x[i].range.lowerBound
+                let r = end ? new.endIndex : y[i].range.lowerBound
+                let u = old[(i == 0 ? p : x[i - 1].range.upperBound)..<l]
+                let v = new[(i == 0 ? q : y[i - 1].range.upperBound)..<r]
+                let changed = !end && x[i].id != y[i].id
+                let prior = i > 0 && x[i - 1].id != y[i - 1].id
+                let gap = !u.utf8.elementsEqual(v.utf8)
+                if gap {
+                    guard i > 0, !end, u.utf8.count <= 3, v.utf8.count <= 3,
+                          u.allSatisfy(ReviewDetails.space), v.allSatisfy(ReviewDetails.space) else { return nil }
+                } else if prior && changed && !u.isEmpty {
+                    // Keep potential field separators (tabs, clocks, links)
+                    // in the full pass. Two ordinary words need no extra cut.
+                    guard u == " ", old[x[i - 1].range].allSatisfy(\.isLetter),
+                          new[y[i - 1].range].allSatisfy(\.isLetter),
+                          old[x[i].range].allSatisfy(\.isLetter),
+                          new[y[i].range].allSatisfy(\.isLetter) else { return nil }
+                }
+                if changed {
+                    guard head || i >= k, tail || x.count - i > k else { return nil }
+                    for j in max(0, i - k)..<min(i + k + 1, x.count) {
+                        if x[j].id == y[i].id || y[j].id == x[i].id { return nil }
+                    }
+                    changes.append((x[i], y[i]))
+                    continue
+                }
+                if gap || prior {
+                    guard edits.count < 16, !ReviewDetails.overlapsSize(old[p..<l], nearSize: &nearSize),
+                          !ReviewDetails.overlapsSize(new[q..<r], nearSize: &nearSize), !nearSize else { return nil }
+                    edits.append((p..<l, q..<r))
+                }
+                if !end { p = x[i].range.upperBound; q = y[i].range.upperBound }
+            }
+        }
+        // Preserve short moves and labeled schedules on the full field path.
+        let span = changes.count > 1 ? changes.map { ($0.0.range, $0.1.range) } : edits
+        guard let first = span.first, let last = span.last,
+              a.utf8[first.0.lowerBound..<last.0.upperBound].count > 2_048,
+              b.utf8[first.1.lowerBound..<last.1.upperBound].count > 2_048,
+              changes.isEmpty || ReviewFields.independentSubstitutions(a, b, changes, nearSize: false)
+        else { return nil }
+        return edits
+    }
+
     /// k substitutions allow at most k skips per side. If every window
     /// forces a skip on the same side, cuts between windows divide that
     /// side into parts losing one token each. At the cuts its lead over the
@@ -531,7 +603,7 @@ public struct DraftReview: Sendable {
     /// there to match at its own position or next door. Reject neighbors
     /// and the lead must stay zero from first to last cut. Each part then
     /// skips one pair, necessarily the two changed tokens.
-    private static func isolatedSubstitutions(_ a: Substring, _ b: Substring) throws -> [(Token, Token)]? {
+    private static func isolatedSubstitutions(_ a: Substring, _ b: Substring) throws -> [ReviewFields.Pair]? {
         guard let windows = ReviewRegion.windows(a, b) else { return nil }
         let k = windows.count
         // Myers can reach distance 2k on at most 4k + 1 diagonals, moving
@@ -540,17 +612,24 @@ public struct DraftReview: Sendable {
         let limit = alignmentBudget / (4 * k + 1)
         guard min(a.utf8.count, b.utf8.count) <= limit || utf16Length(a) <= limit else { return nil }
         var ids = [[UInt8]: Int]()
-        var changes = [(Token, Token)]()
-        var nearSize = false
-        var forceOld = true, forceNew = true
+        var parts = [SparseWindow]()
+        parts.reserveCapacity(windows.count)
         for (old, new) in windows {
             let x = try tokens(old, identifiers: &ids)
             let y = try tokens(new, identifiers: &ids)
+            guard !x.isEmpty, x.count == y.count else { return nil }
+            parts.append((old, new, x, y))
+        }
+        var changes = [(Token, Token)]()
+        var nearSize = false
+        var forceOld = true, forceNew = true
+        for (old, new, x, y) in parts {
             let head = old.startIndex == a.startIndex && new.startIndex == b.startIndex
             let tail = old.endIndex == a.endIndex && new.endIndex == b.endIndex
-            guard x.count == y.count, let i = x.indices.first(where: { x[$0].id != y[$0].id }),
-                  i >= k || head, x.count - i > k || tail
-            else { return nil }
+            guard let i = x.indices.first(where: { x[$0].id != y[$0].id }) else {
+                return try alignedRuns(a, b, parts)
+            }
+            guard i >= k || head, x.count - i > k || tail else { return nil }
 
             // Include whitespace in the proof, even though it has no token.
             let left = x[i], right = y[i]
@@ -559,7 +638,7 @@ public struct DraftReview: Sendable {
                   !ReviewDetails.overlapsSize(new[right.range], nearSize: &nearSize) else { return nil }
             guard old[..<left.range.lowerBound].utf8.elementsEqual(new[..<right.range.lowerBound].utf8),
                   old[left.range.upperBound...].utf8.elementsEqual(new[right.range.upperBound...].utf8)
-            else { return nil }
+            else { return try alignedRuns(a, b, parts) }
             let neighbors = max(0, i - k)..<min(i + k + 1, x.count)
             func collides(_ j: Int) -> Bool { x[j].id == right.id || y[j].id == left.id }
             if neighbors.contains(where: collides) {
@@ -579,7 +658,7 @@ public struct DraftReview: Sendable {
         }
         try Task.checkCancellation()
         guard ReviewFields.independentSubstitutions(a, b, changes, nearSize: nearSize) else { return nil }
-        return changes
+        return changes.map { ($0.0.range, $0.1.range) }
     }
 
     /// Trim identical edges first. For long drafts try sparse alignment before

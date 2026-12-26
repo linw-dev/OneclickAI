@@ -128,3 +128,71 @@ private func checkSparseMove(_ a: String, _ b: String, mark: ReviewDetails) asyn
     #expect(review.preview(rejecting: [0]).text == "09:30" + gap + "18:10" + sparseTail)
     #expect(review.preview(rejecting: [1]).text == "12:30" + gap + "17:20" + sparseTail)
 }
+
+@Test func distantUnitSpacingRetainsBothIndependentDecisions() async throws {
+    for n in [70, 1_500] {
+        let paragraph = "Please confirm delivery by Friday. 如需改期，请联系门店。\r\n"
+        let gap = " " + String(repeating: paragraph, count: n) + " Store at "
+        for (old, new) in [
+            ("25°C", "25 °F"), ("25°C", "68 °F"), ("25 kg", "25lb"),
+            ("25\u{a0}kg", "25lb"), ("25kg", "25\u{202f}lb"), ("8 AM", "8PM")
+        ] {
+            for (a, b, x, y) in [("Send", "Prepare", old, new), ("Prepare", "Send", new, old)] {
+                let result = try await DraftReview.compare(a + gap + x + ".", b + gap + y + ".")
+                let review = try #require(result)
+                try #require(!review.grouped && review.edits.count == 2)
+                #expect(review.edits.map(\.details) == [[], .number])
+                #expect(review.edits.map(\.line) == [1, n + 1])
+                for mask in 0..<4 {
+                    let keep = Set([0, 1].filter { mask & (1 << $0) != 0 })
+                    let lead = keep.contains(0) ? a : b
+                    let value = keep.contains(1) ? x : y
+                    let preview = review.preview(rejecting: keep)
+                    #expect(preview.text.utf8.elementsEqual((lead + gap + value + ".").utf8))
+                    #expect(preview.ranges == [
+                        NSRange(location: 0, length: lead.utf16.count),
+                        NSRange(location: (lead + gap).utf16.count, length: value.utf16.count)
+                    ])
+                }
+            }
+        }
+    }
+}
+
+@Test func sparseGapsAloneDoNotChangeTheUnitOrAddNumberFlags() async throws {
+    let gap = " " + String(repeating: "Check the delivery window on Friday.\n", count: 130) + " "
+    let result = try await DraftReview.compare("25 kg" + gap + "25°C", "25kg" + gap + "25 °C")
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [[], []])
+    #expect(review.edits.map(\.original) == [" ", ""])
+    #expect(review.edits.map(\.proposed) == ["", " "])
+    #expect(review.preview(rejecting: [0]).text == "25 kg" + gap + "25 °C")
+    #expect(review.preview(rejecting: [1]).text == "25kg" + gap + "25°C")
+}
+
+@Test func distantPhraseChangesKeepTheirOwnBoundaries() async throws {
+    let middle = " " + String(repeating: "Look over the layout and check the paper weight. 📒\r\n", count: 100)
+    for (a, b, x, y) in [
+        ("May shipment", "June delivery", "red coat", "blue bag"),
+        ("发货", "寄出", "外箱完好", "货物破损"),
+        ("Pack neatly", "Ship promptly", "Café noir", "Thé glacé")
+    ] {
+        let value = try await DraftReview.compare(a + middle + x, b + middle + y)
+        let review = try #require(value)
+        #expect(!review.grouped)
+        #expect(review.edits.map(\.line) == [1, 101])
+        #expect(review.edits.map(\.details) == [[], []])
+        #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual((a + middle + y).utf8))
+        #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual((b + middle + x).utf8))
+    }
+}
+
+@Test func distantEditsCannotRemoveAFieldSeparatorBetweenLinks() async throws {
+    let middle = " " + String(repeating: "Please retain the proof until the shipment arrives.\n", count: 100)
+    let before = "May shipment" + middle + "https://a.invalid https://b.invalid"
+    let after = "June delivery" + middle + "https://c.invalid https://d.invalid"
+    let value = try await DraftReview.compare(before, after)
+    let review = try #require(value)
+    #expect(review.edits.map(\.details) == [[], .link, .link])
+    #expect(review.preview(rejecting: [1]).text == "June delivery" + middle + "https://a.invalid https://d.invalid")
+}
