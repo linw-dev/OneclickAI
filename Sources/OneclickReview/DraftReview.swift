@@ -556,6 +556,14 @@ public struct DraftReview: Sendable {
     // same neighborhoods without a second scan or a new ID dictionary.
     private typealias SparseWindow = (Substring, Substring, [Token], [Token])
 
+    // A number or its spacing can be just one component of a size.
+    // Include enough context for all three dimensions and their units.
+    // ReviewFields can rule out regrouping by the full token count.
+    private static func nearDimension(_ old: Substring, _ new: Substring) -> Bool {
+        ReviewDetails.mayContainSize(old, within: 192, requiringNumber: true)
+            || ReviewDetails.mayContainSize(new, within: 192, requiringNumber: true)
+    }
+
     /// A short phrase or its inner spacing can change, as in “25°C” → “68 °F”.
     /// A space costs no token. With k substitutions, each changed token
     /// absent from the opposite k-band forces a skip. Forcing all k skips
@@ -612,8 +620,8 @@ public struct DraftReview: Sendable {
                     continue
                 }
                 if gap || prior {
-                    guard edits.count < 16, !ReviewDetails.overlapsSize(old[p..<l], nearSize: &nearSize),
-                          !ReviewDetails.overlapsSize(new[q..<r], nearSize: &nearSize), !nearSize else { return nil }
+                    guard edits.count < 16 else { return nil }
+                    nearSize = nearSize || nearDimension(old[p..<l], new[q..<r])
                     edits.append((p..<l, q..<r))
                 }
                 if !end { p = x[i].range.upperBound; q = y[i].range.upperBound }
@@ -624,7 +632,7 @@ public struct DraftReview: Sendable {
         guard let first = span.first, let last = span.last,
               a.utf8[first.0.lowerBound..<last.0.upperBound].count > 2_048,
               b.utf8[first.1.lowerBound..<last.1.upperBound].count > 2_048,
-              changes.isEmpty || ReviewFields.independentSubstitutions(a, b, changes, nearSize: false)
+              ReviewFields.independentSubstitutions(a, b, changes, nearSize: nearSize)
         else { return nil }
         return edits
     }
@@ -663,9 +671,7 @@ public struct DraftReview: Sendable {
 
             // Include whitespace in the proof, even though it has no token.
             let left = x[i], right = y[i]
-            // A single changed component can belong to a whole size.
-            guard !ReviewDetails.overlapsSize(old[left.range], nearSize: &nearSize),
-                  !ReviewDetails.overlapsSize(new[right.range], nearSize: &nearSize) else { return nil }
+            nearSize = nearSize || nearDimension(old[left.range], new[right.range])
             guard old[..<left.range.lowerBound].utf8.elementsEqual(new[..<right.range.lowerBound].utf8),
                   old[left.range.upperBound...].utf8.elementsEqual(new[right.range.upperBound...].utf8)
             else { return try alignedRuns(a, b, parts) }

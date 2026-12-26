@@ -19,7 +19,8 @@ enum ReviewFields {
     static func independentSubstitutions(
         _ a: Substring, _ b: Substring, _ changes: [(Token, Token)], nearSize: Bool
     ) -> Bool {
-        guard let first = changes.first, let last = changes.last else { return false }
+        // Windows with only a spacing change have no token substitutions.
+        guard let first = changes.first, let last = changes.last else { return !nearSize }
         let start = first.0.range.lowerBound, end = last.0.range.upperBound
         guard !mayHaveRows(a, from: start, to: end) else { return false }
         if hasMoveCue(a.utf8[start..<end]),
@@ -38,6 +39,8 @@ enum ReviewFields {
                 cursor = old.range.upperBound
             }
         }
+        // Both paths align equal token counts here. Above sizeTokenLimit
+        // the full pass also skips sizeBoundaries, even for a real size.
         return !nearSize || exceedsSizeLimit(a)
     }
 

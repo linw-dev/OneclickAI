@@ -170,6 +170,42 @@ private func checkSparseMove(_ a: String, _ b: String, mark: ReviewDetails) asyn
     #expect(review.preview(rejecting: [1]).text == "25kg" + gap + "25°C")
 }
 
+// With one verb and four size tokens, 507 fillers put the comparison
+// exactly at the field alignment limit. Longer drafts can skip that pass.
+@Test func distantDimensionChangesKeepTheSameChoicesAndRanges() async throws {
+    for count in [8, 506, 507, 508, 520, 11_800] {
+        let gap = " " + String(repeating: "tolerance ", count: count)
+        for (x, y) in [
+            ("4 x 6 cm", "4 x 6 mm"), ("4 cm by 6 cm", "4 mm by 7 mm")
+        ] {
+            let result = try await DraftReview.compare("Ship" + gap + x, "Reschedule" + gap + y)
+            let review = try #require(result)
+            try #require(!review.grouped && review.edits.count == 2)
+            #expect(review.edits.map(\.details) == [[], .number])
+            for keep: Set<Int> in [[], [0], [1], [0, 1]] {
+                let verb = keep.contains(0) ? "Ship" : "Reschedule"
+                let size = keep.contains(1) ? x : y
+                let preview = review.preview(rejecting: keep)
+                #expect(preview.text.utf8.elementsEqual((verb + gap + size).utf8))
+                #expect(preview.ranges == [
+                    NSRange(location: 0, length: verb.utf16.count),
+                    NSRange(location: (verb + gap).utf16.count, length: size.utf16.count)
+                ])
+            }
+        }
+    }
+}
+
+@Test func extraSpaceInsideALongDimensionIsNotAValueChange() async throws {
+    let gap = " " + String(repeating: "estimate ", count: 1_000) + "4 x"
+    let result = try await DraftReview.compare("Ship" + gap + " 6 cm", "Pack" + gap + "  6 cm")
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [[], []])
+    #expect(review.edits.map(\.original) == ["Ship", " "])
+    #expect(review.edits.map(\.proposed) == ["Pack", "  "])
+    #expect(review.preview(rejecting: [1]).text == "Pack" + gap + " 6 cm")
+}
+
 @Test func distantPhraseChangesKeepTheirOwnBoundaries() async throws {
     let middle = " " + String(repeating: "Look over the layout and check the paper weight. 📒\r\n", count: 100)
     for (a, b, x, y) in [
