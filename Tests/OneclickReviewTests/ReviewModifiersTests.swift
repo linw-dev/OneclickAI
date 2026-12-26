@@ -254,6 +254,22 @@ private func checkLabel(_ old: String, _ new: String, lead: String = "", tail: S
     }
 }
 
+@Test func aShortReadingAndGroupedOrMixedDigitsRetainTheSameBoundaries() async throws {
+    for value in ["12", "1\u{202f}250", "1\u{a0}250", "١٢3", "3\u{301}", "0.25",
+                  String(repeating: "1", count: 16), String(repeating: "1", count: 17)] {
+        try await checkLabel(value + " kg", value, lead: "Note\u{85}Weight is ", tail: ".")
+    }
+    for gap in ["\r\n", "\u{85}", "\u{2028}"] {
+        let prefix = "Weight" + gap + "is "
+        let result = try await DraftReview.compare(prefix + "28 kg.", prefix + "28.")
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty })
+    }
+    let result = try await DraftReview.compare("Weight \u{600}5 kg.", "Weight \u{600}5.")
+    let review = try #require(result)
+    #expect(review.edits.allSatisfy { $0.details.isEmpty })
+}
+
 @Test func retainingTheReadingDoesNotUndoTheOtherWording() async throws {
     let a = "Original weight is 12 kg.", b = "Listed weight is 12."
     let result = try await DraftReview.compare(a, b)

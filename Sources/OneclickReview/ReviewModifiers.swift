@@ -585,13 +585,16 @@ extension ReviewDetails {
              "inch", "inches", "foot", "feet", "米", "厘米", "毫米", "公里", "千米", "英里": kind = .length
         default: return nil
         }
-        guard let fullSide = Window(name), let bareSide = Window(a.isEmpty ? a : b) else { return nil }
-        let label = fullSide.local, gap = bareSide.local
-        guard let value = labeledValue(label), case .measure = value.kind, value.range.upperBound == label.endIndex,
+        guard let fullSide = Window(name) else { return nil }
+        let label = fullSide.local
+        guard let value = precedingReading(label), case .measure = value.kind, value.range.upperBound == label.endIndex,
               dropLeadingSpace(label.base[value.number.endIndex..<label.endIndex]).startIndex == label.startIndex
         else { return nil }
         // A single unspaced letter might be a section or seat identifier.
-        guard name.utf8.count > 1 || value.number.endIndex < label.startIndex else { return nil }
+        guard name.utf8.count > 1 || value.number.endIndex < label.startIndex,
+              let x = readingLabel(label.base[value.range], kind),
+              let bareSide = Window(a.isEmpty ? a : b) else { return nil }
+        let gap = bareSide.local
         let number = label.base[value.range.lowerBound..<value.number.endIndex]
         // A shared space may precede the unit on one side and follow it
         // on the other. Keep exactly the same bytes after both readings.
@@ -600,11 +603,27 @@ extension ReviewDetails {
               edit[name.endIndex...].utf8.elementsEqual(gap.base[other.endIndex..<gap.startIndex].utf8)
         else { return nil }
 
-        guard let x = readingLabel(label.base[value.range], kind),
-              let y = readingLabel(other, kind), x.utf8.elementsEqual(y.utf8),
+        guard let y = readingLabel(other, kind), x.utf8.elementsEqual(y.utf8),
               let full = fullSide.restore(value.range), let bare = bareSide.restore(other.startIndex..<other.endIndex)
         else { return nil }
         return a.isEmpty ? (bare, full) : (full, bare)
+    }
+
+    // A short ASCII integer with a clear left boundary can go straight
+    // to measurement parsing. Preserve the general path for other digits,
+    // separators, signs, clocks and joined graphemes.
+    private static func precedingReading(_ unit: Substring) -> Value? {
+        let prefix = dropTrailingSpace(unit.base[..<unit.startIndex])
+        let count = prefix.utf8.suffix(17).reversed().prefix { (48...57).contains($0) }.count
+        if (1...16).contains(count) {
+            let digits = prefix.suffix(count)
+            let head = prefix[..<digits.startIndex]
+            if digits.utf8.count == count,
+               head.isEmpty || head.last == " " || head.last?.isNewline == true || head.last?.isLetter == true {
+                return measurement(at: digits, in: unit)
+            }
+        }
+        return labeledValue(unit)
     }
 
     // “Tag 145ft” can be an identifier. Look for an explicit physical
@@ -643,17 +662,25 @@ extension ReviewDetails {
                    "厚度", "深度", "距离", "距離", "直径", "直徑"]
             english = ["width", "height", "length", "depth", "thickness", "distance", "diameter", "span", "measures"]
         }
-        for label in han where head.hasSuffix(label) {
-            return prefix[head.suffix(label.count).startIndex...]
+        if let last = head.utf8.last, last >= 128 {
+            for label in han where head.hasSuffix(label) {
+                return prefix[head.suffix(label.count).startIndex...]
+            }
+        }
+        guard space(prefix.last) || prefix.last == ":" else { return nil }
+        // Inspect at most the last two words. A newline ends the search.
+        func lastWord(_ text: Substring) -> Substring {
+            var rest = text
+            while space(rest.last) { rest = withoutLast(rest) }
+            let bound = rest.lastIndex { space($0) || $0.isNewline }
+            return bound.map { rest[rest.index(after: $0)...] } ?? rest
         }
         let end = head.suffix(32)
-        let row = end.lastIndex(where: \.isNewline).map { end[end.index(after: $0)...] } ?? end
-        let words = row.split(whereSeparator: space)
-        guard var word = words.last else { return nil }
-        if ["is", "of", "about", "as", "at", "to"].contains(word.lowercased()), words.count > 1 {
-            word = words[words.count - 2]
+        var word = lastWord(end)
+        if ["is", "of", "about", "as", "at", "to"].contains(word.lowercased()) {
+            word = lastWord(end[..<word.startIndex])
         }
-        guard english.contains(word.lowercased()), space(prefix.last) || prefix.last == ":",
+        guard english.contains(word.lowercased()),
               word.startIndex == prefix.startIndex || prefix[..<word.startIndex].last?.isWhitespace == true else { return nil }
         return prefix[word.startIndex...]
     }
@@ -759,7 +786,8 @@ extension ReviewDetails {
         }
         let left = dropTrailingSpace(text[..<change.startIndex])
         if let last = left.last, !last.isWhitespace, last != ".", last != ",", last != ":",
-           let hit = left.suffix(22).lastIndex(where: decimal), let previous = value(near: hit) {
+           let hit = decimal(last) ? left.index(before: left.endIndex) : left.suffix(22).lastIndex(where: decimal),
+           let previous = value(near: hit) {
             return previous
         }
         let right = dropLeadingSpace(text[change.endIndex...])
