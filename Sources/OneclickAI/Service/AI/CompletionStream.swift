@@ -208,8 +208,20 @@ enum CompletionDecoder {
     private static func protectPrefixes(in data: Data) throws -> Data? {
         try data.withUnsafeBytes { bytes -> Data? in
             // UTF-16 and UTF-32 JSON objects always have a zero in the first four bytes.
-            guard bytes.count >= 4, let base = bytes.baseAddress, !bytes.prefix(4).contains(0),
-                  memchr(base, 0xef, bytes.count) != nil || memchr(base, 0x5c, bytes.count) != nil else { return nil }
+            guard bytes.count >= 4, let base = bytes.baseAddress, !bytes.prefix(4).contains(0) else { return nil }
+            // Without a literal marker, only \u escapes can matter. Bound the
+            // search for a candidate and fall back to scanning the entire input.
+            if memchr(base, 0xef, bytes.count) == nil {
+                guard let slash = memchr(base, 0x5c, bytes.count) else { return nil }
+                var offset = base.distance(to: slash) + 1
+                for _ in 0..<4 {
+                    guard offset < bytes.count,
+                          let u = memchr(base + offset, 0x75, bytes.count - offset) else { return nil }
+                    let index = base.distance(to: u)
+                    if bytes[index - 1] == 0x5c { break }
+                    offset = index + 1
+                }
+            }
             var copied = 0
             var copy = Data()
             var sawMarker = false
@@ -226,9 +238,10 @@ enum CompletionDecoder {
                 // The next byte must be JSON whitespace or a quote.
                 for colon in start..<stop where bytes[colon] == 0x3a && bytes[colon + 1] <= 0x22 {
                     guard let tag = prefix(in: bytes, after: colon) else { continue }
-                    // A closing quote, comma and at least an empty key must fit
-                    // before another value. Leave malformed input to Foundation.
-                    guard copied == 0 || colon - copied >= 4 else { return nil }
+                    // Another value needs a comma after the closing quote
+                    // and before the next key. Leave malformed input to Foundation.
+                    guard copied == 0 || (colon - copied >= 4 &&
+                        memchr(base + copied + 1, 0x2c, colon - copied - 3) != nil) else { return nil }
                     if copied == 0 { copy.reserveCapacity(bytes.count + 4) }
                     copy.append(contentsOf: bytes[copied..<tag.offset])
                     copy.append(0x21)

@@ -163,3 +163,14 @@ func markerAtAReplyBoundarySurvivesSingleByteReads(stream: Bool) async throws {
     #expect(result.raw.utf8.elementsEqual((first + second).utf8))
     #expect(throws: AIServiceError.self) { try finish(prefix, replyMarker + #""A"}"#) }
 }
+
+@Test func ordinaryEscapesAndAnEmptyKeyCannotHideALaterMarker() throws {
+    for count in [0, 1, 3, 4, 5, 64] {
+        let letters = String(repeating: "u", count: count)
+        let document = #"{"noise":"\n\#(letters)","a":"\uFEFF","":"\uFEFF","content":"\uFeFFx"}"#
+        let result = try CompletionDecoder.complete(in: Data(document.utf8), structured: false)
+        let expected = replyMarker + "x"
+        #expect(result.text.utf8.elementsEqual(expected.utf8))
+        #expect(result.raw.utf8.elementsEqual(expected.utf8))
+    }
+}
