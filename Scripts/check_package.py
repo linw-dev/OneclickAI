@@ -1,5 +1,7 @@
-"""Check archived benchmark data and run a client from a local versioned dependency."""
+"""Check the demo, published guides and measurements, then run a versioned Swift client."""
+import base64
 import csv
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,71 @@ import sys
 import tempfile
 import zipfile
 
-from source_archive import ROOT
+from source_archive import REFERENCE, ROOT
+
+
+def check_demo(library, version):
+    """Cross-check the built tour and the archived guides, without visiting any links."""
+    demo = ROOT / "Build/Demo"
+    page = (demo / "index.html").read_text(encoding="utf-8")
+    preview = (library / "docs/images/social-preview.png").read_bytes()
+    if (demo / ".nojekyll").read_bytes() or (demo / "social-preview.png").read_bytes() != preview:
+        raise SystemExit("Check the Pages marker and social preview against the archive")
+
+    digests = []
+    # The first script holds JSON samples. Only the archived JavaScript may run.
+    for element, name, count in (("style", "review.css", 1), ("script", "review.js", 2)):
+        text = (library / "Demo" / name).read_text(encoding="utf-8")
+        if len(re.findall(fr"<{element}\b", page)) != count or f"<{element}>{text}</{element}>" not in page:
+            raise SystemExit(f"Demo page differs from the archived {name}")
+        digest = base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii")
+        digests.append(f"{element}-src 'sha256-{digest}'")
+    policy = "default-src 'none'; img-src data:; " + "; ".join(digests) + "; base-uri 'none'; form-action 'none'"
+    if f'http-equiv="Content-Security-Policy" content="{policy}"' not in page.partition("<style>")[0]:
+        raise SystemExit("Demo policy must match the archived stylesheet and script")
+
+    repo = "https://github.com/linw-dev/OneclickAI"
+    site = "https://linw-dev.github.io/OneclickAI/"
+    tag = f"v{version}"
+    release = f"{repo}/releases/tag/{tag}"
+    archive = f"{repo}/releases/download/{tag}/OneclickAI-{version}-source.zip"
+    routes = {
+        "README.md": ("en", "start-here"),
+        "README_ZH.md": ("zh", "快速开始"),
+        "docs/CLI.md": (None, "offline-review--离线审阅"),
+    }
+    examples = re.search(r'<script type="application/json" id="examples">(.*?)</script>', page, re.S)
+    tabs = re.findall(r'<button role="tab" id="([^"]+)"', page)
+    if not examples or not tabs or tabs[0] != "meeting" or len(set(tabs)) != len(tabs):
+        raise SystemExit("Check the demo examples and tab IDs")
+    data = json.loads(examples[1])
+    if set(data) != {"en", "zh"} or any(set(items) != set(tabs) for items in data.values()):
+        raise SystemExit("Demo tabs and bilingual samples must agree")
+
+    links = set(re.findall(r'<a\b[^>]*\bhref="([^"]+)"', page))
+    expected = {f"{repo}/blob/{tag}/{file}#{anchor}" for file, (_, anchor) in routes.items()}
+    expected.update({repo, release, f"{repo}/blob/{tag}/docs/PERFORMANCE.md", "#zh"})
+    if links != expected or f"OneclickAI {tag}" not in page:
+        raise SystemExit(f"Check the {tag} demo links to the release, quick starts and offline review")
+
+    for file, (language, anchor) in routes.items():
+        guide = (library / file).read_text(encoding="utf-8")
+        headings = re.findall(r"^## (.+)$", guide, re.M)
+        if anchor not in {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}:
+            raise SystemExit(f"Missing demo destination in {file} at #{anchor}")
+        urls = set(REFERENCE.findall(guide))
+        downloads = {archive, archive + ".sha256"}
+        if language:
+            downloads.add(release)
+            if any(ref != tag for ref in re.findall(r"^git switch --detach (\S+)", guide, re.M)):
+                raise SystemExit(f"Check the {tag} checkout command in {file}")
+            start = site + "#" + language
+            valid = {start} | {f"{start}/{name}" for name in tabs}
+            if start not in urls or any(u not in valid for u in urls if u.startswith(site)):
+                raise SystemExit(f"Check the {language} demo links in {file}")
+        if {u for u in urls if u.startswith(repo + "/releases/")} != downloads:
+            raise SystemExit(f"Check the {tag} release and source download links in {file}")
+    print(f"Verified {tag} demo assets, policy and bilingual links against the source archive.")
 
 
 def check_benchmark_reports(library):
@@ -50,6 +116,7 @@ def main():
         with zipfile.ZipFile(archive) as source:
             source.extractall(workspace)
         library = workspace / "OneclickAI"
+        check_demo(library, version)
         check_benchmark_reports(library)
         # Keep the generated repository, dummy identity and tag in the temp dir.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
