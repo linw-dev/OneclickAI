@@ -240,6 +240,33 @@ import Testing
         }
     }
 
+    // Whitespace in the source can change while the formatted bytes stay
+    // identical. Reuse only the layout. A late selection belongs to the
+    // retired view, even with a long bidirectional paragraph.
+    let identical = mixed + "é" + closing
+    let stable = try show(identical)
+    let stableLayout = try #require(stable.layoutManager)
+    let end = stableLayout.firstUnlaidCharacterIndex()
+    let same = try show(identical)
+    #expect(same !== stable && stable.window == nil && same.textStorage !== stable.textStorage)
+    if end >= identical.utf16.count - 8_192 && end < identical.utf16.count {
+        #expect(same.layoutManager === stableLayout)
+    }
+    stable.setSelectedRange(NSRange(location: 4, length: 7))
+    stable.string = "Late"
+    #expect(same.selectedRange() == NSRange() && WorkbenchText.equal(same.string, identical))
+    let staleLayout = try #require(same.layoutManager)
+    surface.display("", label: "Pending")
+    staleLayout.addTemporaryAttribute(.spellingState, value: 1, forCharacterRange: NSRange(location: 12_000, length: 1))
+    let clean = try show(identical)
+    #expect(clean.layoutManager !== staleLayout)
+    let selectedLayout = try #require(clean.layoutManager)
+    clean.setSelectedRange(NSRange(location: 4, length: 7))
+    let cleared = try show(identical)
+    #expect(cleared.layoutManager !== selectedLayout && clean.selectedRange().length == 7)
+    let equivalent = try show(mixed + "e\u{301}" + closing)
+    #expect(equivalent.layoutManager !== cleared.layoutManager)
+
     // Both the minimum prefix and the size-dependent cutoff count UTF-8 bytes.
     for (size, boundary) in [(65_536, 16_384), (163_840, 20_480)] {
         let head = opening + String(repeating: "字", count: 100)

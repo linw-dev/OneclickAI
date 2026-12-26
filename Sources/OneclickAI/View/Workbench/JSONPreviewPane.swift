@@ -39,16 +39,20 @@ struct JSONPreviewPane: NSViewRepresentable {
 
             // Build a canonical native document without laying it out. A
             // different fallback font anywhere must select this fresh view.
-            let next = NativeTextPane.makeScrollView()
-            next.frame = bounds
-            next.autoresizingMask = [.width, .height]
-            NativeTextPane(text: text, monospaced: true, label: label).apply(to: next)
+            func makeDocument() -> NSScrollView {
+                let document = NativeTextPane.makeScrollView()
+                document.frame = bounds
+                document.autoresizingMask = [.width, .height]
+                NativeTextPane(text: text, monospaced: true, label: label).apply(to: document)
+                return document
+            }
+            let next = makeDocument()
             let chosen: NSScrollView
             // A queued selection or scroll can still reach a detached pane.
             // Recheck all its state immediately before changing the storage.
             if let previous, let rendered, let pendingSelection, previous.frame.size == bounds.size,
                reusableSelection(previous) == pendingSelection,
-               let updated = Self.update(previous, from: rendered, to: text, comparing: next) {
+               let updated = Self.update(previous, from: rendered, to: text, comparing: next, fallback: makeDocument) {
                 (updated.documentView as? NSTextView)?.setAccessibilityLabel(label)
                 chosen = updated
             } else {
@@ -82,7 +86,8 @@ struct JSONPreviewPane: NSViewRepresentable {
         }
 
         private static func update(
-            _ previous: NSScrollView, from source: String, to result: String, comparing next: NSScrollView
+            _ previous: NSScrollView, from source: String, to result: String, comparing next: NSScrollView,
+            fallback: () -> NSScrollView
         ) -> NSScrollView? {
             guard previous.superview == nil, var view = previous.documentView as? NSTextView,
                   view.window == nil, let storage = view.textStorage, let manager = view.layoutManager,
@@ -97,6 +102,28 @@ struct JSONPreviewPane: NSViewRepresentable {
             guard temporary.isEmpty, span == all else { return nil }
             // Only ASCII has one UTF-8 byte per UTF-16 code unit.
             let ascii = source.utf8.count == storage.length
+            // Whitespace-only source edits can leave the formatted bytes
+            // unchanged. Move the intact layout to the new result view,
+            // keeping queued commands on the detached view's private copy.
+            if !ascii, change.range.length == 0, change.text.isEmpty, WorkbenchText.equal(source, result) {
+                guard view.selectedRange() == NSRange(), !view.allowsUndo,
+                      view.undoManager?.canUndo != true, view.undoManager?.canRedo != true,
+                      !view.isContinuousSpellCheckingEnabled, !view.isGrammarCheckingEnabled,
+                      !view.isAutomaticSpellingCorrectionEnabled,
+                      let fresh = next.documentView as? NSTextView, let other = fresh.layoutManager,
+                      manager.delegate === other.delegate, storage.delegate == nil,
+                      manager.showsInvisibleCharacters == other.showsInvisibleCharacters,
+                      manager.showsControlCharacters == other.showsControlCharacters,
+                      manager.usesFontLeading == other.usesFontLeading,
+                      manager.usesDefaultHyphenation == other.usesDefaultHyphenation,
+                      manager.allowsNonContiguousLayout == other.allowsNonContiguousLayout,
+                      manager.backgroundLayoutEnabled == other.backgroundLayoutEnabled,
+                      view.textContainerInset == fresh.textContainerInset,
+                      view.textContainer?.lineFragmentPadding == fresh.textContainer?.lineFragmentPadding else { return nil }
+                // A failed postcondition can leave both views attached to
+                // different text containers. Discard both in that case.
+                return transferLayout(from: view, to: next) ?? fallback()
+            }
             guard ascii || canKeepLayout(manager, for: change.range) else { return nil }
             let pane: NSScrollView
             if view.selectedRange().length > 0 {
@@ -156,6 +183,10 @@ struct JSONPreviewPane: NSViewRepresentable {
             replacement.frame = scroll.frame
             replacement.autoresizingMask = scroll.autoresizingMask
             NativeTextPane(text: source, monospaced: true).apply(to: replacement)
+            return transferLayout(from: old, to: replacement)
+        }
+
+        private static func transferLayout(from old: NSTextView, to replacement: NSScrollView) -> NSScrollView? {
             guard let fresh = replacement.documentView as? NSTextView,
                   let measured = old.textContainer, let copy = fresh.textContainer,
                   measured.textView === old, copy.textView === fresh,
