@@ -133,11 +133,25 @@ enum BenchmarkWorkbench {
         var durations = [UInt64]()
         let pipeline = TextPipeline(tools)
         for _ in 0..<(warmups + trials) {
-            let start = now()
-            let result = try pipeline.apply(to: input)
-            let end = now()
-            precondition(result.utf8.elementsEqual(expected.utf8))
-            durations.append(end - start)
+            if input.utf8.count < 128 {
+                // A short paste can take just two or three clock ticks. Time
+                // a batch and report its mean per call as one sample.
+                var bytes = 0
+                let start = now()
+                for _ in 0..<1_024 {
+                    bytes += try pipeline.apply(to: input).utf8.count
+                }
+                let end = now()
+                let checked = try pipeline.apply(to: input)
+                precondition(bytes == expected.utf8.count * 1_024 && checked.utf8.elementsEqual(expected.utf8))
+                durations.append((end - start + 512) / 1_024)
+            } else {
+                let start = now()
+                let result = try pipeline.apply(to: input)
+                let end = now()
+                precondition(result.utf8.elementsEqual(expected.utf8))
+                durations.append(end - start)
+            }
         }
         report(name, input.utf8.count, durations, peak: measurePeak ? peakKiB() : nil)
     }
@@ -273,6 +287,15 @@ enum BenchmarkWorkbench {
                           input: String(repeating: batch, count: 500), expected: batch, measurePeak: true)
         case "extended":
             try await extended()
+        case "filter":
+            // Use the same constructed text and expected result as the pipe benchmark.
+            // Parsing the synthetic fixture is outside the timed interval.
+            let data = FileHandle.standardInput.readDataToEndOfFile()
+            let fields = try JSONDecoder().decode([String].self, from: data)
+            guard fields.count == 4, let tool = TextTool(rawValue: fields[1]) else {
+                fatalError("Invalid benchmark fixture")
+            }
+            try transform(fields[0], tools: [tool], input: fields[2], expected: fields[3])
         case "editor":
             try await diagnostic("json_short", prefix: "[1", token: ",", suffix: "\r\n]")
             try await diagnostic("json_ascii", prefix: "[" + String(repeating: "\"entry\",", count: 200_000) + "3",

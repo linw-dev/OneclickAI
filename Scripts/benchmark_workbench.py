@@ -1,15 +1,18 @@
-"""Compare editor and offline paths with a pinned release. Only use local Git objects."""
+"""Compare local libraries against verified Git objects or run two local CLI builds."""
 import argparse
 import csv
 import hashlib
+import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 from statistics import median
 import subprocess
 import sys
 import tempfile
+from time import perf_counter_ns
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = "v1.2.0"
@@ -102,6 +105,80 @@ def current(folder):
             *sorted((ROOT / "Sources/OneclickReview").glob("*.swift")), selection]
 
 
+def filter_cases(controls=False):
+    """Match the library and CLI inputs. Construct the answers independently of both tools."""
+    rows = [f"{i}\n" for i in range(1_000_000, 1_001_000)]
+    batch = "".join(rows)
+    if controls:
+        # The library already measures these in fresh processes for the peak RSS column.
+        distinct = "".join(f"{i}\n" for i in range(1_000_000, 1_500_000))
+        yield "unique_500k", "unique-lines", distinct, distinct
+        yield "unique_repeated_500k", "unique-lines", batch * 500, batch
+    blocks = [batch]
+    rng = random.Random(20261226)
+    for _ in range(499):
+        rng.shuffle(rows)
+        blocks.append("".join(rows))
+    yield "unique_shuffled_500k", "unique-lines", "".join(blocks), batch
+
+    # A repeated heading does not imply the long row after it is a duplicate.
+    for width in (128, 2048, 65536):
+        count = 4_000_000 // (width + 13)
+        common = "x" * width
+        values = [f"{common}{i}\n" for i in range(1_000_000, 1_000_000 + count)]
+        yield (f"unique_prefix_{width}", "unique-lines", "".join("Seed\n" + row for row in values),
+               "Seed\n" + "".join(values))
+
+    mixed = "提交 PDF 文稿 3 份，周五 14:00 前完成。\n" * 40_000
+    yield "clean_mixed_ready", "clean-spacing", mixed, mixed
+    wide = "\u3000" * 3
+    yield "clean_wide", "clean-spacing", f"{wide}更新{wide}计划{wide}\n" * 40_000, "更新 计划\n" * 40_000
+    yield "clean_paste", "clean-spacing", "\t  Draft  8   提案   🚀   \r\n" * 40_000, "Draft 8 提案 🚀\n" * 40_000
+    yield "clean_short", "clean-spacing", "  Draft   8 / 上海   \n", "Draft 8 / 上海\n"
+
+    numbered = [f"{i}. Design review" for i in range(1, 40_001)]
+    yield ("join_numbered", "join-lines", "".join(f" {s}\r\n notes\n" for s in numbered),
+           "\n".join(s + " notes" for s in numbered))
+    for name, block in (("join_chinese_list", "1、需求\n24、设计\n123、编写样例\n1234、收尾\n"),
+                        ("join_mixed_digits", "1２. first\n2三、draft\n3️⃣) next\n")):
+        source = block * 15_000
+        yield name, "join-lines", source, source[:-1]
+
+
+def measure_cli(paths, rounds, label):
+    """Include process startup, both pipes and exit. Never use an installed tool from PATH."""
+    binaries = [path.resolve(strict=True) for path in paths]
+    current_version = (ROOT / "VERSION").read_text().strip()
+    if binaries[0].samefile(binaries[1]) or label == "v" + current_version:
+        raise SystemExit("Provide two different CLI builds")
+    for binary, version in zip(binaries, (label[1:], current_version)):
+        answer = subprocess.run([binary, "--version"], capture_output=True, timeout=15)
+        if answer.returncode or answer.stderr or answer.stdout != f"oneclick {version}\n".encode():
+            raise SystemExit(f"Expected oneclick {version} at {binary}")
+    print(HEADER, flush=True)
+    for index, (name, tool, source, expected) in enumerate(filter_cases(controls=True)):
+        data, wanted = source.encode(), expected.encode()
+        for binary in binaries:
+            check = subprocess.run([binary, "--check", tool], input=data, capture_output=True, timeout=30)
+            if check.returncode != int(data != wanted) or check.stdout or check.stderr:
+                raise SystemExit(f"Unexpected --check result for {name}")
+        for run in range(rounds):
+            times = [[], []]
+            for trial in range(24):
+                first = (index + run + trial) % 2
+                for side in (first, 1 - first):
+                    start = perf_counter_ns()
+                    result = subprocess.run([binaries[side], tool], input=data, capture_output=True, timeout=30)
+                    elapsed = perf_counter_ns() - start
+                    if result.returncode or result.stdout != wanted or result.stderr:
+                        raise SystemExit(f"Incorrect result for {name}")
+                    if trial >= 3:
+                        times[side].append(elapsed)
+            for version, values in zip((label, "current"), times):
+                values.sort()
+                print(f"{run + 1},{version},cli_{name},{len(data)},21,{values[10]},{values[19]},,", flush=True)
+
+
 def measure(folder, rounds, version, extended):
     # The pinned and current versions stage same-named files including JSONSelection.swift.
     pinned = folder / "baseline"
@@ -129,6 +206,11 @@ def measure(folder, rounds, version, extended):
                 output = subprocess.check_output([binary, suite], text=True)
                 for line in output.splitlines():
                     print(f"{index + 1},{binary.name},{line}", flush=True)
+            if extended:
+                for case in filter_cases():
+                    payload = json.dumps(case, ensure_ascii=False).encode()
+                    output = subprocess.check_output([binary, "filter"], input=payload)
+                    print(f"{index + 1},{binary.name},{output.decode().strip()}", flush=True)
 
 
 def summarize(path):
@@ -188,17 +270,26 @@ def summarize(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", choices=BASELINES, help=f"local release to compare (default: {DEFAULT})")
-    parser.add_argument("--extended", action="store_true", help="also measure distant edits, unit spacing, repeated names and lines")
+    suite = parser.add_mutually_exclusive_group()
+    suite.add_argument("--extended", action="store_true", help="also measure distant edits and more offline filters")
+    suite.add_argument("--cli", type=Path, nargs=2, metavar=("OLD", "NEW"),
+                       help="run two local oneclick binaries with fresh pipes (default baseline v1.4.0)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rounds", type=int, choices=range(1, 10), help="measurement rounds (default: 3)")
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize p50, p95 and paired ratios in an existing CSV")
     options = parser.parse_args()
     if options.summary:
-        if options.baseline or options.extended:
+        if options.baseline or options.extended or options.cli:
             parser.error("--summary reads the versions and fixtures from the CSV")
         try:
             summarize(options.summary)
         except (OSError, UnicodeError, csv.Error) as error:
+            parser.error(str(error))
+        sys.exit(0)
+    if options.cli:
+        try:
+            measure_cli(options.cli, options.rounds or 3, options.baseline or "v1.4.0")
+        except (OSError, subprocess.SubprocessError) as error:
             parser.error(str(error))
         sys.exit(0)
     build = ROOT / ".build"
