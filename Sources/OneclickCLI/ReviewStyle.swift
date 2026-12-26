@@ -344,10 +344,14 @@ extension ReviewPage {
           #language { font-size: .82rem; }
         }
         @media (forced-colors: active) {
-          .switch, input, #save, .key span::before { border: 1px solid ButtonText; }
-          [aria-pressed=true], .current { outline: 2px solid Highlight; outline-offset: -2px; }
-          mark.proposal { text-decoration: underline; }
-          mark.kept { text-decoration: underline double; }
+          .switch, input, #save { border: 1px solid ButtonText; }
+          [aria-pressed=true]:not(:focus-visible), .current { outline: 2px solid Highlight; outline-offset: -2px; }
+          :focus-visible { outline: 3px dashed CanvasText; }
+          .key span::before { display: none; }
+          mark.proposal, .key .proposal { text-decoration: underline; }
+          mark.kept, .key .kept { text-decoration: underline double; }
+          mark.boundary::before { width: .42em; border-bottom: 1px solid currentColor; }
+          mark.boundary.kept::before { border-bottom: 3px double currentColor; }
         }
         """#
 }
