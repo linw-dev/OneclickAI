@@ -34,8 +34,10 @@ final class ReviewFinalCopy: ObservableObject {
         // Show the current passage without preselecting words a keystroke
         // could erase. A mixed preview may join graphemes across an edit.
         let range = session.focus.map { session.preview.ranges[$0] } ?? NSRange()
-        let caret = NSRange(location: range.location + min(offset, range.length), length: 0)
-        insertionPoint = Range(caret, in: startingText) != nil ? caret : NSRange()
+        let target = String.Index(utf16Offset: range.location + min(offset, range.length), in: startingText)
+        let caret = String.Index(target, within: startingText)
+            ?? startingText.indices.last(where: { $0 < target }) ?? startingText.startIndex
+        insertionPoint = NSRange(caret..<caret, in: startingText)
     }
 
     func belongs(to session: DraftReviewSession) -> Bool { sessionID == session.id }

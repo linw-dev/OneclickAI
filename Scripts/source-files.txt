@@ -183,6 +183,7 @@ Tests/OneclickAITests/HistorySessionTests.swift
 Tests/OneclickAITests/HistoryTests.swift
 Tests/OneclickAITests/IndexedCompletionTests.swift
 Tests/OneclickAITests/JSONPreviewPaneTests.swift
+Tests/OneclickAITests/JoinedReviewTests.swift
 Tests/OneclickAITests/LoopbackTests.swift
 Tests/OneclickAITests/MockTransport.swift
 Tests/OneclickAITests/ModelCatalogTests.swift

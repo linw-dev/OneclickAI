@@ -308,6 +308,10 @@ struct ReviewTextPane: NSViewRepresentable {
         }
         guard let before = Range(range, in: old.text),
               let after = Range(next, in: preview.text),
+              // Range(_:in:) can accept positions inside a newly joined character.
+              // Let the full redraw revalidate the reader's selection in this case.
+              String.Index(after.lowerBound, within: preview.text) != nil,
+              String.Index(after.upperBound, within: preview.text) != nil,
               old.text[..<before.lowerBound].utf8.elementsEqual(preview.text[..<after.lowerBound].utf8),
               old.text[before.upperBound...].utf8.elementsEqual(preview.text[after.upperBound...].utf8)
         else { return false }

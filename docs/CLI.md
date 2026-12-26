@@ -280,6 +280,7 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 - Pass IDs from this comparison to `preview(rejecting:)` to keep the original for those **whole edits**. It accepts the rest. Up to 256 changes are selectable. A `grouped` review combines some changes to bound the work.
 - `.number` can flag a change to a value even if the digits match, such as `9 AM` → `9 PM` or `20°C` → `20°F`. `.link` looks for HTTP(S) addresses. Links are never opened. Both flags are hints. The rules can also recognize some written times such as `上午八点二十分`. Check unmarked text and look for missing or repeated items after a reorder.
 - Each edit has a one-based original line. Use `preview.ranges[edit.id]` for its UTF-16 range in that **preview**. Empty ranges mark an insertion point. Recompute ranges after changing a decision. For Swift slicing, `import Foundation` and convert with `Range(preview.ranges[edit.id], in: preview.text)`.
+- Mixed choices can form a single Swift `Character` across an edit boundary. Keep the original ranges for exact slices. For an insertion point, also check that `String.Index(index, within: preview.text)` succeeds at the intended position.
 
 **读取审阅结果**
 
@@ -287,6 +288,7 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 - 传给 `preview(rejecting:)` 的 ID 仅对本轮有效。该方法保留对应**整处改动**的原文，其余采用修订。最多 256 处，触及计算量或改动数上限而合并时 `grouped` 为真。
 - `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。带时段的汉字时刻如“上午八点二十分”也可能得到提示。HTTP(S) 标记 `.link` 不会打开链接。两类提示都可能漏标，调序后还要核对成稿中是否有遗漏或重复。
 - 行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
+- 混合勾选后，相邻片段可能拼成一个 Swift `Character`。精确读取片段时请保留原范围。若要放置光标，还应确认目标位置满足 `String.Index(index, within: preview.text) != nil`。
 
 **Review the whole sentence.** For `目标均速16 km/h` → `建议速度5 m/s`, keeping the flagged reading gives `建议速度16 km/h`. A longer shared phrase can still split a word. For `当前风速2.5 m/s` → `台风速度18 km/h`, the same action gives `台风速2.5 m/s`. For `服务台` → `会务组`, accepting just the first change gives `会务台`. In a table, a choice may cover an adjacent cell. Show the final text and offer a way to correct it before applying changes.
 
