@@ -268,6 +268,10 @@ enum BenchmarkWorkbench {
             try await review("review_distant_" + name, note([0, 1]), note([]))
         }
 
+        let field = "\"" + String(repeating: "abcdefghijklmnop", count: 64) + "\""
+        try await diagnostic("json_late", prefix: "[" + String(repeating: " \t\n" + field + ",", count: 1024) + "3",
+                             token: ",", suffix: "\n]")
+
         let clean = String(repeating: "设计稿已核对，今天交付。\n", count: 40_000)
         try transform("clean_cjk_ready", tools: [.cleanSpacing], input: clean, expected: clean)
     }

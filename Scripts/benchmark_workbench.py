@@ -145,6 +145,27 @@ def filter_cases(controls=False):
         source = block * 15_000
         yield name, "join-lines", source, source[:-1]
 
+    # Keep a small request, dense numbers and escapes as controls for the
+    # two long strings. The same field appears before and after formatting.
+    short = '{"city":"上海","items":[4,4],"ok":true}'
+    pretty = '{\n  "city": "上海",\n  "items": [\n    4,\n    4\n  ],\n  "ok": true\n}'
+    yield "json_object_short", "format-json", short, pretty
+    numbers = "4,13,0.55,120.30e+6," * 32_768 + "0"
+    yield "json_numbers", "format-json", "[" + numbers + "]", "[\n  " + numbers.replace(",", ",\n  ") + "\n]"
+    for name, text in (("escaped", r'line\nkey\t\"hr\"\\/' * 60_000),
+                       ("long_ascii", "Plan for Friday " * 131_072),
+                       ("long_mixed", "工作台 👩🏽‍💻 Cafe\u0301 " * 65_536)):
+        quoted = '"' + text + '"'
+        yield "json_" + name, "format-json", quoted, quoted
+    text = "物料表 👩🏼‍💼 着手准备。 " * 49_152
+    field = '{\n  "message": "' + text + '"\n}'
+    yield "json_field", "format-json", '{"message":"' + text + '"}', field
+    yield "json_field_ready", "format-json", field, field
+    keys = r'"raw":"\t\uD83D\uDE80","fee":1e9000,' * 4_096 + '"v":true'
+    yield "json_duplicate_keys", "format-json", "{" + keys + "}", (
+        "{\n  " + keys.replace(":", ": ").replace(",", ",\n  ") + "\n}"
+    )
+
 
 def cli_cases(label, regular_file):
     """Yield arguments, stdin, expected stdout and the independent --check status."""
