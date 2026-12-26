@@ -227,6 +227,19 @@ import Testing
         #expect(plain !== inserted)
     }
 
+    // An Arabic comma can affect a jump back to the middle. A run of
+    // ideographic commas can change the wrapping at a distant line end.
+    let empty = prefix + suffix
+    for inserted in ["\u{060C}", String(repeating: "、", count: 42)] {
+        for selected in [false, true] {
+            let before = try show(empty)
+            let manager = try #require(before.layoutManager)
+            if selected { before.setSelectedRange(NSRange(location: 4, length: 7)) }
+            let result = try show(prefix + inserted + suffix)
+            #expect(result.layoutManager !== manager && before.window == nil)
+        }
+    }
+
     // Both the minimum prefix and the size-dependent cutoff count UTF-8 bytes.
     for (size, boundary) in [(65_536, 16_384), (163_840, 20_480)] {
         let head = opening + String(repeating: "字", count: 100)

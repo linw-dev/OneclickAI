@@ -184,18 +184,18 @@ struct JSONPreviewPane: NSViewRepresentable {
             }
         }
 
-        // New direction marks or strong RTL text can affect distant
-        // glyphs even when the old paragraph had only level-zero runs.
-        private static let bidirectional = try? NSRegularExpression(
-            pattern: #"[\p{Bidi_Control}\p{bc=R}\p{bc=AL}\p{bc=AN}]"#
+        // In a non-ASCII edit, punctuation and direction changes can
+        // shift line breaks or glyph levels far from the replacement.
+        private static let nonlocalText = try? NSRegularExpression(
+            pattern: #"[\p{Bidi_Control}\p{bc=R}\p{bc=AL}\p{bc=AN}\p{P}]"#
         )
 
         private static func isLocal(_ span: Substring) -> Bool {
             guard !span.contains(where: \.isNewline) else { return false }
             if span.utf8.allSatisfy({ $0 < 128 }) { return true }
-            guard let bidirectional else { return false }
+            guard let nonlocalText else { return false }
             let range = NSRange(location: 0, length: span.utf16.count)
-            return bidirectional.firstMatch(in: String(span), range: range) == nil
+            return nonlocalText.firstMatch(in: String(span), range: range) == nil
         }
 
         // Keep the quick tail check. TextKit reflows a long paragraph from
