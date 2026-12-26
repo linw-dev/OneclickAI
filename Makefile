@@ -108,11 +108,17 @@ verify: test build test-release
 	python3 Scripts/check_cli.py "$(CLI)"
 	bash Scripts/verify_bundle.sh $(APP_BUNDLE)
 
+# If both checks were requested, validate the staged pair before either
+# target replaces a previous build. Also avoid competing writes with make -j.
+ifneq ($(filter verify-source,$(MAKECMDGOALS)),)
+source-archive: verify-source
+else
 source-archive:
 	python3 Scripts/source_archive.py
+endif
 
-verify-source: source-archive
-	python3 Scripts/verify_source.py
+verify-source:
+	python3 Scripts/verify_source.py --build
 
 install: build
 	@test ! -e /Applications/$(APP_NAME).app || { echo "Move the existing app out of /Applications before installing."; exit 1; }

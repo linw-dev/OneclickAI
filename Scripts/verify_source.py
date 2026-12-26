@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from source_archive import ROOT, write_archive
+from source_archive import ROOT, build, write_archive
 
 
 def git(*args, data=None):
@@ -62,7 +62,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, nargs="?")
     parser.add_argument("--ref", default="HEAD", help="Trusted local tag or commit (default HEAD)")
+    parser.add_argument("--build", action="store_true", help="Check a fresh staged pair against HEAD before replacing it")
     args = parser.parse_args()
+    if args.build and (args.archive is not None or args.ref != "HEAD"):
+        parser.error("--build verifies the working tree against HEAD and writes to Build")
     commit, files = tree(args.ref)
     if "VERSION" not in files:
         raise SystemExit("The selected commit has no VERSION file")
@@ -73,6 +76,8 @@ def main():
     archive = args.archive or ROOT / "Build" / expected
     if archive.name != expected:
         raise SystemExit(f"Expected {expected}")
+    if args.build:
+        build(check=lambda staged: verify(staged, files))
     digest = verify(archive, files)
     print(f"Verified SHA-256, paths, modes and bytes of {len(files)} files against {commit}.")
     print(f"SHA-256  {digest}")

@@ -9,51 +9,7 @@ import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXED = """
-    .gitattributes .gitignore ACKNOWLEDGEMENTS.md CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md
-    LICENSE Makefile Package.swift PRIVACY.md README.md README_ZH.md SECURITY.md VERSION
-    .github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/config.yml
-    .github/ISSUE_TEMPLATE/feature_request.yml .github/PULL_REQUEST_TEMPLATE.md
-    .github/workflows/verify.yml
-    Demo/README.md Demo/Samples.swift Demo/build.py Demo/index.html.in Demo/review.css Demo/review.js
-    Demo/original.txt Demo/revision.txt
-    Scripts/BenchmarkStream.swift Scripts/benchmark_stream.sh
-    Scripts/BenchmarkWorkbench.swift Scripts/benchmark_workbench.py Scripts/benchmark_draft.py
-    Scripts/ExerciseText.swift Scripts/ExerciseReview.swift
-    Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py
-    Examples/Package.swift Examples/OfflineDemo.swift Scripts/check_package.py
-    Scripts/check_loopback.py Scripts/package_app.sh Scripts/render_icon.swift Scripts/render_review.swift Scripts/source_archive.py
-    Scripts/verify_bundle.sh Scripts/verify_source.py script/build_and_run.sh
-    Sources/OneclickAI/Resources/ThirdPartyNotices.txt
-    Vendor/KeyboardShortcuts/Package.swift Vendor/KeyboardShortcuts/README.md
-    Vendor/KeyboardShortcuts/license
-    docs/CLI.md docs/PERFORMANCE.md docs/benchmarks.txt docs/RELEASE_CHECKLIST.md docs/WORKFLOWS.md
-    docs/benchmarks-v1.3.0.csv docs/benchmarks-v1.3.0.txt docs/images/app-icon.png
-    docs/benchmarks-v1.3.1.csv docs/benchmarks-v1.3.1-vs-1.2.0.csv docs/draft-import-v1.3.1.csv
-    docs/benchmarks-v1.4.0.csv docs/benchmarks-v1.4.0-vs-1.3.0.csv docs/benchmarks-v1.4.0-vs-1.2.0.csv
-    docs/draft-import-v1.4.0.csv docs/draft-preview-v1.4.0.csv
-""".split()
-SCREENSHOTS = """
-    workbench workbench-dark drafts drafts-dark review review-dark tasks tasks-dark final final-dark
-    offline pipeline json-error mapping
-    comparison provider menu menu-empty workflow-display workflow-write social-preview
-""".split()
-FIXED.extend(f"docs/images/{language}{name}.png"
-             for language in ("", "zh/") for name in SCREENSHOTS)
-PATTERNS = (
-    "Sources/OneclickCore/*.swift",
-    "Sources/OneclickReview/*.swift",
-    "Sources/OneclickCLI/*.swift",
-    "Sources/OneclickAI/**/*.swift",
-    "Sources/OneclickAI/Resources/*.lproj/Localizable.strings",
-    "Sources/OneclickAI/Resources/*.lproj/ServicesMenu.strings",
-    "Sources/OneclickAI/Resources/*.lproj/InfoPlist.strings",
-    "Tests/OneclickCoreTests/*.swift",
-    "Tests/OneclickReviewTests/*.swift",
-    "Tests/OneclickAITests/*.swift",
-    "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/**/*.swift",
-    "Vendor/KeyboardShortcuts/Sources/KeyboardShortcuts/Localization/*.lproj/Localizable.strings",
-)
+MANIFEST = "Scripts/source-files.txt"
 SENSITIVE = re.compile(
     rb"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{25,}"
     rb"|/Users/[a-zA-Z0-9._-]+/|/home/[a-zA-Z0-9._-]+/|AKIA[A-Z0-9]{16}"
@@ -102,23 +58,30 @@ def check_image(name, data):
     require({b"IHDR", b"sRGB", b"IDAT", b"IEND"} <= seen)
 
 
+def read_source(name):
+    path = ROOT / name
+    if not path.is_file() or path.resolve() != path:
+        raise SystemExit(f"Missing or unsafe file {name}")
+    return path.read_bytes()
+
+
 def collect():
-    paths = {ROOT / name for name in FIXED}
-    for pattern in PATTERNS:
-        matches = set(ROOT.glob(pattern))
-        if not matches:
-            raise SystemExit(f"No files for {pattern}")
-        paths.update(matches)
+    # A source ZIP has no Git index. Use the same explicit set in both
+    # environments so a local Swift file or translation cannot slip in.
+    manifest = read_source(MANIFEST)
+    names = manifest.decode("utf-8").splitlines()
+    if (names != sorted(names) or len(set(s.casefold() for s in names)) != len(names)
+            or not {MANIFEST, "VERSION", "LICENSE", "Package.swift"}.issubset(names)):
+        raise SystemExit(f"Check the sorted, unique paths in {MANIFEST}")
     files = {}
-    for path in sorted(paths):
-        name = path.relative_to(ROOT).as_posix()
-        if not path.is_file() or path.resolve() != path or any(
-            part.startswith(".") and part not in (".github", ".gitattributes", ".gitignore")
-            for part in path.relative_to(ROOT).parts
-        ):
-            raise SystemExit(f"Missing or unsafe file {name}")
-        payload = path.read_bytes()
-        if path.suffix == ".png":
+    for name in names:
+        parts = name.split("/")
+        if (not re.fullmatch(r"[A-Za-z0-9_./+-]+", name)
+                or any(not part or (part.startswith(".") and part not in
+                       {".github", ".gitattributes", ".gitignore"}) for part in parts)):
+            raise SystemExit(f"Unsafe path in {MANIFEST}: {name!r}")
+        payload = manifest if name == MANIFEST else read_source(name)
+        if name.endswith(".png"):
             check_image(name, payload)
         else:
             payload.decode("utf-8")
@@ -149,13 +112,18 @@ def write_archive(output, files):
             archive.writestr(info, data)
 
 
-def main():
-    version = (ROOT / "VERSION").read_text().strip()
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        raise SystemExit("Invalid VERSION")
+def build(check=None):
     files = collect()
+    version = files["VERSION"].decode("utf-8").strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise SystemExit("Invalid VERSION")
     output = ROOT / "Build" / f"OneclickAI-{version}-source.zip"
+    if output.parent.is_symlink():
+        raise SystemExit("Build must be a local directory")
     output.parent.mkdir(exist_ok=True)
+    sidecar = output.with_suffix(".zip.sha256")
+    if any(p.is_symlink() or (p.exists() and not p.is_file()) for p in (output, sidecar)):
+        raise SystemExit("Expected regular files for the source ZIP and checksum")
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staging = Path(temp) / output.name
         write_archive(staging, {path: (0o100755 if path.endswith(".sh") else 0o100644, data)
@@ -166,11 +134,13 @@ def main():
         digest = sha256(staging.read_bytes()).hexdigest()
         checksum = staging.with_suffix(".zip.sha256")
         checksum.write_bytes(f"{digest}  {output.name}\n".encode())
+        if check is not None:
+            check(staging)
         staging.replace(output)
-        checksum.replace(output.with_suffix(".zip.sha256"))
+        checksum.replace(sidecar)
     print(f"Verified {len(files)} files in Build/{output.name} ({output.stat().st_size:,} bytes)")
     print(f"SHA-256  {digest}")
 
 
 if __name__ == "__main__":
-    main()
+    build()

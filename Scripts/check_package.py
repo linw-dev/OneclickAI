@@ -108,14 +108,29 @@ def check_benchmark_reports(library):
     print(f"Verified {count} benchmark reports from the source archive.")
 
 
+def check_rebuild(library, archive):
+    # A local fixture must not enter a second-generation ZIP. Check from
+    # the extracted source before creating a Git repository in it.
+    with tempfile.NamedTemporaryFile(dir=library / "Tests/OneclickReviewTests", suffix=".swift") as extra:
+        extra.write(b"// A private test draft.\n")
+        extra.flush()
+        subprocess.run([sys.executable, "-IB", "Scripts/source_archive.py"], cwd=library,
+                       stdout=subprocess.PIPE, timeout=60, check=True)
+    for path in (archive, archive.with_suffix(".zip.sha256")):
+        if (library / "Build" / path.name).read_bytes() != path.read_bytes():
+            raise SystemExit("The source ZIP or checksum changed after extraction")
+    print("Rebuilt the same ZIP and checksum with an unlisted Swift file present.")
+
+
 def main():
-    version = (ROOT / "VERSION").read_text().strip()
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     archive = ROOT / "Build" / f"OneclickAI-{version}-source.zip"
     with tempfile.TemporaryDirectory(prefix="oneclick-client-") as temp:
         workspace = Path(temp).resolve()
         with zipfile.ZipFile(archive) as source:
             source.extractall(workspace)
         library = workspace / "OneclickAI"
+        check_rebuild(library, archive)
         check_demo(library, version)
         check_benchmark_reports(library)
         # Keep the generated repository, dummy identity and tag in the temp dir.
@@ -129,18 +144,18 @@ def main():
             subprocess.run(["git", *args], cwd=library, check=True, env=env)
         client = workspace / "Consumer"
         examples = library / "Examples"
-        manifest = (examples / "Package.swift").read_text()
+        manifest = (examples / "Package.swift").read_text(encoding="utf-8")
         local = '.package(name: "OneclickAI", path: "..")'
         repository = '"https://github.com/linw-dev/OneclickAI.git"'
         published = f'.package(url: {repository}, from: "{version}")'
         documented = manifest.replace(local, published)
-        guide = (library / "docs" / "CLI.md").read_text()
+        guide = (library / "docs" / "CLI.md").read_text(encoding="utf-8")
         if manifest.count(local) != 1 or f"```swift\n{documented}```" not in guide:
             raise SystemExit("Update the complete SwiftPM example in docs/CLI.md")
         client.mkdir()
         # SwiftPM can pass an escaped file URL to Git as a literal path, including %20.
         # A sibling URL still resolves the versioned dependency, even in a temporary path with spaces.
-        (client / "Package.swift").write_text(documented.replace(repository, '"../OneclickAI"'))
+        (client / "Package.swift").write_text(documented.replace(repository, '"../OneclickAI"'), encoding="utf-8")
         (client / "OfflineDemo.swift").write_bytes((examples / "OfflineDemo.swift").read_bytes())
 
         def run_demo(folder):
@@ -155,7 +170,8 @@ def main():
             raise SystemExit(f"SwiftPM did not select OneclickAI {version}")
         if run_demo(examples) != result:
             raise SystemExit("Different results from local and versioned Swift packages")
-        print(result.decode("utf-8"), end="")
+        sys.stdout.flush()
+        sys.stdout.buffer.write(result)
         print(f"Verified a standalone SwiftPM client against the v{version} source archive.")
 
 
