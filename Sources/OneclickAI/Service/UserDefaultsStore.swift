@@ -55,21 +55,22 @@ final class UserDefaultsStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         decoder.dateDecodingStrategy = .iso8601
-        let existingSetup = [PreferenceKeys.serviceConfigs, PreferenceKeys.agents, PreferenceKeys.historyRecords,
-                             PreferenceKeys.agentShortcutAssignments, PreferenceKeys.customWorkflows]
-            .contains { defaults.object(forKey: $0) != nil }
-        // Persist the initial decision. Otherwise saving the first preset would silently
-        // switch a new installation to automatic replacement on its second launch.
+        // A stored preset or earlier record does not imply a choice to replace
+        // text or record the next action. Honor explicit settings, including the
+        // old replacement switch, and persist the same fallback across launches.
         if defaults.object(forKey: PreferenceKeys.defaultResultHandlingMode) == nil {
-            let replace = (defaults.object(forKey: PreferenceKeys.autoApplyReplacement) as? Bool) ?? existingSetup
+            let replace = (defaults.object(forKey: PreferenceKeys.autoApplyReplacement) as? Bool) ?? false
             let mode: AIResultHandlingMode = replace ? .replaceSelection : .showFloatingPanel
             defaults.set(mode.rawValue, forKey: PreferenceKeys.defaultResultHandlingMode)
         }
-        if defaults.object(forKey: PreferenceKeys.resultFloatingDisplayDuration) == nil {
-            defaults.set(existingSetup ? 6.0 : 0.0, forKey: PreferenceKeys.resultFloatingDisplayDuration)
-        }
         if defaults.object(forKey: PreferenceKeys.recordHistory) == nil {
-            defaults.set(existingSetup, forKey: PreferenceKeys.recordHistory)
+            defaults.set(false, forKey: PreferenceKeys.recordHistory)
+        }
+        if defaults.object(forKey: PreferenceKeys.resultFloatingDisplayDuration) == nil {
+            let existingSetup = [PreferenceKeys.serviceConfigs, PreferenceKeys.agents, PreferenceKeys.historyRecords,
+                                 PreferenceKeys.agentShortcutAssignments, PreferenceKeys.customWorkflows]
+                .contains { defaults.object(forKey: $0) != nil }
+            defaults.set(existingSetup ? 6.0 : 0.0, forKey: PreferenceKeys.resultFloatingDisplayDuration)
         }
         defaults.register(defaults: [
             PreferenceKeys.shortcutMode: ShortcutMode.fnKey.rawValue,

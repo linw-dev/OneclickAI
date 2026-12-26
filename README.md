@@ -31,6 +31,8 @@ Bring your own drafts, clean up a PDF paste or review a reply from a model you c
 
 Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targets macOS 13+. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads.
 
+**Upgrading?** Save your drafts, quit the running app and read the [migration notes](PRIVACY.md#what-is-stored) before launch. For separate settings, use `./script/build_and_run.sh --preview` in place of `make run`.
+
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
@@ -109,7 +111,7 @@ Look for the sparkle in the Mac menu bar. **Compare drafts** opens the workbench
 
 Choose English or Simplified Chinese in **General → Appearance & menu bar → Interface language**, then relaunch. Press **⌘F** in a searchable settings list.
 
-Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Paste into the preview window directly. Only the standard build from `make run` registers the macOS Service. Read the [migration notes](PRIVACY.md#what-is-stored) before upgrading.
+Run `./script/build_and_run.sh --preview` for a separate app identity and preferences. Rerunning it restarts that preview, so save your drafts first. Paste into the preview window directly. The preview doesn’t register the macOS Service. Use `make run` to try the Service.
 
 <br clear="right">
 </details>
@@ -178,7 +180,7 @@ On-device AI needs an eligible Apple Silicon Mac, macOS 26+, a build with the Fo
 
 ### Stay in your editor
 
-Select text in another app and choose a menu bar action. Cross-app reading and write-back use Accessibility. Local tools show a preview. New installations default to review for Agents and workflows too. Choose **Compare** on a completed floating result to open the original selection and proposed replacement side by side. Comparing leaves the editor untouched. You can also copy, append or replace from the panel. A changed destination, editor or selection can block the action.
+Select text in another app and choose a menu bar action. Cross-app reading and write-back use Accessibility. Local tools show a preview. New installations show a preview for Agents and workflows too. After upgrading, check **App**, **After AI runs** and history in the menu bar. Previously saved settings still apply. Choose **Compare** on a completed floating result to open the original selection and proposed replacement side by side. Comparing leaves the editor untouched. You can also copy, append or replace from the panel. A changed destination, editor or selection can block the action.
 
 **No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
 

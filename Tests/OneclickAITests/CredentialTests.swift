@@ -110,12 +110,63 @@ struct PreferenceFixture {
 }
 
 @MainActor
+@Test func savedPresetsAloneNeverAuthorizeHistoryOrReplacement() throws {
+    let oldItem = HistoryFixture().item(1)
+    let history = try UserDefaultsStore.makeEncoder().encode([oldItem])
+    for key in [PreferenceKeys.serviceConfigs, PreferenceKeys.agents, PreferenceKeys.historyRecords,
+                PreferenceKeys.agentShortcutAssignments, PreferenceKeys.customWorkflows] {
+        let name = "test.upgrade." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let hasArchive = key == PreferenceKeys.historyRecords
+        let original = hasArchive ? history : Data("[]".utf8)
+        defaults.set(original, forKey: key)
+        for _ in 0..<2 {
+            let store = UserDefaultsStore(defaults: defaults)
+            let records = HistoryStore(store: store)
+            #expect(!records.isRecording && records.recorder == nil)
+            #expect(defaults.object(forKey: PreferenceKeys.recordHistory) as? Bool == false)
+            #expect(defaults.string(forKey: PreferenceKeys.defaultResultHandlingMode)
+                    == AIResultHandlingMode.showFloatingPanel.rawValue)
+            #expect(records.items == (hasArchive ? [oldItem] : []))
+            #expect(defaults.data(forKey: key) == original)
+        }
+    }
+}
+
+@MainActor
+@Test func explicitReplacementAndLocalHistoryChoicesRemainIndependent() throws {
+    let name = "test.upgrade.explicit." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set(true, forKey: PreferenceKeys.autoApplyReplacement)
+    defaults.set(false, forKey: PreferenceKeys.recordHistory)
+    let assignment = AppResultHandlingAssignment(applicationName: "Editor", bundleIdentifier: "test.editor",
+                                                mode: .showFloatingPanel)
+    let data = try UserDefaultsStore.makeEncoder().encode([assignment])
+    defaults.set(data, forKey: PreferenceKeys.resultHandlingAssignments)
+    let initial = UserDefaultsStore(defaults: defaults)
+    #expect(defaults.string(forKey: PreferenceKeys.defaultResultHandlingMode)
+            == AIResultHandlingMode.replaceSelection.rawValue)
+    let records = HistoryStore(store: initial)
+    #expect(!records.isRecording)
+    records.isRecording = true
+    defaults.set(AIResultHandlingMode.appendAfterSelection.rawValue, forKey: PreferenceKeys.defaultResultHandlingMode)
+    let restored = UserDefaultsStore(defaults: defaults)
+    #expect(defaults.string(forKey: PreferenceKeys.defaultResultHandlingMode)
+            == AIResultHandlingMode.appendAfterSelection.rawValue)
+    #expect(HistoryStore(store: restored).isRecording)
+    #expect(defaults.data(forKey: PreferenceKeys.resultHandlingAssignments) == data)
+}
+
+@MainActor
 @Test func existingPreferencesKeepHistoryAndExplicitWindowChoices() throws {
     let name = "test.existing." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
     defaults.set(Data("[]".utf8), forKey: PreferenceKeys.agents)
     defaults.set(false, forKey: PreferenceKeys.autoApplyReplacement)
+    defaults.set(true, forKey: PreferenceKeys.recordHistory)
     defaults.set(14.0, forKey: PreferenceKeys.resultFloatingDisplayDuration)
     let store = UserDefaultsStore(defaults: defaults)
     #expect(defaults.string(forKey: PreferenceKeys.defaultResultHandlingMode) == AIResultHandlingMode.showFloatingPanel.rawValue)
