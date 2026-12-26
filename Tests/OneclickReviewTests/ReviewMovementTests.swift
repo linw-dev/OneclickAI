@@ -2,6 +2,75 @@ import Foundation
 import OneclickReview
 import Testing
 
+@Test func fixedTaskMovesReportOnlyActualConflictsInEachPreview() async throws {
+    for gap in ["\n", "\r\n", "\u{2028}"] {
+        for labels in [["1. ", "3. ", "5. "], ["08:15 ", "10:30 ", "14:00 "]] {
+            let tasks = ["Meet Alex", "Meet Jordan", "Meet Lee"]
+            func draft(_ names: [String]) -> String {
+                (["🧾 Cafe\u{301}"] + names.indices.map { labels[$0] + names[$0] }).joined(separator: gap)
+            }
+            let result = try await DraftReview.compare(draft(tasks), draft([tasks[2], tasks[0], tasks[1]]))
+            let review = try #require(result)
+            let moves = review.taskMoves
+            try #require(moves.map { [$0.originalID, $0.proposedID] } == [[0, 1], [1, 2], [2, 0]])
+            for mask in 0..<8 {
+                var keep = Set(tasks.indices.filter { mask & (1 << $0) != 0 })
+                keep.formUnion([-1, 99])
+                let preview = review.preview(rejecting: keep)
+                let rows = preview.text.components(separatedBy: gap).dropFirst()
+                for move in moves {
+                    let task = tasks[move.originalID]
+                    let count = rows.filter { $0.hasSuffix(task) }.count
+                    let expected: DraftReview.TaskMove.Conflict? = count == 0 ? .missing : count == 2 ? .duplicate : nil
+                    #expect(move.conflict(rejecting: keep) == expected)
+                }
+            }
+        }
+    }
+}
+
+@Test func movesUseCompleteTasksAndStayInsideEachList() async throws {
+    let x = "1. Call Alex\n2. Call Lee", y = "1. Call Lee\n2. Call Alex"
+    let value = try await DraftReview.compare("Today\n\(x)\n\n\(y)", "Tomorrow\n\(y)\n\n\(x)")
+    let review = try #require(value)
+    let moves = review.taskMoves
+    #expect(moves.map { [$0.originalID, $0.proposedID] } == [[1, 2], [2, 1], [3, 4], [4, 3]])
+    #expect(moves.compactMap { $0.conflict(rejecting: [0, 1, 3, 4]) } == [.duplicate, .missing])
+    let cancelled = await Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return review.taskMoves
+    }.value
+    #expect(cancelled.isEmpty)
+    #expect(review.taskMoves == moves)
+}
+
+@Test func taskMoveHintsHaveBoundedInputsAndNoEffectOnChoices() async throws {
+    let a = "1. Read\n2. Walk", b = "1. Walk\n2. Read"
+    for prefix in ["", String(repeating: "\n", count: 511), String(repeating: "📋", count: 4_096) + "\n"] {
+        let value = try await DraftReview.compare(prefix + a, prefix + b)
+        let review = try #require(value)
+        let moves = review.taskMoves
+        #expect(moves.count == (prefix.isEmpty ? 2 : 0))
+        #expect(review.preview(rejecting: [0]).text == prefix + "1. Read\n2. Read")
+    }
+}
+
+@Test func ambiguousOrEditedTaskListsDoNotProduceMoveWarnings() async throws {
+    for (a, b) in [
+        ("1. Buy tea\n2. Buy rice\n3. Buy tea", "1. Buy rice\n2. Buy tea\n3. Buy tea"),
+        ("1. Café\n2. Cafe\u{301}\n3. Walk", "1. Walk\n2. Cafe\u{301}\n3. Café"),
+        ("1. Call Alex\n2. Meet Lee", "1. Call Lee\n2. Meet Alex"),
+        ("1. Buy\n2. Sell", "1. Sell\n3. Buy"),
+        ("09:00 AM Meet\n11:00 PM Send", "09:00 PM Send\n11:00 AM Meet"),
+        ("Take notes\nGo home", "Go home\nTake notes"),
+        ("1. Walk\n2. Call", "1. Call\n2. Walk\n3. Read")
+    ] {
+        let value = try await DraftReview.compare(a, b)
+        let review = try #require(value)
+        #expect(review.taskMoves.isEmpty, "\(a) → \(b)")
+    }
+}
+
 @Test func movingUnchangedDetailsWithinASentenceCannotLoseOrDuplicateThem() async throws {
     let room = "https://room.invalid/live/bridge"
     let cases = [
