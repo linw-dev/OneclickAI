@@ -5,7 +5,7 @@ import Testing
 @testable import OneclickAI
 
 // Mount only the large JSON output branch of WorkbenchView. The same test
-// source is copied into v1.3.1, where a pending result removes the entire pane.
+// source also runs in v1.4.0 and v1.3.1. Only v1.3.1 removes the entire pane.
 private struct BenchmarkOutput: View {
     @ObservedObject var model: WorkbenchModel
 
@@ -29,7 +29,10 @@ private struct BenchmarkOutput: View {
     }
 }
 
-private enum PreviewSite: String, CaseIterable { case front, middle, tail, selected }
+private enum PreviewSite: String, CaseIterable {
+    case front, quarter, middle, tail, selected
+    case selectedMiddle = "selected_middle"
+}
 
 @MainActor
 private func measureJSONOutput(bytes: Int, site: PreviewSite) async throws {
@@ -37,7 +40,12 @@ private func measureJSONOutput(bytes: Int, site: PreviewSite) async throws {
     let opening = #"{"draft":""#, closing = #"","index":1}"#
     let budget = bytes - opening.utf8.count - closing.utf8.count - 1
     let (n, padding) = budget.quotientAndRemainder(dividingBy: unit.utf8.count)
-    let head = site == .front ? 1 : site == .middle ? n / 2 : n - 1
+    let head = switch site {
+    case .front: 1
+    case .quarter: n / 4 + 1
+    case .middle, .selectedMiddle: n / 2
+    case .tail, .selected: n - 1
+    }
     let prefix = opening + String(repeating: unit, count: head)
     let suffix = String(repeating: unit, count: n - head) + String(repeating: "i", count: padding) + closing
     let inputs = ["A", "B"].map { prefix + $0 + suffix }
@@ -88,10 +96,14 @@ private func measureJSONOutput(bytes: Int, site: PreviewSite) async throws {
     var previous = try await mounted()
     try #require(previous.string.utf8.elementsEqual(expected[0].utf8))
     for sample in 0...9 {
-        if site == .selected {
+        let selected = site == .selected || site == .selectedMiddle
+        if selected {
             previous.setSelectedRange(NSRange(location: 4, length: 7))
             try #require(previous.selectedRange().length == 7)
         }
+        // Keep a strong reference through the sample so an old address
+        // cannot be recycled by a different layout manager.
+        let layout = try #require(previous.layoutManager)
         let index = (sample + 1) % 2
         let start = DispatchTime.now().uptimeNanoseconds
         model.edit(inputs[index])
@@ -100,14 +112,20 @@ private func measureJSONOutput(bytes: Int, site: PreviewSite) async throws {
         let current = try await mounted()
         let elapsed = DispatchTime.now().uptimeNanoseconds - start
         let reused = previous === current
+        let reusedLayout = layout === current.layoutManager
         try #require(detached && model.hasCompletedChanges && !window.isVisible)
         try #require(model.result.utf8.elementsEqual(expected[index].utf8))
         try #require(current.string.utf8.elementsEqual(expected[index].utf8))
         try #require(current.window === window && !current.isEditable && current.usesFindBar)
         try #require(current.visibleRect.origin == .zero && current.selectedRange() == NSRange())
-        try #require(!reused || site == .tail || site == .middle)
+        try #require(!reused || (!selected && reusedLayout))
+        try #require(!reusedLayout || site != .front)
+        if selected {
+            try #require(previous.window == nil && previous.selectedRange() == NSRange(location: 4, length: 7))
+            try #require(previous.string.utf8.elementsEqual(expected[1 - index].utf8))
+        }
         if sample > 0 {
-            print("JSONPreview,\(site.rawValue),\(bytes),\(sample),\(elapsed),\(reused ? 1 : 0)")
+            print("JSONPreview,\(site.rawValue),\(bytes),\(sample),\(elapsed),\(reused ? 1 : 0),\(reusedLayout ? 1 : 0)")
         }
         previous = current
     }
@@ -118,7 +136,7 @@ private enum PreviewFailure: Error { case timedOut }
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
 func benchmarkJSONPreviewUpdate() async throws {
-    print("JSONPreview,fixture,input_bytes,sample,elapsed_ns,reused")
+    print("JSONPreview,fixture,input_bytes,sample,elapsed_ns,reused,layout_reused")
     for bytes in [65_536, 262_144] {
         for site in PreviewSite.allCases { try await measureJSONOutput(bytes: bytes, site: site) }
     }
