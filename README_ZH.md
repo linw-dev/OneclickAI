@@ -7,16 +7,16 @@
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.4.0">v1.4.0 源码预览版</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0">v1.5.0 源码预览版</a> ·
   <a href="docs/CLI.md">命令行与 Swift</a> · <a href="docs/WORKFLOWS.md">工作流</a> ·
   <a href="docs/PERFORMANCE.md">性能实测</a> · <a href="PRIVACY.md">隐私说明</a>
 </p>
 
 一份会议通知经过润色，时间却从 **15:00** 变成了 **16:00**。取消勾选时间改动，保留新措辞，再补一句“请带上最新的草图。”两份草稿都原样保留。
 
-**[在浏览器里试一遍](https://linw-dev.github.io/OneclickAI/#zh)** · [找出 20°C 变成 20°F 的改动](https://linw-dev.github.io/OneclickAI/#zh/units) · [用命令行对比两个文件](#命令行与-swift)
+**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · [离线审阅自己的文件](#命令行与-swift)
 
-网页演示只用虚构草稿和预设例句，无需安装。
+网页演示只用虚构草稿，无需安装。要对比自己的文字，可以使用 Mac 应用，也可以在 macOS 或 Linux 上生成一份私用的离线审阅页。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/review-dark.png">
@@ -34,11 +34,11 @@
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach v1.4.0
+git switch --detach v1.5.0
 make run
 ```
 
-也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.4.0/OneclickAI-1.4.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.4.0/OneclickAI-1.4.0-source.zip.sha256)。解压后进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256)。解压后进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
 
 1. 在工作台点**对比**，或按 **⌘2**。未编辑时首次打开会看到两份会议通知示例。已有输入时，可点**载入示例**并确认替换两份草稿。
 2. 按 **⇧⌘D** 审阅，取消勾选时间改动，或选择**1 处标记 → 标记处保留原文**。
@@ -46,14 +46,16 @@ make run
 4. 按 **⇧⌘C** 复制完整成稿，或按 **⌥⌘↩** 带回本地工具。工作台已有文字时，按钮会显示**替换工作台原文**。替换后可立即按 **⌥⌘Z** 撤销。
 
 <details>
-<summary><strong>手动改了几句，怎样保留之前的勾选？</strong></summary>
+<summary><strong>回去核对勾选时，刚写的几句话会丢吗？</strong></summary>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/final-dark.png">
   <img src="docs/images/zh/final.png" width="100%" alt="左边的修订稿显示 16:00，右边的成稿保留 15:00，并补上了提醒大家带草图的一句话。">
 </picture>
 
-微调时按 **⌘Z** 撤销刚才输入的文字。按 **Esc** 返回审阅，有手动修改时可选择继续编辑或放弃修改。想留下手写内容，请先复制。返回后原有勾选仍在，此时按 **⌘Z** 会撤销上一次审阅选择。
+按 **Esc** 返回，手动修改会保留到本次审阅结束。再按 **⇧⌘E** 就能继续微调。如果中途改了勾选，可以恢复原勾选接着写，也可以放弃手动修改，从当前预览重新开始。
+
+**⇧⌘C 只复制当前视图的内容。** 在审阅中复制的是按勾选生成的预览。要保留手写内容，请在关闭前回到微调界面复制成稿或用作原文。按 **⌘Z** 在微调时撤销输入，在审阅时撤销勾选。
 
 两份对比草稿保留到关闭工作台窗口。通过文件打开的原稿和修订稿不会被写回磁盘。
 </details>
@@ -68,9 +70,11 @@ make run
 
 可直接粘贴，也可以分别打开两份非空的 UTF-8 纯文本文件。应用只读副本，不会改写源文件。选择云端文件时，系统文件提供商可能先下载文件。**每份草稿最多 128 KiB**，一次最多可选择 **256 处改动**。长文可以分段对比。
 
-**标记怎么用？** 本地规则会提示部分数值、时刻和 HTTP(S) 链接的变化。数字没变时也可能提示，例如 `9 AM` 改成 `9 PM`，或“2.5 公斤荔枝”改成“2.5 磅荔枝”。“上午八点二十分”改成“下午两点五十分”时，可以一次保留原时段、小时和分钟。菜单显示标记总数，保留其中几处后，批量操作会显示剩余数量。
+**标记怎么用？** 本地规则会提示部分数值、时刻和 HTTP(S) 链接的变化。数字没变时也可能提示，例如 [20°C 变成 20°F](https://linw-dev.github.io/OneclickAI/#zh/units)，或“2.5 公斤荔枝”变成“2.5 磅荔枝”。“上午八点二十分”改成“下午两点五十分”时，可以一次保留原时段、小时和分钟。菜单显示标记总数，保留其中几处后，批量操作会显示剩余数量。
 
-标记可能遗漏。按 **⌘I** 查看整处内容，保留原文可能一并恢复表格的相邻列或数值前后的文字。若想只保留其中一部分，可按 **⇧⌘E** 直接修改成稿副本。清单或日程调序后，即使编号和时间都在原位，混合勾选也可能遗漏或重复任务。复制前请通读右侧成稿。
+标记可能遗漏。按 **⌘I** 查看整处内容，保留原文可能一并恢复表格的相邻列或数值前后的文字。若想只保留其中一部分，可按 **⇧⌘E** 直接修改成稿副本。
+
+**任务少了一项？** 打开[调序示例](https://linw-dev.github.io/OneclickAI/#zh/tasks)取消勾选 09:00，「灯光」会出现两次，「座位」却不见了。Mac 应用可以定位相关改动，勾选由你决定。提醒适用于部分编号或时刻不变、任务名唯一的短清单和日程。复制前仍请通读成稿。[识别范围和 Swift 示例](docs/CLI.md#check-moved-tasks--核对调序任务)
 
 | 工作台快捷键 | 操作 |
 | --- | --- |
@@ -81,9 +85,10 @@ make run
 | **⇧⌘D** | 审阅两份草稿或已完成的结果 |
 | **⌥⌘↑** / **⌥⌘↓** | 上一处 / 下一处改动 |
 | **⌘K** / **⌘I** | 切换当前选择 / 查看完整改动 |
-| **⇧⌘E** / **Esc** | 微调成稿 / 从微调返回审阅 |
+| **⌥⌘J** / **⌥⌘L** / **⌥⌘B** | 下一项缺失或重复的任务 / 在修订稿中的位置 / 返回上次定位 |
+| **⇧⌘E** / **Esc** | 开始或继续微调成稿 / 返回审阅 |
 | **⌘Z** / **⇧⌘Z** | 撤销 / 重做一次审阅选择或原生文本编辑 |
-| **⇧⌘C** / **⌥⌘↩** | 复制成稿 / 用作原文 |
+| **⇧⌘C** / **⌥⌘↩** | 复制当前预览或成稿 / 用作原文 |
 
 返回内容未变的草稿时，编辑器会恢复选区，让之前阅读的位置重新可见。进出对比模式会重建编辑器，原生撤销历史会清空。符合恢复条件的上一次草稿操作仍可按 **⌥⌘Z** 撤销。
 
@@ -106,10 +111,20 @@ make run
 
 ### 命令行与 Swift
 
-在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)，两个语言版本都将保留 **15:00** 和 **20°C**。第一条管道用一句邀请函演示同一操作，输出 `Share the draft at 15:00.`。
+在 macOS 或 Linux 上使用 Swift 6，在源码目录运行以下命令。先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)。
 
 ```sh
 make cli
+Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt
+```
+
+用浏览器打开 `Build/review.html`，无需服务器。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留。检查另外两处措辞，点**保存定稿**下载 `oneclick-final.txt`。
+
+**请妥善保管 HTML。** 里面有两份未经加密的完整草稿，也能看到你舍弃的内容。每次生成时请使用新的文件名。刷新会重置勾选。[离线操作和文件安全](docs/CLI.md#offline-review--离线审阅)
+
+在命令行里用 `--keep-flagged` 可以直接保留标记处的原文。下面的邀请函示例输出 `Share the draft at 15:00.`。
+
+```sh
 Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt
 printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
 printf '\n'
@@ -120,7 +135,7 @@ swift run --package-path Examples OfflineDemo
 
 `review` 默认输出含改动范围和标记的 JSON 报告，省略正文。用 `--files` 指定两份文件，也可从管道传入两个字符串组成的数组。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。`--check` 不输出正文，示例空格已规范，退出码为 0。[文件注意事项和退出码](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
-Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。[SwiftPM 接入](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [示例源码](Examples/OfflineDemo.swift)
+Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。用 [`taskMoves`](docs/CLI.md#check-moved-tasks--核对调序任务) 检查任务缺失与重复。[SwiftPM 接入](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [示例源码](Examples/OfflineDemo.swift)
 
 ## 整理粘贴的文字
 

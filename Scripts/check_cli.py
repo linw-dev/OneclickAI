@@ -321,7 +321,7 @@ def check_review_files(binary):
             raise SystemExit("An invalid file request consumed stdin")
 
 
-def check_review_pages(binary):
+def check_review_pages(binary, sample_files):
     """The portable view is explicit. Neither drafts nor file paths belong in diagnostics."""
     start, end = b'<template id="drafts">', b'</template>'
     shell = None
@@ -358,6 +358,9 @@ def check_review_pages(binary):
         left, right = directory / "原稿.html", directory / "修订.txt"
         files = ["--files", left, right]
         page = ["review", "--html"]
+        sample_page = directory / "review.html"
+        check(binary, [*page, sample_page, "--files", *sample_files], b"")
+        inspect(sample_page, [path.read_bytes().decode("utf-8") for path in sample_files], [])
         maximum = "\x00" * (128 * 1024)
         examples = [
             (["", ""], []),
@@ -412,7 +415,7 @@ def check_review_pages(binary):
             raise SystemExit("Unexpected behavior on short review write")
 
 
-def check_documented_pipe(binary, root):
+def check_documented_examples(binary, root):
     # Derive the copyable example without executing commands from Markdown.
     draft = '["Send the draft at 15:00.","Share the draft at 16:00."]'
     sample = f"printf '%s' '{draft}' | Build/bin/oneclick review --keep-flagged"
@@ -438,20 +441,23 @@ def check_documented_pipe(binary, root):
 
     # The bilingual example is also safe to open in the Mac comparison window.
     paths = ["Demo/original.txt", "Demo/revision.txt"]
-    command = "Build/bin/oneclick review --keep-flagged --files " + " ".join(paths)
-    for guide, body in guides.items():
-        if command not in body.splitlines():
-            raise SystemExit(f"Check the two-file example in {guide}")
+    for option in ("--keep-flagged", "--html Build/review.html"):
+        command = f"Build/bin/oneclick review {option} --files " + " ".join(paths)
+        for guide, body in guides.items():
+            if command not in body.splitlines():
+                raise SystemExit(f"Check the two-file example with {option} in {guide}")
     source = (root / paths[0]).read_bytes().decode("utf-8")
     expected = source.replace("send", "share").replace("发送", "分享")
     if expected.count("15:00") != 2 or expected.count("20°C") != 2:
         raise SystemExit("Check the original invitation")
-    files = ["--files", *(root / p for p in paths)]
+    sample_files = [root / p for p in paths]
+    files = ["--files", *sample_files]
     report = json.loads(check(binary, ["review", *files], b"", expected=None))
     if len(report["edits"]) != 6 or report["flagged"] != 4 or report["grouped"]:
         raise SystemExit("Check the flagged times and units in the sample files")
     check(binary, ["review", "--keep-flagged", *files], b"", expected=expected.encode())
     check(binary, ["--check", "review", *files], b"", code=1)
+    check_review_pages(binary, sample_files)
 
     examples = [
         (" green   tea\ngreen tea\n茶\n", ["clean-spacing", "unique-lines"], "green tea\n茶\n"),
@@ -471,10 +477,9 @@ def main():
     root = Path(__file__).resolve().parents[1]
     version = (root / "VERSION").read_text().strip()
     check(binary, ["--version"], b"", expected=f"oneclick {version}\n".encode())
-    check_documented_pipe(binary, root)
+    check_documented_examples(binary, root)
     check_reviews(binary)
     check_review_files(binary)
-    check_review_pages(binary)
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
