@@ -80,6 +80,37 @@ func renderOfflineExample() async throws {
         try data.write(to: output.appendingPathComponent("offline.png"), options: .atomic)
         print("Verified offline review in \(language) at \(pixels.width) × \(pixels.height)")
     }
+
+    // After navigating away, Undo and Redo should return to the edit that
+    // changed. Verify focus as well as highlighting before the next keystroke.
+    let navigation = """
+    (() => {
+      const boxes = document.querySelectorAll('li input');
+      const marks = document.querySelectorAll('#paper mark');
+      function press(key, options = {}) {
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
+      }
+      function onRow(i) {
+        return document.activeElement === boxes[i] && document.querySelector('li.current input') === boxes[i] &&
+          document.querySelector('mark.current') === marks[i];
+      }
+      boxes[4].focus();
+      boxes[4].click();
+      press('Home');
+      if (!onRow(0) || boxes[4].checked) return false;
+      press('z', { metaKey: true });
+      if (!onRow(4) || !boxes[4].checked) return false;
+      press('ArrowUp');
+      if (!onRow(3)) return false;
+      press('z', { ctrlKey: true, shiftKey: true });
+      if (!onRow(4) || boxes[4].checked) return false;
+      const undo = document.querySelector('#undo');
+      undo.focus();
+      undo.click();
+      return document.activeElement === undo && boxes[4].checked;
+    })()
+    """
+    guard try await page.evaluateJavaScript(navigation) as? Bool == true else { throw RenderError.example }
 }
 
 let app = NSApplication.shared

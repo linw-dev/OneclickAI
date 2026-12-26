@@ -164,7 +164,17 @@ extension ReviewPage {
           border-left: max(3px, .25rem) solid var(--blue);
         }
         label { justify-content: start; padding-left: .6rem; }
-        input { margin: 0; height: 1.34rem; width: 1.34rem; cursor: pointer; accent-color: var(--blue); }
+        /* Keep the decision in reach when a label is taller than the list. */
+        input {
+          position: sticky;
+          top: .45rem;
+          bottom: .45rem;
+          margin: 0;
+          height: 1.34rem;
+          width: 1.34rem;
+          cursor: pointer;
+          accent-color: var(--blue);
+        }
         .locate {
           display: grid;
           grid-template-columns: 1fr 2.15rem 1fr 1.3rem;
@@ -179,9 +189,9 @@ extension ReviewPage {
         .line { grid-column: 1 / 4; font-size: .78em; color: var(--dim); }
         .from, .from + svg, .to { grid-row: 2; }
         .empty { color: var(--dim); font-style: italic; }
-        .from, .to { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+        .from, .to { align-self: start; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
         li.accepted .to, li:not(.accepted) .from { font-weight: 700; }
-        .from + svg { color: var(--dim); }
+        .from + svg { align-self: start; margin-top: .08em; color: var(--dim); }
         .flag { grid-column: 4; grid-row: 1 / 3; }
         .conflict { grid-column: 2; justify-self: start; text-align: left; }
         .locate:focus-visible, .conflict:focus-visible, #paper:focus-visible { outline-offset: -3px; }
@@ -209,8 +219,8 @@ extension ReviewPage {
         }
         mark.proposal, .proposal::before { --fill: var(--mint); }
         mark.kept, .kept::before { --fill: var(--sky); }
-        mark:empty::before { content: ""; display: inline-block; height: 1em; vertical-align: text-bottom; width: .15em; }
-        mark.current { border-bottom: .13em solid var(--blue); }
+        mark.boundary::before { content: ""; display: inline-block; height: 1em; vertical-align: text-bottom; width: .15em; }
+        mark.current { box-shadow: 0 0 0 .07em var(--fill), inset 0 -.13em var(--blue); }
         #paper:empty::before { content: attr(data-empty); color: var(--dim); font-style: italic; }
         .key { justify-content: flex-end; flex-wrap: wrap; gap: .3em 1.55em; font-size: .9rem; }
         .key span { gap: .55em; }

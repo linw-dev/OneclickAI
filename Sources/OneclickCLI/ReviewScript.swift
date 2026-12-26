@@ -119,21 +119,32 @@ extension ReviewPage {
             const a = Array.from(from), b = Array.from(to);
             let first = 0;
             while (first < a.length && a[first] === b[first]) first++;
+            const code = ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+            const token = ch => " " + code(ch) + " ";
             function excerpt(chars) {
+              if (chars.length > 3 && /^\p{Default_Ignorable_Code_Point}$/u.test(chars[0]) &&
+                  chars.every(ch => ch === chars[0])) return code(chars[0]) + " × " + chars.length;
               const start = Math.max(0, Math.min(first - 9, chars.length - 36));
               const end = start + 36;
               const raw = chars.slice(start, end).join("");
               const text = raw.replace(/\r/g, "␍").replace(/\n/g, "↵").replace(/\t/g, "⇥")
-                .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]|\s/g,
-                  ch => ch === " " ? "·" : "U+" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0"));
+                .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\s/g,
+                  ch => ch === " " ? "·" : token(ch));
               return (start ? "…" : "") + text + (end < chars.length ? "…" : "");
             }
+            // Preserve joiners in emoji and scripts unless the joiners themselves
+            // are the only visible distinction or a label would be blank.
+            const hidden = /\p{Default_Ignorable_Code_Point}/gu;
             const pair = [excerpt(a), excerpt(b)];
+            const plain = pair.map(label => label.replace(hidden, "").normalize());
+            for (let i = 0; i < 2; i++) {
+              if (!plain[i] || plain[0] === plain[1]) pair[i] = pair[i].replace(hidden, token);
+              pair[i] = pair[i].trim().replace(/ +/g, " ");
+            }
             if (from !== to && pair[0].normalize() === pair[1].normalize()) {
               // For canonically equivalent spellings or a literal whitespace symbol,
               // show the first differing scalar instead of two identical-looking labels.
-              return [a, b].map(chars => first < chars.length ?
-                "U+" + chars[first].codePointAt(0).toString(16).toUpperCase().padStart(4, "0") : "");
+              return [a, b].map(chars => first < chars.length ? code(chars[first]) : "");
             }
             return pair;
           }
@@ -141,6 +152,7 @@ extension ReviewPage {
           function run({ changes, tail, grouped, flagged, moves }) {
             const total = changes.length;
             const past = [], future = [];
+            const flaggedChanges = changes.filter(change => change.flags.length);
             let accepted = changes.map(() => true);
             let view = "final", current = 0, filtered = false, conflicts = [];
             for (const change of changes) {
@@ -152,13 +164,14 @@ extension ReviewPage {
               const mark = document.createElement("mark");
               const [oldText, newText] = excerpts(from, to);
               Object.assign(change, { row, checkbox, locate, conflict, mark, oldText, newText });
+              indicate(change, id === current);
               row.querySelector(".flag").toggleAttribute("hidden", !change.flags.length);
               row.querySelector(".from").classList.toggle("empty", !oldText);
               row.querySelector(".to").classList.toggle("empty", !newText);
               checkbox.addEventListener("change", () => {
                 const next = accepted.slice();
                 next[id] = checkbox.checked;
-                choose(next, id);
+                choose(next);
               });
               locate.addEventListener("click", () => {
                 reveal(id);
@@ -202,38 +215,54 @@ extension ReviewPage {
               draw();
             }
 
+            function indicate({ row, locate, mark }, active) {
+              locate.setAttribute("aria-current", active);
+              row.classList.toggle("current", active);
+              mark.classList.toggle("current", active);
+            }
+            function filter(onlyFlagged) {
+              filtered = onlyFlagged;
+              byId("all").setAttribute("aria-pressed", !filtered);
+              byId("flagged").setAttribute("aria-pressed", filtered);
+              for (const { row, flags } of changes) {
+                if (!flags.length) row.hidden = filtered;
+              }
+            }
             function draw() {
               byId("receipt").textContent = "";
               byId("undo").setAttribute("aria-disabled", !past.length);
               byId("redo").setAttribute("aria-disabled", !future.length);
-              byId("all").setAttribute("aria-pressed", !filtered);
-              byId("flagged").setAttribute("aria-pressed", filtered);
               for (const button of document.querySelectorAll("[data-view]")) {
                 button.setAttribute("aria-pressed", button.dataset.view === view);
               }
               paper.setAttribute("aria-label", t[view]);
               const count = t.applied(accepted.filter(Boolean).length, total);
               for (const node of document.querySelectorAll(".applied")) node.textContent = count;
-              for (const { id, row, flags, checkbox, locate, mark, from, to, conflict } of changes) {
-                row.hidden = filtered && !flags.length;
+              for (const change of changes) {
+                const { id, row, checkbox, mark, from, to } = change;
                 row.classList.toggle("accepted", accepted[id]);
-                checkbox.checked = accepted[id];
-                locate.setAttribute("aria-current", id === current);
-                row.classList.toggle("current", id === current);
+                if (checkbox.checked !== accepted[id]) checkbox.checked = accepted[id];
                 const proposal = view === "final" ? accepted[id] : view === "revision";
-                if (proposal !== mark.classList.contains("proposal") || !mark.className) {
-                  mark.replaceChildren(draftText(proposal ? to : from));
-                  mark.className = proposal ? "proposal" : "kept";
+                if (change.proposal !== proposal) {
+                  change.proposal = proposal;
+                  const selected = proposal ? to : from;
+                  mark.replaceChildren(draftText(selected));
+                  mark.classList.toggle("boundary", !selected || /^\p{Default_Ignorable_Code_Point}+$/u.test(selected));
+                  mark.classList.toggle("proposal", proposal);
+                  mark.classList.toggle("kept", !proposal);
                 }
-                mark.classList.toggle("current", id === current);
-                conflict.hidden = true;
               }
               // The two IDs belong to one task. A mixed decision can omit it or include it twice.
-              conflicts = moves.filter(([a, b]) => accepted[a] !== accepted[b]);
-              for (const [a, b] of conflicts) {
+              conflicts = [];
+              for (const move of moves) {
+                const [a, b] = move;
                 const link = changes[a].conflict;
-                link.hidden = false;
-                link.textContent = (accepted[a] ? t.missing : t.duplicate) + " → " + t.line(changes[b].line);
+                const resolved = accepted[a] === accepted[b];
+                if (link.hidden !== resolved) link.hidden = resolved;
+                if (resolved) continue;
+                conflicts.push(move);
+                const message = (accepted[a] ? t.missing : t.duplicate) + " → " + t.line(changes[b].line);
+                if (link.textContent !== message) link.textContent = message;
               }
               byId("warning").hidden = conflicts.length === 0;
               byId("count").textContent = t.conflicts(conflicts.length);
@@ -252,10 +281,15 @@ extension ReviewPage {
               if (rect.top < area.top || rect.height > area.height) panel.scrollTop += rect.top - area.top;
               else if (rect.bottom > area.bottom) panel.scrollTop += rect.bottom - area.bottom;
             }
+            // Moving between edits changes only two rows. Keep the preview and its
+            // live status intact so arrow keys never re-announce every decision.
             function reveal(id) {
-              current = id;
-              if (filtered && !changes[id].flags.length) filtered = false;
-              draw();
+              if (filtered && !changes[id].flags.length) filter(false);
+              if (id !== current) {
+                indicate(changes[current], false);
+                current = id;
+                indicate(changes[current], true);
+              }
               const { row, mark } = changes[id];
               showItem(row, list);
               showItem(mark, paper);
@@ -264,23 +298,31 @@ extension ReviewPage {
               reveal(id);
               changes[id].checkbox.focus();
             }
-            function choose(next, id) {
-              const first = next.findIndex((item, index) => item !== accepted[index]);
-              if (first < 0) return;
-              if (past.length === 256) past.shift();
-              past.push({ accepted, current });
-              future.length = 0;
+            function apply(next, id) {
               accepted = next;
               view = "final";
-              reveal(id ?? (filtered ? current : first));
+              draw();
+              reveal(id);
+            }
+            function choose(next) {
+              const changed = ({ id }) => next[id] !== accepted[id];
+              const edit = (filtered && flaggedChanges.find(changed)) || changes.find(changed);
+              if (!edit) return;
+              const target = edit.id;
+              if (past.length === 256) past.shift();
+              past.push({ accepted, target });
+              future.length = 0;
+              apply(next, target);
             }
             function historyStep(source, destination) {
               if (!source.length) return;
-              destination.push({ accepted, current });
+              // Restore the edit that actually changed, even after intervening navigation.
+              // Keep toolbar focus in place for consecutive Undo or Redo commands.
+              const inList = list.contains(document.activeElement);
               const previous = source.pop();
-              accepted = previous.accepted;
-              view = "final";
-              reveal(previous.current);
+              destination.push({ accepted, target: previous.target });
+              apply(previous.accepted, previous.target);
+              if (inList) changes[previous.target].checkbox.focus();
             }
 
             function save() {
@@ -311,10 +353,10 @@ extension ReviewPage {
             byId("save").onclick = save;
             byId("undo").onclick = () => historyStep(past, future);
             byId("redo").onclick = () => historyStep(future, past);
-            byId("all").onclick = () => { filtered = false; reveal(current); };
+            byId("all").onclick = () => { filter(false); reveal(current); };
             byId("flagged").onclick = () => {
-              filtered = true;
-              reveal(changes[current].flags.length ? current : changes.find(change => change.flags.length).id);
+              filter(true);
+              reveal(changes[current].flags.length ? current : flaggedChanges[0].id);
             };
             byId("accept").onclick = () => choose(changes.map(() => true));
             byId("keep").onclick = () => choose(changes.map(({ flags, id }) => !flags.length && accepted[id]));
@@ -335,7 +377,7 @@ extension ReviewPage {
                 event.target.click();
                 return;
               }
-              const visible = changes.filter(change => !change.row.hidden);
+              const visible = filtered ? flaggedChanges : changes;
               const index = visible.findIndex(change => change.row === row);
               const target = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: visible.length - 1 }[event.key];
               if (Number.isInteger(target)) {
@@ -351,6 +393,7 @@ extension ReviewPage {
               byId(key === "y" || event.shiftKey ? "redo" : "undo").click();
             });
 
+            filter(false);
             localize();
             byId("start").hidden = true;
             byId("app").hidden = false;
