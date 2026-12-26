@@ -144,6 +144,10 @@ struct JSONPreviewPane: NSViewRepresentable {
                   manager.textContainers.count == 1, other.textContainers.count == 1,
                   oldStorage.layoutManagers.count == 1, newStorage.layoutManagers.count == 1,
                   measured.size == copy.size else { return nil }
+            // Updating the replacement range can erase a permanent style.
+            // Check the retired document against its copy before the swap.
+            newStorage.ensureAttributesAreFixed(in: NSRange(location: 0, length: newStorage.length))
+            guard oldStorage.isEqual(to: newStorage) else { return nil }
             let selected = old.selectedRange()
             fresh.frame = old.frame
             // Keep both networks alive while neither has a text view.

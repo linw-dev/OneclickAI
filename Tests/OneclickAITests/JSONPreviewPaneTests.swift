@@ -75,6 +75,21 @@ import Testing
     #expect(clean.temporaryAttributes(atCharacterIndex: 12_000, effectiveRange: nil).isEmpty)
     surface.clear()
     #expect(surface.subviews.isEmpty && clear.window == nil)
+
+    // A retired selection may have a permanent attribute at the replacement
+    // point. Rebuilding its storage from plain text would lose that attribute.
+    let styled = try show(initial, label: "Styled")
+    let range = NSRange(location: prefix.utf16.count, length: 1)
+    let tint = NSColor.systemRed
+    styled.textStorage?.addAttribute(.foregroundColor, value: tint, range: range)
+    styled.setSelectedRange(range)
+    surface.display("", label: "Pending")
+    let restyled = try show(updated, label: "Result")
+    #expect(styled !== restyled && styled.window == nil && styled.accessibilitySelectedText() == "A")
+    func color(_ view: NSTextView) -> NSColor? {
+        view.textStorage?.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+    }
+    #expect(color(styled) == tint && color(restyled) != tint)
 }
 
 @MainActor
