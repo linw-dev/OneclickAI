@@ -8,6 +8,7 @@ import Glibc
 /// retain their exact ranges. Ambiguous boundaries fall back to full text.
 enum ReviewRegion {
     private typealias Edges = (head: Int, tail: Int)
+    private typealias Cuts = (base: Edges, lines: Edges?, value: Edges?)
 
     /// nil means the two drafts match, including their Unicode spelling.
     static func changed(_ original: String, _ revision: String) throws -> (Substring, Substring)? {
@@ -28,6 +29,11 @@ enum ReviewRegion {
             }
             return text[start..<end]
         }
+        // When a cut between Han characters or at a space passes a
+        // shared line break, an isolated number can still be one token
+        // on each side. Labels and mixed edits still need the wider context.
+        if let value = edges.value, let before = region(original, value), let after = region(revision, value),
+           wholeNumber(before), wholeNumber(after) { return (before, after) }
         // A block of short tasks and adjacent measurements can look like
         // one table when its surroundings disappear. Only take a closer
         // cut through Unicode line breaks for one line or verified tasks.
@@ -39,6 +45,14 @@ enum ReviewRegion {
             return (original[...], revision[...])
         }
         return (before, after)
+    }
+
+    // Restrict the extra probe to short, complete numeric rows. Splitting
+    // a unit from its value can otherwise hide a change such as 12公升 → 12.
+    private static func wholeNumber(_ part: Substring) -> Bool {
+        guard part.utf8.count <= 128, part.first?.isNewline == true, part.last?.isNewline == true else { return false }
+        let body = part.dropFirst().dropLast()
+        return ReviewDetails.numberEnd(body) == body.endIndex
     }
 
     private static func singleLine(_ part: Substring) -> Bool {
@@ -86,8 +100,8 @@ enum ReviewRegion {
 
     private static func sharedEdges(
         _ left: UnsafeBufferPointer<UInt8>, _ right: UnsafeBufferPointer<UInt8>
-    ) -> (base: Edges, lines: Edges?)? {
-        let full: (base: Edges, lines: Edges?) = ((head: 0, tail: 0), nil)
+    ) -> Cuts? {
+        let full: Cuts = ((head: 0, tail: 0), nil, nil)
         guard let p = left.baseAddress, let q = right.baseAddress else {
             return left.isEmpty && right.isEmpty ? nil : full
         }
@@ -130,24 +144,35 @@ enum ReviewRegion {
         // still rejects a cut inside a larger whitespace run.
         func offsets() -> Edges { (start ?? 0, end.map { left.count - $0 } ?? 0) }
         let base = offsets()
-        if start == nil {
-            start = prefix.last { i in
-                guard i > 0, left[i] >= 128 else { return false }
-                let width = breakWidth(left, at: i)
-                return width > 0 && i + width <= head
+        guard start == nil || end == nil else { return (base, nil, nil) }
+        let lower = start ?? 0, upper = end ?? left.count
+        var first: Int?, last: Int?
+        for i in prefix.reversed() {
+            if i <= lower { break }
+            guard left[i] >= 128 else { continue }
+            let width = breakWidth(left, at: i)
+            if width > 0, i + width <= head {
+                first = i
+                break
             }
         }
-        if end == nil {
-            for i in suffix where left[i] >= 128 {
-                let width = breakWidth(left, at: i)
-                if width > 0, i + width < left.count {
-                    end = i + width
-                    break
-                }
+        for i in suffix {
+            if i >= upper { break }
+            guard left[i] >= 128 else { continue }
+            let width = breakWidth(left, at: i)
+            if width > 0, i + width < upper {
+                last = i + width
+                break
             }
         }
+        var value: Edges?
+        if let first, let last, start != nil || end != nil {
+            value = (first, left.count - last)
+        }
+        start = start ?? first
+        end = end ?? last
         let lines = offsets()
-        return (base, lines == base ? nil : lines)
+        return (base, lines == base ? nil : lines, value)
     }
 
     /// Look for a handful of widely separated edits. Only tokenize a small

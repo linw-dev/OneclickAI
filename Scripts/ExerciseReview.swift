@@ -69,6 +69,13 @@ struct ExerciseReview {
             return ("Send the draft at 15:00 for €10.25 via https://a.invalid/one." + suffix,
                     "Share the draft at 16:00 for €12.50 via https://b.invalid/two." + suffix)
         case 1:
+            if step % 80 == 41 {
+                let gap = breaks[(step / 160 + 6) % breaks.count]
+                let (left, right) = step % 160 == 41 ? ("SKU-1001", "仓位1001") : ("仓位1001", "SKU-1001")
+                let head = String(repeating: left + gap, count: 96)
+                let tail = String(repeating: gap + right, count: 80)
+                return (head + "07:35" + tail, head + "06:00" + tail)
+            }
             let value = String(repeating: word + line, count: 1 + step % 63)
             return (value, value)
         case 2: return ("", word + line)
@@ -246,6 +253,11 @@ struct ExerciseReview {
                   review.edits.map(\.details) == [[], .number, []],
                   review.edits.map(\.original) == ["Send", "15:00", "today"],
                   review.edits.map(\.proposed) == ["Share", "16:30", "soon"]
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 41 {
+            guard review.edits.map(\.line) == [97], review.edits.map(\.details) == [.number],
+                  review.edits.map(\.original) == ["07:35"], review.edits.map(\.proposed) == ["06:00"]
             else { throw Failure.details(step) }
         }
         if step % 160 == 37 {

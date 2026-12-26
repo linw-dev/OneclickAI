@@ -61,6 +61,48 @@ private func compare(_ original: String, _ proposal: String) async throws -> Dra
     }
 }
 
+@Test func isolatedValuesKeepOffsetsBesideInventoryCodesAndHanLabels() async throws {
+    let amounts = [("07:35", "06:00"), ("2026年12月17", "2027年1月12"), ("12\u{202f}340.50", "12\u{202f}540.50")]
+    for gap in ["\u{85}", "\u{2028}", "\u{2029}"] {
+        for (left, right) in [("SKU-1001", "仓位1001"), ("仓位1001", "SKU-1001")] {
+            let head = String(repeating: left + gap, count: 83)
+            let tail = String(repeating: gap + right, count: 74)
+            let offset = head.utf16.count
+            for (x, y) in amounts {
+                let review = try await compare(head + x + tail, head + y + tail)
+                try #require(review.edits.map(\.line) == [84])
+                #expect(review.edits[0].original == x && review.edits[0].proposed == y)
+                #expect(review.edits[0].details == .number)
+                #expect(review.preview().ranges == [NSRange(location: offset, length: y.utf16.count)])
+                #expect(review.preview(rejecting: [0]).ranges == [NSRange(location: offset, length: x.utf16.count)])
+            }
+            // A narrow no-break space can also separate two independent fields.
+            let pair = try await compare(head + "07:35\u{202f}123" + tail, head + "06:00\u{202f}456" + tail)
+            #expect(pair.edits.map(\.line) == [84, 84])
+            #expect(pair.edits.map(\.details) == [.number, .number])
+            #expect(pair.preview(rejecting: [0]).text == head + "07:35\u{202f}456" + tail)
+            #expect(pair.preview(rejecting: [1]).text == head + "06:00\u{202f}123" + tail)
+        }
+    }
+}
+
+@Test func mixedRowsRetainTheContextNeededForACompleteDecision() async throws {
+    for gap in ["\u{85}", "\u{2028}", "\u{2029}"] {
+        let tasks = String(repeating: "x", count: 530) + gap + "SKU 1001" + gap
+        let amounts = String(repeating: "1", count: 525) + gap + "1001" + gap
+        for (head, next, x, y) in [
+            (tasks, "1001 1001", "09:15 读", "13:30 细读"), (amounts, "1001 Stock", "12公升", "12")
+        ] {
+            let tail = gap + next + gap + String(repeating: "y", count: 530)
+            let review = try await compare(head + x + tail, head + y + tail)
+            try #require(review.edits.map(\.line) == [3])
+            #expect(review.edits[0].original == x && review.edits[0].proposed == y)
+            #expect(review.edits[0].details == .number)
+            #expect(review.preview().ranges == [NSRange(location: head.utf16.count, length: y.utf16.count)])
+        }
+    }
+}
+
 @Test func preferEarlierMatchesWhenOneRepeatedWordFitsTheSharedSuffix() async throws {
     let echo = String(repeating: "echo ", count: 180)
     let review = try await compare("start " + echo, "start  echo " + echo)
