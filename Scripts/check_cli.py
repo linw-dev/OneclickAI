@@ -390,6 +390,7 @@ def check_review_pages(binary, sample_files):
             (["private sample </script></template>", "<b>Send at 3:30 PM</b>\u2028"], []),
             (["09:00 Paint\n10:00 Meet", "09:00 Meet\n10:00 Paint"], [[0, 1], [1, 0]]),
             (["会前\n１）灯光\n２）座位", "会前\n１）座位\n２）灯光"], [[0, 1], [1, 0]]),
+            (["１）三脚架\n２）灯光", "１）灯光\n２）三脚架"], [[0, 1], [1, 0]]),
             ([maximum, maximum], []),
         ]
         unused.write(b"private sample")
@@ -535,6 +536,7 @@ def main():
     check(binary, ["--check", "format-json"], b"\xef\xbb\xbf\xef\xbb\xbfnull", code=65, message=b"Invalid JSON")
     check(binary, ["clean-spacing", "unique-lines"], b"red    tea\r\nred tea\r\n", expected=b"red tea\n")
     check(binary, ["join-lines"], "甲\n乙\n\nNext\nline".encode(), expected="甲乙\n\nNext line".encode())
+    check(binary, ["--check", "join-lines"], "１）三脚架\n２）灯光".encode())
     for mark in ("．", "）"):
         old = ["１" + mark + "灯光", "２" + mark + "座位"]
         new = ["１" + mark + "座位", "２" + mark + "灯光"]

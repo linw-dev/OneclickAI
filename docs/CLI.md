@@ -68,9 +68,9 @@ The four text tools read up to **64 MiB** of UTF-8 from standard input into memo
 
 **Unreleased · 本地候选版**
 
-For a list such as `１）灯光` followed by `２）座位`, `join-lines` can now preserve the break so you can check the order later. Look for adjacent, consecutively numbered items with the same full-width `）` or `．` and simple titles. A skipped number, a wrapped title or a repeated phrase before the numbers can still lead to joined lines. For schedules or documents where every row matters, leave `join-lines` out.
+For a list such as `１）灯光` followed by `２）座位`, `join-lines` can now preserve the break so you can check the order later. Look for adjacent, consecutively numbered items with the same full-width `）` or `．` and simple titles. It recognizes titles such as `１）三脚架`. A full-width stop can indicate a decimal, so `１．三脚架` may still join the previous line. Check for skipped numbers, titles split over several lines and references within sentences. For schedules or documents where every row matters, leave `join-lines` out.
 
-`join-lines` 会尝试保留「１）灯光」「２）座位」这类清单的换行，方便后续核对调序。相邻条目应使用同一种全角「）」或「．」，序号连续，标题以文字开头。跳号、标题跨行或两个编号前的词组重复时，仍可能合并。处理日程或必须逐行保留的文稿时，请跳过这一步。
+`join-lines` 会尝试保留「１）灯光」「２）座位」这类清单的换行，方便后续核对调序。相邻条目应使用同一种全角「）」或「．」，序号连续，标题以文字开头。可以识别「１）三脚架」。全角点也可能是小数点，因此「１．三脚架」仍可能合到上一行。请核对跳号、标题跨行和正文中的编号引用。处理日程或必须逐行保留的文稿时，请跳过这一步。
 
 ## Review from a pipe · 在命令行对比两稿
 

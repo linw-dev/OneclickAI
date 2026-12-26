@@ -90,6 +90,36 @@ import Testing
     #expect(try TextTool.joinLines.apply(to: paragraphs) == paragraphs)
 }
 
+@Test func completeWordsBeginningWithANumberCanHeadTasksAfterFullWidthParentheses() throws {
+    for title in ["三脚架", "一键登录", "二维码", "万年筆", "二段階認証"] {
+        let lines = "器材清单\n１）" + title + "\n２）照明\n３）声卡"
+        #expect(try TextTool.joinLines.apply(to: lines).utf8.elementsEqual(lines.utf8))
+    }
+    for items in [
+        "１．三元\n２．五元", "３．五公斤\n４．六公斤", "１）三五\n２）六七",
+        "１）①号门\n２）②号门", "１）三\u{0301}件\n２）两件"
+    ] {
+        let raw = "确认\n" + items
+        let expected = raw.replacingOccurrences(of: "\n", with: "")
+        #expect(try TextTool.joinLines.apply(to: raw).utf8.elementsEqual(expected.utf8))
+    }
+}
+
+@Test func joiningAHeadingTwicePreservesItsListAndWrappedReferences() throws {
+    for (raw, expected) in [
+        ("要交的材\n料\n１）申请材料\n２）身份证明", "要交的材料\n１）申请材料\n２）身份证明"),
+        ("要交的材\n料\n１．申请材料\n２．身份证明", "要交的材料\n１．申请材料\n２．身份证明"),
+        ("旧资料（说明\n图\n１）是灯光\n２）是座位", "旧资料（说明图１）是灯光２）是座位"),
+        ("旧资料（说明\n\n１）灯光\n２）座位", "旧资料（说明\n\n１）灯光\n２）座位"),
+        ("正文见图\n１．详细构造如图\n２．下文略。", "正文见图１．详细构造如图２．下文略。"),
+        ("把“机位\n１）左”和“机位\n２）右”标好。", "把“机位１）左”和“机位２）右”标好。")
+    ] {
+        let first = try TextTool.joinLines.apply(to: raw)
+        #expect(first.utf8.elementsEqual(expected.utf8))
+        #expect(try TextTool.joinLines.apply(to: first).utf8.elementsEqual(first.utf8))
+    }
+}
+
 @Test func wrappedReferencesAndDecimalsRemainProse() throws {
     for body in [
         "１．灯光", "１）说明\n３）座位", "２）收音\n１）说明", "１．库\n２）服务",

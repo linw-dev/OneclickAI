@@ -249,12 +249,14 @@ enum TextLines {
         var continuingCJK = false
         var wide = WideList()
         return try lines(in: input, trim: true) { line, range, bytes, result in
-            defer { wide.previousEnd = range.upperBound }
             guard let first = line.unicodeScalars.first else {
                 paragraphBreak = true
+                wide.restart(at: range.upperBound)
                 return nil
             }
-            let list = isListItem(line, first: first, wide: &wide, range: range, bytes: bytes)
+            let list = isListItem(line, first: first, wide: &wide, range: range, bytes: bytes,
+                                  after: paragraphBreak ? "" : result)
+            if list { wide.restart(at: range.lowerBound) }
             if !result.isEmpty {
                 if paragraphBreak {
                     result.append("\n\n")
@@ -426,12 +428,20 @@ enum TextLines {
     // Keep full-width ． and ） only in a run of consecutive, titled
     // rows. Cache its end so overlapping pairs never rescan a paragraph.
     private struct WideList {
-        var previousEnd = 0
         var through = 0
         var keep = false
+        private var scanned = 0
+        private var depth = 0
 
+        mutating func restart(at start: Int) {
+            scanned = start
+            depth = 0
+        }
+
+        @inline(never)
         mutating func contains(
-            _ line: Substring, at range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>, mark: Unicode.Scalar
+            _ line: Substring, at range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>,
+            mark: Unicode.Scalar, after prefix: String
         ) -> Bool {
             let text = line.base
             func scalar(_ i: Int) -> Unicode.Scalar {
@@ -475,7 +485,17 @@ enum TextLines {
                 skipSpaces(&i)
                 guard i < bytes.count else { return false }
                 let c = scalar(i)
-                guard c.properties.numericType == nil else { return false }
+                // A Han number can begin a word, as in 三脚架. Leave
+                // bare numbers and decimal-looking prefixes in the prose.
+                if c.properties.numericType != nil {
+                    guard mark == "）", c.properties.generalCategory == .otherLetter,
+                          isCJK(c.value) else { return false }
+                    let next = i + c.utf8.count
+                    guard next < bytes.count else { return false }
+                    let value = scalar(next)
+                    return value.properties.numericType == nil && value.properties.generalCategory == .otherLetter
+                        && isCJK(value.value)
+                }
                 let kind = c.properties.generalCategory
                 // A decimal or a file extension is not a list title.
                 if mark == "．", i == start { return kind == .otherLetter && isCJK(c.value) }
@@ -485,43 +505,44 @@ enum TextLines {
                 }
             }
 
-            // If two rows wrap at the same phrase, the numbers may
-            // be references in running text rather than separate tasks.
+            // A repeated phrase before a number can be a reference in
+            // running text. Check the already joined heading so running
+            // this tool a second time sees the same two characters.
             func repeatedLead(before end: Int) -> Bool {
-                guard previousEnd > 0 else { return false }
-                func suffix(_ offset: Int) -> Substring.UnicodeScalarView {
-                    let stop = text.utf8.index(text.startIndex, offsetBy: offset)
-                    return text.unicodeScalars[..<stop].suffix(2)
+                guard !prefix.isEmpty else { return false }
+                let stop = text.utf8.index(text.startIndex, offsetBy: end)
+                let lead = prefix.unicodeScalars.suffix(2)
+                let tail = text.unicodeScalars[..<stop].suffix(2)
+                guard lead.count == 2, let letter = lead.last, tail.last == letter else { return false }
+                // Repeated figure and table references may use different verbs.
+                if mark == "．", "图圖表式页頁".unicodeScalars.contains(letter) { return true }
+                guard lead.elementsEqual(tail),
+                      lead.allSatisfy({ $0.properties.generalCategory == .otherLetter && isCJK($0.value) }) else {
+                    return false
                 }
-                let lead = suffix(previousEnd)
-                return lead.count == 2 && lead.elementsEqual(suffix(end)) &&
-                    lead.allSatisfy { $0.properties.generalCategory == .otherLetter && isCJK($0.value) }
+                let punctuation = ",，:：;；”“‘’「」『』".unicodeScalars
+                return line.unicodeScalars.suffix(128).contains { punctuation.contains($0) }
             }
 
-            // A wrap after "（图" can put "１）" at the start of
-            // the next line. Match both widths on the preceding row.
-            func openParenthesis(before end: Int) -> Bool {
-                guard mark == "）" else { return false }
-                var i = end, depth = 0
-                while i > 0 {
-                    i -= 1
-                    if lineBreak(bytes, at: i) != nil { break }
-                    // A valid EF lead byte has two continuation bytes.
+            // A reference may wrap across several physical lines. Resume
+            // where we last checked the heading instead of reading it again.
+            func openCount(_ span: Range<Int>, startingAt count: Int = 0) -> Int {
+                var opened = count
+                for i in span {
                     let full = bytes[i] == 0xef && bytes[i + 1] == 0xbc
                     if bytes[i] == 40 || full && bytes[i + 2] == 0x88 {
-                        if depth == 0 { return true }
-                        depth -= 1
+                        opened += 1
                     } else if bytes[i] == 41 || full && bytes[i + 2] == 0x89 {
-                        depth += 1
+                        opened = max(0, opened - 1)
                     }
-                    if i.isMultiple(of: 16_384), Task.isCancelled { return true }
+                    if i.isMultiple(of: 16_384), Task.isCancelled { return 1 }
                 }
-                return false
+                return opened
             }
 
             var i = range.lowerBound
             guard let first = ordinal(&i), titled(&i) else { return false }
-            var last = first, rowEnd = range.upperBound
+            var last = first, rowStart = i, rowEnd = range.upperBound
             keep = false
             i = rowEnd
             skipSpaces(&i)
@@ -531,9 +552,18 @@ enum TextLines {
                 guard ordinal(&i) == last + 1 else { break }
                 through = i
                 // Reject the whole run if the next label has no title.
-                guard titled(&i), !openParenthesis(before: rowEnd) else { return false }
-                if last == first, openParenthesis(before: previousEnd) || repeatedLead(before: rowEnd) { return false }
+                guard titled(&i) else { return false }
+                if last == first, repeatedLead(before: rowEnd) { return false }
+                if mark == "）" {
+                    if last == first {
+                        depth = openCount(scanned..<range.lowerBound, startingAt: depth)
+                        scanned = range.lowerBound
+                        if depth != 0 { return false }
+                    }
+                    if openCount(rowStart..<rowEnd) != 0 { return false }
+                }
                 last += 1
+                rowStart = i
                 while i < bytes.count, lineBreak(bytes, at: i) == nil {
                     if i.isMultiple(of: 16_384), Task.isCancelled { return false }
                     i += 1
@@ -545,9 +575,10 @@ enum TextLines {
         }
     }
 
+    @inline(__always)
     private static func isListItem(
         _ line: Substring, first: Unicode.Scalar, wide: inout WideList,
-        range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>
+        range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>, after prefix: @autoclosure () -> String
     ) -> Bool {
         if range.lowerBound < wide.through { return wide.keep }
         // A plain U+0020 must start a whole grapheme. A mark or selector
@@ -562,7 +593,7 @@ enum TextLines {
             case ".", ")": return standaloneSpace(at: line.utf8.index(after: i))
             case "、": return line[i] == "、"
             case "．", "）":
-                return wide.contains(line, at: range, bytes: bytes, mark: line.unicodeScalars[i])
+                return wide.contains(line, at: range, bytes: bytes, mark: line.unicodeScalars[i], after: prefix())
             case let other where other.isASCII: return false
             default: return nil
             }
