@@ -43,6 +43,7 @@ docs/images/*
 !docs/images/tasks-dark.png
 !docs/images/final.png
 !docs/images/final-dark.png
+!docs/images/offline.png
 !docs/images/pipeline.png
 !docs/images/json-error.png
 !docs/images/mapping.png
@@ -65,6 +66,7 @@ docs/images/zh/*
 !docs/images/zh/tasks-dark.png
 !docs/images/zh/final.png
 !docs/images/zh/final-dark.png
+!docs/images/zh/offline.png
 !docs/images/zh/pipeline.png
 !docs/images/zh/json-error.png
 !docs/images/zh/mapping.png

@@ -22,7 +22,7 @@ FIXED = """
     Scripts/ExerciseText.swift Scripts/ExerciseReview.swift
     Scripts/BenchmarkText.swift Scripts/benchmark_text.sh Scripts/check_cli.py
     Examples/Package.swift Examples/OfflineDemo.swift Scripts/check_package.py
-    Scripts/check_loopback.py Scripts/package_app.sh Scripts/render_icon.swift Scripts/source_archive.py
+    Scripts/check_loopback.py Scripts/package_app.sh Scripts/render_icon.swift Scripts/render_review.swift Scripts/source_archive.py
     Scripts/verify_bundle.sh Scripts/verify_source.py script/build_and_run.sh
     Sources/OneclickAI/Resources/ThirdPartyNotices.txt
     Vendor/KeyboardShortcuts/Package.swift Vendor/KeyboardShortcuts/README.md
@@ -34,7 +34,8 @@ FIXED = """
     docs/draft-import-v1.4.0.csv docs/draft-preview-v1.4.0.csv
 """.split()
 SCREENSHOTS = """
-    workbench workbench-dark drafts drafts-dark review review-dark tasks tasks-dark final final-dark pipeline json-error mapping
+    workbench workbench-dark drafts drafts-dark review review-dark tasks tasks-dark final final-dark
+    offline pipeline json-error mapping
     comparison provider menu menu-empty workflow-display workflow-write social-preview
 """.split()
 FIXED.extend(f"docs/images/{language}{name}.png"

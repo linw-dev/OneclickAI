@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays demo integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays demo integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -78,7 +78,10 @@ universal: Build/OneclickAI.icns
 
 icon: Build/OneclickAI.icns
 
-screenshots: icon
+screenshots-review: cli
+	swift -swift-version 6 Scripts/render_review.swift
+
+screenshots: icon screenshots-review
 	ONECLICK_RENDER_DOCS=1 ONECLICK_DOC_LANGUAGE=en swift test --disable-xctest --no-parallel --filter renderDocumentationImages
 	ONECLICK_RENDER_DOCS=1 ONECLICK_DOC_LANGUAGE=zh-Hans swift test --disable-xctest --no-parallel --filter renderDocumentationImages
 

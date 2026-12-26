@@ -1,0 +1,99 @@
+// Documentation only. Render the bundled examples with the staged CLI and a
+// nonpersistent, offscreen WebKit view. No capture of the Mac desktop.
+import AppKit
+import WebKit
+
+enum RenderError: Error {
+    case export, load, example, image
+}
+
+@MainActor
+func renderOfflineExample() async throws {
+    let files = FileManager.default
+    let root = URL(fileURLWithPath: files.currentDirectoryPath, isDirectory: true)
+    let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    defer { try? files.removeItem(at: folder) }
+    let sample = folder.appendingPathComponent("review.html")
+    let cli = Process()
+    cli.executableURL = root.appendingPathComponent("Build/bin/oneclick")
+    cli.arguments = ["review", "--html", sample.path, "--files", "Demo/original.txt", "Demo/revision.txt"]
+    cli.standardInput = FileHandle.nullDevice
+    try cli.run()
+    cli.waitUntilExit()
+    guard cli.terminationStatus == 0 else { throw RenderError.export }
+
+    let frame = NSRect(x: 0, y: 0, width: 1140, height: 760)
+    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.isRestorable = false
+    window.appearance = NSAppearance(named: .aqua)
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    let page = WKWebView(frame: frame, configuration: configuration)
+    window.contentView = page
+    defer {
+        page.stopLoading()
+        window.contentView = nil
+        window.close()
+    }
+    page.loadFileURL(sample, allowingReadAccessTo: sample)
+    let ready = "!!document.querySelector('#app:not([hidden])')"
+    for _ in 0..<200 {
+        if !page.isLoading, (try? await page.evaluateJavaScript(ready)) as? Bool == true { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    guard try await page.evaluateJavaScript(ready) as? Bool == true else { throw RenderError.load }
+
+    // Follow the instructions in docs/CLI.md and verify the sample decisions.
+    for language in ["en", "zh-Hans"] {
+        let check = """
+        if (document.documentElement.lang !== language) document.querySelector('#language').click();
+        document.querySelector('#keep').click();
+        const boxes = Array.from(document.querySelectorAll('li input'), b => Number(b.checked));
+        const paper = document.querySelector('#paper');
+        if (boxes.join('') !== '100010' || document.documentElement.lang !== language) return false;
+        if (['#list', '#paper'].some(s => {
+            const el = document.querySelector(s);
+            return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+        })) return false;
+        return paper.textContent;
+        """
+        let text = try await page.callAsyncJavaScript(check, arguments: ["language": language], in: nil, contentWorld: .page)
+        let expected = """
+        Please share the setup guide before the 15:00 meeting.
+        Set the gallery temperature to 20°C.
+
+        请在 15:00 开会前将布展指南分享给团队。
+        展厅温度设为 20°C。
+
+        """
+        guard !window.isVisible, text as? String == expected else { throw RenderError.example }
+
+        let snapshot = try await page.takeSnapshot(configuration: nil)
+        guard let pixels = snapshot.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let image = NSBitmapImageRep(cgImage: pixels).converting(to: .sRGB, renderingIntent: .default),
+              let data = image.representation(using: .png, properties: [:]), data.count > 10_000
+        else { throw RenderError.image }
+        let output = root.appendingPathComponent(".build/screenshots").appendingPathComponent(language)
+        try files.createDirectory(at: output, withIntermediateDirectories: true)
+        try data.write(to: output.appendingPathComponent("offline.png"), options: .atomic)
+        print("Verified offline review in \(language) at \(pixels.width) × \(pixels.height)")
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+Task { @MainActor in
+    do { try await renderOfflineExample(); exit(0) }
+    catch {
+        FileHandle.standardError.write(Data("Cannot render the offline example (\(error)).\n".utf8))
+        exit(1)
+    }
+}
+Task { @MainActor in
+    try? await Task.sleep(for: .seconds(45))
+    FileHandle.standardError.write(Data("Offline example timed out.\n".utf8))
+    exit(2)
+}
+app.run()

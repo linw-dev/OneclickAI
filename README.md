@@ -127,6 +127,8 @@ Open `Build/review.html` in a browser. Choose **Keep flagged originals** to keep
 
 **Keep the HTML private.** It contains both complete drafts, including rejected text, without encryption. Use a new output name each time. Reloading resets the choices. [Offline controls and file safety](docs/CLI.md#offline-review--离线审阅)
 
+<img src="docs/images/offline.png" width="100%" alt="Private browser review after keeping four flagged originals. The preview uses share and 分享 while both notices still say 15:00 and 20°C.">
+
 For a shell pipeline, use `--keep-flagged` directly. The short invitation below prints `Share the draft at 15:00.`.
 
 ```sh

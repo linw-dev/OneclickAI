@@ -127,6 +127,8 @@ Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Dem
 
 **请妥善保管 HTML。** 里面有两份未经加密的完整草稿，也能看到你舍弃的内容。每次生成时请使用新的文件名。刷新会重置勾选。[离线操作和文件安全](docs/CLI.md#offline-review--离线审阅)
 
+<img src="docs/images/zh/offline.png" width="100%" alt="本地离线审阅页的六处改动中，勾选了 share 和“分享”。四处提醒保留原文，定稿中的时间和温度仍为 15:00 和 20°C。">
+
 在命令行里用 `--keep-flagged` 可以直接保留标记处的原文。下面的邀请函示例输出 `Share the draft at 15:00.`。
 
 ```sh
