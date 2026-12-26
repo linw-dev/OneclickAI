@@ -42,7 +42,7 @@ make run
 
 Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
 
-1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench opens two versions of the same invitation. If you already entered text, use **Load sample** and confirm before replacing your drafts.
+1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench shows two versions of the same invitation. If you see your own text, save it before choosing **Load sample** and confirming the replacement.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
 3. Press **⇧⌘E** to edit a separate copy. In the right pane, press **⌘↓** to go to the end, then Return. Type “Please bring your latest sketches.” Switch the left pane between Original and Revision to check your work.
 4. Press **⇧⌘C** to copy the full text or **⌥⌘↩** to use it in Tools. If there’s already text in Tools, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately afterward to restore it.
@@ -59,7 +59,7 @@ Press **Esc** to return to the review. Your hand edits stay in this review until
 
 **⇧⌘C copies the view you’re in.** In review it copies the checked preview. Return to the editor to copy your hand edits or use them as input before closing. In review, **⌘Z** undoes a choice. In the editor, it undoes typing. After you resume, you can undo or redo the edits saved at **Esc** as one step. Edits you’d already undone are left out.
 
-The two comparison drafts stay in the workbench until you close the window. The app never writes back to the files you opened.
+Switching modes keeps both drafts. Comparing a result from the floating panel or History replaces them. Press **⌥⌘Z** immediately in Compare to restore the previous pair. Closing the workbench window clears the drafts. The files you opened stay unchanged.
 </details>
 
 <details>
@@ -70,7 +70,7 @@ The two comparison drafts stay in the workbench until you close the window. The 
   <img src="docs/images/drafts.png" width="100%" alt="Original and revision have independent editors, Paste buttons, byte counts and Open file controls.">
 </picture>
 
-Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy and leaves the file untouched. A cloud file provider may download the file. Review supports **128 KiB per side** and up to **256 selectable changes**. For longer documents, compare sections.
+Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy and leaves the file untouched. A cloud file provider may download the file. The limit for opening files and starting a review is **128 KiB per side**. If you paste more, split it into sections to start reviewing. You can choose up to **256 changes** independently.
 
 **What does a flag mean?** Local rules highlight some changes to values, times and HTTP(S) links. The digits can stay the same, as in [20°C becoming 20°F](https://linw-dev.github.io/OneclickAI/#en/units) or `9 AM` becoming `9 PM`. The menu shows the total number of flagged edits. After you keep some originals, the bulk action shows how many are left.
 
@@ -85,17 +85,17 @@ Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the orig
 
 | In the workbench | Action |
 | --- | --- |
-| **⌘1** / **⌘2** / **⌘,** | Workbench / Compare drafts / Settings |
+| **⌘1** / **⌘2** / **⌘,** | Workbench in its current mode / Compare drafts / Settings |
 | **⌘O** / **⇧⌘O** | Open the original / revision in Compare |
-| **⌥⌘←** / **⌥⌘→** | Focus the original / revision |
+| **⌥⌘←** / **⌥⌘→** | In Compare, focus the original / revision |
 | **⌥⌘Z** | Restore the previous draft command when Undo is available |
-| **⇧⌘D** | Review two drafts or a completed result |
+| **⇧⌘D** | Review two different drafts or a completed result that differs from its input |
 | **⌥⌘↑** / **⌥⌘↓** | Previous / next edit |
 | **⌘K** / **⌘I** | Toggle the selected edit / show it in full |
 | **⌥⌘J** / **⌥⌘L** / **⌥⌘B** | Next missing or repeated task / its proposed location / back |
 | **⇧⌘E** / **Esc** | Edit or resume final text / return to review |
 | **⌘Z** / **⇧⌘Z** | Undo / redo a review decision or a native edit |
-| **⇧⌘C** / **⌥⌘↩** | Copy the visible preview or final text / use it as input |
+| **⇧⌘C** / **⌥⌘↩** | In review or the final editor, copy the current text / use it as input |
 
 When you return to an unchanged draft, the editor restores your selection and brings the reading position back into view. Switching in or out of Compare recreates the editors and clears their native undo histories. **⌥⌘Z** still restores the last eligible draft operation.
 
@@ -162,7 +162,7 @@ In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, fl
 
 **Format JSON** runs separately. It preserves key order, duplicate keys, escapes and numbers such as `1e9000`. Try `{"items":[1,2,]}`. **Go to error** selects the comma. **Remove comma** deletes just that character. Press **⌘Z** to undo.
 
-Select the second `"tea"` in `["tea","tea"]` and use the formatted result as input. The same occurrence stays selected. Press **⌥⌘Z** to restore the previous text and selection.
+Select the second `"tea"` in `["tea","tea"]` and click **Use as input** on the formatted result. The same occurrence stays selected. Press **⌥⌘Z** to restore the previous text and selection.
 
 <img src="docs/images/json-error.png" width="100%" alt="An invalid JSON preview offers to locate or remove one trailing comma.">
 </details>
@@ -188,7 +188,7 @@ For a workflow with two fields, **Copy** uses the visible tab. **Compare write-b
 
 <p align="center"><img src="docs/images/comparison.png" width="566" alt="Two sample translations in a floating panel, with controls to switch the chosen result, revise, copy, append or replace"></p>
 
-Set the provider strategy in **General → Processing**. **Sequential mode** tries eligible providers by priority. **Parallel comparison** queues distinct eligible configurations with 2–4 requests in flight and shows the first success initially. It applies only to floating review. Multiple providers can receive the same input. A follow-up includes the original input, current result and new instruction.
+In **General → Processing**, turn on **Compare providers in parallel** to compare replies in **Preview only** mode. Set the concurrency limit between 2 and 4. OneclickAI queues the remaining eligible configurations and shows the first successful reply. Multiple providers can receive the same input. With this switch off or automatic write-back on, it tries providers in priority order. A follow-up includes the original input, current result and new instruction.
 
 <details>
 <summary><strong>Configure a provider, restrict an Agent or set up shortcuts</strong></summary>
