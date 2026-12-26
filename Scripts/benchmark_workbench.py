@@ -1,5 +1,6 @@
 """Compare local libraries against verified Git objects or run two local CLI builds."""
 import argparse
+from contextlib import nullcontext
 import csv
 import hashlib
 import json
@@ -145,8 +146,30 @@ def filter_cases(controls=False):
         yield name, "join-lines", source, source[:-1]
 
 
-def measure_cli(paths, rounds, label):
-    """Include process startup, both pipes and exit. Never use an installed tool from PATH."""
+def cli_cases(label, regular_file):
+    """Yield arguments, stdin, expected stdout and the independent --check status."""
+    for name, tool, source, expected in filter_cases(controls=True):
+        yield name, [tool], source.encode(), expected.encode(), int(source != expected)
+    if label == "v1.4.0":
+        gap = " parcel. " + "Please confirm delivery by Friday. 如需改期，请联系门店。\r\n" * 1_500 + " Report: "
+        for name, body, before, after in (
+            ("meeting", " the draft at ", "15:00", "16:00"),
+            ("temperature", gap, "25°C", "25 °F"),
+            ("dimensions", gap, "4 x 6 cm", "4 x 6mm"),
+            ("price", gap, "USD 12", "USD 17"),
+        ):
+            verb = "Share" if name == "meeting" else "Ship"
+            pair = ["Send" + body + before + ".", verb + body + after + "."]
+            data = json.dumps(pair, ensure_ascii=False, separators=(",", ":")).encode()
+            wanted = (verb + body + before + ".").encode()
+            yield "review_" + name, ["review", "--keep-flagged"], data, wanted, 1
+    if regular_file:
+        # A single unique line at the input limit. No 64 MiB stdout pipe.
+        yield "check_64mib", ["--check", "unique-lines"], b"x" * (64 * 1024 * 1024), b"", 0
+
+
+def measure_cli(paths, rounds, label, regular_file):
+    """Include a fresh process and captured stdout. Stage and rewind input files before timing."""
     binaries = [path.resolve(strict=True) for path in paths]
     current_version = (ROOT / "VERSION").read_text().strip()
     if binaries[0].samefile(binaries[1]) or label == "v" + current_version:
@@ -156,27 +179,38 @@ def measure_cli(paths, rounds, label):
         if answer.returncode or answer.stderr or answer.stdout != f"oneclick {version}\n".encode():
             raise SystemExit(f"Expected oneclick {version} at {binary}")
     print(HEADER, flush=True)
-    for index, (name, tool, source, expected) in enumerate(filter_cases(controls=True)):
-        data, wanted = source.encode(), expected.encode()
-        for binary in binaries:
-            check = subprocess.run([binary, "--check", tool], input=data, capture_output=True, timeout=30)
-            if check.returncode != int(data != wanted) or check.stdout or check.stderr:
-                raise SystemExit(f"Unexpected --check result for {name}")
-        for run in range(rounds):
-            times = [[], []]
-            for trial in range(24):
-                first = (index + run + trial) % 2
-                for side in (first, 1 - first):
-                    start = perf_counter_ns()
-                    result = subprocess.run([binaries[side], tool], input=data, capture_output=True, timeout=30)
-                    elapsed = perf_counter_ns() - start
-                    if result.returncode or result.stdout != wanted or result.stderr:
-                        raise SystemExit(f"Incorrect result for {name}")
-                    if trial >= 3:
-                        times[side].append(elapsed)
-            for version, values in zip((label, "current"), times):
-                values.sort()
-                print(f"{run + 1},{version},cli_{name},{len(data)},21,{values[10]},{values[19]},,", flush=True)
+    prefix = "cli_file_" if regular_file else "cli_"
+    for index, (name, args, data, wanted, code) in enumerate(cli_cases(label, regular_file)):
+        with tempfile.TemporaryFile() if regular_file else nullcontext() as source:
+            if source is not None:
+                source.write(data)
+                source.flush()
+            inputs = {"stdin": source} if source is not None else {"input": data}
+
+            def invoke(binary, options, expected, status):
+                if source is not None:
+                    source.seek(0)
+                start = perf_counter_ns()
+                result = subprocess.run([binary, *options], capture_output=True, timeout=30, **inputs)
+                elapsed = perf_counter_ns() - start
+                if result.returncode != status or result.stdout != expected or result.stderr:
+                    raise SystemExit(f"Incorrect result for {prefix}{name} with {' '.join(options)}")
+                return elapsed
+
+            check = args if args[0] == "--check" else ["--check", args[0]]
+            for binary in binaries:
+                invoke(binary, check, b"", code)
+            for run in range(rounds):
+                times = [[], []]
+                for trial in range(24):
+                    first = (index + run + trial) % 2
+                    for side in (first, 1 - first):
+                        elapsed = invoke(binaries[side], args, wanted, 0)
+                        if trial >= 3:
+                            times[side].append(elapsed)
+                for version, values in zip((label, "current"), times):
+                    values.sort()
+                    print(f"{run + 1},{version},{prefix}{name},{len(data)},21,{values[10]},{values[19]},,", flush=True)
 
 
 def measure(folder, rounds, version, extended):
@@ -274,21 +308,24 @@ if __name__ == "__main__":
     suite.add_argument("--extended", action="store_true", help="also measure distant edits and more offline filters")
     suite.add_argument("--cli", type=Path, nargs=2, metavar=("OLD", "NEW"),
                        help="run two local oneclick binaries with fresh pipes (default baseline v1.4.0)")
+    suite.add_argument("--cli-file", type=Path, nargs=2, metavar=("OLD", "NEW"),
+                       help="read each input from a regular file on stdin (default baseline v1.4.0)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rounds", type=int, choices=range(1, 10), help="measurement rounds (default: 3)")
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize p50, p95 and paired ratios in an existing CSV")
     options = parser.parse_args()
     if options.summary:
-        if options.baseline or options.extended or options.cli:
+        if options.baseline or options.extended or options.cli or options.cli_file:
             parser.error("--summary reads the versions and fixtures from the CSV")
         try:
             summarize(options.summary)
         except (OSError, UnicodeError, csv.Error) as error:
             parser.error(str(error))
         sys.exit(0)
-    if options.cli:
+    if options.cli or options.cli_file:
         try:
-            measure_cli(options.cli, options.rounds or 3, options.baseline or "v1.4.0")
+            measure_cli(options.cli or options.cli_file, options.rounds or 3, options.baseline or "v1.4.0",
+                        regular_file=bool(options.cli_file))
         except (OSError, subprocess.SubprocessError) as error:
             parser.error(str(error))
         sys.exit(0)
