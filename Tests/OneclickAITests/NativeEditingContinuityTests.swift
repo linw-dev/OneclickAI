@@ -553,3 +553,29 @@ func anUnseenEditorKeepsTheReadingPassageUntilExplicitNavigation(redirected: Boo
     #expect(NSLocationInRange(redirected ? 0 : reading.location, visible))
     #expect(mounted.view.selectedRange() == NSRange())
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func resizingAtTheEndOfADraftFollowsTheLastLineUntilTheReaderScrollsAway(caret: Bool) async throws {
+    let text = String(repeating: "Review this proposal.\r\n", count: 100) + "End"
+    let editor = NativeTextPane.Editor()
+    let pane = try DraftPane(text, editor: editor)
+    defer { pane.close() }
+    let end = (text as NSString).range(of: "End")
+    let selection = caret ? NSRange(location: NSMaxRange(end), length: 0) : NSRange(location: 0, length: 6)
+    pane.view.setSelectedRange(selection)
+    pane.view.scrollToEndOfDocument(nil)
+    try await waitForAppState { pane.shows(end.location) && pane.view.visibleRect.minY > 0 }
+
+    pane.window.setContentSize(NSSize(width: 360, height: 140))
+    let resized = try displayedDraftRange(pane.view, in: pane.scroll)
+    #expect(NSLocationInRange(end.location, resized))
+
+    pane.view.scroll(.zero)
+    pane.window.setContentSize(NSSize(width: 418, height: 180))
+    await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    let after = try displayedDraftRange(pane.view, in: pane.scroll)
+    #expect(NSLocationInRange(0, after))
+    #expect(editor.view === pane.view && pane.view.selectedRange() == selection)
+    #expect(pane.view.string == text && !pane.coordinator.undo.canUndo)
+}

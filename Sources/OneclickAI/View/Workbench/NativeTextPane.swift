@@ -286,6 +286,8 @@ struct NativeTextPane: NSViewRepresentable {
     // A main-queue turn can be too early to scroll or late enough to undo
     // the reader's first gesture. Consume the bookmark once the pane is ready.
     private final class ReadingScroll: NSScrollView {
+        private var leftEndDuringResize = false
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window != nil { restoreIfReady() }
@@ -294,6 +296,32 @@ struct NativeTextPane: NSViewRepresentable {
         override func layout() {
             super.layout()
             restoreIfReady()
+        }
+
+        override func viewWillStartLiveResize() {
+            super.viewWillStartLiveResize()
+            leftEndDuringResize = false
+        }
+
+        // AppKit normally keeps the first visible line. Follow the end
+        // if the reader was there throughout this drag. A wider viewport
+        // can expose the last line even after a deliberate scroll up.
+        override func resizeSubviews(withOldSize oldSize: NSSize) {
+            let view = documentView as? NSTextView
+            let atEnd = view?.window != nil && !contentView.bounds.isEmpty
+                && contentView.bounds.minY > 0 && contentView.bounds.maxY == view?.bounds.maxY
+            let live = window?.inLiveResize == true
+            if live && !atEnd { leftEndDuringResize = true }
+            super.resizeSubviews(withOldSize: oldSize)
+            guard atEnd, !live || !leftEndDuringResize, let view, NativeTextPane.hasViewport(view),
+                  let coordinator = view.delegate as? Coordinator, coordinator.pendingPosition == nil,
+                  let editor = coordinator.editor, editor.view === view, !editor.isComposing else { return }
+            view.scrollToEndOfDocument(nil)
+            // A visible last glyph can still leave part of the bottom inset clipped.
+            let clip = contentView.bounds
+            if clip.maxY < view.bounds.maxY {
+                view.scroll(NSPoint(x: clip.minX, y: view.bounds.maxY - clip.height))
+            }
         }
 
         private func restoreIfReady() {
