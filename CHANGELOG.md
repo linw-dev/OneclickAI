@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased · 本地候选版
+
+These changes are available in this branch. The [v1.5.0 source preview](https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0) predates them. 以下改动可在本分支构建试用，已发布的 v1.5.0 仍保留原有行为。
+
+- **Offline review.** Tell identical edits on one line apart by change number. Spot some invisible insertions in clipped excerpts. See where a task moved and keep the current choice in reach when a warning appears. [Try the examples](docs/CLI.md#offline-review--离线审阅)
+- **Measurements.** Keep the new wording and the original unit in cases such as `Old parcel weight 2 kg.` → `New parcel weight 2.` Check the result when a label or number also changes.
+- **Line breaks.** Keep more consecutively numbered items such as `１）Tripod` and `２）Lights` separate during `join-lines`. Keep the original line breaks when order matters.
+- **Mac.** Restore selections at whole-character boundaries. Resume typing right after restoring a draft. A late file selection can no longer overwrite a repeated edit and take its undo history with it.
+- **Large inputs.** Reduce the cost of displaying long multiline changes and scanning long JSON strings with occasional escapes. The formatter preserves the original spelling of escapes.
+
+- **离线审阅**　同一行中相同的替换会显示改动序号。部分被截断的摘要会标出不可见字符。调序时可查看关联行，窄屏出现提醒后更容易继续勾选。[试用示例](docs/CLI.md#offline-review--离线审阅)
+- **数字与单位**　把「前件净重 2 kg」改成「新件净重 2」时，选择**提醒处保留原文**可得到「新件净重 2 kg」。标签或数字也改动时请仔细核对。
+- **修复断行**　改善「１）三脚架」「２）灯光」等连续编号清单的换行识别。需要严格保留行序时，请跳过合行。
+- **Mac 应用**　恢复选区时避开组合字符内部。恢复草稿后可以接着输入。选取或读取文件期间，即使用相同文字替换了选区，也会保留编辑和撤销记录。
+- **长文本**　减少离线页面显示长段跨行高亮的开销。加快含少量转义的 JSON 长字符串扫描，保留转义写法。
+
 ## [1.5.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0) · Source preview · 源码预览版 · 2026-12-26
 
 [Find the missing task](https://linw-dev.github.io/OneclickAI/#en/tasks). Uncheck **09:00**. The schedule now lists **Lights** twice and leaves out **Seating**. Follow the warning back to the row you can change. [Build on Mac](README.md#start-here) · [Review two files offline](docs/CLI.md#offline-review--离线审阅)

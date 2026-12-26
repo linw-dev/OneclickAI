@@ -228,6 +228,18 @@ When two edits on one line show the same before and after text, the list numbers
 
 同一行中有两处改动的前后摘要相同时，列表会给这一行的每处改动加上全稿序号。例如，**第 2 行 · 改动 4** 指全文第 4 处改动。筛选到**提醒**后序号不变。调序任务出现重复或缺失时，复选框的辅助说明会带上提醒和对应行号。如果撤销或重做使当前聚焦的**下一项**按钮消失，焦点会回到刚改动的复选框。
 
+In the schedule above, **Paired with Line 2** tells you where the first task moved. Uncheck 09:00 and follow the underlined warning to inspect the other row. Following a warning leaves your choices intact. On a small screen, check the highlighted row after scrolling. Use the checkbox or press Space to change it.
+
+上面的日程里，第一项下方的**关联第 2 行**表示「灯光」移到了第二行。取消勾选 09:00，点带下划线的提醒即可查看对应行，勾选保持不变。小屏滚动后请先看清高亮行，再点复选框或按空格。
+
+A long field can look unchanged after an invisible character is inserted. Try this example to see **U+200D** next to the revised excerpt. The saved text contains the actual zero-width joiner if you accept the edit. This hint covers some clipped edits longer than 36 code points with one to six consecutive join controls, variation selectors or tag characters added or removed. Other invisible changes may still be hard to see.
+
+下面两稿相差一个零宽连接符。列表会在修订摘要旁标出 **U+200D**。勾选后，保存的定稿包含实际的连接符。这个提示适用于部分超过 36 个码位的截断摘要，且改动仅增删了连续一到六个连接控制符、变体选择符或标签字符。其他不可见的差异仍可能难以察觉。
+
+```sh
+printf '%s' '["CustomerFeedbackExportForQuarterlyReviewSummary","CustomerFeedbackExportForQuarterly\u200dReviewSummary"]' | Build/bin/oneclick review --html Build/joiner.html
+```
+
 ## Check a file without writing · 检查文件但不改写
 
 ```sh
