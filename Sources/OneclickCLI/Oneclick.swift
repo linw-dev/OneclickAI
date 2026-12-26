@@ -9,7 +9,7 @@ import Glibc
 #endif
 
 /// A UTF-8 filter for shell pipes, Shortcuts and Automator. Only the
-/// explicit review --files mode takes paths. Draft text stays out of argv.
+/// explicit review file options take paths. Draft text stays out of argv.
 @main
 struct Oneclick {
     // Kept in sync with VERSION by check_cli.py. The executable runs on its own.
@@ -20,6 +20,8 @@ struct Oneclick {
            oneclick review --keep-flagged < drafts.json
            oneclick [--check] review --files ORIGINAL REVISION
            oneclick review --keep-flagged --files ORIGINAL REVISION
+           oneclick review --html NEW.html < drafts.json
+           oneclick review --html NEW.html --files ORIGINAL REVISION
 
     Text tools read up to 64 MiB of UTF-8 from stdin and write to stdout.
     Tools run in order, entirely offline. Use format-json on its own to protect
@@ -42,12 +44,16 @@ struct Oneclick {
                       For names starting with a dash, use ./-name.
       --keep-flagged  With review, output the revision keeping whole flagged
                       edits from the original. Flags can miss changes. Reread it.
+      --html NEW.html Create a new interactive offline review. The private HTML
+                      file contains both full drafts in plain form. Do not share
+                      it. Open it locally and save the final text separately.
 
     Examples:
       printf 'red   tea\\nred tea\\n' | oneclick clean-spacing unique-lines
       oneclick format-json < response.json > formatted.json
       oneclick --check format-json < formatted.json
       oneclick review --files original.txt revision.txt
+      oneclick review --html review.html --files original.txt revision.txt
       printf '["Send at 15:00","Share at 16:00"]' | oneclick review
     """
 

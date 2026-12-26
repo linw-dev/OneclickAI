@@ -1,5 +1,7 @@
 """Exercise the compiled oneclick filter with synthetic files, stdin and closed pipes."""
 from pathlib import Path
+import base64
+import hashlib
 import json
 import os
 import resource
@@ -319,6 +321,97 @@ def check_review_files(binary):
             raise SystemExit("An invalid file request consumed stdin")
 
 
+def check_review_pages(binary):
+    """The portable view is explicit. Neither drafts nor file paths belong in diagnostics."""
+    start, end = b'<template id="drafts">', b'</template>'
+    shell = None
+
+    def inspect(path, pair, moves):
+        nonlocal shell
+        if path.stat().st_mode & 0o077:
+            raise SystemExit("Review page is readable by other users")
+        page = path.read_bytes()
+        before, data = page.split(start)
+        payload, after = data.split(end)
+        if shell is not None and shell != before + after:
+            raise SystemExit("Draft content outside the review data")
+        shell = before + after
+        if any(marker in shell for marker in (b"private sample", b"innerHTML", b"<script src=", b"unsafe-inline")):
+            raise SystemExit("Unexpected text or markup in review")
+        digests = []
+        for tag in ("style", "script"):
+            content = shell.split(f"<{tag}>".encode())[1].split(f"</{tag}>".encode())[0]
+            digest = base64.b64encode(hashlib.sha256(content).digest()).decode()
+            digests.append(f"{tag}-src 'sha256-{digest}'")
+        policy = "default-src 'none'; img-src data:; " + "; ".join(digests) + "; base-uri 'none'; form-action 'none'"
+        if f'http-equiv="Content-Security-Policy" content="{policy}"'.encode() not in before:
+            raise SystemExit(f"Check the review page policy in ReviewPage.swift. Expected {policy}")
+        data = json.loads(base64.b64decode(payload, validate=True))
+        report = check(binary, ["review"], json.dumps(pair).encode(), expected=None)
+        expected = dict(original=pair[0], revision=pair[1], report=json.loads(report), moves=moves)
+        if data != expected:
+            raise SystemExit("Review page differs from the two inputs or the text-free report")
+
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as unused:
+        directory = Path(folder) / "private sample"
+        directory.mkdir()
+        left, right = directory / "原稿.html", directory / "修订.txt"
+        files = ["--files", left, right]
+        page = ["review", "--html"]
+        maximum = "\x00" * (128 * 1024)
+        examples = [
+            (["", ""], []),
+            (["\ufeff旧稿 e\u0301 🪴\x00\r\n", "\ufeff新稿 é 🪴\x00\n"], []),
+            (["private sample </script></template>", "<b>Send at 3:30 PM</b>\u2028"], []),
+            (["09:00 Paint\n10:00 Meet", "09:00 Meet\n10:00 Paint"], [[0, 1], [1, 0]]),
+            ([maximum, maximum], []),
+        ]
+        unused.write(b"private sample")
+        unused.seek(0)
+        for i, (pair, moves) in enumerate(examples):
+            data = json.dumps(pair).encode()
+            left.write_bytes(pair[0].encode())
+            right.write_bytes(pair[1].encode())
+            a, b = directory / f"审阅 {i}.html", directory / f"{i}.HTML"
+            check(binary, [*page, a], data)
+            check(binary, [*page, b, *files], unused)
+            inspect(a, pair, moves)
+            if a.read_bytes() != b.read_bytes() or b.stat().st_mode & 0o077:
+                raise SystemExit("Different review pages for stdin and files")
+            check(binary, [*page, left, *files], unused, code=74, message=b"new .html")
+            if unused.tell() or [p.read_bytes().decode() for p in (left, right)] != pair:
+                raise SystemExit("File-based review changed an input or consumed stdin")
+
+        output = directory / "new.html"
+        for args in (page, ["--html", output], [*page, ""], [*page, "-\u0301data.html"],
+                     [*page, directory / "review.txt"], ["--check", *page, output],
+                     [*page, output, "--keep-flagged"], ["review", "--keep-flagged", "--html", output],
+                     [*page, output, *files[:-1]]):
+            check(binary, args, unused, code=64, message=b"Usage")
+        check(binary, [*page, output], b'["private sample",]', code=65)
+        check(binary, [*page, output], json.dumps(["", maximum + "a"]).encode(), code=65)
+        check(binary, [*page, output, "--files", left, output], unused, code=74)
+        if output.exists() or unused.tell():
+            raise SystemExit("Invalid request wrote a file or consumed unexpected input")
+        fifo, link, dangling = [directory / f"{name}.html" for name in ("pipe", "link", "dangling")]
+        os.mkfifo(fifo)
+        link.symlink_to(a)
+        dangling.symlink_to(output)
+        before = a.read_bytes()
+        for existing in (a, fifo, link, dangling, directory / "absent" / "file.html"):
+            check(binary, [*page, existing], b'["private sample","x"]', code=74, message=b"new .html")
+        if a.read_bytes() != before or not link.is_symlink() or output.exists():
+            raise SystemExit("Existing review or symbolic link was modified")
+
+        # Fail partway through the page. No complete review should survive.
+        result = subprocess.run(
+            [binary, *page, output], input=b'["private sample","x"]', capture_output=True, timeout=15,
+            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (512, 512)),
+        )
+        if result.returncode != 74 or result.stdout or b"private sample" in result.stderr or output.stat().st_size:
+            raise SystemExit("Unexpected behavior on short review write")
+
+
 def check_documented_pipe(binary, root):
     # Derive the copyable example without executing commands from Markdown.
     draft = '["Send the draft at 15:00.","Share the draft at 16:00."]'
@@ -381,6 +474,7 @@ def main():
     check_documented_pipe(binary, root)
     check_reviews(binary)
     check_review_files(binary)
+    check_review_pages(binary)
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
@@ -423,7 +517,7 @@ def main():
     check_delayed_reader(binary)
     check_nonblocking_input(binary)
     check_output_limits(binary)
-    print("Verified CLI version, UTF-8, size limits, pipelines, review reports and files, --check, diagnostics, pipes and exit statuses.")
+    print("Verified CLI version, UTF-8, size limits, pipelines, review reports, files and private HTML, --check, diagnostics, pipes and exit statuses.")
 
 
 if __name__ == "__main__":

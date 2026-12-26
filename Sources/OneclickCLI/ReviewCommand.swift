@@ -11,8 +11,17 @@ import Glibc
 extension Oneclick {
     static func review(check: Bool, options: ArraySlice<String>) async throws {
         let keepFlagged = options.first == "--keep-flagged"
-        guard !keepFlagged || !check else { fail(usage, code: 64) }
-        let source = keepFlagged ? options.dropFirst() : options
+        var source = options
+        var pageIndex: Int?
+        if keepFlagged {
+            guard !check else { fail(usage, code: 64) }
+            source = options.dropFirst()
+        } else if options.first == "--html" {
+            guard !check, let name = options.dropFirst().first, name.utf8.first != 0x2d,
+                  name.lowercased().hasSuffix(".html") else { fail(usage, code: 64) }
+            pageIndex = options.startIndex + 1
+            source = options.dropFirst(2)
+        }
         let tooLarge = "Each draft must fit in 128 KiB of UTF-8."
         let drafts: DraftPair
         if source.isEmpty {
@@ -45,12 +54,43 @@ extension Oneclick {
         if keepFlagged {
             let flagged = result.edits.filter { !$0.details.isEmpty }.map(\.id)
             try write(result.preview(rejecting: Set(flagged)).text)
+            return
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let report = ReviewReport(result)
+        if let pageIndex {
+            let page = LocalReview(original: drafts.original, revision: drafts.revision, report: report,
+                                   moves: result.taskMoves.map { [$0.originalID, $0.proposedID] })
+            let html = ReviewPage.document(containing: try encoder.encode(page))
+            savePage(html, at: pageIndex)
         } else {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let json = try encoder.encode(ReviewReport(result))
+            let json = try encoder.encode(report)
             try write(String(decoding: json, as: UTF8.self) + "\n")
         }
+    }
+
+    // Create only after validation, comparison and encoding have succeeded.
+    // Never truncate an input file or follow an existing output symlink.
+    private static func savePage(_ html: String, at index: Int) {
+        let message = "Could not create the review. Choose a new .html file in a writable folder."
+        guard index > 0, index < Int(CommandLine.argc), let path = CommandLine.unsafeArgv[index] else {
+            fail(message, code: 74)
+        }
+        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard fd >= 0 else { fail(message, code: 74) }
+        let failed = "Could not finish writing the review. Check the new file before trying again."
+        do {
+            try write(html, to: fd)
+            guard fsync(fd) == 0 else { throw POSIXError(.EIO) }
+        } catch {
+            // Only touch our descriptor. The path may now name a different file.
+            _ = ftruncate(fd, 0)
+            _ = close(fd)
+            fail(failed, code: 74)
+        }
+        guard close(fd) == 0 else { fail(failed, code: 74) }
     }
 
     // Argument slices preserve argv indices. Use the exact path bytes a caller
@@ -98,6 +138,14 @@ private struct DraftPair: Decodable {
             throw DecodingError.dataCorruptedError(in: pair, debugDescription: "Expected exactly two drafts")
         }
     }
+}
+
+/// Only --html can encode the two drafts. No file names or absolute paths.
+private struct LocalReview: Encodable {
+    let original: String
+    let revision: String
+    let report: ReviewReport
+    let moves: [[Int]]
 }
 
 /// Use a separate, text-free schema so new fields on DraftReview cannot
