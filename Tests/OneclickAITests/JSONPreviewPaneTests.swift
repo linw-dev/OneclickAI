@@ -194,6 +194,17 @@ import Testing
     #expect(front.accessibilitySelectedTextRange() == target && front.visibleRect.minY > 0)
     #expect(NSLocationInRange(target.location, front.accessibilityVisibleCharacterRange()))
 
+    // A bidirectional run can be far from both the start and the edit.
+    // Keep the original selection on its view and use a fresh layout.
+    let letters = String(repeating: "example ", count: 3_200)
+    let mixed = opening + letters + "\u{05D0}\u{05D1}\u{05D2} " + letters
+    let prior = try show(mixed + "A" + closing)
+    let oldManager = try #require(prior.layoutManager)
+    prior.setSelectedRange(NSRange(location: 4, length: 7))
+    let changed = try show(mixed + "B" + closing)
+    #expect(changed.layoutManager !== oldManager && prior.window == nil)
+    #expect(prior.selectedRange() == NSRange(location: 4, length: 7))
+
     // Both the minimum prefix and the size-dependent cutoff count UTF-8 bytes.
     for (size, boundary) in [(65_536, 16_384), (163_840, 20_480)] {
         let head = opening + String(repeating: "字", count: 100)

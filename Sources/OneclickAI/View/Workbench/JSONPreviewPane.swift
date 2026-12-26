@@ -97,7 +97,10 @@ struct JSONPreviewPane: NSViewRepresentable {
             guard temporary.isEmpty, span == all else { return nil }
             let pane: NSScrollView
             if view.selectedRange().length > 0 {
-                guard let replacement = replaceSelected(previous, view, source),
+                // Only ASCII has one UTF-8 byte per UTF-16 code unit.
+                let ascii = source.utf8.count == storage.length
+                guard ascii || canKeepSelectedLayout(manager, at: change.range.location),
+                      let replacement = replaceSelected(previous, view, source),
                       let fresh = replacement.documentView as? NSTextView else { return nil }
                 pane = replacement
                 view = fresh
@@ -123,6 +126,23 @@ struct JSONPreviewPane: NSViewRepresentable {
                 manager.ensureLayout(forCharacterRange: NSRange(location: start, length: 1))
             }
             return pane
+        }
+
+        // A bidirectional run in the measured text can make TextKit reflow
+        // the whole paragraph. Avoid copying a selection in that case. Read
+        // only existing glyphs, since later paragraphs can still be unlaid.
+        private static func canKeepSelectedLayout(_ manager: NSLayoutManager, at location: Int) -> Bool {
+            guard location < manager.firstUnlaidCharacterIndex() else { return true }
+            let end = manager.firstUnlaidGlyphIndex()
+            guard end > 0, end != NSNotFound else { return false }
+            var levels = [UInt8](repeating: 0, count: min(end, 2_048))
+            for start in stride(from: 0, to: end, by: levels.count) {
+                let span = NSRange(location: start, length: min(end - start, levels.count))
+                let read = manager.getGlyphs(in: span, glyphs: nil, properties: nil,
+                                             characterIndexes: nil, bidiLevels: &levels)
+                guard read == span.length, levels.prefix(read).allSatisfy({ $0 == 0 }) else { return false }
+            }
+            return true
         }
 
         // A selected view can receive a late command even after detachment.
