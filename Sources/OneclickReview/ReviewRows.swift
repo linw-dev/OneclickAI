@@ -192,13 +192,38 @@ extension ReviewFields {
         let new: [LabeledRow]
     }
 
+    // The UTF-8 view is well formed. These scalars are always grapheme
+    // boundaries except for CRLF, which must be consumed together.
+    private static func taskLines(_ text: String, limit: Int) -> [Substring] {
+        text.utf8.withContiguousStorageIfAvailable { bytes in
+            var rows = [Substring]()
+            var start = text.startIndex, i = 0
+            while i < bytes.count, rows.count < limit {
+                let width: Int
+                switch bytes[i] {
+                case 10...12: width = 1
+                case 13: width = i + 1 < bytes.count && bytes[i + 1] == 10 ? 2 : 1
+                case 0xc2 where bytes[i + 1] == 0x85: width = 2
+                case 0xe2 where bytes[i + 1] == 0x80 && (0xa8...0xa9).contains(bytes[i + 2]): width = 3
+                default: i += 1; continue
+                }
+                let end = text.utf8.index(text.startIndex, offsetBy: i)
+                rows.append(text[start..<end])
+                start = text.utf8.index(end, offsetBy: width)
+                i += width
+            }
+            rows.append(text[start...])
+            return rows
+        } ?? text.split(maxSplits: limit, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    }
+
     // Verify whole runs, including unchanged rows. A task with two possible
     // destinations, or a number that changed along with a task, is ambiguous.
     private static func taskRuns(_ a: String, _ b: String) throws -> [TaskRun] {
         guard mayHaveTaskLabels(a) else { return [] }
         let limit = 512
-        let old = a.split(maxSplits: limit, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        let new = b.split(maxSplits: limit, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let old = taskLines(a, limit: limit)
+        let new = taskLines(b, limit: limit)
         guard old.count == new.count, old.count <= limit else { return [] }
         func possible(_ line: Substring) -> Bool {
             let rest = line.drop { $0 == " " || $0 == "\t" }

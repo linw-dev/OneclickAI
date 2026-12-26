@@ -55,6 +55,21 @@ import Testing
     }
 }
 
+@Test func taskMoveLineLimitsIncludeTrailingEmptyRowsAndExactUnicodeBreaks() async throws {
+    let title = "🧾 Café\u{a0}—\u{200d}€ 👩🏽‍💻 e\u{301}"
+    for gap in ["\n", "\r", "\r\n", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"] {
+        for count in [509, 510] {
+            let lead = title + String(repeating: gap, count: count)
+            let a = lead + "1. Read" + gap + "2. Walk" + gap
+            let b = lead + "1. Walk" + gap + "2. Read" + gap
+            let value = try await DraftReview.compare(a, b)
+            let review = try #require(value)
+            #expect(review.edits.map(\.line) == [count + 1, count + 2])
+            #expect(review.taskMoves.count == (count == 509 ? 2 : 0))
+        }
+    }
+}
+
 @Test func ambiguousOrEditedTaskListsDoNotProduceMoveWarnings() async throws {
     for (a, b) in [
         ("1. Buy tea\n2. Buy rice\n3. Buy tea", "1. Buy rice\n2. Buy tea\n3. Buy tea"),
