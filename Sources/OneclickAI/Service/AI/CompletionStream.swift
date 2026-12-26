@@ -81,23 +81,31 @@ enum CompletionDecoder {
         .message(tr("流式响应提前结束，未写回不完整的内容。请重试或关闭流式输出。"))
     }
 
-    // Some Foundation versions strip a leading U+FEFF inside JSON string values.
-    // Keep the previous bytes only when the protected parse proves one was lost.
+    // A leading U+FEFF (M) is encoded as M!M. Foundation returns !M
+    // when it drops the first marker and M!M when it keeps it. Double
+    // a real leading ! where it could be confused with either tag.
     struct ReplyText {
         private(set) var value: String
         private(set) var original: String?
 
-        fileprivate init(_ text: String = "", checking other: Any? = nil) {
+        fileprivate init(_ text: String = "", tagged: Bool = false) {
             value = text
-            // The two direct Foundation values are UTF-16. Literal comparison
-            // also distinguishes canonically equivalent but different spellings.
-            guard let copy = other as? NSString, copy.length >= 2,
-                  copy.character(at: 0) == 0x21, copy.character(at: 1) == 0xfeff,
-                  copy.compare(text, options: .literal,
-                               range: NSRange(location: 2, length: copy.length - 2)) == .orderedSame else { return }
-            original = text
-            value = copy.substring(from: 1)
+            guard tagged else { return }
+            let field = text as NSString
+            guard field.length >= 2 else { return }
+            switch (field.character(at: 0), field.character(at: 1)) {
+            case (0x21, 0xfeff):
+                original = field.substring(from: 2)
+                value = field.substring(from: 1)
+            case (0xfeff, 0x21) where field.length >= 3 && field.character(at: 2) == 0xfeff:
+                value = field.substring(from: 2)
+            case (0x21, 0x21):
+                value = field.substring(from: 1)
+            default: break
+            }
         }
+
+        fileprivate var asParsed: String { original ?? value }
 
         fileprivate mutating func append(_ fragment: Self) {
             if value.isEmpty {
@@ -105,7 +113,7 @@ enum CompletionDecoder {
                 return
             }
             if original == nil, fragment.original != nil { original = value }
-            original?.append(fragment.original ?? fragment.value)
+            original?.append(fragment.asParsed)
             value.append(fragment.value)
         }
 
@@ -124,27 +132,25 @@ enum CompletionDecoder {
     }
 
     static func decode(_ data: Data, standalone: Bool = false) throws -> (content: ReplyText?, finished: Bool) {
-        if data.count >= 16_384 { try Task.checkCancellation() }
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AIServiceError.invalidResponse
-        }
+        guard let (object, tagged) = try parse(data) else { throw AIServiceError.invalidResponse }
         if let error = object["error"], !(error is NSNull) {
             throw CompletionDecoder.providerError
         }
-        let checked = try protectedObject(in: data)
+        // Keep the original parser's interpretation of all protocol metadata.
+        func metadata(_ field: Any?) -> String? {
+            guard let text = field as? String else { return nil }
+            return ReplyText(text, tagged: tagged).asParsed
+        }
         var finished = false
         if let choices = object["choices"] as? [[String: Any]], !choices.isEmpty {
             // A stream can interleave alternatives, even one per event. Only
             // choice zero can contribute text or finish the selected reply.
             // Older providers omit indices and put their first choice first.
-            let primary = choices.firstIndex { $0["index"] as? Int == 0 }
-            guard let index = primary ?? (choices.allSatisfy { $0["index"] == nil } ? 0 : nil) else {
+            let primary = choices.first { $0["index"] as? Int == 0 }
+            guard let choice = primary ?? (choices.allSatisfy { $0["index"] == nil } ? choices.first : nil) else {
                 return (nil, false)
             }
-            let choice = choices[index]
-            let copies = checked?["choices"] as? [[String: Any]]
-            let copy = copies?.count == choices.count ? copies?[index] : nil
-            if let reason = choice["finish_reason"] as? String, !reason.isEmpty {
+            if let reason = metadata(choice["finish_reason"]), !reason.isEmpty {
                 switch reason {
                 case "stop", "end_turn": finished = true
                 case "length", "max_tokens":
@@ -156,91 +162,107 @@ enum CompletionDecoder {
             // Complete messages may omit finish_reason. A lone, unfinished
             // streaming chunk cannot stand in for a whole JSON response.
             if standalone, !finished,
-               choice["delta"] is [String: Any] || object["object"] as? String == "chat.completion.chunk" {
+               choice["delta"] is [String: Any] || metadata(object["object"]) == "chat.completion.chunk" {
                 throw incompleteStream
             }
             for key in ["message", "delta"] {
                 if let message = choice[key] as? [String: Any] {
-                    if let refusal = message["refusal"] as? String, !refusal.isEmpty {
+                    if let refusal = metadata(message["refusal"]), !refusal.isEmpty {
                         throw AIServiceError.message(tr("供应商拒绝了本次请求。"))
                     }
-                    let other = copy?[key] as? [String: Any]
-                    if let text = string(from: message["content"], checking: other?["content"]) {
+                    if let text = string(from: message["content"], tagged: tagged) {
                         return (text, finished)
                     }
                 }
             }
-            if let text = choice["text"] as? String { return (ReplyText(text, checking: copy?["text"]), finished) }
+            if let text = choice["text"] as? String { return (ReplyText(text, tagged: tagged), finished) }
         }
-        if let text = object["output_text"] as? String {
-            return (ReplyText(text, checking: checked?["output_text"]), finished)
-        }
-        return (string(from: object["content"], checking: checked?["content"]), finished)
+        if let text = object["output_text"] as? String { return (ReplyText(text, tagged: tagged), finished) }
+        return (string(from: object["content"], tagged: tagged), finished)
     }
 
-    private static func string(from content: Any?, checking other: Any?) -> ReplyText? {
-        if let text = content as? String { return ReplyText(text, checking: other) }
+    private static func string(from content: Any?, tagged: Bool) -> ReplyText? {
+        if let text = content as? String { return ReplyText(text, tagged: tagged) }
         guard let parts = content as? [[String: Any]] else { return nil }
-        let copies = other as? [[String: Any]]
         var result: ReplyText?
-        for (index, part) in parts.enumerated() {
+        for part in parts {
             guard let text = (part["text"] ?? part["content"]) as? String else { continue }
-            let copy = copies?.count == parts.count ? copies?[index] : nil
-            let fragment = ReplyText(text, checking: copy?["text"] ?? copy?["content"])
+            let fragment = ReplyText(text, tagged: tagged)
             if result == nil { result = fragment }
             else { result?.append(fragment) }
         }
         return result
     }
 
-    // The original parse has already validated the document. Only tag UTF-8
-    // object string values. Never use the second parse to select a choice,
-    // classify an error or decide whether a stream has finished.
-    private static func protectedObject(in data: Data) throws -> [String: Any]? {
+    private static func parse(_ data: Data, recover: Bool = true) throws -> ([String: Any], Bool)? {
         if data.count >= 16_384 { try Task.checkCancellation() }
-        let tagged = data.withUnsafeBytes { bytes -> Data? in
+        let tagged = recover ? try protectPrefixes(in: data) : nil
+        if tagged != nil { try Task.checkCancellation() }
+        guard let object = try? JSONSerialization.jsonObject(with: tagged ?? data) as? [String: Any] else { return nil }
+        if data.count >= 16_384 { try Task.checkCancellation() }
+        return (object, tagged != nil)
+    }
+
+    private static func protectPrefixes(in data: Data) throws -> Data? {
+        try data.withUnsafeBytes { bytes -> Data? in
             // UTF-16 and UTF-32 JSON objects always have a zero in the first four bytes.
             guard bytes.count >= 4, let base = bytes.baseAddress, !bytes.prefix(4).contains(0),
                   memchr(base, 0xef, bytes.count) != nil || memchr(base, 0x5c, bytes.count) != nil else { return nil }
             var copied = 0
             var copy = Data()
+            var sawMarker = false
+            var nextCheck = 65_536
             let end = bytes.count - 4
             var start = 0
             // Scan nearby punctuation together and skip long spans between colons.
             while start < end {
+                if start >= nextCheck {
+                    try Task.checkCancellation()
+                    nextCheck = start + 65_536
+                }
                 let stop = min(end, start + 64)
                 // The next byte must be JSON whitespace or a quote.
                 for colon in start..<stop where bytes[colon] == 0x3a && bytes[colon + 1] <= 0x22 {
-                    guard let i = marker(in: bytes, after: colon) else { continue }
-                    if copied == 0 { copy.reserveCapacity(bytes.count + 1) }
-                    copy.append(contentsOf: bytes[copied..<i])
-                    copy.append(0x21) // "!" prevents the parser from treating U+FEFF as a BOM.
-                    copied = i
+                    guard let tag = prefix(in: bytes, after: colon) else { continue }
+                    // A closing quote, comma and at least an empty key must fit
+                    // before another value. Leave malformed input to Foundation.
+                    guard copied == 0 || colon - copied >= 4 else { return nil }
+                    if copied == 0 { copy.reserveCapacity(bytes.count + 4) }
+                    copy.append(contentsOf: bytes[copied..<tag.offset])
+                    copy.append(0x21)
+                    if tag.marker {
+                        sawMarker = true
+                        copy.append(contentsOf: [0xef, 0xbb, 0xbf])
+                    }
+                    copied = tag.offset
                 }
                 guard stop < end, let next = memchr(base + stop, 0x3a, end - stop) else { break }
                 start = base.distance(to: next)
             }
-            guard copied > 0 else { return nil }
+            // A real ! may precede a marker in a different field. Without
+            // any marker there is no need to copy the rest of the body.
+            guard sawMarker else { return nil }
             copy.append(contentsOf: bytes[copied...])
             return copy
         }
-        guard let tagged else { return nil }
-        try Task.checkCancellation()
-        return try? JSONSerialization.jsonObject(with: tagged) as? [String: Any]
     }
 
-    private static func marker(in bytes: UnsafeRawBufferPointer, after colon: Int) -> Int? {
+    // Only add complete string scalars. No quote, backslash, key, or structural
+    // byte is replaced. Preserve the original leading scalar for Foundation.
+    private static func prefix(in bytes: UnsafeRawBufferPointer, after colon: Int) -> (offset: Int, marker: Bool)? {
         var quote = colon + 1
         while quote < bytes.count, [9, 10, 13, 32].contains(bytes[quote]) { quote += 1 }
         // A quote inside a string would be escaped, never directly after the colon.
         guard quote + 3 < bytes.count, bytes[quote] == 0x22 else { return nil }
         let i = quote + 1
-        if bytes[i] == 0xef, bytes[i + 1] == 0xbb, bytes[i + 2] == 0xbf { return i }
-        // JSON requires lowercase u but either case for the four hex digits.
-        guard i + 5 < bytes.count, bytes[i] == 0x5c, bytes[i + 1] == 0x75,
-              bytes[i + 2] | 32 == 0x66, bytes[i + 3] | 32 == 0x65,
+        if bytes[i] == 0xef, bytes[i + 1] == 0xbb, bytes[i + 2] == 0xbf { return (i + 3, true) }
+        if bytes[i] == 0x21 { return (i, false) }
+        guard i + 5 < bytes.count, bytes[i] == 0x5c, bytes[i + 1] == 0x75 else { return nil }
+        // \u0021 is a literal !. Hexadecimal digits in \uFEFF may use either case.
+        if bytes[(i + 2)...(i + 5)].elementsEqual("0021".utf8) { return (i, false) }
+        guard bytes[i + 2] | 32 == 0x66, bytes[i + 3] | 32 == 0x65,
               bytes[i + 4] | 32 == 0x66, bytes[i + 5] | 32 == 0x66 else { return nil }
-        return i
+        return (i + 6, true)
     }
 
     private static let blank = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{feff}"))
@@ -297,10 +319,9 @@ enum CompletionDecoder {
         if candidate.drop(while: \.isWhitespace).first == "{" {
             try Task.checkCancellation()
             let data = Data(candidate.utf8)
-            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let original = object["transformed_text"] as? String {
-                let copy = recover ? try protectedObject(in: data)?["transformed_text"] : nil
-                let transformed = ReplyText(original, checking: copy).value
+            if let (object, tagged) = try parse(data, recover: recover),
+               let text = object["transformed_text"] as? String {
+                let transformed = ReplyText(text, tagged: tagged).value
                 guard transformed.unicodeScalars.contains(where: { !blank.contains($0) }) else {
                     throw AIServiceError.emptyResponse
                 }

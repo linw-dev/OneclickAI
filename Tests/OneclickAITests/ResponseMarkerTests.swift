@@ -106,3 +106,39 @@ func markerAtAReplyBoundarySurvivesSingleByteReads(stream: Bool) async throws {
     let expected = "!" + replyMarker + "e\u{301}\\uFEFF"
     #expect(try plain.finish().text.utf8.elementsEqual(expected.utf8))
 }
+
+@Test func literalAndEscapedResponsePrefixesCanShareTheSameDocument() throws {
+    let document = #"""
+    {"content":[{"text":"\u0021\uFEFFa"},{"text":"!!b"},{"content":"\uFeFF!\uFEFFc"},
+                {"text":"\uFEFF\uFEFFd"},{"text":"!e\u0301🌱"}],"other":"\uFEFF","":"\uFEFF"}
+    """#
+    let mark = replyMarker
+    let parts = ["!" + mark + "a", "!!b", mark + "!" + mark + "c", mark + mark + "d", "!e\u{301}🌱"]
+    let expected = parts.joined()
+    let parsed = try CompletionDecoder.complete(in: Data(document.utf8), structured: false)
+    #expect(parsed.text.utf8.elementsEqual(expected.utf8))
+    #expect(parsed.raw.utf8.elementsEqual(expected.utf8))
+
+    var stream = CompletionStream(structured: false)
+    for part in parts { _ = try stream.receive(sse(part)) }
+    _ = try stream.receive("data: [DONE]")
+    #expect(try stream.finish().text.utf8.elementsEqual(expected.utf8))
+}
+
+@Test func markerProtectionKeepsControlFieldsConsistentWithFoundation() throws {
+    let probe = Data(#"{"x":"\uFEFFstop"}"#.utf8)
+    let fields = try #require(try JSONSerialization.jsonObject(with: probe) as? [String: String])
+    let stop = Data(#"{"choices":[{"finish_reason":"\uFEFFstop","message":{"refusal":"\uFEFF","content":"\uFEFFx"}}]}"#.utf8)
+    let chunk = Data(#"{"object":"\uFEFFchat.completion.chunk","choices":[{"text":"\uFEFFx"}]}"#.utf8)
+    if fields["x"] == "stop" {
+        let event = try CompletionDecoder.decode(stop)
+        #expect(event.finished)
+        #expect(event.content?.value == replyMarker + "x")
+        #expect(throws: AIServiceError.self) { try CompletionDecoder.decode(chunk, standalone: true) }
+    } else {
+        #expect(throws: AIServiceError.self) { try CompletionDecoder.decode(stop) }
+        let result = try CompletionDecoder.decode(chunk, standalone: true)
+        #expect(!result.finished)
+        #expect(result.content?.value == replyMarker + "x")
+    }
+}
