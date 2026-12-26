@@ -35,6 +35,39 @@ func markerAtAReplyBoundarySurvivesSingleByteReads(stream: Bool) async throws {
     }
 }
 
+@Test(arguments: [false, true])
+func blankPrefixesNeverBecomeManualWriteTargets(structured: Bool) throws {
+    let prefix = " \u{200b}\t\u{feff}\r\n"
+    let opening = structured ? #"{"transformed_text":" \u200B\t\uFEFF\r\n"# : prefix
+    var stream = CompletionStream(structured: structured)
+    #expect(try stream.receive(sse(opening), elapsed: .zero) == .skip)
+    #expect(try stream.receive(sse(" "), elapsed: .milliseconds(1)) == .skip)
+
+    var empty = stream
+    if structured { #expect(try empty.receive(sse(#""}"#)) == .skip) }
+    #expect(try empty.receive("data: [DONE]") == .done)
+    #expect(throws: AIServiceError.self) { try empty.finish() }
+
+    let visible = prefix + " 中"
+    #expect(try stream.receive(sse("中"), elapsed: .milliseconds(2)) == .preview(visible))
+    #expect(try stream.receive(sse("!"), elapsed: .milliseconds(3)) == .skip)
+    #expect(try stream.receive(sse(" "), elapsed: .milliseconds(35)) == .preview(visible + "! "))
+    if structured { _ = try stream.receive(sse(#""}"#), elapsed: .milliseconds(36)) }
+    _ = try stream.receive("data: [DONE]")
+    #expect(try stream.finish().text.utf8.elementsEqual((visible + "! ").utf8))
+}
+
+@Test func splitBlankEscapesKeepTheFirstVisibleFrameAvailable() throws {
+    var stream = CompletionStream(structured: true)
+    #expect(try stream.receive(sse(#"{"transformed_text":"\u20"#), elapsed: .zero) == .skip)
+    #expect(try stream.receive(sse(#"0B\uF"#), elapsed: .milliseconds(1)) == .skip)
+    #expect(try stream.receive(sse(#"EFF "#), elapsed: .milliseconds(2)) == .skip)
+    let expected = "\u{200b}\u{feff} 🌊"
+    #expect(try stream.receive(sse(#"\uD83C\uDF0A"}"#), elapsed: .milliseconds(3)) == .preview(expected))
+    _ = try stream.receive("data: [DONE]")
+    #expect(try stream.finish().text.utf8.elementsEqual(expected.utf8))
+}
+
 @Test func structuredMarkersDoNotUseTheNextFrameOrLoseEscapeProgress() throws {
     let opening = #"{"transformed_text":"\uFEFF"#
     var visible = CompletionStream(structured: true)

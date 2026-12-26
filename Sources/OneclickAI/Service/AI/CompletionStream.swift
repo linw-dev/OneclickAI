@@ -67,6 +67,10 @@ struct CompletionStream {
         accumulated.append(delta)
         // A restored marker by itself must not consume the next visible frame.
         if delta.value.unicodeScalars.allSatisfy({ $0 == "\u{feff}" }) { return .skip }
+        // Keep the blank prefix without publishing it as an actionable reply.
+        if !structured && lastPreview == nil {
+            guard CompletionDecoder.hasReplyContent(delta.value) else { return .skip }
+        }
         let time = elapsed ?? start.duration(to: .now)
         if let lastPreview, time - lastPreview < .milliseconds(33) { return .skip }
         // An envelope or a partial escape has no visible frame to throttle.
@@ -347,6 +351,20 @@ enum CompletionDecoder {
     }
 
     private static let blank = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{feff}"))
+
+    fileprivate static func hasReplyContent(_ text: String) -> Bool {
+        // A provider can send a long run of spaces before its answer. Skip
+        // ASCII whitespace in bulk and then test the same set as finalization.
+        let skipped = text.utf8.withContiguousStorageIfAvailable { bytes in
+            bytes.firstIndex { $0 != 0x20 && !(9...13).contains($0) } ?? bytes.count
+        } ?? 0
+        let start = text.utf8.index(text.startIndex, offsetBy: skipped)
+        return text.unicodeScalars[start...].contains(where: isReplyContent)
+    }
+
+    static func isReplyContent(_ scalar: Unicode.Scalar) -> Bool {
+        !blank.contains(scalar)
+    }
 
     static func finalize(_ raw: String, structured: Bool = false) throws -> (text: String, raw: String) {
         (try transformed(raw, structured: structured) ?? raw, raw)

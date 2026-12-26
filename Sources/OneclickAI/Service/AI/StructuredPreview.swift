@@ -20,6 +20,7 @@ struct StructuredPreview {
     private var value = ""
     private var previews = StreamPreviewBuffer()
     private var changed = false
+    private var hasReplyContent = false
     private var visibleChange = false
     private var deferredBytes: Int?
 
@@ -147,7 +148,10 @@ struct StructuredPreview {
     private mutating func emit(_ scalar: Unicode.Scalar) {
         value.unicodeScalars.append(scalar)
         changed = true
-        if scalar != "\u{feff}" { visibleChange = true }
+        // Only the decoded field can establish a nonblank reply. Once it
+        // does, preserve subsequent spaces and line breaks in live updates.
+        if !hasReplyContent, scalar != " " { hasReplyContent = CompletionDecoder.isReplyContent(scalar) }
+        if hasReplyContent, scalar != "\u{feff}" { visibleChange = true }
         state = .text
     }
 
