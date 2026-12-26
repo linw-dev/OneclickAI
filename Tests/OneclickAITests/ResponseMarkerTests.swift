@@ -142,3 +142,24 @@ func markerAtAReplyBoundarySurvivesSingleByteReads(stream: Bool) async throws {
         #expect(result.content?.value == replyMarker + "x")
     }
 }
+
+@Test func removingRestoredEnvelopePrefixKeepsLaterMarkers() throws {
+    // Only a marker that Foundation would drop can be an envelope prefix.
+    let probe = Data(#"{"x":"\uFEFFx"}"#.utf8)
+    let fields = try #require(try JSONSerialization.jsonObject(with: probe) as? [String: String])
+    let prefix = (fields["x"] == "x" ? replyMarker : "") + #"{"transformed_text":"#
+    func finish(_ a: String, _ b: String) throws -> (text: String, raw: String) {
+        var stream = CompletionStream(structured: true)
+        _ = try stream.receive(sse(a))
+        _ = try stream.receive(sse(b))
+        _ = try stream.receive("data: [DONE]")
+        return try stream.finish()
+    }
+
+    let first = prefix + #""A"#
+    let second = replyMarker + #"B"}"#
+    let result = try finish(first, second)
+    #expect(result.text.utf8.elementsEqual(("A" + replyMarker + "B").utf8))
+    #expect(result.raw.utf8.elementsEqual((first + second).utf8))
+    #expect(throws: AIServiceError.self) { try finish(prefix, replyMarker + #""A"}"#) }
+}
