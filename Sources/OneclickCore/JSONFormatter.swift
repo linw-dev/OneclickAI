@@ -1,3 +1,9 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 /// A position in user text, without storing any of the text in an error or log.
 public struct JSONIssue: Error, Equatable, Sendable, CustomStringConvertible {
     public enum Reason: String, Sendable {
@@ -80,7 +86,9 @@ enum JSONFormatter {
                     }
                 case .key:
                     guard byte == 34 else { throw issue(byte == 125 ? .trailingComma : .key) }
+                    let start = cursor
                     try quotedString()
+                    output.append(contentsOf: input[start..<cursor])
                     state = .colon
                 case .colon:
                     guard byte == 58 else { throw issue(.colon) }
@@ -91,6 +99,7 @@ enum JSONFormatter {
                     state = .value
                 case .value:
                     guard let byte else { throw issue(.value) }
+                    let start = cursor
                     switch byte {
                     case 123, 91: // { [
                         guard closers.count < 512 else { throw issue(.depth) }
@@ -107,11 +116,15 @@ enum JSONFormatter {
                     case 93 where closers.last == 93: throw issue(.trailingComma)
                     default: throw issue(.value)
                     }
+                    // A root scalar without any surrounding whitespace is
+                    // already formatted. Keep its original bytes.
+                    if start == 0, cursor == input.count { return source }
+                    output.append(contentsOf: input[start..<cursor])
                     state = .separator
                 case .separator:
                     guard let end = closers.last else {
                         guard byte == nil else { throw issue(.trailingInput) }
-                        return String(decoding: output, as: UTF8.self)
+                        return formattedText()
                     }
                     if byte == end {
                         closers.removeLast()
@@ -128,6 +141,22 @@ enum JSONFormatter {
                     }
                 }
             }
+        }
+
+        private func formattedText() -> String {
+            #if canImport(Darwin) || canImport(Glibc)
+            // An already formatted document can keep the original String.
+            // Compare whole bytes (including embedded escapes), never
+            // character equality. Tiny outputs are cheap to decode.
+            if input.count >= 256, output.count == input.count, let original = input.baseAddress {
+                let unchanged = output.withUnsafeBufferPointer { bytes in
+                    guard let formatted = bytes.baseAddress else { return false }
+                    return memcmp(formatted, original, input.count) == 0
+                }
+                if unchanged { return source }
+            }
+            #endif
+            return String(decoding: output, as: UTF8.self)
         }
 
         mutating func checkCancellation() throws {
@@ -147,12 +176,10 @@ enum JSONFormatter {
 
         mutating func literal(_ bytes: [UInt8]) throws {
             guard input[cursor...].starts(with: bytes) else { throw issue(.value) }
-            output.append(contentsOf: bytes)
             cursor += bytes.count
         }
 
         mutating func number() throws {
-            let start = cursor
             _ = consume(45)
             if consume(48) {
                 if cursor < input.count && isDigit(input[cursor]) { throw issue(.number) }
@@ -164,7 +191,6 @@ enum JSONFormatter {
                 if !consume(43) { _ = consume(45) }
                 try digits()
             }
-            output.append(contentsOf: input[start..<cursor])
         }
 
         func isDigit(_ byte: UInt8) -> Bool { byte >= 48 && byte <= 57 }
@@ -185,14 +211,26 @@ enum JSONFormatter {
         }
 
         mutating func quotedString() throws {
-            let start = cursor
             cursor += 1
+            // Match a quote, a backslash or an unescaped C0 byte.
+            // Subtraction may mark a later byte too. Only skip a
+            // complete word when all eight bytes are ordinary.
+            while input.count - cursor >= 8 {
+                let bytes = UnsafeRawBufferPointer(input).loadUnaligned(fromByteOffset: cursor, as: UInt64.self)
+                let ones: UInt64 = 0x0101_0101_0101_0101
+                let quote = bytes ^ (34 * ones)
+                let slash = bytes ^ (92 * ones)
+                let low = (bytes &- 32 * ones) & ~bytes
+                let hits = low | ((quote &- ones) & ~quote) | ((slash &- ones) & ~slash)
+                if hits & 0x8080_8080_8080_8080 != 0 { break }
+                cursor += 8
+                try checkCancellation()
+            }
             while cursor < input.count {
                 try checkCancellation()
                 let byte = input[cursor]
                 if byte == 34 {
                     cursor += 1
-                    output.append(contentsOf: input[start..<cursor])
                     return
                 }
                 if byte < 32 { throw issue(.string) }
@@ -241,35 +279,63 @@ enum JSONFormatter {
             // Only the final line needs grapheme indexing. Counting earlier
             // breaks in place avoids allocating and traversing a second String.
             let prefix = UnsafeBufferPointer(rebasing: input[..<cursor])
-            var line = 1, start = 0, offset = 0
-            var nextCheck = 0
-            var onlyASCII = true
-            var utf16Offset = cursor
-            while offset < cursor {
-                if offset >= nextCheck {
-                    if Task.isCancelled { return CancellationError() }
-                    nextCheck = offset + 16_384
+            var line = 1, offset = 0, utf16Offset = cursor
+            var lastBreak = -1, lastHigh = -1
+            let raw = UnsafeRawBufferPointer(prefix)
+            let ones: UInt64 = 0x0101_0101_0101_0101
+            let top: UInt64 = 0x8080_8080_8080_8080
+            // Set the top bit of each zero byte. Unlike the string
+            // scanner we count *all* matches, so avoid cross-byte borrows.
+            func zeroBytes(_ x: UInt64) -> UInt64 {
+                let low: UInt64 = 0x7f7f_7f7f_7f7f_7f7f
+                return ~(((x & low) &+ low) | x | low)
+            }
+            while cursor - offset >= 10 {
+                if offset.isMultiple(of: 16_384), Task.isCancelled { return CancellationError() }
+                // Count eight bytes and look ahead two more for CRLF, NEL,
+                // U+2028 and U+2029. Count a CRLF at its LF only.
+                let a = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
+                // ASCII above CR cannot start a newline or change the
+                // UTF-16 length. Unaligned loads stay within the prefix.
+                if (a | (a &- 14 * ones)) & top == 0 {
+                    offset += 8
+                    continue
                 }
-                if let width = TextLines.lineBreak(prefix, at: offset) {
-                    // CRLF occupies two UTF-16 units. Unicode line separators use one.
-                    if input[offset] >= 128 { utf16Offset -= width - 1 }
+                let b = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: offset + 1, as: UInt64.self))
+                let c = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: offset + 2, as: UInt64.self))
+                let even = a & ~ones
+                let ascii = zeroBytes(even ^ (10 * ones)) | zeroBytes(even ^ (12 * ones))
+                let crlf = zeroBytes((a ^ (13 * ones)) | (b ^ (10 * ones)))
+                let nel = zeroBytes((a ^ (0xc2 * ones)) | (b ^ (0x85 * ones)))
+                let ls = zeroBytes((a ^ (0xe2 * ones)) | (b ^ (0x80 * ones)) | ((c | ones) ^ (0xa9 * ones)))
+                let breaks = (ascii & ~crlf) | nel | ls
+                if breaks != 0 {
+                    line += breaks.nonzeroBitCount
+                    lastBreak = offset + 7 - breaks.leadingZeroBitCount / 8
+                }
+                let high = a & top
+                if high != 0 {
+                    lastHigh = offset + 7 - high.leadingZeroBitCount / 8
+                    // Every leading byte starts one UTF-16 unit, or two
+                    // for a four-byte scalar. A block can end mid-scalar.
+                    utf16Offset -= (high & ~(a << 1)).nonzeroBitCount
+                    utf16Offset += (high & (a << 1) & (a << 2) & (a << 3)).nonzeroBitCount
+                }
+                offset += 8
+            }
+            for i in offset..<cursor {
+                let byte = prefix[i]
+                if byte >= 128 { lastHigh = i }
+                if byte & 0xc0 == 0x80 { utf16Offset -= 1 }
+                if byte >= 0xf0 { utf16Offset += 1 }
+                if let width = TextLines.lineBreak(prefix, at: i), byte != 13 || width == 1 {
                     line += 1
-                    offset += width
-                    start = offset
-                    onlyASCII = true
-                } else if input[offset] < 128 {
-                    offset += 1
-                } else {
-                    // Two-byte scalars save one code unit. Both three- and
-                    // four-byte scalars save two, including surrogate pairs.
-                    let first = input[offset]
-                    utf16Offset -= first < 0xe0 ? 1 : 2
-                    offset += first < 0xe0 ? 2 : (first < 0xf0 ? 3 : 4)
-                    onlyASCII = false
+                    lastBreak = i
                 }
             }
+            let start = lastBreak < 0 ? 0 : lastBreak + (TextLines.lineBreak(prefix, at: lastBreak) ?? 1)
             var column = cursor - start + 1
-            if !onlyASCII {
+            if lastHigh >= start {
                 let lower = source.utf8.index(source.startIndex, offsetBy: start)
                 let upper = source.utf8.index(lower, offsetBy: cursor - start)
                 let finalLine = source[lower..<upper]

@@ -71,6 +71,62 @@ import Testing
     }
 }
 
+@Test func JSONStringChecksEveryByteOfAnOrdinaryRun() throws {
+    for length in 0...23 {
+        let prefix = "\"" + String(repeating: "x", count: length)
+        let suffix = "abcdefghij\""
+        for escaped in [#"\n"#, #"\""#, #"\\"#, #"\uD83D\uDE80"#, "👩🏽‍💻", "a\u{301}"] {
+            let raw = prefix + escaped + suffix
+            #expect(try TextTool.formatJSON.apply(to: raw).utf8.elementsEqual(raw.utf8))
+        }
+        for byte in UInt8(0)...31 {
+            do {
+                _ = try TextTool.formatJSON.apply(to: prefix + String(UnicodeScalar(byte)) + suffix)
+                Issue.record("Expected a control character error")
+            } catch let issue as JSONIssue {
+                #expect(issue.reason == .string && issue.utf8Offset == prefix.utf8.count)
+            }
+        }
+        #expect(throws: JSONIssue.self) { try TextTool.formatJSON.apply(to: prefix + "\\q" + suffix) }
+        #expect(throws: JSONIssue.self) { try TextTool.formatJSON.apply(to: prefix + "\"" + suffix) }
+    }
+}
+
+@Test func JSONLayoutReuseRequiresIdenticalBytesAndACompleteRoot() throws {
+    let quoted = "\"" + String(repeating: "e\u{301}中📎", count: 4_096) + "\""
+    for value in [quoted, "1.00E-92", "true", "false", "null"] {
+        for raw in [value, "\u{feff}" + value, " " + value + "\n", value + "\t"] {
+            #expect(try TextTool.formatJSON.apply(to: raw).utf8.elementsEqual(value.utf8))
+        }
+        #expect(throws: JSONIssue.self) { try TextTool.formatJSON.apply(to: value + "0?") }
+    }
+    let pretty = "{\n  \"p\": " + quoted + "\n}"
+    for input in [pretty, "{\r  \"p\": " + quoted + "\n}", "{\n  \"p\": " + quoted + "\r}",
+                  "\u{feff}{\"p\":" + quoted + "  }", "{\"p\":" + quoted + "}\r\n\t  "] {
+        #expect(input.utf8.count == pretty.utf8.count)
+        #expect(try TextTool.formatJSON.apply(to: input).utf8.elementsEqual(pretty.utf8))
+    }
+}
+
+@Test func JSONDiagnosticsHandleBreaksAcrossByteBoundaries() {
+    for pad in 0...15 {
+        let spaces = String(repeating: " ", count: pad)
+        for separator in ["\u{85}", "\u{2028}", "\u{2029}", "\u{85}\u{2028}\u{2029}"] {
+            for tail in ["", "a", "👩🏽‍💻e\u{301}", "abcdefghijk"] {
+                let prefix = "[" + spaces + "\r\n\"🍵" + separator + tail + "\""
+                do {
+                    _ = try TextTool.formatJSON.apply(to: prefix + "?]")
+                    Issue.record("Expected a separator error")
+                } catch let issue as JSONIssue {
+                    #expect(issue.reason == .separator && issue.line == 2 + separator.count)
+                    #expect(issue.column == tail.count + 2)
+                    #expect(issue.utf8Offset == prefix.utf8.count && issue.utf16Offset == prefix.utf16.count)
+                } catch { Issue.record("Unexpected error") }
+            }
+        }
+    }
+}
+
 @Test func standardJSONRoundTrips() throws {
     for index in 0..<64 {
         let sample: [String: Any] = [
