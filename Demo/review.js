@@ -4,9 +4,16 @@ const labels = {
   en: {
     title: "OneclickAI · Try draft review",
     language: "中文", build: "Build the Mac app", shortBuild: "Build",
-    topics: "Sample drafts", meeting: "Meeting", price: "Price", link: "Link", units: "Units", number: "Number",
+    topics: "Sample drafts", meeting: "Meeting", price: "Price", link: "Link", units: "Units", tasks: "Tasks", number: "Number",
     undo: "Undo", redo: "Redo", reset: "Reset",
-    finish: "Edit final text", editorHint: "Try a sample sentence. In the Mac app, press ⇧⌘E to write your own.",
+    finish: "Edit final text", resume: "Resume edit", reviewEdit: "Review edit",
+    editorHint: "Add a sample sentence, then go back. Your edit stays here until you reload.",
+    changed: "Your choices changed",
+    compare: "Restore the choices you used for this edit, or discard the sentence to start from your current choices.",
+    choices: "Current choices", saved: "Your edit", restore: "Restore choices", discard: "Discard edit",
+    taskAction: "Reorder the tasks.",
+    warning: ({ missing, duplicate }) => "“" + missing + "” is missing. “" + duplicate + "” appears twice.",
+    locate: time => "Check " + time,
     reference: "Reference", original: "Original", revision: "Revision", final: "Final text",
     add: "Add a sentence", edited: "Edited", return: "Back to review", shortReturn: "Back",
     added: "Sentence added.", removed: "Sentence removed.",
@@ -14,13 +21,14 @@ const labels = {
       meeting: "Please bring your latest sketches.",
       price: "I’ve attached the cost breakdown.",
       link: "Feel free to leave a comment.",
-      units: "Please close the door when you leave."
+      units: "Please close the door when you leave.",
+      tasks: "Doors open at noon."
     },
     suggestions: "Suggested edits", reviewed: "Reviewed text",
     count: (n, total) => n + " of " + total + " selected",
     change: (from, to) => "Change “" + from + "” to “" + to + "”",
     privacy: "Sample drafts only. No text leaves your browser.",
-    explain: "How review works", source: "Source preview", benchmarks: "Benchmarks",
+    explain: "Review your files offline", source: "Source preview", benchmarks: "Benchmarks",
     action: "Keep the wording.",
     cases: {
       meeting: ["Keep the time.", "A rewrite moved your meeting. Uncheck the time change to keep 15:00.",
@@ -30,15 +38,24 @@ const labels = {
       link: ["Keep the link.", "The new link points to a different page. Uncheck it to keep the original.",
         "The original link is back. Neither address opens in this demo."],
       units: ["Keep the unit.", "Same number, different unit. Uncheck 20°F to keep 20°C.",
-        "The room stays at 20°C. The number and its unit go together."]
+        "The room stays at 20°C. The number and its unit go together."],
+      tasks: ["Keep all three.", "Uncheck one change. Can you spot the missing task?",
+        "All three tasks are back in their original time slots.",
+        "One task appears twice. Check the schedule or undo your last choice."]
     }
   },
   zh: {
     title: "OneclickAI · 试用草稿审阅",
     language: "EN", build: "构建 Mac 应用", shortBuild: "构建指南",
-    topics: "示例草稿", meeting: "会议", price: "金额", link: "链接", units: "单位", number: "数字",
+    topics: "示例草稿", meeting: "会议", price: "金额", link: "链接", units: "单位", tasks: "调序", number: "数字",
     undo: "撤销", redo: "重做", reset: "重置",
-    finish: "微调成稿", editorHint: "试着给成稿加一句示例。在 Mac 应用里按 ⇧⌘E 就能自由编辑。",
+    finish: "微调成稿", resume: "继续微调", reviewEdit: "查看微调",
+    editorHint: "加一句示例再返回审阅。刷新页面前，可以继续刚才的微调。",
+    changed: "勾选已变化", compare: "恢复微调时的勾选，或放弃已加的示例句，按当前勾选重新微调。",
+    choices: "当前勾选", saved: "微调稿", restore: "恢复勾选", discard: "放弃微调",
+    taskAction: "调整时间表，",
+    warning: ({ missing, duplicate }) => "漏掉了“" + missing + "”，“" + duplicate + "”出现了两次。",
+    locate: time => "核对 " + time,
     reference: "对照", original: "原稿", revision: "修订稿", final: "成稿",
     add: "加一句话", edited: "已修改", return: "返回审阅", shortReturn: "返回",
     added: "已添加示例句。", removed: "已撤销添加的句子。",
@@ -46,13 +63,14 @@ const labels = {
       meeting: "请带上最新的草图。",
       price: "费用明细见附件。",
       link: "欢迎在文档里留言。",
-      units: "离开时请随手关门。"
+      units: "离开时请随手关门。",
+      tasks: "中午十二点开门。"
     },
     suggestions: "建议改动", reviewed: "采用后的文本",
     count: (n, total) => "已采用 " + n + " / " + total,
     change: (from, to) => "将“" + from + "”改为“" + to + "”",
     privacy: "仅用示例，文本留在浏览器内。",
-    explain: "审阅说明", source: "源码预览", benchmarks: "性能实测",
+    explain: "离线审阅自己的文件", source: "源码预览", benchmarks: "性能实测",
     action: "采用新措辞，",
     cases: {
       meeting: ["保留原时间。", "取消勾选时间改动，保留原定的 15:00。",
@@ -62,7 +80,9 @@ const labels = {
       link: ["保留原链接。", "新链接指向了别处。取消勾选，保留原链接。",
         "已保留原链接。演示不会打开示例中的网址。"],
       units: ["保留原单位。", "数字没变，温标变了。取消勾选，保留 20°C。",
-        "展厅仍设为 20°C。数字和单位一起保留。"]
+        "展厅仍设为 20°C。数字和单位一起保留。"],
+      tasks: ["别漏掉任务。", "取消勾选一处，看看哪项任务不见了。",
+        "三项任务都回到了原来的时段。", "有任务重复了。核对对应时段，或撤销上次勾选。"]
     }
   }
 };
@@ -82,17 +102,18 @@ function retained(index, mask = session.mask) {
 // Swift NSRange offsets and JavaScript string indexes both use UTF-16.
 // Build text nodes rather than parsing a proposal (including URLs) as HTML.
 function renderText(target, mask, flagsOnly = false) {
-  const { text, ranges } = sample.previews[mask];
+  const { text, ranges, warning } = sample.previews[mask];
   const fragment = document.createDocumentFragment();
   let start = 0;
   ranges.forEach(([offset, length], i) => {
-    if (flagsOnly && !sample.edits[i].flag) return;
+    if (flagsOnly && !sample.edits[i].flag && !sample.edits[i].time) return;
     const word = document.createElement("mark");
     if (start < offset) fragment.append(text.slice(start, offset));
     start = offset + length;
     word.textContent = text.slice(offset, start);
     if (retained(i, mask)) word.className = "kept";
     else if (sample.edits[i].flag) word.className = "verify";
+    if (word.textContent === warning?.duplicate) word.classList.add("verify");
     fragment.append(word);
   });
   fragment.append(text.slice(start));
@@ -122,11 +143,23 @@ function update() {
     if (use) selected++;
     row.querySelector("input").checked = use;
     row.classList.toggle("keep", !use);
+    row.classList.remove("target");
   });
   byId("count").textContent = copy.count(selected, sample.edits.length);
-  const flag = sample.edits.findIndex(edit => edit.flag);
-  const [, prompt, success] = copy.cases[topic];
-  showPhrase("hint", retained(flag) ? success : prompt);
+  const [, prompt, success, check] = copy.cases[topic];
+  const { warning } = sample.previews[session.mask];
+  if (topic === "tasks") {
+    showPhrase("hint", warning ? check : session.mask ? success : prompt);
+  } else {
+    showPhrase("hint", retained(sample.edits.findIndex(edit => edit.flag)) ? success : prompt);
+  }
+  byId("task-warning").hidden = !warning;
+  byId("task-message").textContent = warning ? copy.warning(warning) : "";
+  if (warning) {
+    const target = sample.edits[warning.checkID];
+    byId("locate-task").textContent = copy.locate(target.time);
+  }
+  updateFinish();
   byId("undo").setAttribute("aria-disabled", session.past.length === 0);
   byId("redo").setAttribute("aria-disabled", session.future.length === 0);
   byId("reset").setAttribute("aria-disabled", session.mask === 0);
@@ -153,9 +186,15 @@ function choice(edit, i) {
   const row = byId("choice").content.firstElementChild.cloneNode(true);
   const input = row.querySelector("input");
   const flag = row.querySelector(".flag");
-  const cue = edit.flag ? copy[edit.flag] : "";
+  const cue = edit.time || copy[edit.flag];
   if (!cue) flag.remove();
-  else flag.querySelector("span").textContent = cue;
+  else {
+    flag.querySelector("span").textContent = cue;
+    if (edit.time) {
+      flag.className = "slot";
+      flag.querySelector("svg").remove();
+    }
+  }
   row.querySelector(".old").textContent = edit.original;
   row.querySelector(".new").textContent = edit.proposed;
   row.classList.toggle("address", edit.flag === "link");
@@ -175,14 +214,14 @@ function select(next) {
   byId("language").href = fragment(lang === "zh" ? "en" : "zh");
   sample = examples[lang][topic];
   const key = lang + "/" + topic;
-  if (!sessions.has(key)) sessions.set(key, { mask: 0, past: [], future: [] });
+  if (!sessions.has(key)) sessions.set(key, { mask: 0, past: [], future: [], saved: null });
   session = sessions.get(key);
   for (const tab of tabs) {
     tab.setAttribute("aria-selected", tab.id === topic);
     tab.tabIndex = tab.id === topic ? 0 : -1;
   }
   byId("panel").setAttribute("aria-labelledby", topic);
-  byId("action").textContent = copy.action;
+  showPhrase("action", topic === "tasks" ? copy.taskAction : copy.action);
   showPhrase("goal", copy.cases[topic][0]);
   byId("edits").replaceChildren(...sample.edits.map(choice));
   update();
@@ -220,6 +259,7 @@ function localize() {
     byId(id).title = copy[id];
     byId(id).setAttribute("aria-label", copy[id]);
   }
+  preparePhrases("action", [copy.action, copy.taskAction]);
   preparePhrases("goal", Object.values(copy.cases).map(row => row[0]));
   preparePhrases("hint", Object.values(copy.cases).flatMap(row => row.slice(1)));
   const match = route && tabs.find(tab => tab.id === route[2]);
@@ -243,6 +283,15 @@ function isUndoShortcut(event) {
     event.key.toLowerCase() === "z";
 }
 
+byId("locate-task").addEventListener("click", () => {
+  const { warning } = sample.previews[session.mask];
+  if (!warning) return;
+  const row = byId("edits").children[warning.checkID];
+  row.classList.add("target");
+  row.querySelector("input").focus({ preventScroll: true });
+  row.scrollIntoView({ block: "nearest" });
+});
+
 byId("undo").addEventListener("click", () => step("past", "future"));
 byId("redo").addEventListener("click", () => step("future", "past"));
 byId("reset").addEventListener("click", () => decide(0));
@@ -253,12 +302,20 @@ byId("tour").addEventListener("keydown", event => {
   else step("past", "future");
 });
 
-// This is a separate copy. The browser only offers one preset sentence,
-// with its own undo step. No keystrokes can change the underlying review.
+// Each sample can retain one preset sentence. The mask is the choice snapshot
+// that sentence belongs to. Zero means all edits accepted, null means no copy.
 const editor = byId("editor");
 const finish = byId("finish");
-let added = false;
 let canRedo = false;
+
+function differentChoices() {
+  return session.saved !== null && session.saved !== session.mask;
+}
+
+function updateFinish() {
+  finish.querySelector("span").textContent = differentChoices() ? copy.reviewEdit :
+    session.saved !== null ? copy.resume : copy.finish;
+}
 
 function reference(original) {
   byId("original").setAttribute("aria-pressed", original);
@@ -269,40 +326,76 @@ function reference(original) {
   renderText(byId("other-reference"), original ? 0 : last, true);
 }
 
-function sentence(show, redo = false) {
-  added = show;
-  canRedo = redo;
-  byId("edited").setAttribute("aria-hidden", !show);
-  byId("sentence").setAttribute("aria-hidden", !show);
+function showSentence() {
+  const added = session.saved !== null;
+  byId("edited").setAttribute("aria-hidden", !added || differentChoices());
+  byId("sentence").setAttribute("aria-hidden", !added);
   const button = byId("add-sentence");
-  button.querySelector("span").textContent = show ? copy.undo : redo ? copy.redo : copy.add;
-  button.querySelector("use").setAttribute("href", show || redo ? "#back" : "#plus");
-  button.classList.toggle("redo", redo);
-  byId("editor-status").textContent = show ? copy.added : redo ? copy.removed : "";
-  if (show) byId("sentence").scrollIntoView({ block: "nearest" });
+  button.querySelector("span").textContent = added ? copy.undo : canRedo ? copy.redo : copy.add;
+  button.querySelector("use").setAttribute("href", added || canRedo ? "#back" : "#plus");
+  button.classList.toggle("redo", canRedo);
+  updateFinish();
+}
+
+function toggleSentence() {
+  if (differentChoices()) return;
+  canRedo = session.saved !== null;
+  session.saved = canRedo ? null : session.mask;
+  showSentence();
+  byId("editor-status").textContent = canRedo ? copy.removed : copy.added;
+  if (!canRedo) byId("sentence").scrollIntoView({ block: "nearest" });
+}
+
+function displayEditor() {
+  const changed = differentChoices();
+  editor.classList.toggle("changed", changed);
+  byId("editor-title").querySelector("span").textContent = changed ? copy.changed : copy.finish;
+  byId("editor-hint").textContent = changed ? copy.compare : copy.editorHint;
+  byId("reference-title").textContent = changed ? copy.choices : copy.reference;
+  byId("final-title").textContent = changed ? copy.saved : copy.final;
+  editor.querySelector(".versions").hidden = changed;
+  byId("discard-edit").hidden = byId("restore-choices").hidden = !changed;
+  byId("add-sentence").hidden = changed;
+  if (changed) {
+    renderText(byId("reference-text"), session.mask);
+    byId("other-reference").replaceChildren();
+  } else {
+    reference(false);
+  }
+  renderText(byId("final-text"), session.saved ?? session.mask, !changed);
+  byId("sentence").firstElementChild.textContent = copy.sentences[topic];
+  byId("editor-status").textContent = "";
+  canRedo = false;
+  showSentence();
+  if (!editor.open) editor.showModal();
+  byId("editor-title").focus({ preventScroll: true });
+  editor.scrollTop = byId("editor-body").scrollTop = 0;
 }
 
 if (typeof editor.showModal === "function") {
   finish.hidden = false;
   finish.addEventListener("click", () => {
-    reference(false);
-    renderText(byId("final-text"), session.mask, true);
-    byId("sentence").firstElementChild.textContent = copy.sentences[topic];
-    sentence(false);
     finish.focus({ preventScroll: true });
-    editor.showModal();
-    editor.scrollTop = 0;
-    byId("editor-body").scrollTop = 0;
+    displayEditor();
   });
   byId("original").addEventListener("click", () => reference(true));
   byId("revision").addEventListener("click", () => reference(false));
-  byId("add-sentence").addEventListener("click", () => sentence(!added, added));
+  byId("add-sentence").addEventListener("click", toggleSentence);
   byId("back-to-review").addEventListener("click", () => editor.close());
+  byId("restore-choices").addEventListener("click", () => {
+    if (!differentChoices()) return;
+    decide(session.saved);
+    displayEditor();
+  });
+  byId("discard-edit").addEventListener("click", () => {
+    if (!differentChoices()) return;
+    session.saved = null;
+    displayEditor();
+  });
   editor.addEventListener("keydown", event => {
     if (!isUndoShortcut(event)) return;
     event.preventDefault();
-    if (event.shiftKey && canRedo) sentence(true);
-    else if (!event.shiftKey && added) sentence(false, true);
+    if (event.shiftKey ? canRedo : session.saved !== null) toggleSentence();
   });
 }
 

@@ -12,7 +12,7 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#eaf3fc">
   <title>OneclickAI · Try draft review</title>
-  <meta name="description" content="Try OneclickAI with a meeting invitation, a quote, a link and a temperature. Choose each edit and see the result in your browser.">
+  <meta name="description" content="Review a meeting time, price, link, temperature or task order in OneclickAI. Choose each edit and see the result in your browser.">
   <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
   <link rel="icon" href="data:,">
   <meta property="og:type" content="website">
@@ -74,6 +74,7 @@
             <button role="tab" id="price" aria-controls="panel" data-label="price"></button>
             <button role="tab" id="link" aria-controls="panel" data-label="link"></button>
             <button role="tab" id="units" aria-controls="panel" data-label="units"></button>
+            <button role="tab" id="tasks" aria-controls="panel" data-label="tasks"></button>
           </div>
           <div class="history">
             <button id="undo" aria-keyshortcuts="Control+Z Meta+Z"><svg aria-hidden="true"><use href="#back"/></svg></button>
@@ -98,11 +99,15 @@
               </button>
             </div>
             <p id="result" aria-live="polite" aria-atomic="true"></p>
+            <div id="task-warning" hidden>
+              <p id="task-message" role="status"></p>
+              <button id="locate-task"></button>
+            </div>
           </section>
         </div>
         <div class="privacy">
           <p><svg aria-hidden="true"><use href="#shield"/></svg><span data-label="privacy"></span></p>
-          <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/CLI.md#review-two-drafts--对比两份草稿" target="_blank" rel="noreferrer">
+          <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/CLI.md#offline-review--离线审阅" target="_blank" rel="noreferrer">
             <span data-label="explain"></span><svg aria-hidden="true"><use href="#external"/></svg>
           </a>
         </div>
@@ -154,6 +159,8 @@
     </div>
     <div class="editor-actions">
       <button id="back-to-review"><svg aria-hidden="true"><use href="#arrow"/></svg><span data-label="return"></span><span data-label="shortReturn" aria-hidden="true"></span></button>
+      <button id="discard-edit" data-label="discard" hidden></button>
+      <button id="restore-choices" data-label="restore" hidden></button>
       <button id="add-sentence"><svg aria-hidden="true"><use href="#plus"/></svg><span></span></button>
     </div>
   </dialog>
