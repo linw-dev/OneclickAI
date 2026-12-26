@@ -27,13 +27,13 @@ For a command on your PATH, run `make install-cli`. The default location is `$HO
 
 在源码目录执行 `make cli`。可直接调用 `Build/bin/oneclick`，或用 `make install-cli` 安装到 `$HOME/.local/bin` 并确保该目录在 PATH 中。遇到现有文件或符号链接时安装会停止。工作台的**组合 → 复制命令行指令**只包含程序和工具名称，不复制正文。
 
-**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.4.0 alongside an existing installation, use a separate prefix.
+**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.5.0 alongside an existing installation, use a separate prefix.
 
 **已安装过命令行工具？** 先对照 `oneclick --version` 和 `Build/bin/oneclick --version`。用下面的命令将新版装到单独的目录，保留原有安装。
 
 ```sh
-make install-cli PREFIX="$HOME/oneclick-1.4.0"
-"$HOME/oneclick-1.4.0/bin/oneclick" --version
+make install-cli PREFIX="$HOME/oneclick-1.5.0"
+"$HOME/oneclick-1.5.0/bin/oneclick" --version
 ```
 
 | Tool | Behavior |
@@ -156,9 +156,9 @@ To use a release, put [OfflineDemo.swift](../Examples/OfflineDemo.swift) beside 
 
 在项目根目录或源码包解压目录运行上面的命令即可离线体验，最后一行会保留原来的 15:00。要验证发布版本，在空目录放入 [OfflineDemo.swift](../Examples/OfflineDemo.swift) 和下面的 `Package.swift`，运行 `swift run OfflineDemo`。SwiftPM 会从 GitHub 拉取依赖。请显式声明 macOS 13 或更高版本。示例依赖两个产品，自己的项目可按需选择。
 
-**Upgrading from 1.2 or 1.3?** A normal build can reuse an older `Package.resolved`. For the review fixes, set the minimum to `from: "1.4.0"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.4.0. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
+**Upgrading from 1.2, 1.3 or 1.4?** A normal build can reuse an older `Package.resolved`. For the review fixes, set the minimum to `from: "1.5.0"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.5.0. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
 
-**从 1.2 或 1.3 升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。要获得审阅修复，请把最低版本改为 `from: "1.4.0"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.4.0，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
+**从 1.2、1.3 或 1.4 升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。要获得审阅修复，请把最低版本改为 `from: "1.5.0"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.5.0，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
 
 ```swift
 // swift-tools-version: 6.0
@@ -168,7 +168,7 @@ let package = Package(
     name: "OfflineDemo",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.4.0")
+        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.5.0")
     ],
     targets: [
         .executableTarget(

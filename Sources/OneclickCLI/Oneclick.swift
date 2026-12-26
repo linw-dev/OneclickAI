@@ -13,7 +13,7 @@ import Glibc
 @main
 struct Oneclick {
     // Kept in sync with VERSION by check_cli.py. The executable runs on its own.
-    static let version = "1.4.0"
+    static let version = "1.5.0"
     static let usage = """
     Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
            oneclick [--check] review < drafts.json

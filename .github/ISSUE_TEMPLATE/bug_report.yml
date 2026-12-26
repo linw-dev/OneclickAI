@@ -8,6 +8,7 @@ body:
       value: |
         **This report is public.** Use invented text. Remove credentials, headers, private URLs, documents, personal paths and real AI replies from all attachments.
         **这里的反馈公开可见。** 请使用虚构数据，移除密钥、请求头、私有地址、真实文档、个人路径和模型回复。
+        An offline review HTML file includes **both drafts**. Never attach it. 离线审阅文件含有**两份完整草稿**，请勿上传。
         [Report security issues privately · 私密报告安全漏洞](https://github.com/linw-dev/OneclickAI/security/advisories/new)
   - type: dropdown
     id: area
@@ -16,6 +17,7 @@ body:
       options:
         - Workbench or review · 工作台或审阅
         - Browser demo · 网页演示
+        - Private review file (do not attach) · 离线审阅页（请勿上传）
         - Local tools or JSON · 本地工具或 JSON
         - Menu, Services or shortcuts · 菜单、系统服务或快捷键
         - Selection, panel or write-back · 选区、浮窗或写回
@@ -34,7 +36,7 @@ body:
     id: version
     attributes:
       label: Version or commit · 版本或提交号
-      placeholder: "v1.3.1"
+      placeholder: "v1.5.0"
     validations:
       required: true
   - type: input
