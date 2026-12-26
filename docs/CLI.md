@@ -276,11 +276,15 @@ precondition(repeated[0].originalID == 0 && repeated[0].proposedID == 1)
 
 `.missing` means neither row contains the task. `.duplicate` means both do. A `nil` result applies to that one move. The default CLI JSON report keeps its existing fields. Use this API or the private HTML page to check a mix of decisions.
 
-The rule looks for a permutation of distinct, unchanged task names under the same increasing numbers or `HH:mm` labels. It needs a single decision for each moved row. Ambiguous rows, repeated names, edits to amounts or links, grouped changes, cancellation, drafts over 16 KiB or more than 512 lines can leave the list empty. Time slots have a shorter 2,048-byte recognition window. Always check the final text.
+The rule looks for distinct, unchanged task names in a different order under the same increasing numbers or `HH:mm` labels. It needs one decision per moved row. Repeated names, amounts, links, ambiguous or grouped edits and cancellation can prevent detection.
+
+Each complete draft must fit in **16 KiB and 512 lines**, including empty lines. A block of time slots must fit in 2,048 UTF-8 bytes per side. When an unchanged prefix or suffix cuts through a list, recovering the complete rows also requires the comparison window and the recovered block together to fit in 2,048 bytes per side. This extra check applies to numbered lists too. An empty result can mean a limit was reached. Read the final text before copying it.
 
 从 1.5.0 起，每次对比后可读取一次 `taskMoves`。改变勾选时，将传给预览的同一组 ID 传给 `conflict(rejecting:)`。用 `originalID` 和 `proposedID` 找到任务原先所在行和新位置对应的两处改动。改动可能只包含部分任务名。`.missing` 表示两处都没保留该任务，`.duplicate` 表示两处都出现了它，`nil` 只说明这一项没有冲突。检查不会修改勾选。命令行默认的 JSON 报告保持原有字段。
 
-识别要求编号或 `HH:mm` 时间严格递增且未改动，任务名唯一、内容相同，调序所涉及的每行都能独立取舍。重名、语义不明、涉及金额或链接、改动被合并、操作被取消、单稿超过 16 KiB 或 512 行时，都可能没有提醒。时间表的识别窗口更短，最多 2,048 字节。即使没有提醒也请核对定稿。
+识别要求编号或 `HH:mm` 时间严格递增且未改动，任务名唯一、内容相同，调序所涉及的每行都能独立取舍。重名、语义不明、涉及金额或链接、改动被合并、操作被取消时，都可能没有提醒。
+
+每份完整草稿最多 **16 KiB 且不超过 512 行**，空行也计入。每段日程在两份草稿中各自最多占 2,048 个 UTF-8 字节。若去掉相同的开头或结尾后只剩部分清单，补齐任务行时，原对比区间连同补回的内容在每侧都要能放进 2,048 字节。编号清单也受这个补齐限制。没有提醒可能只是超出识别范围，复制前请通读定稿。
 
 ### Format and locate JSON errors · 格式化并定位 JSON 错误
 
