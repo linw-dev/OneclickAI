@@ -222,9 +222,16 @@ struct DraftReviewSheet: View {
     private func choices(_ state: DraftReviewSession) -> some View {
         let review = state.review
         return VStack(alignment: .leading, spacing: 0) {
-            Text(review.grouped ? tr("改动已分组，取消勾选可保留原文") : tr("取消勾选可保留该处原文"))
-                .font(.callout).foregroundStyle(Color.reviewContext)
-                .padding(.horizontal, 14).frame(height: 36)
+            if state.taskWarnings.isEmpty {
+                Text(review.grouped ? tr("改动已分组，取消勾选可保留原文") : tr("取消勾选可保留该处原文"))
+                    .font(.callout).foregroundStyle(Color.reviewContext)
+                    .padding(.horizontal, 14).frame(height: 36)
+            } else {
+                ReviewTaskNotice(missing: state.missingTasks, repeated: state.taskWarnings.count - state.missingTasks,
+                                 canReturn: state.canReturnFromTask,
+                                 back: { navigateTask(state) { $0.returnFromTask() } },
+                                 next: { navigateTask(state) { $0.nextTaskWarning() } })
+            }
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -252,10 +259,16 @@ struct DraftReviewSheet: View {
         .reviewPanel()
     }
 
+    private func navigateTask(_ state: DraftReviewSession, _ action: (inout DraftReviewSession) -> Void) {
+        guard !showingDetails, session?.preview === state.preview else { return }
+        updateReview(action)
+    }
+
     func choice(_ edit: DraftReview.Edit, state: DraftReviewSession) -> some View {
         let focused = state.focus == edit.id
         let keptOriginal = state.excluded.contains(edit.id)
         let offset = state.focusOffsets[edit.id]
+        let warning = state.taskWarnings[edit.id]
         return HStack(alignment: .top, spacing: 6) {
             Toggle(Self.choiceLabel(edit, offset: offset), isOn: Binding(
                 get: { !keptOriginal },
@@ -263,16 +276,30 @@ struct DraftReviewSheet: View {
             ))
             .toggleStyle(.checkbox)
             .labelsHidden()
-            Button { updateReview { $0.select(edit.id) } } label: {
-                if let context = state.review.context(for: edit.id) {
-                    change(edit, context: context, offset: offset, keptOriginal: keptOriginal)
+            VStack(alignment: .leading, spacing: 4) {
+                Button { updateReview { $0.select(edit.id) } } label: {
+                    if let context = state.review.context(for: edit.id) {
+                        change(edit, context: context, offset: offset, keptOriginal: keptOriginal)
+                    }
+                }
+                .buttonStyle(.plain)
+                // The current location and the decision are independent.
+                .accessibilityValue(keptOriginal ? tr("已保留原文") : tr("已采用改动"))
+                .accessibilityAddTraits(focused ? .isSelected : [])
+                .accessibilityHint(tr("在右侧文本中定位，不改变勾选状态。"))
+                if let warning {
+                    let line = String(warning.proposedLine)
+                    let label = warning.issue == .missing
+                        ? tr("原任务缺失，查看修订稿第 \(line) 行")
+                        : tr("原任务重复，查看修订稿第 \(line) 行")
+                    Button { navigateTask(state) { $0.locateTaskDestination(edit.id) } } label: {
+                        Label(label, systemImage: "arrow.turn.down.right")
+                    }
+                    .buttonStyle(.link).font(.callout)
+                    .keyboardShortcut(focused ? KeyboardShortcut("l", modifiers: [.command, .option]) : nil)
+                    .help(tr("定位到该任务在修订稿中的位置，保留勾选。选中此行后按 ⌥⌘L。"))
                 }
             }
-            .buttonStyle(.plain)
-            // The current location and the decision are independent.
-            .accessibilityValue(keptOriginal ? tr("已保留原文") : tr("已采用改动"))
-            .accessibilityAddTraits(focused ? .isSelected : [])
-            .accessibilityHint(tr("在右侧文本中定位，不改变勾选状态。"))
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 11)
@@ -549,6 +576,43 @@ struct DraftReviewSheet: View {
                 prompts.copyFailed = !success
             })
         }
+    }
+}
+
+/// Only show confirmed omissions or repetitions in the checked preview.
+/// The editable copy has an independent buffer and no task analysis.
+struct ReviewTaskNotice: View {
+    let missing: Int
+    let repeated: Int
+    let canReturn: Bool
+    let back: () -> Void
+    let next: () -> Void
+
+    var body: some View {
+        let summary = tr("预览中缺失 \(missing) 项 · 重复 \(repeated) 项")
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange).accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                Text(summary).fixedSize()
+                Text(tr("缺失 \(missing) 项 · 重复 \(repeated) 项"))
+            }
+            .font(.callout.monospacedDigit())
+            .accessibilityLabel(summary)
+            .help(tr("清单调序后，部分勾选会让预览中的任务缺失或重复。可逐项定位，勾选由你决定。"))
+            Spacer(minLength: 0)
+            Button(action: back) { Label(tr("返回上次定位"), systemImage: "chevron.backward") }
+                .labelStyle(.iconOnly)
+                .keyboardShortcut("b", modifiers: [.option, .command])
+                .help(tr("返回上次定位 (⌥⌘B)"))
+                .disabled(!canReturn)
+            Button(tr("下一项"), action: next)
+                .keyboardShortcut("j", modifiers: [.option, .command])
+                .accessibilityLabel(tr("定位下一项缺失或重复的任务"))
+                .help(tr("定位下一项缺失或重复的任务 (⌥⌘J)"))
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12).frame(height: 36)
     }
 }
 

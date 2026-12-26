@@ -13,10 +13,10 @@ private final class ReviewHost {
     let review: DraftReview
     let candidate: String
 
-    init(isCurrent: @escaping () -> Bool = { true },
+    init(input: String = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
+         candidate: String = "Share the draft at 16:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
+         isCurrent: @escaping () -> Bool = { true },
          copyText: @escaping (String) -> Bool = { _ in Issue.record("Unexpected copy"); return false }) async throws {
-        let input = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}."
-        let candidate = "Share the draft at 16:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}."
         self.candidate = candidate
         let comparison = try await DraftReview.compare(input, candidate)
         review = try #require(comparison)
@@ -271,4 +271,44 @@ private final class ReviewHost {
     #expect(editor.string.utf8.elementsEqual(host.candidate.utf8))
     undo.redo()
     #expect(editor.string.utf8.elementsEqual(draft.utf8))
+}
+
+@MainActor
+@Test func taskJumpsUseWindowShortcutsOnlyWhileThePreviewNeedsThem() async throws {
+    let host = try await ReviewHost(input: "1. Read\n2. Walk", candidate: "1. Walk\n2. Read")
+    defer { host.close() }
+    let flags: NSEvent.ModifierFlags = [.command, .option]
+    _ = try await host.reading(host.candidate)
+    #expect(try !host.send(38, "j", flags))
+    try #require(try host.send(40, "k", .command))
+    let mixed = host.review.preview(rejecting: [0])
+    let reader = try await host.reading(mixed.text)
+    func waitForFocus(_ id: Int) async throws {
+        try await waitForAppState {
+            host.host.layoutSubtreeIfNeeded()
+            let index = mixed.ranges[id].location
+            return reader.layoutManager?.temporaryAttribute(.underlineStyle, atCharacterIndex: index,
+                                                             effectiveRange: nil) != nil
+        }
+    }
+    try await waitForFocus(0)
+    try #require(try host.send(38, "j", flags))
+    try await waitForFocus(1)
+    try #require(try host.send(37, "l", flags))
+    try await waitForFocus(0)
+    try #require(try host.send(11, "b", flags))
+    try await waitForFocus(1)
+    try #require(try host.send(11, "b", flags))
+    try await waitForFocus(0)
+    #expect(reader.string == mixed.text)
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState { host.editors().contains { $0.isEditable } }
+    #expect(try !host.send(38, "j", flags))
+    #expect(try !host.send(37, "l", flags))
+    #expect(try !host.send(11, "b", flags))
+    try #require(try host.send(53, "\u{1b}", []))
+    _ = try await host.reading(mixed.text)
+    try #require(try host.send(6, "z", .command))
+    _ = try await host.reading(host.candidate)
+    #expect(try !host.send(38, "j", flags))
 }

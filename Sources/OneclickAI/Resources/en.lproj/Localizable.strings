@@ -978,3 +978,14 @@
 "继续编辑保留的成稿 (⇧⌘E)" = "Resume editing the final text (⇧⌘E)";
 "复制预览" = "Copy preview";
 "只复制当前勾选的预览 (⇧⌘C)" = "Copy only the current review preview (⇧⌘C)";
+"预览中缺失 %lld 项 · 重复 %lld 项" = "Preview · %lld missing · %lld repeated";
+"缺失 %lld 项 · 重复 %lld 项" = "%lld missing · %lld repeated";
+"清单调序后，部分勾选会让预览中的任务缺失或重复。可逐项定位，勾选由你决定。" = "Mixing choices in a reordered list can leave tasks out or show them twice in the preview. Jump between tasks without changing your choices.";
+"返回上次定位" = "Back to previous edit";
+"返回上次定位 (⌥⌘B)" = "Back to previous edit (⌥⌘B)";
+"下一项" = "Next";
+"定位下一项缺失或重复的任务" = "Show next missing or repeated task";
+"定位下一项缺失或重复的任务 (⌥⌘J)" = "Show next missing or repeated task (⌥⌘J)";
+"原任务缺失，查看修订稿第 %@ 行" = "Original task missing · Show edit on line %@";
+"原任务重复，查看修订稿第 %@ 行" = "Original task repeated · Show edit on line %@";
+"定位到该任务在修订稿中的位置，保留勾选。选中此行后按 ⌥⌘L。" = "Jump to this task’s proposed position without changing choices. Press ⌥⌘L when this row is selected.";

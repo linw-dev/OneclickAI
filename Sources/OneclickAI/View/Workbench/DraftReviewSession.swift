@@ -8,6 +8,17 @@ struct DraftReviewSession {
     let review: DraftReview
     let marked: [Int]
     let focusOffsets: [Int]
+    private let taskMoves: [DraftReview.TaskMove]
+    private(set) var taskWarnings = [Int: TaskWarning]()
+    private(set) var missingTasks = 0
+    private var taskTrail = [Int]()
+
+    struct TaskWarning {
+        let issue: DraftReview.TaskMove.Conflict
+        let proposedID: Int
+        let proposedLine: Int
+    }
+
     private(set) var preview: DraftReview.Preview
     private(set) var excluded = Set<Int>()
     private(set) var focus: Int?
@@ -24,6 +35,7 @@ struct DraftReviewSession {
 
     init(_ review: DraftReview) {
         self.review = review
+        taskMoves = review.taskMoves
         marked = review.edits.compactMap { $0.details.isEmpty ? nil : $0.id }
         focusOffsets = review.edits.map(Self.focusOffset)
         preview = review.preview(rejecting: [])
@@ -96,6 +108,36 @@ struct DraftReviewSession {
 
     mutating func select(_ id: Int) {
         guard review.edits.indices.contains(id) else { return }
+        taskTrail.removeAll()
+        jump(to: id)
+    }
+
+    // A task can move between distant rows. Visiting either end only
+    // changes the reading location, never the preview or the undo stack.
+    var canReturnFromTask: Bool { !taskTrail.isEmpty }
+
+    mutating func nextTaskWarning() {
+        guard let first = taskMoves.first(where: { taskWarnings[$0.originalID] != nil }) else { return }
+        let current = focus ?? -1
+        let next = taskMoves.first { $0.originalID > current && taskWarnings[$0.originalID] != nil }
+        jump(to: (next ?? first).originalID, from: focus)
+    }
+
+    mutating func locateTaskDestination(_ originalID: Int) {
+        guard let warning = taskWarnings[originalID] else { return }
+        jump(to: warning.proposedID, from: originalID)
+    }
+
+    mutating func returnFromTask() {
+        guard let previous = taskTrail.popLast() else { return }
+        jump(to: previous)
+    }
+
+    private mutating func jump(to id: Int, from previous: Int? = nil) {
+        if let previous, previous != id {
+            taskTrail.append(previous)
+            if taskTrail.count > DraftReview.groupLimit { taskTrail.removeFirst() }
+        }
         focus = id
         // Clicking the current row should also reveal it after manual scrolling.
         reveal += 1
@@ -147,6 +189,18 @@ struct DraftReviewSession {
     private mutating func apply(_ choices: Set<Int>) {
         excluded = choices
         preview = review.preview(rejecting: choices)
+        taskTrail.removeAll()
+        taskWarnings.removeAll(keepingCapacity: true)
+        missingTasks = 0
+        if !choices.isEmpty, choices.count < review.edits.count {
+            for move in taskMoves {
+                guard let issue = move.conflict(rejecting: choices) else { continue }
+                if issue == .missing { missingTasks += 1 }
+                taskWarnings[move.originalID] = TaskWarning(
+                    issue: issue, proposedID: move.proposedID, proposedLine: review.edits[move.proposedID].line
+                )
+            }
+        }
         reveal += 1
     }
 }
