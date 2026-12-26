@@ -526,6 +526,17 @@ def main():
     check(binary, ["clean-spacing"], valid, expected=valid)
     check(binary, ["--check", "clean-spacing"], valid)
     check(binary, ["--check", "clean-spacing"], boundary + b"\tX", code=1)
+    # A UTF-8 scalar can straddle a pipe block. Preserve embedded BOM, NUL,
+    # real replacement characters and the original spelling of combining marks.
+    for split in (1, 2, 3, 4):
+        prefix = b"\xef\xbb\xbf".ljust(64 * 1_024 - split, b"x")
+        text = prefix + "🛶\ufeff\x00e\u0301\ufffd".encode() + boundary
+        check(binary, ["unique-lines"], text, expected=text)
+    # Drain malformed input until EOF or the first excess byte. A size error
+    # has priority even when the malformed sequence was in an earlier block.
+    check(binary, ["--check", "review"], b"\xff" + b"z" * (2 * 1_024 * 1_024),
+          code=65, message=b"Input exceeds 2 MiB")
+    check(binary, ["unique-lines"], b"\x80" * (2 * 64 * 1_024), code=65, message=b"Expected UTF-8")
     marker = b"private sample\x00"
     truncated = boundary[len(marker):] + b"\xf0\x90"
     for invalid in (b"\xff", b"\xc0\xaf", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", truncated):
