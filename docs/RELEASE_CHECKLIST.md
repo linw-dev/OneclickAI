@@ -27,7 +27,9 @@ python3 Scripts/benchmark_workbench.py --cli "$old/Build/bin/oneclick" Build/bin
 python3 Scripts/benchmark_workbench.py --summary Build/pipes.csv
 python3 Scripts/benchmark_workbench.py --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/files.csv
 python3 Scripts/benchmark_workbench.py --summary Build/files.csv
-make benchmark-draft > Build/draft.csv
+python3 Scripts/benchmark_workbench.py --stream --rounds 5 > Build/stream.csv
+python3 Scripts/benchmark_workbench.py --summary Build/stream.csv
+python3 Scripts/benchmark_draft.py --baseline v1.4.0 > Build/draft.csv
 python3 Scripts/benchmark_draft.py --summary Build/draft.csv
 make benchmark-preview > Build/preview.csv
 python3 Scripts/benchmark_draft.py --summary Build/preview.csv
@@ -48,6 +50,7 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 - [ ] Run `Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt`. Expect six edits and four flags. Add `--keep-flagged` immediately after `review` to restore 15:00 and 20°C twice. Both files should be unchanged.
 - [ ] Follow the [private HTML walkthrough](CLI.md#offline-review--离线审阅) in a new directory. Verify both languages, undo and redo, the original and revision tabs, the confirmation before downloading from a reference view and the UTF-8 bytes of `oneclick-final.txt`. Check that the page itself makes no requests, reloading resets choices and a second export to the same path fails with code 74. Keep all private files out of the release.
 - [ ] In the same HTML file, toggle a checkbox near the end and press Home. Undo, then press Space. Verify the highlighted row, focused checkbox and edited text still agree. Repeat with Redo and the flagged filter. In a separate example with `a\u2060b` versus `ab` as JSON strings, keep the original. Verify the `U+2060` label and the downloaded bytes `61 E2 81 A0 62`.
+- [ ] With forced colors active, use the keyboard to move through a selected filter and then the decisions. Check that keyboard focus is distinct from the active filter. The legend and preview should both use a single underline for changes from the revision and a double one for the original. Try empty and invisible changes too.
 - [ ] Change "Send" to "Share" and "20°C" to "68°F" in the same note. Keep just the flagged edit. Check for "Share" and "20°C", then undo, redo and reject all. Repeat with "20°F" as the proposal. The number and unit must stay together. Check that the copy confirmation clears on a new decision.
 - [ ] Use the [three-task example](CLI.md#check-moved-tasks--核对调序任务). Uncheck 09:00. Lights should appear twice and Seating should be missing. Try ⌥⌘J, ⌥⌘L and ⌥⌘B. Verify that navigation preserves all choices. Restore the first checkbox. The warnings should clear and all three time labels should stay in place.
 - [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.

@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 
-BASELINE = "df6ebe516b6ea51e0d45f6fe62714ac5940be677"
 TEST = "Tests/OneclickAITests/NativeDraftBenchmarkTests.swift"
 HEADER = ["batch", "commit", "fixture", "source_utf16", "target_utf16", "sample", "elapsed_ns"]
 ORDER = (0, 1, 1, 0)
@@ -17,6 +16,10 @@ CASES = [("switch_short", 14), ("same_short", 14), ("switch_equal", 66_012)]
 PREVIEW_RELEASES = {
     "v1.3.1": "bb1af36742e40e1503c99f00751b6c7d117e2881",
     "v1.4.0": "7253cd02f57fd3748dff475aa71ce2b8f2d22b3d",
+}
+IMPORT_RELEASES = {
+    "v1.3.0": "df6ebe516b6ea51e0d45f6fe62714ac5940be677",
+    **PREVIEW_RELEASES,
 }
 PREVIEW_TEST = "Tests/OneclickAITests/NativePreviewBenchmarkTests.swift"
 LEGACY_HEADER = ["batch", "commit", "fixture", "input_bytes", "sample", "elapsed_ns", "reused"]
@@ -29,9 +32,12 @@ PREVIEW_CASES = [(name, str(n)) for n in (65_536, 262_144)
 def validate(rows):
     expected = [(batch, name, str(target), str(i)) for batch in range(1, 5)
                 for name, target in CASES for i in range(1, 10)]
-    if len(rows) != len(expected):
+    if len(rows) != len(expected) or len(rows[0]) != len(HEADER):
         raise SystemExit("Expected 108 samples in four batches")
-    commits = {0: BASELINE}
+    version = next((v for v, commit in IMPORT_RELEASES.items() if rows[0][1] == commit), None)
+    if version is None:
+        raise SystemExit("Unexpected draft import baseline")
+    commits = {0: IMPORT_RELEASES[version]}
     times = {}
     for line, (row, (batch, name, target, sample)) in enumerate(zip(rows, expected), 2):
         side = ORDER[batch - 1]
@@ -40,9 +46,9 @@ def validate(rows):
                 or not re.fullmatch("[1-9][0-9]{0,19}", row[6]) or int(row[6]) >= 2**64):
             raise SystemExit(f"Unexpected sample on CSV line {line}")
         times.setdefault((name, side), []).append(int(row[6]))
-    if commits[1] == BASELINE:
+    if commits[1] == commits[0]:
         raise SystemExit("Expected a second revision")
-    return times
+    return version, times
 
 
 def validate_preview(rows, header=PREVIEW_HEADER):
@@ -87,7 +93,7 @@ def measure(preview, version):
     # Use trusted, committed packages. Never extract a downloaded archive.
     baseline, test, selector, marker, header, check = (
         (PREVIEW_RELEASES[version], PREVIEW_TEST, "benchmarkJSONPreviewUpdate", "JSONPreview", PREVIEW_HEADER, validate_preview)
-        if preview else (BASELINE, TEST, "benchmarkNativeDraftImport", "NativeDraft", HEADER, validate)
+        if preview else (IMPORT_RELEASES[version], TEST, "benchmarkNativeDraftImport", "NativeDraft", HEADER, validate)
     )
     revisions = [tree(baseline), tree("HEAD")]
     if baseline == revisions[1][0] or test not in revisions[1][1]:
@@ -150,8 +156,8 @@ def summarize(path):
             return
         if header != HEADER:
             raise SystemExit("Expected the CSV from benchmark_draft.py")
-        times = validate(list(reader))
-    print("fixture,source_utf16,target_utf16,n_per_revision,v1.3.0_p50_ms,current_p50_ms,median_ratio")
+        version, times = validate(list(reader))
+    print(f"fixture,source_utf16,target_utf16,n_per_revision,{version}_p50_ms,current_p50_ms,median_ratio")
     for name, target in CASES:
         old, new = (median(times[name, i]) for i in (0, 1))
         print(f"{name},66012,{target},18,{old / 1e6:.6f},{new / 1e6:.6f},{old / new:.2f}")
@@ -162,14 +168,17 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize either saved comparison without building")
     mode.add_argument("--preview", action="store_true", help="compare local JSON preview updates with v1.4.0")
-    parser.add_argument("--baseline", choices=PREVIEW_RELEASES, help="choose the pinned release for --preview")
+    parser.add_argument("--baseline", choices=IMPORT_RELEASES,
+                        help="pinned release (default v1.3.0 for imports, v1.4.0 for --preview)")
     options = parser.parse_args()
-    if options.baseline and not options.preview:
-        parser.error("--baseline requires --preview")
+    if options.summary and options.baseline:
+        parser.error("--summary reads the baseline from the CSV")
+    if options.preview and options.baseline and options.baseline not in PREVIEW_RELEASES:
+        parser.error("JSON preview comparisons require v1.3.1 or later")
     try:
         if options.summary:
             summarize(options.summary)
         else:
-            measure(options.preview, options.baseline or "v1.4.0")
+            measure(options.preview, options.baseline or ("v1.4.0" if options.preview else "v1.3.0"))
     except (OSError, UnicodeError, csv.Error, subprocess.CalledProcessError) as error:
         parser.error(str(error))
