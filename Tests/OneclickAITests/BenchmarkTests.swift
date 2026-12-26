@@ -220,7 +220,9 @@ func benchmarkChoosingOneEdit() async throws {
         let review = try await DraftReview.compare(original, revision)
         var session = DraftReviewSession(try #require(review))
         precondition(session.review.edits.count == 64)
-        let scroll = NativeTextPane.makeScrollView()
+        // The review pane defers a reveal by storing the latest range.
+        // A generic, unmounted pane would accumulate attachment listeners.
+        let scroll = NativeTextPane.makeScrollView(ReviewTextPane.ReviewScroll(frame: .zero))
         scroll.frame = NSRect(x: 0, y: 0, width: 440, height: 280)
         let view = try #require(scroll.documentView as? NSTextView)
         let coordinator = ReviewTextPane.Coordinator()

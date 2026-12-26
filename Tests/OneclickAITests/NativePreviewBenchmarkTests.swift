@@ -46,11 +46,18 @@ private func measureJSONOutput(bytes: Int, site: PreviewSite) async throws {
     case .middle, .selectedMiddle: n / 2
     case .tail, .selected: n - 1
     }
-    let prefix = opening + String(repeating: unit, count: head)
-    let suffix = String(repeating: unit, count: n - head) + String(repeating: "i", count: padding) + closing
-    let inputs = ["A", "B"].map { prefix + $0 + suffix }
-    let expected = try inputs.map { try TextTool.formatJSON.apply(to: $0) }
+    let prefix = String(repeating: unit, count: head)
+    let suffix = String(repeating: unit, count: n - head) + String(repeating: "i", count: padding)
+    let drafts = ["A", "B"].map { prefix + $0 + suffix }
+    let inputs = drafts.map { opening + $0 + closing }
+    // Both revisions format the same unescaped value. Build the expected
+    // bytes independently so a formatter bug cannot shorten its own test.
+    let expected = drafts.map { "{\n  \"draft\": \"" + $0 + "\",\n  \"index\": 1\n}" }
     try #require(inputs.allSatisfy { $0.utf8.count == bytes })
+    for (input, output) in zip(inputs, expected) {
+        let formatted = try TextTool.formatJSON.apply(to: input)
+        try #require(formatted.utf8.elementsEqual(output.utf8))
+    }
 
     let model = WorkbenchModel()
     model.select(TextTool.formatJSON)
