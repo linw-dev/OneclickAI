@@ -389,6 +389,7 @@ def check_review_pages(binary, sample_files):
             (["\ufeff旧稿 e\u0301 🪴\x00\r\n", "\ufeff新稿 é 🪴\x00\n"], []),
             (["private sample </script></template>", "<b>Send at 3:30 PM</b>\u2028"], []),
             (["09:00 Paint\n10:00 Meet", "09:00 Meet\n10:00 Paint"], [[0, 1], [1, 0]]),
+            (["会前\n１）灯光\n２）座位", "会前\n１）座位\n２）灯光"], [[0, 1], [1, 0]]),
             ([maximum, maximum], []),
         ]
         unused.write(b"private sample")
@@ -534,6 +535,18 @@ def main():
     check(binary, ["--check", "format-json"], b"\xef\xbb\xbf\xef\xbb\xbfnull", code=65, message=b"Invalid JSON")
     check(binary, ["clean-spacing", "unique-lines"], b"red    tea\r\nred tea\r\n", expected=b"red tea\n")
     check(binary, ["join-lines"], "甲\n乙\n\nNext\nline".encode(), expected="甲乙\n\nNext line".encode())
+    for mark in ("．", "）"):
+        old = ["１" + mark + "灯光", "２" + mark + "座位"]
+        new = ["１" + mark + "座位", "２" + mark + "灯光"]
+        cleaned = []
+        for items in (old, new):
+            raw = "\r\n".join(["  会前 "] + items + items).encode()
+            expected = "\n".join(["会前"] + items).encode()
+            text = check(binary, ["clean-spacing", "unique-lines", "join-lines"], raw, expected=expected)
+            cleaned.append(text.decode())
+        report = json.loads(check(binary, ["review"], json.dumps(cleaned).encode(), expected=None))
+        if [edit["line"] for edit in report["edits"]] != [2, 3]:
+            raise SystemExit("Check the full-width task rows after cleanup")
     check(binary, ["format-json"], b'{"a":1e9000,"a":-0}', expected=b'{\n  "a": 1e9000,\n  "a": -0\n}')
     check(binary, ["format-json"], b"", code=65, message=b"Invalid JSON")
     late_error = b'["private sample",' + b"0," * 65_536 + b"]"

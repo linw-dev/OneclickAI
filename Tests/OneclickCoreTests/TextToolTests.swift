@@ -70,6 +70,40 @@ import Testing
     }
 }
 
+@Test func fullWidthListStartsNeedConsecutiveTitledRows() throws {
+    for gap in ["\n", "\r\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"] {
+        for items in [
+            ["１）灯光", "２）收音", "３）座位"],
+            ["０９．入场", "1０．演示", "１１．退场"],
+            ["٣． First", "４． Second", "五． Last"]
+        ] {
+            let rows = items.map { "\u{3000}" + $0 + "\t " }
+            let raw = (["清单"] + rows).joined(separator: gap)
+            let expected = (["清单"] + items).joined(separator: "\n")
+            #expect(try TextTool.joinLines.apply(to: raw).utf8.elementsEqual(expected.utf8))
+        }
+    }
+    let spaces = String(repeating: " \u{3000}", count: 16_385)
+    let a = "安排\r\n１）灯光" + spaces + "\r\n" + spaces + "２）座位"
+    #expect(try TextTool.joinLines.apply(to: a) == "安排\n１）灯光\n２）座位")
+    let paragraphs = "旧页（图\n\n１）灯光\n２）座位\n\n１．开场\n２．散场"
+    #expect(try TextTool.joinLines.apply(to: paragraphs) == paragraphs)
+}
+
+@Test func wrappedReferencesAndDecimalsRemainProse() throws {
+    for body in [
+        "１．灯光", "１）说明\n３）座位", "２）收音\n１）说明", "１．库\n２）服务",
+        "１．甲\n２．乙\n３．", "１．１４\n２．１５", "１．pdf\n２．txt", "１．ｍｄ\n２．ｍｄ",
+        "１）\u{301}开场\n２）收尾", "１． \u{fe0f}First\n２． Last", "１️⃣）开场\n２）收尾",
+        "１）注释\n２）\u{200d}参考", "图（附表\n１）尺寸和（附图\n２）颜色",
+        "第一张编号为\n１．甲，第二张编号为\n２．乙。"
+    ] {
+        let text = "请看\n" + body
+        let expected = text.replacingOccurrences(of: "\n", with: "")
+        #expect(try TextTool.joinLines.apply(to: text).utf8.elementsEqual(expected.utf8))
+    }
+}
+
 @Test func numericListPrefixesPreserveKeycapsCombiningMarksAndMixedDigits() throws {
     for count in [0, 1, 7, 8, 15, 16, 16_383, 16_384, 16_385] {
         let digits = String(repeating: "8", count: count)

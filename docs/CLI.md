@@ -66,6 +66,12 @@ The four text tools read up to **64 MiB** of UTF-8 from standard input into memo
 
 四个工具从标准输入读取最多 64 MiB 的 UTF-8 文本，按从左到右的顺序处理，不额外追加末尾换行。请写到另一个文件，避免 Shell 在读取前清空原文件。工作台与命令行要求单独使用 `format-json`，避免后续工具改动字符串值。允许一个开头的 UTF-8 BOM，格式化输出会移除它。嵌套最多 512 层，新增缩进等空白上限 64 MiB。
 
+**Unreleased · 本地候选版**
+
+For a list such as `１）灯光` followed by `２）座位`, `join-lines` can now preserve the break so you can check the order later. Look for adjacent, consecutively numbered items with the same full-width `）` or `．` and simple titles. A skipped number, a wrapped title or a repeated phrase before the numbers can still lead to joined lines. For schedules or documents where every row matters, leave `join-lines` out.
+
+`join-lines` 会尝试保留「１）灯光」「２）座位」这类清单的换行，方便后续核对调序。相邻条目应使用同一种全角「）」或「．」，序号连续，标题以文字开头。跳号、标题跨行或两个编号前的词组重复时，仍可能合并。处理日程或必须逐行保留的文稿时，请跳过这一步。
+
 ## Review from a pipe · 在命令行对比两稿
 
 The `review` command requires **oneclick 1.4.0** or later. 命令行审阅需要 1.4.0 或更高版本。

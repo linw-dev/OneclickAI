@@ -247,16 +247,19 @@ enum TextLines {
     static func join(_ input: String) throws -> String {
         var paragraphBreak = false
         var continuingCJK = false
-        return try lines(in: input, trim: true) { line, _, _, result in
+        var wide = WideList()
+        return try lines(in: input, trim: true) { line, range, bytes, result in
+            defer { wide.previousEnd = range.upperBound }
             guard let first = line.unicodeScalars.first else {
                 paragraphBreak = true
                 return nil
             }
+            let list = isListItem(line, first: first, wide: &wide, range: range, bytes: bytes)
             if !result.isEmpty {
                 if paragraphBreak {
                     result.append("\n\n")
                     continuingCJK = false
-                } else if isListItem(line, first: first) {
+                } else if list {
                     result.append("\n")
                     continuingCJK = false
                 } else if needsSeparator(after: result, before: line, first: first, continuingCJK: &continuingCJK) {
@@ -420,7 +423,133 @@ enum TextLines {
         }
     }
 
-    private static func isListItem(_ line: Substring, first: Unicode.Scalar) -> Bool {
+    // Keep full-width ． and ） only in a run of consecutive, titled
+    // rows. Cache its end so overlapping pairs never rescan a paragraph.
+    private struct WideList {
+        var previousEnd = 0
+        var through = 0
+        var keep = false
+
+        mutating func contains(
+            _ line: Substring, at range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>, mark: Unicode.Scalar
+        ) -> Bool {
+            let text = line.base
+            func scalar(_ i: Int) -> Unicode.Scalar {
+                text.unicodeScalars[text.utf8.index(text.startIndex, offsetBy: i)]
+            }
+
+            func skipSpaces(_ i: inout Int) {
+                var check = i + 16_384
+                while i < bytes.count, let width = space(bytes, at: i, trimZeroWidthSpace: true) {
+                    i += width
+                    if i >= check {
+                        if Task.isCancelled { return }
+                        check = i + 16_384
+                    }
+                }
+            }
+
+            func ordinal(_ i: inout Int) -> Int? {
+                var n = 0
+                for _ in 0..<3 {
+                    guard i < bytes.count else { return nil }
+                    let c = scalar(i)
+                    if c == mark { break }
+                    switch c {
+                    case "0"..."9", "０"..."９":
+                        // Both decimal ranges start at a multiple of 16.
+                        n = 10 * n + Int(c.value & 15)
+                    default:
+                        guard let d = Character(c).wholeNumberValue, (0...9).contains(d) else { return nil }
+                        n = 10 * n + d
+                    }
+                    i += c.utf8.count
+                }
+                guard n > 0, i < bytes.count, scalar(i) == mark else { return nil }
+                i += mark.utf8.count
+                return n
+            }
+
+            func titled(_ i: inout Int) -> Bool {
+                let start = i
+                skipSpaces(&i)
+                guard i < bytes.count else { return false }
+                let c = scalar(i)
+                guard c.properties.numericType == nil else { return false }
+                let kind = c.properties.generalCategory
+                // A decimal or a file extension is not a list title.
+                if mark == "．", i == start { return kind == .otherLetter && isCJK(c.value) }
+                switch kind {
+                case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .otherLetter: return true
+                default: return false
+                }
+            }
+
+            // If two rows wrap at the same phrase, the numbers may
+            // be references in running text rather than separate tasks.
+            func repeatedLead(before end: Int) -> Bool {
+                guard previousEnd > 0 else { return false }
+                func suffix(_ offset: Int) -> Substring.UnicodeScalarView {
+                    let stop = text.utf8.index(text.startIndex, offsetBy: offset)
+                    return text.unicodeScalars[..<stop].suffix(2)
+                }
+                let lead = suffix(previousEnd)
+                return lead.count == 2 && lead.elementsEqual(suffix(end)) &&
+                    lead.allSatisfy { $0.properties.generalCategory == .otherLetter && isCJK($0.value) }
+            }
+
+            // A wrap after "（图" can put "１）" at the start of
+            // the next line. Match both widths on the preceding row.
+            func openParenthesis(before end: Int) -> Bool {
+                guard mark == "）" else { return false }
+                var i = end, depth = 0
+                while i > 0 {
+                    i -= 1
+                    if lineBreak(bytes, at: i) != nil { break }
+                    // A valid EF lead byte has two continuation bytes.
+                    let full = bytes[i] == 0xef && bytes[i + 1] == 0xbc
+                    if bytes[i] == 40 || full && bytes[i + 2] == 0x88 {
+                        if depth == 0 { return true }
+                        depth -= 1
+                    } else if bytes[i] == 41 || full && bytes[i + 2] == 0x89 {
+                        depth += 1
+                    }
+                    if i.isMultiple(of: 16_384), Task.isCancelled { return true }
+                }
+                return false
+            }
+
+            var i = range.lowerBound
+            guard let first = ordinal(&i), titled(&i) else { return false }
+            var last = first, rowEnd = range.upperBound
+            keep = false
+            i = rowEnd
+            skipSpaces(&i)
+            while i < bytes.count, let width = lineBreak(bytes, at: i) {
+                i += width
+                skipSpaces(&i)
+                guard ordinal(&i) == last + 1 else { break }
+                through = i
+                // Reject the whole run if the next label has no title.
+                guard titled(&i), !openParenthesis(before: rowEnd) else { return false }
+                if last == first, openParenthesis(before: previousEnd) || repeatedLead(before: rowEnd) { return false }
+                last += 1
+                while i < bytes.count, lineBreak(bytes, at: i) == nil {
+                    if i.isMultiple(of: 16_384), Task.isCancelled { return false }
+                    i += 1
+                }
+                rowEnd = i
+            }
+            keep = last > first
+            return keep
+        }
+    }
+
+    private static func isListItem(
+        _ line: Substring, first: Unicode.Scalar, wide: inout WideList,
+        range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>
+    ) -> Bool {
+        if range.lowerBound < wide.through { return wide.keep }
         // A plain U+0020 must start a whole grapheme. A mark or selector
         // attached to the marker or to its space changes list recognition.
         func standaloneSpace(at i: String.Index) -> Bool {
@@ -432,6 +561,8 @@ enum TextLines {
             switch line.unicodeScalars[i] {
             case ".", ")": return standaloneSpace(at: line.utf8.index(after: i))
             case "、": return line[i] == "、"
+            case "．", "）":
+                return wide.contains(line, at: range, bytes: bytes, mark: line.unicodeScalars[i])
             case let other where other.isASCII: return false
             default: return nil
             }
