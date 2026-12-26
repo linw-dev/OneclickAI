@@ -149,7 +149,15 @@ struct ExerciseReview {
                 return ("start " + echo, "start  echo " + echo)
             }
             return ("A\t" + word + " B", "A " + word + "\u{A0}B")
-        case 8: return ("　" + word + line + "旧稿", "新稿" + line + word)
+        case 8:
+            if step % 40 == 18 {
+                let paragraph = "Please confirm delivery by Friday. 如需改期，请联系门店。" + line
+                let body = " parcel. " + String(repeating: paragraph, count: 1_500) + " Report: "
+                let units = (step / 40).isMultiple(of: 2)
+                return ("May shipment" + body + (units ? "25 kg." : "red coat."),
+                        "June delivery" + body + (units ? "25lb." : "blue bag."))
+            }
+            return ("　" + word + line + "旧稿", "新稿" + line + word)
         default: return ("Last line" + line + word, "First line" + line + word + line + "End")
         }
     }
@@ -236,6 +244,33 @@ struct ExerciseReview {
             guard review.edits.map(\.line) == [1, 2], review.edits.allSatisfy({ $0.details.isEmpty }),
                   review.edits.map(\.original) == ["Check delivery status", "Ship today"],
                   review.edits.map(\.proposed) == ["Ship today", "Check delivery status"]
+            else { throw Failure.details(step) }
+        }
+        if step % 160 == 117 || step % 40 == 27 {
+            // Here each edit contains exactly one whole task. Check the warning
+            // against occurrences in the actual result for every combination.
+            let moves = review.taskMoves
+            guard moves.map(\.originalID) == Array(review.edits.indices),
+                  moves.map(\.proposedID) == (moves.count == 2 ? [1, 0] : [1, 2, 0])
+            else { throw Failure.details(step) }
+            for mask in 0..<(1 << moves.count) {
+                let rejected = Set(ids.filter { mask & (1 << $0) != 0 })
+                let text = review.preview(rejecting: rejected).text
+                for move in moves {
+                    let task = review.edits[move.originalID].original
+                    let count = text.components(separatedBy: String(task)).count - 1
+                    let issue = move.conflict(rejecting: rejected)
+                    guard (count == 1 && issue == nil) || (count == 0 && issue == .missing)
+                            || (count == 2 && issue == .duplicate) else { throw Failure.details(step) }
+                }
+            }
+        }
+        if step % 40 == 18 {
+            let units = (step / 40).isMultiple(of: 2)
+            guard review.edits.map(\.details) == [[], units ? .number : []],
+                  review.edits.map(\.line) == [1, 1_501],
+                  review.preview(rejecting: [0]).text.utf8.elementsEqual(
+                    ("May shipment" + after.dropFirst("June delivery".count)).utf8)
             else { throw Failure.details(step) }
         }
         if step % 20 == 16 {

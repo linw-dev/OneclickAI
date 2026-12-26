@@ -24,7 +24,16 @@ struct ExerciseText {
             let mode = step % 3
             let label = mode == 0 ? "Draft \(step) \(word)" : "Draft \(step)-\(word)"
             let input: String
-            if mode == 0 {
+            var expected = label + "\n"
+            if step % 80 == 44 {
+                // Preserve new lines between and after long, identical blocks.
+                let rows = (0..<96).map { "\($0) \(word) draft" }
+                let gap = ["\n", "\r\n", "\u{2028}", "\u{85}"][(step / 80) % 4]
+                let block = rows.joined(separator: gap) + gap
+                let copies = String(repeating: block, count: 16)
+                input = copies + label + gap + copies + "End"
+                expected = (rows + [label, "End"]).joined(separator: "\n")
+            } else if mode == 0 {
                 input = String(repeating: "\tDraft  \(step)   \(word)  " + newline, count: count)
             } else {
                 let clean = String(repeating: label + "\n", count: count)
@@ -33,7 +42,7 @@ struct ExerciseText {
             let json = #"{"value":"\#(word)","n":\#(step),"n":-0.12000000000000000000001,"empty":[]}"#
             let start = DispatchTime.now().uptimeNanoseconds
             let result = try TextPipeline([.cleanSpacing, .uniqueLines]).apply(to: input)
-            guard result.utf8.elementsEqual((label + "\n").utf8) else { throw ReplayError.mismatch(step) }
+            guard result.utf8.elementsEqual(expected.utf8) else { throw ReplayError.mismatch(step) }
             let joined = try TextTool.joinLines.apply(to: "draft" + newline + "notes" + newline + newline + label)
             guard joined.utf8.elementsEqual(("draft notes\n\n" + label).utf8) else { throw ReplayError.mismatch(step) }
             let formatted = try TextTool.formatJSON.apply(to: json)
