@@ -56,8 +56,9 @@ extension ReviewDetails {
                 edits[i] = (current.0.lowerBound..<x.startIndex, current.1.lowerBound..<y.startIndex, [])
                 continue
             }
+            let prior = i > 0 && !edits[i - 1].2.isEmpty ? edits[i - 1] : nil
             guard current.2.isEmpty || numeric,
-                  let (x, y) = labeledChange(a[current.0], b[current.1], numeric: numeric)
+                  let (x, y, wholeSize) = labeledChange(a[current.0], b[current.1], numeric: numeric, after: prior)
             else { continue }
 
             // In 25°C → 25 °F the inserted space is a separate edit before
@@ -92,7 +93,9 @@ extension ReviewDetails {
             guard j + 1 == edits.count ||
                     (x.upperBound <= edits[j + 1].0.lowerBound && y.upperBound <= edits[j + 1].1.lowerBound)
             else { continue }
-            if numeric && i == j && x.lowerBound <= first.0.lowerBound && y.lowerBound <= first.1.lowerBound
+            // A single changed dimension still belongs to the whole size,
+            // even when there are too many tokens for sizeBoundaries.
+            if numeric && !wholeSize && i == j && x.lowerBound <= first.0.lowerBound && y.lowerBound <= first.1.lowerBound
                 && x.upperBound >= first.0.upperBound && y.upperBound >= first.1.upperBound {
                 continue
             }
@@ -185,7 +188,14 @@ extension ReviewDetails {
         for i in text[lower...].indices {
             if i > edit.startIndex { break }
             guard text[i].isNumber else { continue }
-            if let last = text[..<i].last, isWord(last) || "./-".contains(last) { continue }
+            let head = text[..<i]
+            if let last = head.last {
+                if isWord(last) || "./-".contains(last) { continue }
+                // In “08:30 × 4 x 6 cm”, 30 is part of the time.
+                if ":：".contains(last), withoutLast(head).last?.isNumber == true,
+                   text[i...].dropFirst().first?.isNumber == true,
+                   text[i...].dropFirst(2).first?.isNumber != true { continue }
+            }
             if let size = dimension(text[i...]), size.upperBound > edit.startIndex {
                 if size.upperBound < edit.endIndex, !inChange(edit[size.upperBound...]).isEmpty { return nil }
                 return size
@@ -247,7 +257,9 @@ extension ReviewDetails {
         return at..<end
     }
 
-    private static func labeledChange(_ a: Substring, _ b: Substring, numeric: Bool) -> ReviewFields.Pair? {
+    private static func labeledChange(
+        _ a: Substring, _ b: Substring, numeric: Bool, after previousValue: Change?
+    ) -> (Range<String.Index>, Range<String.Index>, wholeSize: Bool)? {
         guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first else { return nil }
         // A shared word can leave just the space before a value in
         // one edit and the last part of the new word in the other.
@@ -265,10 +277,17 @@ extension ReviewDetails {
                   a.base.utf8[a.endIndex...].prefix(18).contains(where: { $0 == 47 || $0 == 0xef || $0 == 112 }) else { return nil }
         }
         guard let left = Window(a), let right = Window(b) else { return nil }
+        // Check the whole size before the unit, including “ cm” → “mm”.
+        // A neighboring year or clock can already own the first digits.
+        // In that case the unit can still have its own independent cue.
+        if size, let x = changedSize(left.local), let y = changedSize(right.local),
+           !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8),
+           let old = left.restore(x), let new = right.restore(y),
+           previousValue.map({ old.lowerBound >= $0.0.upperBound && new.lowerBound >= $0.1.upperBound }) ?? true {
+            return (old, new, true)
+        }
         func pair() -> ReviewFields.Pair? {
             if !numeric && first.isWhitespace { return labels(left.local, right.local) }
-            if size, let x = changedSize(left.local), let y = changedSize(right.local),
-               !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
             if let x = writtenClock(left.local), let y = writtenClock(right.local),
                !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8) { return (x, y) }
             if let x = room(left.local), let y = room(right.local),
@@ -278,7 +297,7 @@ extension ReviewDetails {
         guard let (x, y) = pair(),
               let old = left.restore(x), let new = right.restore(y)
         else { return nil }
-        return (old, new)
+        return (old, new, false)
     }
 
     // Match complete fields only inside a short pair.

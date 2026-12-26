@@ -158,7 +158,7 @@ private func reviewParts(
 
 @Test func aSingleWidthChangeHasTheSameRangeAcrossSparseDrafts() async throws {
     let a = "42 cm × 35 cm × 19 cm", b = "42 cm × 31 cm × 19 cm"
-    for length in [2, 60] {
+    for length in [2, 60, 500] {
         let pad = String(repeating: "Spacious " + String(repeating: "l", count: 63) + " \n", count: length)
         let prefix = "📄 Cafe\u{301}\r\n"
         let before = prefix + "From 46 " + pad + a, after = prefix + "From 18 " + pad + b
@@ -170,6 +170,47 @@ private func reviewParts(
         #expect(preview.text.utf8.elementsEqual((prefix + "From 18 " + pad + a).utf8))
         #expect(preview.ranges.last == NSRange(location: (prefix + "From 18 " + pad).utf16.count, length: a.utf16.count))
     }
+}
+
+@Test func aClockOrPriceCannotBecomeTheFirstNumberOfASize() async throws {
+    let gap = " " + String(repeating: "paper quality 📦\r\n", count: 300)
+    for (a, b, separator) in [
+        ("08:30", "14:15", " × "), ("08：30", "14：15", " × "), ("USD 6", "EUR 7", "\t")
+    ] {
+        let left = "Ship" + gap + a + separator + "4 x 6 cm"
+        let right = "Send" + gap + b + separator + "4 x 6mm"
+        let result = try await DraftReview.compare(left, right)
+        let review = try #require(result)
+        #expect(review.edits.map(\.original) == ["Ship", a[...], "4 x 6 cm"])
+        #expect(review.edits.map(\.proposed) == ["Send", b[...], "4 x 6mm"])
+        #expect(review.edits.map(\.details) == [[], .number, .number])
+        #expect(review.preview(rejecting: [1]).text == "Send" + gap + a + separator + "4 x 6mm")
+        #expect(review.preview(rejecting: [2]).text == "Send" + gap + b + separator + "4 x 6 cm")
+    }
+}
+
+@Test func aDateCannotHideAUnitChangeInTheNextColumn() async throws {
+    let gap = " " + String(repeating: "tolerance ", count: 600)
+    let left = "2026-12-07\u{202f}4 x 6 cm", right = "2026-11-08\u{202f}4 x 6mm"
+    for (a, b) in [(left, right), (right, left)] {
+        let result = try await DraftReview.compare("Ship" + gap + a, "Send" + gap + b)
+        let review = try #require(result)
+        #expect(review.edits.map(\.details) == [[], .number, .number])
+        let expected = String(b.prefix(10)) + a.dropFirst(10)
+        #expect(review.preview(rejecting: [2]).text.utf8.elementsEqual(("Send" + gap + expected).utf8))
+    }
+}
+
+@Test func keepAllSizeComponentsWithoutRestoringTheAdjacentPhrase() async throws {
+    let gap = " " + String(repeating: "tolerance ", count: 600)
+    let feet = "2\u{a0}×\u{a0}3 ft", inches = "2×3in"
+    let left = "Ship" + gap + feet + " red tag", right = "Send" + gap + inches + " blue bag"
+    let result = try await DraftReview.compare(left, right)
+    let review = try #require(result)
+    #expect(review.edits.map(\.original) == ["Ship", feet[...], "red tag"])
+    #expect(review.edits.map(\.proposed) == ["Send", inches[...], "blue bag"])
+    #expect(review.edits.map(\.details) == [[], .number, []])
+    #expect(review.preview(rejecting: [1]).text.utf8.elementsEqual(("Send" + gap + feet + " blue bag").utf8))
 }
 
 @Test func aSizeAfterAClockKeepsBothChoices() async throws {
