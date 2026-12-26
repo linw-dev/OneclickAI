@@ -415,3 +415,25 @@ func jsonNavigationKeepsTheNewBookmarkWhenCompareOpensBeforeRedraw(staleRefresh:
     }
     #expect(JSONSelection.formatted([last(before)], from: before, to: after) == [last(after)])
 }
+
+@MainActor
+@Test func scrollingARemountedPaneDoesNotLoseToItsPreviousAnchor() async throws {
+    let rows = String(repeating: "ملاحظات الاجتماع · Verify with the owner.\r\n", count: 90)
+    let text = rows + "Current selection\r\n" + rows + "End"
+    let target = (text as NSString).range(of: "Current selection")
+    let editor = NativeTextPane.Editor()
+    do {
+        let first = try DraftPane(text, editor: editor)
+        defer { first.close() }
+        editor.focus(selecting: target)
+        try await waitForAppState { first.shows(target.location) }
+    }
+
+    let mounted = try DraftPane(text, editor: editor)
+    defer { mounted.close() }
+    try #require(mounted.view.selectedRange() == target)
+    // A scroll leaves the selection intact, unlike an explicit new focus.
+    mounted.view.scroll(.zero)
+    await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    #expect(mounted.shows(0) && mounted.view.selectedRange() == target)
+}

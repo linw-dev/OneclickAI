@@ -421,3 +421,49 @@ private final class ReviewHost {
     _ = try await host.reading(host.candidate)
     #expect(try !host.send(38, "j", flags))
 }
+
+@MainActor
+@Test func firstReviewFrameShowsTheEditAfterManyShortLines() async throws {
+    let prefix = String(repeating: "\r\n", count: 300) + "Meet team "
+    let middle = String(repeating: "\r\nOrientation for new attendees.", count: 90) + "\r\nMeet team "
+    let host = try await ReviewHost(input: prefix + "blue." + middle + "red.",
+                                    candidate: prefix + "red." + middle + "blue.")
+    defer { host.close() }
+    let change = try #require(host.review.preview().ranges.first)
+    try #require(change.location == prefix.utf16.count && change.length > 0)
+    func checkVisible(_ field: NSTextView) throws {
+        // Filling the visible paragraphs can move a provisionally laid-out
+        // edit. Inspect the rendered frame without forcing more layout.
+        host.host.layoutSubtreeIfNeeded()
+        let area = host.host.bounds
+        let image = try #require(host.host.bitmapImageRepForCachingDisplay(in: area))
+        host.host.cacheDisplay(in: area, to: image)
+        let layout = try #require(field.layoutManager)
+        let container = try #require(field.textContainer)
+        let origin = field.textContainerOrigin
+        let clip = field.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        let glyphs = layout.glyphRange(forBoundingRectWithoutAdditionalLayout: clip, in: container)
+        let visible = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let role = field.accessibilityLabel() ?? "Text"
+        #expect(NSLocationInRange(change.location, visible), "\(role) shows \(visible), expected \(change)")
+    }
+
+    let preview = try await host.reading(host.candidate)
+    try checkVisible(preview)
+    #expect(preview.selectedRange() == NSRange())
+    try #require(try host.send(14, "e", [.command, .shift]))
+    try await waitForAppState {
+        host.editors().contains { $0.isEditable && host.window.firstResponder === $0 }
+    }
+    let reference = try #require(host.editors().first { !$0.isEditable })
+    let editor = try #require(host.editors().first { $0.isEditable })
+    try checkVisible(reference)
+    try checkVisible(editor)
+    #expect(editor.selectedRange() == NSRange(location: change.location, length: 0))
+
+    // Reading elsewhere immediately after a jump takes precedence.
+    editor.scroll(.zero)
+    await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    host.host.layoutSubtreeIfNeeded()
+    #expect(editor.visibleRect.minY == 0)
+}

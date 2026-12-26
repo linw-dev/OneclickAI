@@ -81,14 +81,21 @@ struct NativeTextPane: NSViewRepresentable {
             func restore(in view: NSTextView, coordinator: Coordinator) {
                 let navigation = coordinator.editor?.navigationRevision
                 view.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
-                // The newly created view can still have zero width here.
-                DispatchQueue.main.async { [weak view, weak coordinator] in
+                let restore: @MainActor @Sendable () -> Void = { [weak view, weak coordinator] in
                     guard let view, let coordinator, coordinator.editor?.view === view,
                           coordinator.editor?.navigationRevision == navigation,
                           !view.hasMarkedText(), view.selectedRanges == ranges,
                           let current = coordinator.rendered, WorkbenchText.equal(current, text),
                           NSMaxRange(anchor) <= (view.textStorage?.length ?? 0) else { return }
-                    view.scrollRangeToVisible(anchor)
+                    NativeTextPane.reveal(anchor, in: view)
+                }
+                // Once mounted at its working width, leave subsequent scrolling
+                // to the reader. A new pane can still have zero width here.
+                if view.window != nil, !view.visibleRect.isEmpty, let container = view.textContainer,
+                   container.size.width > 2 * container.lineFragmentPadding {
+                    restore()
+                } else {
+                    DispatchQueue.main.async(execute: restore)
                 }
             }
         }
@@ -158,7 +165,7 @@ struct NativeTextPane: NSViewRepresentable {
                 // The first glyph can be visible while the top inset is clipped.
                 view.scroll(.zero)
             } else {
-                view.scrollRangeToVisible(range)
+                NativeTextPane.reveal(range, in: view)
             }
             if view.window?.isVisible == true, range.length > 0 { view.showFindIndicator(for: range) }
         }
@@ -317,6 +324,24 @@ struct NativeTextPane: NSViewRepresentable {
         coordinator.undo.removeAllActions()
         coordinator.onEdit = nil
         coordinator.rendered = nil
+    }
+
+    // With noncontiguous layout, drawing the paragraphs around a jump
+    // can move the target outside the viewport. Resolve that area now,
+    // while the reader has not yet had a chance to scroll elsewhere.
+    static func reveal(_ range: NSRange, in view: NSTextView) {
+        view.scrollRangeToVisible(range)
+        guard let manager = view.layoutManager, manager.hasNonContiguousLayout,
+              let container = view.textContainer, !view.visibleRect.isEmpty else { return }
+        let origin = view.textContainerOrigin
+        let area = view.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        manager.ensureLayout(forBoundingRect: area, in: container)
+        let glyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: area, in: container)
+        guard glyphs.location != NSNotFound else { return }
+        let visible = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        if !NSLocationInRange(range.location, visible) {
+            view.scrollRangeToVisible(range)
+        }
     }
 
     static func font(monospaced: Bool, size: CGFloat) -> NSFont {

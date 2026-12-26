@@ -103,7 +103,7 @@ struct ReviewTextPane: NSViewRepresentable {
             marker.removeFromSuperview()
             guard let window = view.window else { return }
             let start = NSRange(location: range.location + min(offset, range.length), length: 0)
-            view.scrollRangeToVisible(start)
+            NativeTextPane.reveal(start, in: view)
             // Accepted deletions and declined insertions have no glyph to
             // underline. Mark the boundary without inserting text.
             guard range.length == 0 else { return }
