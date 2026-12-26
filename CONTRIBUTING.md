@@ -10,7 +10,8 @@ English and Chinese are both welcome. A small reproducible example often makes a
 | --- | --- | --- |
 | Fix how selected prose joins · 断行与空白 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
 | Change how edits are grouped · 草稿分组 | [OneclickReview](Sources/OneclickReview) | [Review tests](Tests/OneclickReviewTests), `make check-replays` |
-| Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price, link and temperature in both languages |
+| Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price, link, temperature and task order in both languages |
+| Review a private HTML file · 离线审阅页 | [Page](Sources/OneclickCLI/ReviewPage.swift), [script](Sources/OneclickCLI/ReviewScript.swift), [style](Sources/OneclickCLI/ReviewStyle.swift) | `make check-cli`, then try the [two fictional notices](docs/CLI.md#offline-review--离线审阅) |
 | Improve a shell pipe · 命令行 | [oneclick](Sources/OneclickCLI) | [CLI integration](Scripts/check_cli.py) |
 | Polish draft review · 审阅与编辑 | [Workbench](Sources/OneclickAI/View/Workbench) | [Comparison](Tests/OneclickAITests/DraftComparisonTests.swift), [files](Tests/OneclickAITests/DraftFileTests.swift), [review](Tests/OneclickAITests/ReviewInteractionTests.swift), [TextKit](Tests/OneclickAITests/TextPaneTests.swift) |
 | Handle a provider response · 供应商 | [AI services](Sources/OneclickAI/Service/AI) | [Mock transport](Tests/OneclickAITests/MockTransport.swift), `make integration` |
@@ -34,6 +35,7 @@ make verify integration
 
 - `make test` uses synthetic inputs, mock HTTP transports, isolated preferences and in-memory credentials. Keep the general clipboard, real Keychain, remote services and other users' windows out of automated tests.
 - `make test-release` runs the same tests in Release. On macOS, `make verify` runs both configurations and checks the packaged app, resource bundles and CLI.
+- The standalone review ships inside the CLI. Run `make check-cli` after changing its styles or script. Check the page policy in `ReviewPage.swift` against the hashes printed by the test. Keep the policy restrictive and render all draft text as text nodes. Never commit a generated review. 修改离线审阅页后请核对样式和脚本的哈希值，保留页面的内容安全策略。仅使用虚构样例，切勿提交生成的 HTML。
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
 - `make check-package` builds the browser demo and a deterministic source ZIP, tags an extracted copy in a disposable local Git repository and runs an external SwiftPM [client](Examples/OfflineDemo.swift). It checks the [documented manifest](docs/CLI.md) and the local example against the same code. It also runs the [CSV summary commands](docs/PERFORMANCE.md#reproduce--复现) in the extracted copy. Include new public files in [the archive manifest](Scripts/source_archive.py).

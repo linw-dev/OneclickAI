@@ -26,6 +26,10 @@ DerivedData/
 __pycache__/
 *.log
 
+# CLI review pages include both drafts. Track only the .html.in demo template.
+*.[hH][tT][mM][lL]
+oneclick-final*.txt
+
 # Keep local captures out of public commits. Only the reviewed demo renders ship.
 docs/images/*
 !docs/images/app-icon.png

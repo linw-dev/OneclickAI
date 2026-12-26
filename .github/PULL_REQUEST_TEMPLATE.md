@@ -8,7 +8,7 @@
 <!-- 请列出运行的命令、系统和芯片。界面改动请用虚构数据检查两种语言。 -->
 
 - [ ] I included a regression test or described a manual check. 已附回归测试或手动验证方法。
-- [ ] Examples and attachments contain no credentials, private content, headers or personal paths. 示例和附件均已脱敏。
+- [ ] Examples and attachments contain no credentials, private content, headers, personal paths or exported review pages. 示例和附件均已脱敏，不含导出的审阅页。
 
 ## Compatibility and privacy · 兼容性与隐私
 

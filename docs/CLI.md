@@ -4,6 +4,8 @@ The `oneclick` command uses the same four tools and draft review engine as the M
 
 命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具和 `OneclickReview` 的双稿对比功能。Swift 项目可以分别引入这两个库。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
 
+[Private HTML review · 离线审阅](#offline-review--离线审阅) · [Compare files · 对比文件](#read-two-text-files--读取两份文本文件) · [Swift API](#use-swift-package-manager--接入-swift-项目) · [Task order · 调序](#check-moved-tasks--核对调序任务)
+
 ## Try a pipe · 管道示例
 
 From the source directory, run the following commands. The first pipe produces two lines, `green tea` and `茶`. The second exits with 0 and prints nothing.
@@ -123,6 +125,41 @@ The report contains **six edits**. Four are flagged because the time moved to 16
 
 文件模式只读两份文件，不读取标准输入。系统可能解析符号链接或下载云端文件。文件路径可能出现在命令历史和进程列表中，请仅使用可信路径。**重定向时另存到新文件**，避免 Shell 在命令启动前清空原稿。
 
+## Offline review · 离线审阅
+
+Use **oneclick 1.5.0** or newer to review two files in a browser on macOS or Linux. The page contains **both full drafts in readable form**. Keep it in a private local folder. Anyone with the file can read both texts, including rejected edits.
+
+在 macOS 或 Linux 上用 **oneclick 1.5.0** 或更高版本生成离线审阅页。**HTML 内含两份完整草稿，未经加密**。拿到文件的人能读到被你舍弃的文字。请存放在私有本地目录中。
+
+```sh
+make cli
+Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt
+```
+
+1. Open `Build/review.html` locally with JavaScript enabled. No server, model or account is required. The example has six choices. Four concern the time or temperature.
+2. Choose **Keep flagged originals**. The two notices now use **share** and **分享** while keeping **15:00** and **20°C**. Click a line to locate it. Tab to a checkbox, use ↑ or ↓ to move, and press Space to change a decision. Use ⌘Z or Ctrl+Z to undo and add Shift to redo.
+3. Switch between **Original**, **Revision** and **Final text**. **Save final text** requests a UTF-8 download named `oneclick-final.txt` using the current choices. A reference view or a detected task conflict prompts for confirmation. Check the downloaded file in your browser. Reloading the page resets your choices.
+
+用启用 JavaScript 的浏览器在本地打开 `Build/review.html`，无需服务器、模型或账号。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留，另两处采用 **share** 和**分享**。点击改动可定位，聚焦复选框后用 ↑ 和 ↓ 移动，空格切换勾选。用 ⌘Z 或 Ctrl+Z 撤销，加 Shift 重做。
+
+在**原文**、**修订稿**和**定稿**之间切换，点**保存定稿**会请求下载 `oneclick-final.txt`。即使正在对照原文，下载的仍是按当前勾选生成的 UTF-8 定稿。查看参考稿或有调序冲突时会先请你确认。请确认浏览器已完成下载，刷新页面会重置勾选。
+
+To try a schedule, uncheck the first edit. **Lights** appears twice and **Seating** is missing. Follow the row hints to check both positions.
+
+再试试下面的调序示例。取消第一处勾选后，灯光任务 **Lights** 出现两次，座位任务 **Seating** 消失了。点击行号提示查看对应位置。
+
+```sh
+printf '%s' '["09:00 Lights\n10:00 Sound\n11:00 Seating","09:00 Seating\n10:00 Lights\n11:00 Sound"]' | Build/bin/oneclick review --html Build/schedule.html
+```
+
+- Put `--html NEW.html` immediately after `review`. Use either the JSON pipe or `--files ORIGINAL REVISION`. The same input limits apply. Leave out `--check`, `--keep-flagged` and shell redirection.
+- A successful export creates a new file with mode `0600` subject to the process umask. It writes nothing to stdout. An existing output path, including a symlink, returns **74**. Choose a fresh name when repeating the command. A failed write can leave a file behind.
+- The page stores decisions in memory and makes no network requests. Your browser, extensions, downloads, backups and cloud sync have their own data policies. Use only files you generated from trusted builds. Never publish a private review or attach it to an issue. [Privacy](../PRIVACY.md)
+
+`--html 新文件.html` 紧跟 `review`，输入可用 JSON 管道或 `--files 原稿 修订稿`，大小限制相同。无需重定向，不能与 `--check` 或 `--keep-flagged` 同用。成功时只创建新文件，申请权限 `0600`，受系统 umask 约束。输出路径已存在时，即使是符号链接，也会返回 **74**。再次执行请换新文件名。写入失败后可能留下文件。
+
+页面本身不联网，勾选只存在内存中。请留意浏览器、扩展、下载目录、备份和云同步的隐私设置。仅打开自己用可信版本生成的审阅页，请勿发布或附在公开反馈里。
+
 ## Check a file without writing · 检查文件但不改写
 
 ```sh
@@ -212,6 +249,38 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 **Review the whole sentence.** A flagged edit can include part of a neighboring word when there is no space before a number. A shared character can also split one word into two choices. For `服务台` → `会务组`, accepting just the first change gives `会务台`. In a table, a choice may cover an adjacent cell. Show the final text and offer a way to correct it before applying changes.
 
 **请核对整句。** 例如从“目标均速16 km/h”改为“建议速度5 m/s”时，批量保留带标记的原文会得到“建议速16 km/h”，少了一个“度”。反过来，“服务台”改成“会务组”时，两个词共有的“务”字会把改动分成两处，只采用第一处便是“会务台”。表格中一处改动还可能带上相邻列。批量应用前，请展示成稿并允许用户手动修正。
+
+### Check moved tasks · 核对调序任务
+
+With OneclickReview 1.5.0, read `taskMoves` once per comparison. When a choice changes, call `conflict(rejecting:)` with the same IDs used for the preview. Connect the two rows using `originalID` and `proposedID`. These are edit indices in the current review. Each edit may show only part of a name. The check never changes your choices.
+
+```swift
+import OneclickReview
+
+// Check moved tasks with exactly the IDs used for the preview.
+let before = "09:00 Lights\n10:00 Sound\n11:00 Seating"
+let after = "09:00 Seating\n10:00 Lights\n11:00 Sound"
+guard let schedule = try await DraftReview.compare(before, after) else {
+    fatalError("A draft exceeded the review limit")
+}
+let moves = schedule.taskMoves
+let rejected: Set<Int> = [0]
+let mixed = schedule.preview(rejecting: rejected)
+precondition(mixed.text == "09:00 Lights\n10:00 Lights\n11:00 Sound")
+let missing = moves.filter { $0.conflict(rejecting: rejected) == .missing }
+let repeated = moves.filter { $0.conflict(rejecting: rejected) == .duplicate }
+precondition(missing.count == 1 && repeated.count == 1)
+precondition(missing[0].originalID == 2 && missing[0].proposedID == 0)
+precondition(repeated[0].originalID == 0 && repeated[0].proposedID == 1)
+```
+
+`.missing` means neither row contains the task. `.duplicate` means both do. A `nil` result applies to that one move. The default CLI JSON report keeps its existing fields. Use this API or the private HTML page to check a mix of decisions.
+
+The rule looks for a permutation of distinct, unchanged task names under the same increasing numbers or `HH:mm` labels. It needs a single decision for each moved row. Ambiguous rows, repeated names, edits to amounts or links, grouped changes, cancellation, drafts over 16 KiB or more than 512 lines can leave the list empty. Time slots have a shorter 2,048-byte recognition window. Always check the final text.
+
+从 1.5.0 起，每次对比后可读取一次 `taskMoves`。改变勾选时，将传给预览的同一组 ID 传给 `conflict(rejecting:)`。用 `originalID` 和 `proposedID` 找到任务原先所在行和新位置对应的两处改动。改动可能只包含部分任务名。`.missing` 表示两处都没保留该任务，`.duplicate` 表示两处都出现了它，`nil` 只说明这一项没有冲突。检查不会修改勾选。命令行默认的 JSON 报告保持原有字段。
+
+识别要求编号或 `HH:mm` 时间严格递增且未改动，任务名唯一、内容相同，调序所涉及的每行都能独立取舍。重名、语义不明、涉及金额或链接、改动被合并、操作被取消、单稿超过 16 KiB 或 512 行时，都可能没有提醒。时间表的识别窗口更短，最多 2,048 字节。即使没有提醒也请核对定稿。
 
 ### Format and locate JSON errors · 格式化并定位 JSON 错误
 

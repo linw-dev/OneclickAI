@@ -6,9 +6,10 @@ OneclickAI runs on your Mac. This source tree contains no project-operated accou
 
 | Action | Data and recipient |
 | --- | --- |
-| [Browser demo](Demo/README.md) | GitHub Pages receives a normal web request when you open the hosted page. The demo uses only fictional drafts, keeps choices in page memory and has no analytics or text input. Review and the preset final sentence work without further requests. Returning to review resets the sample sentence. Documentation links open GitHub. The locally built HTML works offline. |
+| [Browser demo](Demo/README.md) | GitHub Pages receives a normal web request when you open the hosted page. The demo uses only fictional drafts, keeps choices in page memory and has no analytics or text input. Review and the preset final sentence work without further requests. Each sample keeps its choices and optional sentence in memory when you go back. Reload to reset them. Documentation links open GitHub. The locally built HTML works offline. |
 | Local tools, Compare drafts, review, CLI and Swift libraries | In-memory text processing. No external request or history entry. Number and link flags use local rules. Links are never opened by the scanner. A shell or app using a library controls its own files and logs. |
 | `oneclick review` | Reads a pair from stdin or opens two regular files read-only with `--files`. File paths can appear in process listings or shell history. The OS may resolve links or download cloud files. The default report includes line numbers, offsets, lengths and flags. `--check review` omits the report. `review --keep-flagged` writes the full draft to standard output. Shell history, logs and redirected files can expose private text. |
+| [Private review file](docs/CLI.md#offline-review--离线审阅) | `review --html NEW.html` writes both drafts and their review data to a new local file. The contents are **unencrypted**. The page makes no requests, keeps choices in memory and requests a separate text download only when you save. Reloading resets choices. The HTML still contains both drafts. The browser, extensions, downloads, backups or cloud sync may retain copies or paths. Never share the page or attach it to an issue. |
 | Open original or revision | The app reads a copy of the chosen UTF-8 text file, up to 128 KiB per side. It keeps no bookmark and never writes to the source file. The system file picker or a cloud file provider may remember your choice or download a cloud file. |
 | Services → Open in OneclickAI | macOS passes the selected text to the local workbench. Import does not submit it or write it back. |
 | On-device AI | Uses Apple's system language model on eligible Macs. A new session receives the Agent instructions and prepared text for each run. There is no HTTP provider fallback. macOS manages model availability and downloads. |
@@ -39,7 +40,7 @@ Closing the panel or choosing another answer before a follow-up or Agent change 
 - **Automatic write confirmed** describes only the automatic action at completion. A “No” can also mean preview or an unconfirmed edit. New records distinguish blocked and unconfirmed automatic writes in Notes. Manual edits leave the record unchanged.
 - **Recording starts with the action.** Turning on history during a request leaves that request out. Pausing or clearing history prevents pending requests from adding records, even after recording resumes. Pausing retains existing records. Deleting a record does not remove a copy already opened in the workbench.
 - **Saving history.** At 1 MiB of text across the archive, new entries appear immediately while the app encodes the latest history in the background. A crash or force quit can lose pending changes. Pausing, deleting and quitting normally submit the latest changes to preferences before returning. Clearing removes the preference immediately. Earlier background work may briefly hold a copy in memory but cannot restore it. If encoding fails, the previous archive remains. Open History and choose **Retry save**.
-- **Drafts** stay in memory for the workbench window session, including the comparison pair and a previous state for restoring edits. Closing the window discards those drafts. The editable final copy stays in the review session until you use it as input or discard it. Copying places the text on the system clipboard. The review choices, test inputs, sample responses and fetched model list are transient. Saving a workflow or choosing a model saves the configuration, including any field names or model ID. Keep secrets out of these names.
+- **Drafts** stay in memory for the workbench window session, including the comparison pair and a previous state for restoring edits. Closing the window discards those drafts. Returning from manual editing keeps a changed copy in that review, together with the choices it came from. It stays in memory until you use it as input or discard it. Copying places the text on the system clipboard. The review choices, test inputs, sample responses and fetched model list are transient. Saving a workflow or choosing a model saves the configuration, including any field names or model ID. Keep secrets out of these names.
 - **Copy** replaces the system clipboard. In a workflow result it copies the visible field. Replace, Append and Compare use the mapped write-back, which can differ. A copied shell command contains tool names only.
 - **Language detection.** A saved history record or a workflow that includes language metadata uses Apple's on-device recognizer on the first 768 characters of processed text.
 
@@ -65,9 +66,10 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 | 操作 | 接收方与内容 |
 | --- | --- |
-| [网页演示](Demo/README.md) | 打开在线页面时，GitHub Pages 会收到常规网页请求。演示只用虚构草稿，不接收用户文本，不做统计，选择仅保留在页面内存中。审阅和微调预设示例句都无需继续联网。返回审阅时会重置示例句。点击文档链接会打开 GitHub。本地生成的 HTML 可离线使用 |
+| [网页演示](Demo/README.md) | 打开在线页面时，GitHub Pages 会收到常规网页请求。演示只用虚构草稿，不接收用户文本，不做统计，选择仅保留在页面内存中。审阅和微调预设示例句都无需继续联网。返回审阅时保留示例句，各语言和示例的选择相互独立，刷新后重置。点击文档链接会打开 GitHub。本地生成的 HTML 可离线使用 |
 | 本地工具、双稿对比、逐处审阅、命令行和 Swift 库 | 在内存中处理，不发送请求，不写历史。数字和链接由本地规则标记，扫描时不会打开链接。外部程序或 Shell 自行决定文件与日志的处理方式 |
 | `oneclick review` | 从标准输入读取两稿，或用 `--files` 以只读方式打开两份普通文件。路径可能留在进程列表和命令历史中。系统可能解析符号链接或下载云端文件。默认报告含行号、偏移、长度和标记。`--check review` 不输出报告。`review --keep-flagged` 会把整篇成稿写到标准输出。请留意 Shell 命令历史、日志和重定向文件对隐私的影响 |
+| [离线审阅页](docs/CLI.md#offline-review--离线审阅) | `review --html 新文件.html` 将两份完整草稿和审阅数据写入新文件，**内容未经加密**。页面本身不发起网络请求，选择保存在内存中，点击保存时才请求另行下载定稿。刷新后勾选重置，HTML 仍含有两稿。浏览器、扩展、下载记录、备份或云同步可能保留文件或路径。请勿分享审阅页或上传到公开反馈 |
 | 打开原稿或修订稿 | 每侧读取一份自选 UTF-8 纯文本副本，最多 128 KiB。应用不保留文件访问书签，不改源文件。系统文件选择器或云盘提供商可能记录选择或下载云端文件 |
 | 服务 → 用 OneclickAI 打开选中文本 | macOS 将选区带入本地工作台，导入动作不会发送或回写内容 |
 | 本机 AI | 支持的 Mac 使用 Apple 系统语言模型，每次创建独立会话，传入提示词和准备好的输入。没有远程回退。模型的下载和可用性由系统管理 |
@@ -98,7 +100,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 - **已确认自动写回**只说明完成时的自动操作。“否”也可能是仅预览或写回未确认。新记录会在备注中区分自动写回未发起和已发起但未确认。之后手动写回不会改动记录。
 - **记录时机由触发操作时的开关决定。** 请求途中开启历史不会补记当前操作。暂停或清空会阻止已有请求再写入，即使随后恢复记录也一样。暂停后旧记录仍在，删除记录也不会清除已经打开到工作台的副本。
 - **历史保存**。历史文本总量达到 1 MiB 后，新增条目会先在界面显示，应用在后台编码最新的记录。崩溃或强制退出可能丢失尚未提交的更改。暂停、删除或正常退出时，应用会同步向偏好设置提交最新变更。清空会立即移除对应的偏好项。已启动的编码工作可能暂时持有内存副本，但无法恢复已清空的历史。编码失败时，旧记录仍在，可到历史页面点**重试保存**。
-- **草稿**包括工作台正文、对比中的两份稿件及可恢复的上一次状态，保存在本次窗口的内存中。关闭窗口会丢弃草稿。微调时的副本保存在本次审阅中，直到用作工作台原文或放弃修改。复制后，成稿会进入系统剪贴板。审阅选择、测试文本、示例响应和查询到的模型列表仅临时保留。保存的工作流路径和选中的模型 ID 会写入设置，请勿把敏感信息作为字段名。
+- **草稿**包括工作台正文、对比中的两份稿件及可恢复的上一次状态，保存在本次窗口的内存中。关闭窗口会丢弃草稿。从微调返回时，修改过的副本和当时的勾选会留在本次审阅的内存中，直到用作工作台原文或放弃修改。复制后，成稿会进入系统剪贴板。审阅选择、测试文本、示例响应和查询到的模型列表仅临时保留。保存的工作流路径和选中的模型 ID 会写入设置，请勿把敏感信息作为字段名。
 - **复制**会替换系统剪贴板。工作流浮窗复制当前可见字段，替换、增添和对比始终使用映射的写回值，两者可能不同。复制命令行指令只包含工具名称。
 - **语言识别**。保存历史或工作流引用语言信息时，用 Apple 本机识别器分析处理后文本的前 768 个字符。
 

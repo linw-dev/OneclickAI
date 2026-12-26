@@ -22,6 +22,22 @@ do {
     print(issue)
 }
 
+// Check moved tasks with exactly the IDs used for the preview.
+let before = "09:00 Lights\n10:00 Sound\n11:00 Seating"
+let after = "09:00 Seating\n10:00 Lights\n11:00 Sound"
+guard let schedule = try await DraftReview.compare(before, after) else {
+    fatalError("A draft exceeded the review limit")
+}
+let moves = schedule.taskMoves
+let rejected: Set<Int> = [0]
+let mixed = schedule.preview(rejecting: rejected)
+precondition(mixed.text == "09:00 Lights\n10:00 Lights\n11:00 Sound")
+let missing = moves.filter { $0.conflict(rejecting: rejected) == .missing }
+let repeated = moves.filter { $0.conflict(rejecting: rejected) == .duplicate }
+precondition(missing.count == 1 && repeated.count == 1)
+precondition(missing[0].originalID == 2 && missing[0].proposedID == 0)
+precondition(repeated[0].originalID == 0 && repeated[0].proposedID == 1)
+
 // Accept the wording change but keep the original time.
 let review = try await DraftReview.compare("Send the draft at 15:00.", "Share the draft at 16:00.")
 guard let review else { fatalError("A draft exceeded the review limit") }
