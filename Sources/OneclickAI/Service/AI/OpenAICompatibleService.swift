@@ -197,8 +197,7 @@ final class OpenAICompatibleService: Sendable {
         let request = try makeRequest(text: text, agent: agent, options: options)
         let data = try await HTTPTransport.readBody(for: request, in: session, validate: ProviderHTTPFailure.validate)
         try Task.checkCancellation()
-        let content = try CompletionDecoder.content(in: data) ?? ""
-        let result = try CompletionDecoder.finalize(content, structured: options.structuredOutput)
+        let result = try CompletionDecoder.complete(in: data, structured: options.structuredOutput)
         try Task.checkCancellation()
         return .init(text: result.text, service: config, rawText: result.raw)
     }

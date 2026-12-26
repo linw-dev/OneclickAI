@@ -19,6 +19,7 @@ struct StructuredPreview {
     private var remaining = 0
     private var value = ""
     private var changed = false
+    private var visibleChange = false
     private var deferredBytes: Int?
 
     mutating func append(_ delta: String) {
@@ -132,13 +133,18 @@ struct StructuredPreview {
         default:
             return nil
         }
+        // Keep the partial-escape bookkeeping above, even for a marker-only
+        // update. Only newly visible text should consume a preview slot.
         changed = false
+        guard visibleChange else { return nil }
+        visibleChange = false
         return value
     }
 
     private mutating func emit(_ scalar: Unicode.Scalar) {
         value.unicodeScalars.append(scalar)
         changed = true
+        if scalar != "\u{feff}" { visibleChange = true }
         state = .text
     }
 
