@@ -14,15 +14,6 @@ func renderOfflineExample() async throws {
     let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? files.removeItem(at: folder) }
-    let sample = folder.appendingPathComponent("review.html")
-    let cli = Process()
-    cli.executableURL = root.appendingPathComponent("Build/bin/oneclick")
-    cli.arguments = ["review", "--html", sample.path, "--files", "Demo/original.txt", "Demo/revision.txt"]
-    cli.standardInput = FileHandle.nullDevice
-    try cli.run()
-    cli.waitUntilExit()
-    guard cli.terminationStatus == 0 else { throw RenderError.export }
-
     let frame = NSRect(x: 0, y: 0, width: 1140, height: 760)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -37,13 +28,26 @@ func renderOfflineExample() async throws {
         window.contentView = nil
         window.close()
     }
-    page.loadFileURL(sample, allowingReadAccessTo: sample)
-    let ready = "!!document.querySelector('#app:not([hidden])')"
-    for _ in 0..<200 {
-        if !page.isLoading, (try? await page.evaluateJavaScript(ready)) as? Bool == true { break }
-        try await Task.sleep(for: .milliseconds(50))
+    func load(_ name: String, _ original: String, _ revision: String) async throws {
+        let sample = folder.appendingPathComponent(name)
+        let cli = Process()
+        cli.executableURL = root.appendingPathComponent("Build/bin/oneclick")
+        cli.arguments = ["review", "--html", sample.path, "--files", original, revision]
+        cli.standardInput = FileHandle.nullDevice
+        try cli.run()
+        cli.waitUntilExit()
+        guard cli.terminationStatus == 0 else { throw RenderError.export }
+
+        page.loadFileURL(sample, allowingReadAccessTo: sample)
+        let ready = "!!document.querySelector('#app:not([hidden])')"
+        for _ in 0..<200 {
+            if !page.isLoading, page.url?.lastPathComponent == name,
+               (try? await page.evaluateJavaScript(ready)) as? Bool == true { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw RenderError.load
     }
-    guard try await page.evaluateJavaScript(ready) as? Bool == true else { throw RenderError.load }
+    try await load("review.html", "Demo/original.txt", "Demo/revision.txt")
 
     // Follow the instructions in docs/CLI.md and verify the sample decisions.
     for language in ["en", "zh-Hans"] {
@@ -111,6 +115,37 @@ func renderOfflineExample() async throws {
     })()
     """
     guard try await page.evaluateJavaScript(navigation) as? Bool == true else { throw RenderError.example }
+
+    // Exercise both the visible excerpts and the two accessible names. The
+    // literal word Empty must stay distinct from the insertion point beside it.
+    let left = folder.appendingPathComponent("before.txt")
+    let right = folder.appendingPathComponent("after.txt")
+    let spaces = String(repeating: " ", count: 60)
+    try "Review copy\nA\(spaces)B\na\u{2060}b\n".write(to: left, atomically: true, encoding: .utf8)
+    try "Draw map\nA\(spaces.dropLast())B\nab\nEmpty".write(to: right, atomically: true, encoding: .utf8)
+    try await load("labels.html", left.path, right.path)
+    let labels = """
+    (() => {
+      for (const zh of [false, true]) {
+        if (document.documentElement.lang.startsWith('zh') !== zh) document.querySelector('#language').click();
+        const space = zh ? '空格' : 'Spaces';
+        const expected = [['Review copy', 'Draw map'], [space + ' × 60', space + ' × 59'],
+                          ['a U+2060 b', 'ab'], [zh ? '空' : 'No text', 'Empty']];
+        const rows = document.querySelectorAll('#list li');
+        if (rows.length !== expected.length) return false;
+        for (const [i, row] of rows.entries()) {
+          const before = row.querySelector('.from').textContent, after = row.querySelector('.to').textContent;
+          if (before !== expected[i][0] || after !== expected[i][1]) return false;
+          const phrase = before + ', ' + after;
+          if (!row.querySelector('.sr').textContent.includes(phrase) ||
+              !row.querySelector('.locate').getAttribute('aria-label').includes(phrase)) return false;
+        }
+      }
+      return true;
+    })()
+    """
+    guard try await page.evaluateJavaScript(labels) as? Bool == true else { throw RenderError.example }
+    print("Verified bilingual labels and accessible names for spaces, invisible text and empty edits")
 }
 
 let app = NSApplication.shared

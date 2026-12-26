@@ -14,6 +14,8 @@ extension ReviewPage {
             final: "Final text", original: "Original", revision: "Revision", reader: "Draft preview",
             applied: (used, total) => used + " of " + total + " applied",
             line: n => "Line " + n, empty: "Empty", blank: "No text in this draft.",
+            spaces: "Spaces", tabs: "Tabs", nbsp: "Nonbreaking spaces", absent: "No text",
+            points: n => n + " code points",
             proposal: "From revision", kept: "Kept original", use: "Use revision",
             number: "Number", link: "Link", locate: "Locate in preview",
             same: "The two drafts are identical.",
@@ -33,6 +35,8 @@ extension ReviewPage {
             final: "定稿", original: "原文", revision: "修订稿", reader: "草稿预览",
             applied: (used, total) => "已采用 " + used + " / " + total + " 处",
             line: n => "第 " + n + " 行", empty: "空", blank: "此稿件内容为空。",
+            spaces: "空格", tabs: "制表符", nbsp: "不换行空格", absent: "无内容",
+            points: n => n + " 个码位",
             proposal: "采用修订", kept: "保留原文", use: "采用修订",
             number: "数字", link: "链接", locate: "在预览中定位",
             same: "两份草稿完全相同。", grouped: "部分改动已合并，保存前请核对全文。",
@@ -122,29 +126,45 @@ extension ReviewPage {
             const code = ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
             const token = ch => " " + code(ch) + " ";
             function excerpt(chars) {
-              if (chars.length > 3 && /^\p{Default_Ignorable_Code_Point}$/u.test(chars[0]) &&
-                  chars.every(ch => ch === chars[0])) return code(chars[0]) + " × " + chars.length;
+              // Describe a whole run before truncation. Two different counts would
+              // otherwise both show 36 identical dots or line-break marks.
+              const [head] = chars;
+              if (chars.length > 3 && /^[\s\p{Cc}\p{Default_Ignorable_Code_Point}]$/u.test(head) &&
+                  chars.every(ch => ch === head)) {
+                const name = { " ": t.spaces, "\t": t.tabs, "\u00a0": t.nbsp, "\n": "LF", "\r": "CR" }[head];
+                return (name || code(head)) + " × " + chars.length;
+              }
+              if (chars.length >= 8 && chars.length % 2 === 0 &&
+                  chars.every((ch, i) => ch === (i % 2 ? "\n" : "\r"))) return "CRLF × " + chars.length / 2;
               const start = Math.max(0, Math.min(first - 9, chars.length - 36));
               const end = start + 36;
               const raw = chars.slice(start, end).join("");
-              const text = raw.replace(/\r/g, "␍").replace(/\n/g, "↵").replace(/\t/g, "⇥")
+              // Keep word boundaries for wrapping. Mark edge and repeated spaces.
+              const text = raw.replace(/ {2,}|^ | $/g, run => "·".repeat(run.length))
+                .replace(/\r/g, "␍").replace(/\n/g, "↵").replace(/\t/g, "⇥")
                 .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\s/g,
-                  ch => ch === " " ? "·" : token(ch));
+                  ch => ch === " " ? ch : token(ch));
               return (start ? "…" : "") + text + (end < chars.length ? "…" : "");
             }
             // Preserve joiners in emoji and scripts unless the joiners themselves
             // are the only visible distinction or a label would be blank.
             const hidden = /\p{Default_Ignorable_Code_Point}/gu;
             const pair = [excerpt(a), excerpt(b)];
-            const plain = pair.map(label => label.replace(hidden, "").normalize());
+            const compact = label => label.trim().replace(/ +/g, " ");
+            const plain = pair.map(label => compact(label.replace(hidden, "")).normalize());
             for (let i = 0; i < 2; i++) {
               if (!plain[i] || plain[0] === plain[1]) pair[i] = pair[i].replace(hidden, token);
-              pair[i] = pair[i].trim().replace(/ +/g, " ");
+              pair[i] = compact(pair[i]);
             }
-            if (from !== to && pair[0].normalize() === pair[1].normalize()) {
+            // A literal "Empty" or "空" can be the new text in a previously empty draft.
+            if (!from || !to) {
+              const i = from ? 0 : 1;
+              pair[1 - i] = plain[i] === t.empty ? t.absent : t.empty;
+            } else if (from !== to && pair[0].normalize() === pair[1].normalize()) {
+              if (first === a.length || first === b.length) return [t.points(a.length), t.points(b.length)];
               // For canonically equivalent spellings or a literal whitespace symbol,
               // show the first differing scalar instead of two identical-looking labels.
-              return [a, b].map(chars => first < chars.length ? code(chars[first]) : "");
+              return [code(a[first]), code(b[first])];
             }
             return pair;
           }
@@ -162,12 +182,11 @@ extension ReviewPage {
               const locate = row.querySelector(".locate");
               const conflict = row.querySelector(".conflict");
               const mark = document.createElement("mark");
-              const [oldText, newText] = excerpts(from, to);
-              Object.assign(change, { row, checkbox, locate, conflict, mark, oldText, newText });
+              Object.assign(change, { row, checkbox, locate, conflict, mark });
               indicate(change, id === current);
               row.querySelector(".flag").toggleAttribute("hidden", !change.flags.length);
-              row.querySelector(".from").classList.toggle("empty", !oldText);
-              row.querySelector(".to").classList.toggle("empty", !newText);
+              row.querySelector(".from").classList.toggle("empty", !from);
+              row.querySelector(".to").classList.toggle("empty", !to);
               checkbox.addEventListener("change", () => {
                 const next = accepted.slice();
                 next[id] = checkbox.checked;
@@ -203,11 +222,12 @@ extension ReviewPage {
               byId("all").textContent = t.all + " " + total;
               byId("flagged").querySelector("span").textContent = t.flagged + " " + flagged;
               paper.dataset.empty = t.blank;
-              for (const { line, row, locate, oldText, newText, flags } of changes) {
+              for (const { line, row, locate, from, to, flags } of changes) {
+                const [oldText, newText] = excerpts(from, to);
                 row.querySelector(".line").textContent = t.line(line);
-                row.querySelector(".from").textContent = oldText || t.empty;
-                row.querySelector(".to").textContent = newText || t.empty;
-                const words = [t.line(line), oldText || t.empty, newText || t.empty, ...flags.map(key => t[key])];
+                row.querySelector(".from").textContent = oldText;
+                row.querySelector(".to").textContent = newText;
+                const words = [t.line(line), oldText, newText, ...flags.map(key => t[key])];
                 locate.setAttribute("aria-label", [t.locate, ...words].join(", "));
                 locate.title = [t.locate, ...flags.map(key => t[key])].join(" · ");
                 row.querySelector(".sr").textContent = [t.use, ...words].join(", ");

@@ -180,9 +180,9 @@ Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Dem
 
 **审阅自己的文件时**，将 `--files` 后的两个示例路径依次换成原稿和修订稿的路径，分别加引号。把 `Build/review.html` 换成本机私有目录中新的 `.html` 路径。两份输入都要使用 UTF-8 编码，每份最多 128 KiB。
 
-In the change list, `·` can stand for a space, `↵` for a line feed and `U+2060` for an invisible word joiner. These labels help you tell similar passages apart. The downloaded text keeps the characters you chose.
+In the change list, words wrap at ordinary spaces. A dot `·` can mark a leading, trailing or repeated space. `Spaces × 60` means the edit consists of 60 spaces. `↵` marks a line feed and `U+2060` identifies an invisible word joiner. The downloaded text keeps the characters you chose.
 
-列表会用 `·` 标出空格、用 `↵` 标出换行，也会用 `U+2060` 这样的编号标出不可见字符。下载的定稿保留你选中的实际字符。
+改动列表里的英文短语会在普通空格处换行。首尾空格和连续空格可显示为 `·`。如果一处改动全是空格，`空格 × 60` 表示这里有 60 个空格。`↵` 表示换行，`U+2060` 表示不可见的单词连接符。下载的定稿保留你选中的实际字符。
 
 To try a schedule, uncheck the first edit. **Lights** appears twice and **Seating** is missing. Follow the row hints to check both positions.
 
