@@ -42,6 +42,20 @@ def check_stream_limits(binary):
         if source.tell() != limit + 1:
             raise SystemExit("Read past the first excess byte")
 
+        # A descriptor may start well inside a larger file. Count only unread
+        # bytes and preserve the short tail exactly, including its leading BOM.
+        offset = limit + 2
+        tail = "\ufeff草稿\x00e\u0301".encode()
+        source.seek(offset)
+        source.write(tail)
+        source.seek(offset)
+        check(binary, ["clean-spacing"], source, expected=tail)
+        if source.tell() != offset + len(tail):
+            raise SystemExit("Unexpected offset after a short read")
+        source.write(b"\xff")
+        source.seek(offset)
+        check(binary, ["--check", "clean-spacing"], source, code=65, message=b"UTF-8")
+
 
 def check_nonblocking_input(binary):
     # EAGAIN may be reported as an I/O error or the read may wait. It must

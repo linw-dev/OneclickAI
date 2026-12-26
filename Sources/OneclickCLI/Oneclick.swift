@@ -150,10 +150,19 @@ struct Oneclick {
     }
 
     static func readUTF8(_ handle: FileHandle, limit: Int, excess: String, invalid: String) throws -> String {
+        // A regular file's size is only a hint for the first read. The file
+        // can change, and the descriptor may start partway through it.
+        let blockSize = 64 * 1_024
+        var info = stat()
+        var firstSize = blockSize
+        if fstat(handle.fileDescriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+           info.st_size > blockSize {
+            firstSize = Int(clamping: info.st_size)
+        }
         var data = Data()
         func readChunk() throws -> Data? {
             // Reject the first excess byte without waiting for a full chunk or EOF.
-            let chunkSize = min(64 * 1_024, limit - data.count + 1)
+            let chunkSize = min(data.isEmpty ? firstSize : blockSize, limit - data.count + 1)
             #if canImport(ObjectiveC)
             // Release Foundation's temporary read buffers on each iteration.
             return try autoreleasepool { try handle.read(upToCount: chunkSize) }
@@ -166,7 +175,12 @@ struct Oneclick {
             guard data.count <= limit - chunk.count else {
                 fail(excess, code: 65)
             }
-            data.append(chunk)
+            if data.isEmpty, firstSize > blockSize {
+                // Reuse the large buffer to avoid a second full-size copy.
+                data = chunk
+            } else {
+                data.append(chunk)
+            }
         }
         guard let input = data.withUnsafeBytes(validUTF8) else {
             fail(invalid, code: 65)
