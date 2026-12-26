@@ -205,6 +205,28 @@ import Testing
     #expect(changed.layoutManager !== oldManager && prior.window == nil)
     #expect(prior.selectedRange() == NSRange(location: 4, length: 7))
 
+    // A neutral edit does not make an existing RTL run safe to reuse.
+    let neutral = try show(mixed + "?" + closing)
+    #expect(neutral !== changed)
+    neutral.setSelectedRange(NSRange(location: 4, length: 7))
+    let other = try #require(neutral.layoutManager)
+    let punctuation = try show(mixed + "(" + closing)
+    #expect(punctuation.layoutManager !== other && neutral.window == nil)
+
+    // A newly inserted right-to-left run can change the level of
+    // distant glyphs even if the old paragraph was left-to-right.
+    for insertion in ["\u{062B}\u{0650}", "\u{05D0}", "\u{0661}", "\u{2067}abc\u{2069}",
+                      "\u{202B}abc\u{202C}", "\u{200F}"] {
+        let left = try show(original)
+        let previous = try #require(left.layoutManager)
+        left.setSelectedRange(oldRange)
+        let right = try show(prefix + insertion + suffix)
+        #expect(right.layoutManager !== previous && left.accessibilitySelectedText() == "A")
+        let plain = try show(original)
+        let inserted = try show(prefix + insertion + suffix)
+        #expect(plain !== inserted)
+    }
+
     // Both the minimum prefix and the size-dependent cutoff count UTF-8 bytes.
     for (size, boundary) in [(65_536, 16_384), (163_840, 20_480)] {
         let head = opening + String(repeating: "字", count: 100)

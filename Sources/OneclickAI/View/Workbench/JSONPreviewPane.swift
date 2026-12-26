@@ -95,12 +95,12 @@ struct JSONPreviewPane: NSViewRepresentable {
             var span = NSRange()
             let temporary = manager.temporaryAttributes(atCharacterIndex: 0, longestEffectiveRange: &span, in: all)
             guard temporary.isEmpty, span == all else { return nil }
+            // Only ASCII has one UTF-8 byte per UTF-16 code unit.
+            let ascii = source.utf8.count == storage.length
+            guard ascii || canKeepLayout(manager, for: change.range) else { return nil }
             let pane: NSScrollView
             if view.selectedRange().length > 0 {
-                // Only ASCII has one UTF-8 byte per UTF-16 code unit.
-                let ascii = source.utf8.count == storage.length
-                guard ascii || canKeepSelectedLayout(manager, at: change.range.location),
-                      let replacement = replaceSelected(previous, view, source),
+                guard let replacement = replaceSelected(previous, view, source),
                       let fresh = replacement.documentView as? NSTextView else { return nil }
                 pane = replacement
                 view = fresh
@@ -129,10 +129,11 @@ struct JSONPreviewPane: NSViewRepresentable {
         }
 
         // A bidirectional run in the measured text can make TextKit reflow
-        // the whole paragraph. Avoid copying a selection in that case. Read
+        // the whole paragraph. Rebuild if the edited range is unmeasured. Read
         // only existing glyphs, since later paragraphs can still be unlaid.
-        private static func canKeepSelectedLayout(_ manager: NSLayoutManager, at location: Int) -> Bool {
-            guard location < manager.firstUnlaidCharacterIndex() else { return true }
+        private static func canKeepLayout(_ manager: NSLayoutManager, for range: NSRange) -> Bool {
+            let laid = manager.firstUnlaidCharacterIndex()
+            guard range.location < laid, NSMaxRange(range) <= laid else { return false }
             let end = manager.firstUnlaidGlyphIndex()
             guard end > 0, end != NSNotFound else { return false }
             var levels = [UInt8](repeating: 0, count: min(end, 2_048))
@@ -183,6 +184,20 @@ struct JSONPreviewPane: NSViewRepresentable {
             }
         }
 
+        // New direction marks or strong RTL text can affect distant
+        // glyphs even when the old paragraph had only level-zero runs.
+        private static let bidirectional = try? NSRegularExpression(
+            pattern: #"[\p{Bidi_Control}\p{bc=R}\p{bc=AL}\p{bc=AN}]"#
+        )
+
+        private static func isLocal(_ span: Substring) -> Bool {
+            guard !span.contains(where: \.isNewline) else { return false }
+            if span.utf8.allSatisfy({ $0 < 128 }) { return true }
+            guard let bidirectional else { return false }
+            let range = NSRange(location: 0, length: span.utf16.count)
+            return bidirectional.firstMatch(in: String(span), range: range) == nil
+        }
+
         // Keep the quick tail check. TextKit reflows a long paragraph from
         // the edit onward. For an earlier, tiny edit, preserve at least
         // 16 KiB and one eighth of the text before paying to compare it all.
@@ -214,7 +229,7 @@ struct JSONPreviewPane: NSViewRepresentable {
                 return lower..<upper
             }
             guard let old = range(in: source), let new = range(in: result),
-                  !source[old].contains(where: \.isNewline), !result[new].contains(where: \.isNewline) else { return nil }
+                  isLocal(source[old]), isLocal(result[new]) else { return nil }
             return (NSRange(old, in: source), String(result[new]))
         }
     }
