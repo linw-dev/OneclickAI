@@ -78,11 +78,58 @@ def check_demo(library, version):
     print(f"Verified {tag} demo assets, policy and bilingual links against the source archive.")
 
 
+# Publishing requires complete paired runs. The standalone summary tools
+# also accept short exploratory runs and source copies without Git history.
+REPORTS_150 = {
+    "benchmarks-v1.5.0.csv": (78, 780),
+    "benchmarks-v1.5.0-cli.csv": (32, 320),
+    "benchmarks-v1.5.0-cli-file.csv": (33, 330),
+    "benchmarks-v1.5.0-stream.csv": (11, 110),
+    "draft-import-v1.5.0.csv": (3, 108),
+    "draft-preview-v1.5.0.csv": (12, 432),
+}
+
+
+def check_release_data(path, summaries, guide):
+    with path.open(encoding="utf-8", newline="") as stream:
+        records = list(csv.DictReader(stream))
+    if ((len(summaries), len(records)) != REPORTS_150[path.name]
+            or not all(r.get("v1.4.0_p50_ms") and r.get("current_p50_ms") for r in summaries)):
+        raise SystemExit(f"Expected a complete v1.4.0 comparison in {path.name}")
+    if path.name.startswith("draft-"):
+        # The native runner already checks every batch, revision and case.
+        measured = {r["commit"] for r in records if r["batch"] in {"2", "3"}}
+        if len(measured) != 1 or not all(f"/commit/{commit})" in guide for commit in measured):
+            raise SystemExit(f"Document the measured revision in {path.name}")
+        return
+    fixtures = {r["fixture"] for r in summaries}
+    if path.name.endswith("-stream.csv"):
+        peaks = fixtures
+        if not all(name.startswith("stream_") for name in fixtures):
+            raise SystemExit(f"Expected stream measurements in {path.name}")
+    elif path.name == "benchmarks-v1.5.0.csv":
+        peaks = {"unique_500k", "unique_repeated_500k"}
+        if not peaks <= fixtures:
+            raise SystemExit(f"Missing deduplication measurements in {path.name}")
+    else:
+        peaks = set()
+        regular = path.name.endswith("-cli-file.csv")
+        if not all(name.startswith("cli_") and name.startswith("cli_file_") == regular for name in fixtures):
+            raise SystemExit(f"Wrong CLI input method in {path.name}")
+    for row in records:
+        name = row["fixture"]
+        if bool(row["peak_KiB"]) != (name in peaks):
+            raise SystemExit(f"Check peak memory data for {name} in {path.name}")
+        comparison = name == "sentence" or name.startswith(("review_", "notes_"))
+        if bool(row["edits"]) != comparison:
+            raise SystemExit(f"Check edit counts for {name} in {path.name}")
+
+
 def check_benchmark_reports(library):
     """Exercise the shipped summary tools without Git history, AppKit or new measurements."""
     guide = (library / "docs/PERFORMANCE.md").read_text(encoding="utf-8")
     documented = set(re.findall(r"Scripts/benchmark_\w+\.py --summary docs/[\w.-]+\.csv\b", guide))
-    count = 0
+    seen = set()
     for pattern, runner in (("benchmarks-v*.csv", "benchmark_workbench.py"),
                             ("draft-import-v*.csv", "benchmark_draft.py"),
                             ("draft-preview-v*.csv", "benchmark_draft.py")):
@@ -102,10 +149,15 @@ def check_benchmark_reports(library):
             rows = list(csv.DictReader(result.stdout.splitlines()))
             if result.returncode or not rows or not all(row.get("median_ratio") for row in rows):
                 raise SystemExit(f"Expected paired benchmark results for {path.name}")
-            count += 1
+            if path.name in REPORTS_150:
+                check_release_data(path, rows, guide)
+            seen.add(path.name)
+    missing = REPORTS_150.keys() - seen
+    if missing:
+        raise SystemExit("Missing v1.5.0 reports for " + ", ".join(sorted(missing)))
     if documented:
         raise SystemExit("Missing benchmark inputs for " + ", ".join(sorted(documented)))
-    print(f"Verified {count} benchmark reports from the source archive.")
+    print(f"Verified {len(seen)} benchmark reports from the source archive.")
 
 
 def check_rebuild(library, archive):
