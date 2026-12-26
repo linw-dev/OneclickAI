@@ -1,5 +1,6 @@
 import AppKit
 import OneclickCore
+import SwiftUI
 import Testing
 @testable import OneclickAI
 
@@ -436,4 +437,119 @@ func jsonNavigationKeepsTheNewBookmarkWhenCompareOpensBeforeRedraw(staleRefresh:
     mounted.view.scroll(.zero)
     await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
     #expect(mounted.shows(0) && mounted.view.selectedRange() == target)
+}
+
+@MainActor
+private func savedReadingPosition(away: Bool = false) async throws -> (String, NSRange, NativeTextPane.Editor) {
+    let rows = String(repeating: "Check the release with the team.\r\n", count: 151)
+    let text = rows + "Current selection\r\n" + rows + "End"
+    let target = (text as NSString).range(of: "Current selection")
+    let editor = NativeTextPane.Editor()
+    let first = try DraftPane(text, editor: editor)
+    defer { first.close() }
+    editor.focus(selecting: target)
+    try await waitForAppState { first.shows(target.location) }
+    if away {
+        first.view.setSelectedRange(NSRange())
+        let visible = first.visibleCharacters()
+        try #require(!NSLocationInRange(0, visible))
+        return (text, NSRange(location: visible.location + visible.length / 2, length: 0), editor)
+    }
+    return (text, target, editor)
+}
+
+@MainActor
+private func displayedDraftRange(_ view: NSTextView, in host: NSView) throws -> NSRange {
+    host.layoutSubtreeIfNeeded()
+    let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: image)
+    let manager = try #require(view.layoutManager)
+    let container = try #require(view.textContainer)
+    let rect = view.visibleRect.offsetBy(dx: -view.textContainerOrigin.x, dy: -view.textContainerOrigin.y)
+    let glyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: rect, in: container)
+    return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+}
+
+@MainActor
+@Test func hostedDraftRestoresBeforeItsFirstFrameAndHonorsAnImmediateScroll() async throws {
+    let (text, target, editor) = try await savedReadingPosition()
+    let bounds = NSRect(x: 0, y: 0, width: 358, height: 295)
+    let host = NSHostingView(rootView: NativeTextPane(text: text, monospaced: false, editor: editor))
+    host.sizingOptions = []
+    host.frame = bounds
+    host.layoutSubtreeIfNeeded()
+    let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.contentView = nil; window.close() }
+    window.contentView = host
+    window.setContentSize(bounds.size)
+    host.layoutSubtreeIfNeeded()
+    let view = try #require(editor.view)
+    let visible = try displayedDraftRange(view, in: host)
+    #expect(NSLocationInRange(target.location, visible))
+
+    view.scroll(.zero)
+    await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    host.layoutSubtreeIfNeeded()
+    #expect(view.visibleRect.minY == 0 && view.selectedRange() == target)
+}
+
+@MainActor
+private func preload(_ text: String, in editor: NativeTextPane.Editor) throws
+    -> (NSScrollView, NativeTextPane.Coordinator, NSTextView) {
+    let scroll = NativeTextPane.makeScrollView()
+    let coordinator = NativeTextPane.Coordinator()
+    let view = try #require(scroll.documentView as? NSTextView)
+    view.delegate = coordinator
+    coordinator.editor = editor
+    editor.view = view
+    NativeTextPane(text: text, monospaced: false, editor: editor).apply(to: scroll, coordinator: coordinator)
+    return (scroll, coordinator, view)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func aPendingBookmarkBelongsOnlyToTheUnchangedDraft(replaced: Bool) async throws {
+    let (text, target, editor) = try await savedReadingPosition()
+    let (scroll, coordinator, view) = try preload(text, in: editor)
+    defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    if replaced {
+        // The same selection and bytes can belong to another import.
+        for value in ["Another draft", text] {
+            NativeTextPane(text: value, monospaced: false, editor: editor).apply(to: scroll, coordinator: coordinator)
+        }
+        view.setSelectedRange(target)
+    } else {
+        // A single main-queue turn is no guarantee that the window is ready.
+        await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    }
+    let bounds = NSRect(x: 0, y: 0, width: 358, height: 295)
+    let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.contentView = nil; window.close() }
+    window.contentView = scroll
+    window.setContentSize(bounds.size)
+    scroll.layoutSubtreeIfNeeded()
+    await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    #expect(view.selectedRange() == target && view.string == text)
+    let visible = try displayedDraftRange(view, in: scroll)
+    #expect(NSLocationInRange(replaced ? 0 : target.location, visible))
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func anUnseenEditorKeepsTheReadingPassageUntilExplicitNavigation(redirected: Bool) async throws {
+    let (text, reading, editor) = try await savedReadingPosition(away: true)
+    do {
+        let (scroll, coordinator, view) = try preload(text, in: editor)
+        defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+        try #require(view.window == nil && view.selectedRange() == NSRange())
+        if redirected { editor.focus(selecting: NSRange()) }
+    }
+
+    let mounted = try DraftPane(text, editor: editor)
+    defer { mounted.close() }
+    let visible = try displayedDraftRange(mounted.view, in: mounted.scroll)
+    #expect(NSLocationInRange(redirected ? 0 : reading.location, visible))
+    #expect(mounted.view.selectedRange() == NSRange())
 }

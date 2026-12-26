@@ -81,19 +81,23 @@ struct NativeTextPane: NSViewRepresentable {
             func restore(in view: NSTextView, coordinator: Coordinator) {
                 let navigation = coordinator.editor?.navigationRevision
                 view.setSelectedRanges(ranges, affinity: affinity, stillSelecting: false)
-                let restore: @MainActor @Sendable () -> Void = { [weak view, weak coordinator] in
+                let currentPosition: @MainActor @Sendable () -> Self? = { [weak view, weak coordinator] in
                     guard let view, let coordinator, coordinator.editor?.view === view,
                           coordinator.editor?.navigationRevision == navigation,
                           !view.hasMarkedText(), view.selectedRanges == ranges,
                           let current = coordinator.rendered, WorkbenchText.equal(current, text),
-                          NSMaxRange(anchor) <= (view.textStorage?.length ?? 0) else { return }
-                    NativeTextPane.reveal(anchor, in: view)
+                          NSMaxRange(anchor) <= (view.textStorage?.length ?? 0) else { return nil }
+                    return self
                 }
-                // Once mounted at its working width, leave subsequent scrolling
-                // to the reader. A new pane can still have zero width here.
-                if view.window != nil, !view.visibleRect.isEmpty, let container = view.textContainer,
-                   container.size.width > 2 * container.lineFragmentPadding {
+                let restore: @MainActor @Sendable () -> Void = { [weak view] in
+                    guard let view, let position = currentPosition() else { return }
+                    NativeTextPane.reveal(position.anchor, in: view)
+                }
+                if NativeTextPane.hasViewport(view) {
                     restore()
+                } else if let scroll = view.enclosingScrollView as? ReadingScroll {
+                    coordinator.pendingPosition = currentPosition
+                    scroll.needsLayout = true
                 } else {
                     DispatchQueue.main.async(execute: restore)
                 }
@@ -176,6 +180,8 @@ struct NativeTextPane: NSViewRepresentable {
         weak var editor: Editor?
         var rendered: String?
         var onEdit: ((String) -> Void)?
+        // Revalidate the draft, selection and navigation at delivery or handoff.
+        fileprivate var pendingPosition: (@MainActor () -> Editor.ReadingPosition?)?
         let undo = UndoManager()
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
@@ -252,6 +258,7 @@ struct NativeTextPane: NSViewRepresentable {
         }
 
         private func publish(_ draft: String) {
+            pendingPosition = nil
             updateUndoDepth()
             rendered = draft
             onEdit?(draft)
@@ -270,8 +277,35 @@ struct NativeTextPane: NSViewRepresentable {
         return scroll
     }
 
+    private static func hasViewport(_ view: NSTextView) -> Bool {
+        guard view.window != nil, !view.visibleRect.isEmpty, let container = view.textContainer else { return false }
+        return container.size.width > 2 * container.lineFragmentPadding
+    }
+
+    // SwiftUI may supply the draft before a window or usable width exists.
+    // A main-queue turn can be too early to scroll or late enough to undo
+    // the reader's first gesture. Consume the bookmark once the pane is ready.
+    private final class ReadingScroll: NSScrollView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { restoreIfReady() }
+        }
+
+        override func layout() {
+            super.layout()
+            restoreIfReady()
+        }
+
+        private func restoreIfReady() {
+            guard let view = documentView as? NSTextView, let coordinator = view.delegate as? Coordinator,
+                  let pending = coordinator.pendingPosition, NativeTextPane.hasViewport(view) else { return }
+            coordinator.pendingPosition = nil
+            if let position = pending() { NativeTextPane.reveal(position.anchor, in: view) }
+        }
+    }
+
     static func makeScrollView() -> NSScrollView {
-        makeScrollView(NSScrollView(frame: .zero))
+        makeScrollView(ReadingScroll(frame: .zero))
     }
 
     static func makeScrollView<S: NSScrollView>(_ scroll: S) -> S {
@@ -314,11 +348,15 @@ struct NativeTextPane: NSViewRepresentable {
             // A format or restore can be waiting for the next layout when
             // Compare removes this still-outdated editor.
             if editor.position == nil {
-                editor.position = Editor.ReadingPosition(view, text: coordinator.rendered)
+                // An unseen intermediate editor has no reading location of
+                // its own. Keep the original passage even if selection is elsewhere.
+                editor.position = coordinator.pendingPosition?()
+                    ?? Editor.ReadingPosition(view, text: coordinator.rendered)
             }
             editor.view = nil
         }
         coordinator.cancelPendingClear()
+        coordinator.pendingPosition = nil
         coordinator.editor = nil
         (scroll.documentView as? NSTextView)?.delegate = nil
         coordinator.undo.removeAllActions()
@@ -379,6 +417,7 @@ struct NativeTextPane: NSViewRepresentable {
         // A redraw while composing with an input method must not replace marked text.
         coordinator?.rendered = text
         guard changed else { return }
+        coordinator?.pendingPosition = nil
         coordinator?.cancelPendingClear()
 
         func attributed(_ value: String) -> NSAttributedString {
