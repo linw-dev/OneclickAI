@@ -80,8 +80,9 @@ final class ReviewFinalCopy: ObservableObject {
 
     private static func registerChange(in field: NSTextView, replacing expected: String,
                                        with text: String, font: NSFont) {
-        field.undoManager?.registerUndo(withTarget: field) { view in
-            guard let store = view.textStorage, let coordinator = view.delegate as? NativeTextPane.Coordinator,
+        let restore: @MainActor @Sendable () -> Void = { [weak field] in
+            guard let view = field, let store = view.textStorage,
+                  let coordinator = view.delegate as? NativeTextPane.Coordinator,
                   let editor = coordinator.editor, editor.view === view, !editor.isComposing,
                   WorkbenchText.equal(WorkbenchText.snapshot(view.string), expected) else { return }
             registerChange(in: view, replacing: text, with: expected, font: font)
@@ -93,6 +94,11 @@ final class ReviewFinalCopy: ObservableObject {
             attributes[.paragraphStyle] = view.defaultParagraphStyle
             store.setAttributedString(NSAttributedString(string: text, attributes: attributes))
             view.didChangeText()
+        }
+        // Older SDKs import this callback as @Sendable. The pane owns a
+        // main-actor undo manager and must register redo before undo returns.
+        field.undoManager?.registerUndo(withTarget: field) { _ in
+            MainActor.assumeIsolated { restore() }
         }
     }
 
