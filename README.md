@@ -217,18 +217,18 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 ## Measured on Apple Silicon
 
-| Local operation | v1.3.1 (ms) | v1.4.0 (ms) | Old / new |
+| Local task | v1.4.0 (ms) | v1.5.0 (ms) | Old / new |
 | --- | ---: | ---: | ---: |
-| Edit a letter near the end of 256 KiB of JSON, preview at the top | 445.22 | 115.99 | 3.84× |
-| Same edit with a selection in the old preview | 444.96 | 433.51 | 1.03× |
-| Edit near the start of the same JSON | 442.32 | 434.77 | 1.02× |
-| Compare two names with nearby repetitions across 1,000 bilingual notes | 4.2475 | 0.0255 | 167.16× |
-| Compare and preview two time changes around 1,200 notes | 0.0263 | 0.0265 | 0.99× |
-| Compare 256 scattered replacements | 2.419 | 2.452 | 0.99× |
+| Edit the middle of 256 KiB of JSON and lay out the visible result | 432.23 | 224.97 | 1.92× |
+| Edit near the end with text selected in the old result | 428.82 | 137.55 | 3.12× |
+| Edit near the start | 429.57 | 428.24 | 1.00× |
+| Compare a new opening verb and a temperature 1,500 paragraphs away | 6.9444 | 0.0379 | 183.15× |
+| Same drafts through a CLI pipe, keeping the original temperature | 11.419 | 4.452 | 2.56× |
+| Run `join-lines` on a mixed-number list, keeping each item on its own line | 7.275 | 7.620 | 0.95× |
 
-The JSON rows include the 80 ms delay, formatting and layout of the visible result. Each ratio compares two medians of 18 samples. The last three rows time library calls, using median times and median paired ratios from five rounds of 21 samples. The **167.16×** result applies to one comparison where each old name also appears in parentheses. Both versions offer two independent choices.
+The **183.15×** result covers just the comparison. Both versions let you accept “Ship” and keep **25°C**. Including process startup, reading both drafts and writing the result gives **2.56×** through a pipe. Processing the list took about 0.34 ms longer.
 
-These tests ran on one Mac. They exclude typing, drawing, network and models. [See the inputs, all timings and how to reproduce them](docs/PERFORMANCE.md)
+We timed synthetic inputs on one Apple M6 Mac. The first three rows include the usual 80 ms wait and compare medians of 18 samples per version. For the others we took the median of five paired rounds, each with 21 samples per version. The tests exclude typing, drawing, network and model time. [Inputs, limitations, CSVs and reproduction steps](docs/PERFORMANCE.md)
 
 ## Build and contribute
 

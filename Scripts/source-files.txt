@@ -290,10 +290,16 @@ docs/benchmarks-v1.3.1.csv
 docs/benchmarks-v1.4.0-vs-1.2.0.csv
 docs/benchmarks-v1.4.0-vs-1.3.0.csv
 docs/benchmarks-v1.4.0.csv
+docs/benchmarks-v1.5.0-cli-file.csv
+docs/benchmarks-v1.5.0-cli.csv
+docs/benchmarks-v1.5.0-stream.csv
+docs/benchmarks-v1.5.0.csv
 docs/benchmarks.txt
 docs/draft-import-v1.3.1.csv
 docs/draft-import-v1.4.0.csv
+docs/draft-import-v1.5.0.csv
 docs/draft-preview-v1.4.0.csv
+docs/draft-preview-v1.5.0.csv
 docs/images/app-icon.png
 docs/images/comparison.png
 docs/images/drafts-dark.png
