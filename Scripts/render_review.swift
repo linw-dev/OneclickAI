@@ -121,16 +121,21 @@ func renderOfflineExample() async throws {
     let left = folder.appendingPathComponent("before.txt")
     let right = folder.appendingPathComponent("after.txt")
     let spaces = String(repeating: " ", count: 60)
-    try "Review copy\nA\(spaces)B\na\u{2060}b\n".write(to: left, atomically: true, encoding: .utf8)
-    try "Draw map\nA\(spaces.dropLast())B\nab\nEmpty".write(to: right, atomically: true, encoding: .utf8)
+    let field = "CustomerFeedbackExportForQuarterlyReviewSummary"
+    let revisedField = "CustomerFeedbackExportForQuarterly\u{200D}ReviewSummary"
+    try "\(field)\nReview copy\nA\(spaces)B\na\u{2060}b\n".write(to: left, atomically: true, encoding: .utf8)
+    try "\(revisedField)\nDraw map\nA\(spaces.dropLast())B\nab\nEmpty".write(to: right, atomically: true, encoding: .utf8)
     try await load("labels.html", left.path, right.path)
     let labels = """
     (() => {
       for (const zh of [false, true]) {
         if (document.documentElement.lang.startsWith('zh') !== zh) document.querySelector('#language').click();
         const space = zh ? '空格' : 'Spaces';
-        const expected = [['Review copy', 'Draw map'], [space + ' × 60', space + ' × 59'],
-                          ['a U+2060 b', 'ab'], [zh ? '空' : 'No text', 'Empty']];
+        const expected = [
+          ['…QuarterlyReviewSum…', '…Quarterly\u{200D}ReviewSum… · U+200D'],
+          ['Review copy', 'Draw map'], [space + ' × 60', space + ' × 59'],
+          ['a U+2060 b', 'ab'], [zh ? '空' : 'No text', 'Empty']
+        ];
         const rows = document.querySelectorAll('#list li');
         if (rows.length !== expected.length) return false;
         for (const [i, row] of rows.entries()) {

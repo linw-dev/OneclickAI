@@ -129,7 +129,8 @@ extension ReviewPage {
             while (first < a.length && a[first] === b[first]) first++;
             const code = ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
             const token = ch => " " + code(ch) + " ";
-            function excerpt(chars) {
+            const width = 36, context = 9;
+            function excerpt(chars, size = width) {
               // Describe a whole run before truncation. Two different counts would
               // otherwise both show 36 identical dots or line-break marks.
               const [head] = chars;
@@ -140,8 +141,8 @@ extension ReviewPage {
               }
               if (chars.length >= 8 && chars.length % 2 === 0 &&
                   chars.every((ch, i) => ch === (i % 2 ? "\n" : "\r"))) return "CRLF × " + chars.length / 2;
-              const start = Math.max(0, Math.min(first - 9, chars.length - 36));
-              const end = start + 36;
+              const start = Math.max(0, Math.min(first - context, chars.length - size));
+              const end = start + size;
               const raw = chars.slice(start, end).join("");
               // Keep word boundaries for wrapping. Mark edge and repeated spaces.
               const text = raw.replace(/ {2,}|^ | $/g, run => "·".repeat(run.length))
@@ -159,6 +160,25 @@ extension ReviewPage {
             for (let i = 0; i < 2; i++) {
               if (!plain[i] || plain[0] === plain[1]) pair[i] = pair[i].replace(hidden, token);
               pair[i] = compact(pair[i]);
+            }
+            // An invisible insertion can push an unrelated letter past the cut.
+            // Align the surrounding text and name the added scalars separately
+            // to preserve shaping. A subdivision flag uses six tag characters.
+            const extra = Math.abs(a.length - b.length);
+            if (extra && extra <= 6 && Math.max(a.length, b.length) > width && plain[0] !== plain[1]) {
+              const side = a.length > b.length ? 0 : 1;
+              const longer = side ? b : a, shorter = side ? a : b;
+              const added = longer.slice(first, first + extra);
+              if (pair[side].includes(added[0]) &&
+                  added.every(ch => /[\p{Join_Control}\p{Variation_Selector}\u{E0020}-\u{E007F}]/u.test(ch)) &&
+                  shorter.every((ch, j) => j < first || ch === longer[j + extra])) {
+                // Leave room for the code without giving each side a different cut.
+                const sample = compact(excerpt(shorter, context * 2));
+                if (sample.replace(hidden, "").replace(/[… ]/g, "")) {
+                  pair[1 - side] = sample;
+                  pair[side] = compact(excerpt(longer, context * 2 + extra)) + " · " + added.map(code).join(" ");
+                }
+              }
             }
             // A literal "Empty" or "空" can be the new text in a previously empty draft.
             if (!from || !to) {
