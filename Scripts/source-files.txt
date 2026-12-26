@@ -173,6 +173,7 @@ Tests/OneclickAITests/CompletionTests.swift
 Tests/OneclickAITests/CredentialTests.swift
 Tests/OneclickAITests/DocumentationImages.swift
 Tests/OneclickAITests/DraftComparisonTests.swift
+Tests/OneclickAITests/DraftFileRecoveryTests.swift
 Tests/OneclickAITests/DraftFileTests.swift
 Tests/OneclickAITests/DraftReviewTests.swift
 Tests/OneclickAITests/FnGestureTests.swift

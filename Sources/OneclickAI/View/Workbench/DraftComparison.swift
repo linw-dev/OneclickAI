@@ -76,7 +76,11 @@ final class DraftComparison: ObservableObject {
 
     func edit(_ text: String, side: Side, replacingAll: Bool = false) {
         // Selecting all and pasting the same text is still an explicit import.
-        guard (replacingAll && pair.samples.contains(side)) || !WorkbenchText.equal(pair[side], text) else { return }
+        guard (replacingAll && pair.samples.contains(side)) || !WorkbenchText.equal(pair[side], text) else {
+            // A native edit can change undo history without changing any bytes.
+            invalidateReview()
+            return
+        }
         // Replacing an entire example (including ⌘A, ⌘V) starts a fresh pair.
         // A smaller edit keeps the other example visibly labelled.
         let origin = pair.samples.contains(side) ? pair[side] : pair.editedSamples[side]
@@ -131,6 +135,8 @@ final class DraftComparison: ObservableObject {
         var value = pair.isSample ? Pair(original: "", revision: "") : pair
         value[side] = WorkbenchText.snapshot(text)
         replace(with: value)
+        // A repeated import supersedes a pending read without spending the undo point.
+        if version == expectedVersion { invalidateReview() }
     }
 
     func swap() {
