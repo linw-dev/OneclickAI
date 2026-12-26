@@ -263,8 +263,12 @@ public struct DraftReview: Sendable {
 
         // Bound UI work even if every line in a paste has a spacing change.
         var size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
-        if !coarse, rawCount <= groupLimit, ranges.count > 1, rotatedProse(input, result, ranges) {
-            size = ranges.count
+        if !coarse, rawCount <= groupLimit, ranges.count > 1 {
+            if rotatedProse(input, result, ranges) {
+                size = ranges.count
+            } else {
+                try restoreMeasurementLabels(input, result, &ranges)
+            }
         }
         var edits = [Edit]()
         var shared = [Substring]()
@@ -291,6 +295,29 @@ public struct DraftReview: Sendable {
         try Task.checkCancellation()
         shared.append(input[cursor...])
         return DraftReview(edits: edits, grouped: coarse || rawCount > groupLimit, unchanged: shared)
+    }
+
+    // Keep the existing two choices. A title may gain or lose its last
+    // character next to a reading. Only move that boundary on aligned rows.
+    private static func restoreMeasurementLabels(_ a: String, _ b: String, _ edits: inout [Change]) throws {
+        var rowDelta = 0, checked = 0
+        for i in edits.indices.dropFirst() where edits[i].2 == .number && edits[i - 1].2.isEmpty {
+            let prior = edits[i - 1], current = edits[i]
+            guard let (x, y) = ReviewDetails.quantityAfterLabel(a[current.0], b[current.1], after: prior),
+                  i + 1 == edits.count ||
+                    (x.upperBound <= edits[i + 1].0.lowerBound && y.upperBound <= edits[i + 1].1.lowerBound)
+            else { continue }
+            try Task.checkCancellation()
+            // Unchanged spans contribute the same number of line breaks.
+            while checked < i {
+                let part = edits[checked]
+                rowDelta += lineBreaks(a[part.0]) - lineBreaks(b[part.1])
+                checked += 1
+            }
+            guard rowDelta == 0 else { continue }
+            edits[i - 1] = (prior.0.lowerBound..<x.lowerBound, prior.1.lowerBound..<y.lowerBound, [])
+            edits[i] = (x, y, .number)
+        }
     }
 
     // A partial rotation can lose or repeat an entire sentence. Check

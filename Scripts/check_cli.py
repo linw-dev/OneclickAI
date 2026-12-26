@@ -233,6 +233,8 @@ def check_reviews(binary):
             "https://a.example.invalid", [["link"]])
     inspect("上午八点二十分", "下午两点五十分", "上午八点二十分", [["number"]])
     inspect("Store at 20°C.", "Keep at 20 °F.", "Keep at 20°C.", [[], ["number"]])
+    inspect("目标均速16 km/h", "建议速度5 m/s", "建议速度16 km/h", [[], ["number"]])
+    inspect("建议速度5 m/s", "目标均速16 km/h", "目标均速5 m/s", [[], ["number"]])
     inspect("Store at 20°C.", "Keep at 20 °C.", "Keep at 20 °C.", [[], []])
     inspect("Pack\r\n12 kg\r\n19", "Send\r\n12\r\n19 公升",
             "Send\r\n12 kg\r\n19", [[], ["number"], ["number"]], [1, 2, 3])

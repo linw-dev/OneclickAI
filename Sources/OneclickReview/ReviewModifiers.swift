@@ -143,6 +143,71 @@ extension ReviewDetails {
         }
     }
 
+    // A Han label can end on a shared character in one draft but add
+    // a suffix in the other. Return the suffix to the preceding wording
+    // choice only for two complete readings with compatible units.
+    static func quantityAfterLabel(
+        _ a: Substring, _ b: Substring, after previous: DraftReview.Change
+    ) -> ReviewFields.Pair? {
+        guard a.utf8.count <= 96, b.utf8.count <= 96, let u = a.first, let v = b.first else { return nil }
+        let left = u == "度" || u == "量", right = v == "度" || v == "量"
+        guard left != right else { return nil }
+        let suffix = left ? u : v
+        let gap = a.base[previous.0.upperBound..<a.startIndex]
+        // A numeral next to the stem can be part of a day or list label.
+        func plain(_ part: Substring) -> Bool {
+            part.utf8.count <= 24 && part.unicodeScalars.last?.properties.numericType == nil &&
+                part.unicodeScalars.allSatisfy { $0.properties.isIdeographic }
+        }
+        // Each accepted stem is one three-byte Han character. A longer
+        // shared phrase could belong to two independent choices.
+        let bareSide = left ? previous.1 : previous.0
+        guard !bareSide.isEmpty, gap.utf8.count == 3, let stem = gap.first,
+              gap.utf8.elementsEqual(b.base[previous.1.upperBound..<b.startIndex].utf8),
+              plain(a.base[previous.0]), plain(b.base[previous.1]) else { return nil }
+
+        func field(_ part: Substring) -> Range<String.Index>? {
+            guard let window = Window(part), let first = window.local.first else { return nil }
+            let text = window.local
+            let unsigned = "+-−".contains(first) ? text.dropFirst() : text
+            guard let end = numberEnd(unsigned), let value = measurement(at: unsigned[..<end], in: text),
+                  case .measure = value.kind, value.range.lowerBound == text.startIndex,
+                  value.range.upperBound >= text.endIndex else { return nil }
+            // A parsed unit can be just the start of a formula or size.
+            // Keep Markdown emphasis available at the end of a reading.
+            let rest = text.base[value.range.upperBound...].drop { space($0) || $0 == "\t" }
+            if let op = rest.unicodeScalars.first, "/／^×✖⋅·÷±".unicodeScalars.contains(op) || rest.hasPrefix("per ") {
+                return nil
+            }
+            if let c = rest.first, "*xX".contains(c) || rest.hasPrefix("by ") {
+                let count = rest.hasPrefix("**") || rest.hasPrefix("by ") ? 2 : 1
+                if rest.dropFirst(count).drop(while: space).first?.isNumber == true { return nil }
+            }
+            let unit = dropLeadingSpace(text.base[end..<value.range.upperBound])
+            // Rate parsing already checks the denominator. Exclude
+            // acceleration, and do not pair a duration with a length.
+            switch stem {
+            case "温", "溫":
+                guard suffix == "度", ["°C", "°F", "℃", "℉"].contains(unit) else { return nil }
+            case "重":
+                guard suffix == "量", ["mg", "g", "kg", "lb", "千克", "公斤", "克", "斤", "磅", "吨", "噸"].contains(unit)
+                else { return nil }
+            case "高", "宽", "寬", "长", "長", "厚", "深", "速":
+                let numerator = dropTrailingSpace(unit.prefix { $0 != "/" && $0 != "／" })
+                guard suffix == "度", (numerator.endIndex < unit.endIndex) == (stem == "速"),
+                      ["mm", "cm", "m", "km", "ft", "mi", "米", "千米", "公里", "厘米", "毫米", "英里"].contains(numerator),
+                      unit.last != "²" else { return nil }
+            default: return nil
+            }
+            return window.restore(value.range)
+        }
+        guard let x = field(left ? a.dropFirst() : a), let y = field(right ? b.dropFirst() : b),
+              !a.base[x].utf8.elementsEqual(b.base[y].utf8),
+              a.base[a.endIndex..<x.upperBound].utf8.elementsEqual(b.base[b.endIndex..<y.upperBound].utf8)
+        else { return nil }
+        return (x, y)
+    }
+
     // Counting even a few Characters can cross a single enormous
     // combining sequence. Keep lookaround bounded in UTF-8, then map
     // accepted ranges back onto verified boundaries of the original.

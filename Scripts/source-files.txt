@@ -243,6 +243,7 @@ Tests/OneclickReviewTests/DecisionBoundaryTests.swift
 Tests/OneclickReviewTests/DraftReviewTests.swift
 Tests/OneclickReviewTests/FieldBoundaryTests.swift
 Tests/OneclickReviewTests/LinkScannerTests.swift
+Tests/OneclickReviewTests/MeasurementLabelTests.swift
 Tests/OneclickReviewTests/RepeatedNameTests.swift
 Tests/OneclickReviewTests/ReviewModifiersTests.swift
 Tests/OneclickReviewTests/ReviewMovementTests.swift

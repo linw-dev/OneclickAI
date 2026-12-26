@@ -288,9 +288,9 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 - `9 AM` 改成 `9 PM` 或 `20°C` 改成 `20°F`，即使数字没变也可能标上 `.number`。带时段的汉字时刻如“上午八点二十分”也可能得到提示。HTTP(S) 标记 `.link` 不会打开链接。两类提示都可能漏标，调序后还要核对成稿中是否有遗漏或重复。
 - 行号从 1 开始，按原文计算。每次改变选择后，请使用新预览的 UTF-16 范围。长度为零表示插入点。用 Swift 截取对应文字时，先 `import Foundation`，再用 `Range(preview.ranges[edit.id], in: preview.text)` 转换。
 
-**Review the whole sentence.** A flagged edit can include part of a neighboring word when there is no space before a number. A shared character can also split one word into two choices. For `服务台` → `会务组`, accepting just the first change gives `会务台`. In a table, a choice may cover an adjacent cell. Show the final text and offer a way to correct it before applying changes.
+**Review the whole sentence.** For `目标均速16 km/h` → `建议速度5 m/s`, keeping the flagged reading gives `建议速度16 km/h`. A longer shared phrase can still split a word. For `当前风速2.5 m/s` → `台风速度18 km/h`, the same action gives `台风速2.5 m/s`. For `服务台` → `会务组`, accepting just the first change gives `会务台`. In a table, a choice may cover an adjacent cell. Show the final text and offer a way to correct it before applying changes.
 
-**请核对整句。** 例如从“目标均速16 km/h”改为“建议速度5 m/s”时，批量保留带标记的原文会得到“建议速16 km/h”，少了一个“度”。反过来，“服务台”改成“会务组”时，两个词共有的“务”字会把改动分成两处，只采用第一处便是“会务台”。表格中一处改动还可能带上相邻列。批量应用前，请展示成稿并允许用户手动修正。
+**请核对整句。** 从“目标均速16 km/h”改为“建议速度5 m/s”时，保留带标记的原文会得到“建议速度16 km/h”。较长的共同片段仍可能拆开词语。从“当前风速2.5 m/s”改为“台风速度18 km/h”时，同样的操作会得到“台风速2.5 m/s”，少了一个“度”。“服务台”改成“会务组”时，只采用第一处会得到“会务台”。表格中一处改动还可能带上相邻列。批量应用前，请展示成稿并允许用户手动修正。
 
 ### Check moved tasks · 核对调序任务
 
