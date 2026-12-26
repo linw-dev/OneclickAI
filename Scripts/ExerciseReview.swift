@@ -154,6 +154,17 @@ struct ExerciseReview {
                 let body = line + String(repeating: "tolerance ", count: 620)
                 return ("Ship" + body + "08:30 × 4 x 6 cm", "Send" + body + "14:15 × 4 x 6mm")
             }
+            if step % 80 == 28 {
+                // Both shared ends can be trimmed away. The changed
+                // window then contains only two words and one clock.
+                let intro = String(repeating: "same ", count: 125) + line
+                let outro = line + String(repeating: "memo ", count: 125)
+                let (x, y) = (step / 80).isMultiple(of: 2) ? ("Read", "Please Read") : ("Walk Walk", "Walk")
+                func list(_ first: String, _ last: String) -> String {
+                    intro + "07:15 " + first + line + "16:30 " + last + outro
+                }
+                return (list(x, y), list(y, x))
+            }
             if step % 80 == 48 {
                 // The long shared prefix can hide the first time slot.
                 let lead = String(repeating: "Ready " + word + " ", count: 340) + line
@@ -284,6 +295,14 @@ struct ExerciseReview {
                   review.edits.map(\.original) == ["Ship", "08:30", "4 x 6 cm"],
                   review.edits.map(\.proposed) == ["Send", "14:15", "4 x 6mm"],
                   review.preview(rejecting: [2]).text.hasSuffix("14:15 × 4 x 6 cm")
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 28 {
+            let moves = review.taskMoves
+            guard review.edits.map(\.line) == [2, 3], moves.map(\.originalID) == [0, 1],
+                  moves.map(\.proposedID) == [1, 0],
+                  moves.compactMap({ $0.conflict(rejecting: [0]) }) == [.duplicate, .missing],
+                  moves.compactMap({ $0.conflict(rejecting: [1]) }) == [.missing, .duplicate]
             else { throw Failure.details(step) }
         }
         if step % 80 == 48 {

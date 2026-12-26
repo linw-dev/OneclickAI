@@ -65,6 +65,26 @@ struct ExerciseText {
                 _ = try TextTool.formatJSON.apply(to: String(json.dropLast()))
                 throw ReplayError.mismatch(step)
             } catch is JSONIssue {}
+            if step % 43 == 12 {
+                let index = step / 43
+                let width = [247, 254, 257, 16_380, 16_384, 16_388][index % 6] + (index / 6) % 8
+                let separator = ["\u{85}", "\u{2028}", "\u{2029}"][index % 3]
+                let run = String(repeating: "x", count: width)
+                let quoted = "\"" + run + #"\t\""# + separator + word + "\""
+                let canonical = "[\n  " + quoted + "\n]"
+                let input = "[\n  " + quoted + "\r]"
+                guard try TextTool.formatJSON.apply(to: input).utf8.elementsEqual(canonical.utf8),
+                      try TextTool.formatJSON.apply(to: quoted).utf8.elementsEqual(quoted.utf8)
+                else { throw ReplayError.mismatch(step) }
+                do {
+                    _ = try TextTool.formatJSON.apply(to: quoted + "?")
+                    throw ReplayError.mismatch(step)
+                } catch let issue as JSONIssue {
+                    guard issue.reason == .trailingInput, issue.line == 2, issue.column == word.count + 2,
+                          issue.utf8Offset == quoted.utf8.count, issue.utf16Offset == quoted.utf16.count
+                    else { throw ReplayError.mismatch(step) }
+                }
+            }
             if step.isMultiple(of: 10) {
                 let pending = Task {
                     // The cancellation must reach the tool, not a suspension
