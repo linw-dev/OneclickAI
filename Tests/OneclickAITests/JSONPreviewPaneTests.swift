@@ -1,6 +1,55 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import OneclickAI
+
+@MainActor
+@Test func coalescedJSONPreviewsReplaceCanonicallyEquivalentText() throws {
+    @MainActor final class Source: ObservableObject {
+        @Published var result = ""
+        @Published var isPreparing = false
+    }
+    struct Output: View {
+        @ObservedObject var source: Source
+        var body: some View {
+            JSONPreviewPane(text: source.isPreparing ? "" : source.result, label: "Result")
+                .accessibilityHidden(source.isPreparing)
+                .allowsHitTesting(!source.isPreparing)
+        }
+    }
+    func json(_ value: String) -> String {
+        "[\n  " + Array(repeating: "\"\(value)-draft-note\"", count: 2_000).joined(separator: ",\n  ") + "\n]"
+    }
+    let first = json("Café"), second = json("Cafe\u{301}")
+    try #require(first == second && !first.utf8.elementsEqual(second.utf8))
+    let source = Source()
+    source.result = first
+    let host = NSHostingView(rootView: Output(source: source))
+    host.frame = NSRect(x: 0, y: 0, width: 490, height: 320)
+    func field(in node: NSView) -> NSTextView? {
+        if let text = node as? NSTextView { return text }
+        for child in node.subviews {
+            if let text = field(in: child) { return text }
+        }
+        return nil
+    }
+    host.layoutSubtreeIfNeeded()
+    let initial = try #require(field(in: host))
+    try #require(initial.string.utf8.elementsEqual(first.utf8))
+    initial.setSelectedRange(NSRange(location: 5, length: 4))
+
+    // A complete paste can finish formatting before SwiftUI draws the pending state.
+    for next in [second, first] {
+        source.result = ""
+        source.isPreparing = true
+        source.result = next
+        source.isPreparing = false
+        host.layoutSubtreeIfNeeded()
+        let view = try #require(field(in: host))
+        #expect(view.string.utf8.elementsEqual(next.utf8))
+        #expect(view.selectedRange() == NSRange())
+    }
+}
 
 @MainActor
 @Test func pendingJSONResultsLeaveTheWindowAndNeverExposeAStaleSelection() throws {

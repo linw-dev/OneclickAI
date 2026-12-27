@@ -4,7 +4,7 @@ import SwiftUI
 /// A pending local JSON preview must expose no previous text. Keep at most
 /// one inactive, detached result until the next preview arrives or fails.
 struct JSONPreviewPane: NSViewRepresentable {
-    let text: String
+    @NativeTextPane.ExactText var text: String
     let label: String
 
     func makeNSView(context: Context) -> Surface { Surface() }
