@@ -569,7 +569,9 @@ extension ReviewPage {
               if (conflicts.length) notes.push(t.caution);
               if (editor?.hasEdit()) notes.push(editor.exclusion());
               if (notes.length && !confirm([...notes, t.confirm].join("\n\n"))) return;
-              byId("receipt").textContent = download(finalText(), "oneclick-final.txt") ? t.saved : t.failed;
+              const ok = download(finalText(), "oneclick-final.txt");
+              byId("receipt").textContent = ok ? t.saved : t.failed;
+              byId("receipt").toggleAttribute("data-error", !ok);
             }
             byId("language").onclick = () => {
               t = t === chinese ? english : chinese;

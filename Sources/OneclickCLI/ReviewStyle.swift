@@ -3,15 +3,23 @@ extension ReviewPage {
     static let style = #"""
         * { box-sizing: border-box; }
         :root {
+          color-scheme: light dark;
+          --page: #eaf3fc;
+          --panel: white;
           --ink: #071625;
           --dim: #455772;
           --rule: #b6c9df;
           --blue: #005bd4;
+          --on-blue: white;
+          --blue-hover: #034fb8;
+          --focus: #073d88;
+          --current: #e7f2ff;
           --amber: #9f5200;
+          --error: #a6311a;
           --mint: #c9fcde;
           --sky: #c6e1ff;
           --gap: 1.16rem;
-          background: #eaf3fc;
+          background: var(--page);
           color: var(--ink);
           font: clamp(100%, min(1.5625vw, 2.345vh), 150%)/1.35 system-ui, Arial, sans-serif;
         }
@@ -54,7 +62,7 @@ extension ReviewPage {
         button { border-radius: .42rem; }
         button, label, input { -webkit-tap-highlight-color: transparent; }
         button:disabled, [aria-disabled=true] { opacity: .46; cursor: default; }
-        :focus-visible { outline: 3px solid #073d88; outline-offset: 2px; z-index: 1; }
+        :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; z-index: 1; }
         #start { max-width: 34em; margin: 12vh auto; padding: 1.5em; }
         #app {
           display: flex;
@@ -85,7 +93,7 @@ extension ReviewPage {
         .history button { width: max(2.85rem, 44px); font-size: 1.15rem; }
         #redo svg { transform: scaleX(-1); }
         #save, .switch [aria-pressed=true] {
-          color: white;
+          color: var(--on-blue);
           background: var(--blue);
           font-weight: 600;
         }
@@ -98,6 +106,7 @@ extension ReviewPage {
           font-size: .96rem;
         }
         #receipt { margin-left: auto; color: #105839; }
+        #receipt[data-error] { color: var(--error); }
         main {
           display: grid;
           flex: 1;
@@ -106,7 +115,7 @@ extension ReviewPage {
           grid-template-rows: 100%;
           border: 1px solid #c5d7ec;
           border-radius: .82rem;
-          background: white;
+          background: var(--panel);
           box-shadow: 0 .15rem .7rem #183f711a;
         }
         section { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
@@ -165,7 +174,7 @@ extension ReviewPage {
           padding-right: .35rem;
         }
         li + li { border-top: 1px solid #cad7e7; }
-        li.current { background: #e7f2ff; }
+        li.current { background: var(--current); }
         li.current::before {
           content: "";
           position: absolute;
@@ -251,10 +260,10 @@ extension ReviewPage {
         .compact { display: none; }
         @media (hover: hover) {
           button:not(:disabled, [aria-disabled=true], [aria-pressed=true], #save, .locate):hover {
-            background: #ddecff;
+            background: var(--hover, #ddecff);
           }
-          li:not(.current):hover { background: #f1f7fe; }
-          #save:hover { background: #034fb8; }
+          li:not(.current):hover { background: var(--hover, #f1f7fe); }
+          #save:hover { background: var(--blue-hover); }
         }
         @media (max-width: 55em) {
           :root { --gap: .68rem; font-size: 100%; }
@@ -386,7 +395,46 @@ extension ReviewPage {
           #save { margin: 0; padding: .35rem .45rem; }
           #language { font-size: .82rem; }
         }
+        @media (prefers-color-scheme: dark) and (forced-colors: none) {
+          :root {
+            --page: #14181e;
+            --panel: #1d2229;
+            --ink: #e9edf4;
+            --dim: #abb9cb;
+            --rule: #45505f;
+            --blue: #89beff;
+            --on-blue: #0b2038;
+            --blue-hover: #afd5ff;
+            --hover: #293646;
+            --focus: #c7e2ff;
+            --current: #203751;
+            --amber: #ffc275;
+            --error: #ffad9d;
+            --mint: #174c3a;
+            --sky: #214877;
+          }
+          main { border-color: var(--rule); box-shadow: none; }
+          li + li { border-color: var(--rule); }
+          #language { color: var(--blue); }
+          #total, .privacy { color: var(--dim); }
+          #receipt, .switch { color: var(--ink); }
+          #flagged svg, .flag, #reopen { color: var(--amber); }
+          button:disabled, [aria-disabled=true] { opacity: .68; }
+          .switch { box-shadow: inset 0 0 0 1px #768aa3; }
+          .switch button:focus-visible { box-shadow: 0 0 0 2px var(--panel); }
+          mark.proposal, .key .proposal::before { --line: solid #70dfaa; }
+          mark.kept, .key .kept::before { --line: dashed var(--blue); }
+          mark { border-bottom: .075em var(--line); }
+          .key span::before { box-sizing: border-box; border-bottom: 2px var(--line); }
+          mark.boundary::before { box-sizing: border-box; border-left: .15em var(--line); }
+          mark.current { box-shadow: 0 0 0 .065em var(--focus); }
+          @media (prefers-contrast: more) {
+            :root { --dim: #ced9eb; --rule: #768aa3; }
+          }
+        }
         @media (forced-colors: active) {
+          svg { forced-color-adjust: auto; }
+          button:disabled, [aria-disabled=true] { color: GrayText; opacity: 1; }
           .switch, input, #save { border: 1px solid ButtonText; }
           [aria-pressed=true]:not(:focus-visible), .current { outline: 2px solid Highlight; outline-offset: -2px; }
           :focus-visible { outline: 3px dashed CanvasText; }

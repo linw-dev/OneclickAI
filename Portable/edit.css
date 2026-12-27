@@ -9,7 +9,7 @@
 #edit-language { min-width: 3.1rem; }
 #save-edit {
   padding: .55rem 1rem;
-  color: var(--on-blue, white);
+  color: var(--on-blue);
   background: var(--blue);
   font-weight: 600;
 }
@@ -25,9 +25,9 @@
   padding: .65rem 1rem 1.45rem;
 }
 #finish .privacy { margin-block: .68rem; }
-#finish .caption { min-height: 2.6rem; }
+#finish .caption h2 { line-height: max(2.25rem, 40px); }
 #edit-receipt { margin-left: auto; color: var(--ink); }
-#edit-receipt[data-error] { color: var(--error, #a6311a); }
+#edit-receipt[data-error] { color: var(--error); }
 #start-again { font-size: .94rem; font-weight: 500; }
 #resolve {
   display: flex;
@@ -63,7 +63,7 @@
 #reference [data-lines] { font-size: 0; letter-spacing: 0; line-height: 0; }
 #reference [data-lines]::after { content: attr(data-lines); white-space: pre; }
 @media (hover: hover) {
-  #save-edit:enabled:hover { background: var(--blue-hover, #034fb8); }
+  #save-edit:enabled:hover { background: var(--blue-hover); }
 }
 @media (max-width: 55em) {
   #finish { --inset: 1rem; padding: .68rem .8rem 1rem; }
@@ -102,6 +102,7 @@
 
 /* Firefox discards textarea undo if an ancestor switches to display: none.
    Keep inactive editors mounted, noninteractive and out of the printed page. */
+#desk, #finish { position: relative; }
 #desk[inert], #finish[inert] {
   visibility: hidden;
   height: 0;

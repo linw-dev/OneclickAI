@@ -47,7 +47,7 @@
 }
 #guide {
   color: var(--ink);
-  background: white;
+  background: var(--panel);
   padding: 0;
   width: min(33rem, 94vw);
   max-width: 94vw;
@@ -80,13 +80,13 @@
   color: var(--dim);
 }
 #message:not(:empty) { margin: 0 0 .6rem; }
-#message[data-error], .bytes[data-error] { color: #a6311a; font-weight: 600; }
+#message[data-error], .bytes[data-error] { color: var(--error); font-weight: 600; }
 #desk #restore { font-size: .95rem; margin-bottom: .55rem; }
 .sheets {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   flex: 1 0 auto;
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: .75rem;
   box-shadow: 0 .12rem .55rem #183f7112;
@@ -145,7 +145,7 @@
   border-radius: .45rem;
   font-weight: 620;
   padding: .55rem 1.18rem .55rem 1.43rem;
-  color: white;
+  color: var(--on-blue);
   background: var(--blue);
   min-height: max(2.6rem, 46px);
 }
@@ -155,7 +155,7 @@
 #back { font-size: 1em; min-height: 1.8em; padding: 0 .18rem; }
 #app .privacy { margin-block: .68rem; }
 @media (hover: hover) {
-  #desk #compare:enabled:hover, #desk #stop:hover { background: #034fb8; }
+  #desk #compare:enabled:hover, #desk #stop:hover { background: var(--blue-hover); }
 }
 @media (max-width: 65em) {
   #desk #swap { margin-right: .6rem; }
@@ -241,6 +241,17 @@
   .mast { display: grid; grid-template-columns: 1fr auto; }
   #desk #example { justify-self: start; padding: 0; }
   #desk #example::before { display: none; }
+}
+@media (prefers-color-scheme: dark) and (forced-colors: none) {
+  #desk { --edge: var(--rule); }
+  #desk #locale { color: var(--blue); }
+  #example::before, #clear::before { border-color: var(--rule); }
+  #guide::backdrop { background: rgb(0 5 12 / 65%); }
+  #guide, .sheets { box-shadow: none; }
+  .sheets .drop { background: var(--current); }
+  .sheets textarea::placeholder { color: var(--dim); }
+  .sheets textarea:focus-visible { outline-color: var(--focus); }
+  #desk #compare:disabled { background: #52637b; color: var(--ink); }
 }
 @media (forced-colors: active) {
   #desk button { border: 1px solid ButtonText; }

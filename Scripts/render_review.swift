@@ -74,15 +74,32 @@ func renderOfflineExample() async throws {
         """
         guard !window.isVisible, text as? String == expected else { throw RenderError.example }
 
-        let snapshot = try await page.takeSnapshot(configuration: nil)
-        guard let pixels = snapshot.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let image = NSBitmapImageRep(cgImage: pixels).converting(to: .sRGB, renderingIntent: .default),
-              let data = image.representation(using: .png, properties: [:]), data.count > 10_000
-        else { throw RenderError.image }
         let output = root.appendingPathComponent(".build/screenshots").appendingPathComponent(language)
         try files.createDirectory(at: output, withIntermediateDirectories: true)
-        try data.write(to: output.appendingPathComponent("offline.png"), options: .atomic)
-        print("Verified offline review in \(language) at \(pixels.width) × \(pixels.height)")
+        for dark in [false, true] {
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let themed = """
+            for (let i = 0; i < 100; i++) {
+                if (matchMedia("(prefers-color-scheme: dark)").matches === dark) {
+                    return document.querySelector("#paper").textContent;
+                }
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            """
+            let current = try await page.callAsyncJavaScript(
+                themed, arguments: ["dark": dark], in: nil, contentWorld: .page
+            )
+            guard current as? String == expected else { throw RenderError.example }
+            let snapshot = try await page.takeSnapshot(configuration: nil)
+            guard let pixels = snapshot.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let image = NSBitmapImageRep(cgImage: pixels).converting(to: .sRGB, renderingIntent: .default),
+                  let data = image.representation(using: .png, properties: [:]), data.count > 10_000
+            else { throw RenderError.image }
+            let name = dark ? "offline-dark.png" : "offline.png"
+            try data.write(to: output.appendingPathComponent(name), options: .atomic)
+            print("Verified \(language)/\(name) at \(pixels.width) × \(pixels.height)")
+        }
+        window.appearance = NSAppearance(named: .aqua)
     }
 
     // After navigating away, Undo and Redo should return to the edit that
