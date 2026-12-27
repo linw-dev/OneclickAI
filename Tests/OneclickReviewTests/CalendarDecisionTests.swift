@@ -95,3 +95,68 @@ private func singleDecision(_ lhs: String, _ rhs: String) async throws {
         }
     }
 }
+
+@Test func inlineClocksAndActionsBeforeASharedObjectCanBeChosenSeparately() async throws {
+    let edge = String(repeating: "📌 Cafe\u{301}\r\n", count: 16)
+    for (lead, a, b, gap, old, new, tail) in [
+        ("明天 ", "15:00", "16:00", " ", "发", "交", "稿。"),
+        ("明早 ", "9:00", "10:00", " ", "交", "提交", "文稿。"),
+        ("今天 ", "09:45", "3:15", " ", "上传", "传", "文件。"),
+        ("請在 ", "9:05", "10:30", "\u{a0}", "發送", "分享", "文件。"),
+        ("At ", "09:30", "0:30", "\u{202f}", "send", "share", " the draft."),
+        ("Tomorrow by ", "9:00", "23:59", " ", "review", "submit", " our notes.")
+    ] {
+        func draft(_ time: String, _ verb: String) -> String { edge + lead + time + gap + verb + tail }
+        let result = try await DraftReview.compare(draft(a, old), draft(b, new))
+        let review = try #require(result)
+        try #require(review.edits.map(\.details) == [.number, []])
+        #expect(review.edits.map(\.line) == [17, 17])
+        for ids: Set<Int> in [[], [0], [1], [0, 1]] {
+            let preview = review.preview(rejecting: ids)
+            let time = ids.contains(0) ? a : b, verb = ids.contains(1) ? old : new
+            #expect(preview.text.utf8.elementsEqual(draft(time, verb).utf8))
+            #expect(preview.ranges.map { (preview.text as NSString).substring(with: $0) } == [time, verb])
+        }
+    }
+}
+
+@Test func keepingBothClocksCanKeepBothNewVerbs() async throws {
+    func draft(_ time: String, _ send: String, _ action: String) -> String {
+        "Session 0-0\n\(send) the draft at \(time).\n明天 \(time) \(action)稿。"
+    }
+    let result = try await DraftReview.compare(draft("15:00", "Send", "发"), draft("16:00", "Share", "交"))
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [[], .number, .number, []])
+    #expect(review.preview(rejecting: [1, 2]).text == draft("15:00", "Share", "交"))
+}
+
+@Test func ambiguousClockLabelsAndTaskSwapsStayTogether() async throws {
+    for (a, b) in [
+        ("At 9:00 London time.", "At 10:30 Tokyo time."), ("明天 15:00 北京时间。", "明天 16:00 东京时间。"),
+        ("At 24:00 send the draft.", "At 23:00 share the draft."),
+        ("At +15:00 send the draft.", "At +16:00 share the draft."),
+        ("明天 15:00 发 3 篇稿。", "明天 16:00 交 4 篇稿。"),
+        ("明天 14:22 審核!", "明天 6:56 审核!"),
+        ("明天 9:00 发送时间。", "明天 10:00 提交时间。"), ("明天 9:00 发件日期。", "明天 10:00 交件日期。"),
+        ("明天 9:00 发城镇。", "明天 10:00 交城镇。"), ("At 9:00 check time.", "At 10:00 review time."),
+        ("At 9:00 check time zone.", "At 10:00 review time zone."),
+        ("15:00 send the draft.", "16:00 share the draft.")
+    ] { try await singleDecision(a, b) }
+    let old = "At 15:00 send the draft.\n17:00 share the draft."
+    let new = "At 16:00 share the draft.\n18:00 send the draft."
+    let result = try await DraftReview.compare(old, new)
+    let review = try #require(result)
+    #expect(review.edits.map(\.details) == [.number, .number])
+    #expect(review.preview(rejecting: [0, 1]).text == old)
+}
+
+@Test func splittingAnInlineClockDoesNotForceGrouping() async throws {
+    let rows = DraftReview.groupLimit - 1
+    let a = String(repeating: "Keep a.\n", count: rows) + "At 15:00 send the draft."
+    let b = String(repeating: "Keep b.\n", count: rows) + "At 16:00 share the draft."
+    let result = try await DraftReview.compare(a, b)
+    let review = try #require(result)
+    #expect(!review.grouped)
+    #expect(review.edits.count == DraftReview.groupLimit)
+    #expect(review.edits.last?.original == "15:00 send")
+}

@@ -92,7 +92,15 @@ struct ExerciseReview {
             }
             let value = String(repeating: word + line, count: 1 + step % 63)
             return (value, value)
-        case 2: return ("", word + line)
+        case 2:
+            if step % 80 == 22 {
+                // The clock and verb change together. Retain both original
+                // times without undoing either wording change.
+                let head = word + line
+                return (head + "Send the draft at 15:00." + line + "明天 15:00 发稿。",
+                        head + "Share the draft at 16:00." + line + "明天 16:00 交稿。")
+            }
+            return ("", word + line)
         case 3: return (word + line, "")
         case 4: return ("café" + line + word, "cafe\u{301}" + line + word + "\n")
         case 5:
@@ -268,6 +276,13 @@ struct ExerciseReview {
             let expected = step % 80 == 9 ? "Send PO-123-A later" : "Earn " + middle + " tomorrow"
             guard review.edits.map(\.details) == [[], .number, []],
                   review.preview(rejecting: [1]).text.utf8.elementsEqual(expected.utf8)
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 22 {
+            guard review.edits.map(\.details) == [[], .number, .number, []],
+                  review.edits.map(\.line) == [2, 2, 3, 3],
+                  review.preview(rejecting: [1, 2]).text.utf8.elementsEqual(
+                      after.replacingOccurrences(of: "16:00", with: "15:00").utf8)
             else { throw Failure.details(step) }
         }
         if step % 80 == 29 {

@@ -46,7 +46,8 @@ extension ReviewDetails {
         }
 
         // Two identical amounts on different rows can align when a list
-        // moves. Check the line offset only if a unit appears on one side.
+        // moves. Check the line offset before separating a clock and action
+        // or deciding how to handle a unit that appears on one side.
         // Unchanged text contributes equally, even across a long document.
         var shifted: Set<String.Index>?
         func sameRow(_ position: String.Index) -> Bool {
@@ -157,6 +158,86 @@ extension ReviewDetails {
             i = start
             if changed && prefix != nil { i += 1 }
         }
+
+        // A short inline clock and the following action can change
+        // together. H:mm, a space and one Han character need eight bytes.
+        // Do not add a choice if the review is at its limit.
+        guard edits.count < DraftReview.groupLimit,
+              let id = edits.firstIndex(where: {
+                  $0.2 == .number && (a.utf8[$0.0].count >= 8 || b.utf8[$0.1].count >= 8)
+              }),
+              let x = clockAction(a[edits[id].0]), let y = clockAction(b[edits[id].1]),
+              x.time != y.time, x.verb != y.verb, a[x.time.endIndex] == b[y.time.endIndex],
+              x.head.utf8.elementsEqual(y.head.utf8), x.tail.utf8.elementsEqual(y.tail.utf8),
+              sameRow(x.time.startIndex) else { return }
+        // A shared character can complete both actions (交 → 提交).
+        let left = a.utf8[edits[id].0.upperBound..<x.verb.endIndex]
+        let right = b.utf8[edits[id].1.upperBound..<y.verb.endIndex]
+        guard left.elementsEqual(right), id + 1 == edits.count ||
+            (x.verb.endIndex <= edits[id + 1].0.lowerBound && y.verb.endIndex <= edits[id + 1].1.lowerBound)
+        else { return }
+        // Another clock can be a task label, even on a differently
+        // formatted row. Avoid splitting part of a possible rotation.
+        for (index, edit) in edits.enumerated() where index != id {
+            if edit.2.isEmpty {
+                if a[edit.0].utf8.elementsEqual(y.verb.utf8) || b[edit.1].utf8.elementsEqual(x.verb.utf8) { return }
+            } else if edit.2 != .number || !shortClock(a[edit.0]) || !shortClock(b[edit.1]) { return }
+        }
+        edits[id] = (x.time.startIndex..<x.time.endIndex, y.time.startIndex..<y.time.endIndex, .number)
+        edits.insert((x.verb.startIndex..<x.verb.endIndex, y.verb.startIndex..<y.verb.endIndex, []), at: id + 1)
+    }
+
+    private static func shortClock(_ text: Substring) -> Bool {
+        guard (4...5).contains(text.utf8.count) else { return false }
+        var clock = Clock(rest: text)
+        return clock.time(short: true) && clock.rest.isEmpty
+    }
+
+    // An unlabeled clock can be followed by a time zone, day period,
+    // unit or task name. Require a known action and an object on both sides.
+    private static func clockAction(_ edit: Substring)
+        -> (time: Substring, verb: Substring, head: Substring, tail: Substring)? {
+        guard (5...18).contains(edit.utf8.count), edit.utf8.prefix(3).contains(58),
+              let window = Window(edit) else { return nil }
+        let part = window.local
+        guard let gap = part.firstIndex(where: space), shortClock(part[..<gap]) else { return nil }
+        let before = part.base[..<part.startIndex]
+        let head = before.lastIndex(where: \.isNewline).map { before[before.index(after: $0)...] } ?? before
+        let tail = part.base[part.endIndex...].prefix { !$0.isNewline }
+        let body = tail.last.map { ".!?。！？".contains($0) } == true ? withoutLast(tail) : tail
+        // Require both ends of the line to fit well inside the local window.
+        func words(_ part: Substring) -> Bool {
+            part.utf8.count <= 64 && part.allSatisfy { space($0) || ($0.isLetter && !$0.isNumber) }
+        }
+        guard space(head.last), words(head), words(body), let last = body.last, last.isLetter else { return nil }
+        let lead = withoutLast(head), start = part.index(after: gap)
+        guard lead.last?.isLetter == true else { return nil }
+        var end = part.endIndex
+        switch part[start...] {
+        case "send", "share", "submit", "deliver", "review", "post", "edit", "publish", "sign", "check":
+            let object = body.split(separator: " ", maxSplits: 1)
+            guard let word = lead.split(separator: " ").last, ["At", "at", "By", "by"].contains(word),
+                  body.first == " ", object.count == 2,
+                  ["the", "a", "an", "our", "your", "my", "this", "that"].contains(object[0]) else { return nil }
+        default:
+            // A time label or place name may start like an action.
+            guard ["今天", "明天", "今晚", "明早", "请在", "請在", "请于", "請於"].contains(lead.suffix(2)),
+                  !["时间", "時間", "日期", "时区", "時區"].contains(body.suffix(2)),
+                  !"省市区區县縣镇鎮村站".contains(last) else { return nil }
+            let phrase = part.base[start..<body.endIndex]
+            let pair = phrase.prefix(2)
+            switch pair {
+            case "发送", "發送", "分享", "提交", "审核", "審核", "发布", "發布", "上传", "上傳":
+                end = pair.endIndex
+            default:
+                guard let c = phrase.first, "发發交寄传傳写寫改审審签簽".contains(c) else { return nil }
+                end = phrase.index(after: start)
+            }
+            guard end >= part.endIndex, phrase[end...].first?.unicodeScalars.first?.properties.isIdeographic == true
+            else { return nil }
+        }
+        guard let x = window.restore(part.startIndex..<gap), let y = window.restore(start..<end) else { return nil }
+        return (edit.base[x], edit.base[y], head, tail)
     }
 
     // A Han label can end on a shared character in one draft but add

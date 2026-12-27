@@ -240,6 +240,9 @@ def check_reviews(binary):
             "See https://a.example.invalid/v2", [["number", "link"]])
     inspect("https://a.example.invalid", "https://b.example.invalid",
             "https://a.example.invalid", [["link"]])
+    inspect("Send the draft at 15:00.\r\n明天 15:00 发稿。", "Share the draft at 16:00.\r\n明天 16:00 交稿。",
+            "Share the draft at 15:00.\r\n明天 15:00 交稿。", [[], ["number"], ["number"], []], [1, 1, 2, 2])
+    inspect("明天 9:00 发送时间。", "明天 10:00 提交时间。", "明天 9:00 发送时间。", [["number"]])
     inspect("上午八点二十分", "下午两点五十分", "上午八点二十分", [["number"]])
     inspect("Store at 20°C.", "Keep at 20 °F.", "Keep at 20°C.", [[], ["number"]])
     inspect("目标均速16 km/h", "建议速度5 m/s", "建议速度16 km/h", [[], ["number"]])

@@ -172,6 +172,17 @@ for (const n of [2047, 2048, 2049]) {
   const fill = "z".repeat(n - rest.length);
   add("task-window", ["1. Plan\n2. Build\n3. Deploy" + fill, "1. Build\n2. Deploy" + fill + "\n3. Plan"]);
 }
+for (const pair of [
+  ["Send the draft at 15:00.\r\n明天 15:00 发稿。", "Share the draft at 16:00.\r\n明天 16:00 交稿。"],
+  ["明早 9:00 交文稿。", "明早 10:00 提交文稿。"],
+  ["請在 9:05\u00a0發送文件。", "請在 10:30\u00a0分享文件。"],
+  ["At 09:30\u202fsend the draft.", "At 0:30\u202fshare the draft."],
+  ["明天 9:00 发送时间。", "明天 10:00 提交时间。"],
+  ["At 15:00 send the draft.\n17:00 share the draft.", "At 16:00 share the draft.\n18:00 send the draft."]
+]) {
+  add("clock-action", pair);
+  add("clock-action", [pair[1], pair[0]]);
+}
 export const fixedCount = fixed.length;
 
 function generator(seed, id) {
