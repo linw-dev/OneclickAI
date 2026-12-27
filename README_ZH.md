@@ -1,33 +1,59 @@
 <p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI 图标"></p>
 <h1 align="center">OneclickAI</h1>
-<p align="center"><strong>离线对比两份草稿，逐处决定采用哪些改动。</strong></p>
-<p align="center">原生 macOS 菜单栏应用 · 支持 macOS 和 Linux 的离线命令行与 Swift 库</p>
+<p align="center"><strong>离线对比两份草稿，接受新的措辞，保留核对过的细节。</strong></p>
+<p align="center">桌面浏览器打开单个 HTML 即可用 · 原生 Mac 应用 · 支持 macOS 和 Linux 的命令行与 Swift 库</p>
 <p align="center">
   <a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS 与 Linux 验证状态"></a>
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0">v1.5.0 源码预览版</a> ·
-  <a href="docs/CLI.md">命令行与 Swift</a> · <a href="docs/WORKFLOWS.md">工作流</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0">v1.6.0 预览版</a> ·
+  <a href="#mac-应用">Mac 应用</a> · <a href="#命令行与-swift">命令行与 Swift</a> ·
   <a href="docs/PERFORMANCE.md">性能实测</a> · <a href="PRIVACY.md#中文说明">隐私说明</a>
 </p>
 
-一份会议通知经过润色，时间却从 **15:00** 变成了 **16:00**。取消勾选时间改动，保留新措辞，再补一句“请带上最新的草图。”两份草稿都原样保留。
+会议通知润色后，“发送”改成了“分享”，开会时间却从 **15:00** 变成了 **16:00**。取消勾选时间那一处，定稿就能用上“分享”，会议仍定在 **15:00**。
 
-**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · [离线审阅自己的文件](#命令行与-swift)
+**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · **[下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** · [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)
 
-网页演示只用虚构草稿，无需安装。要对比自己的文字，可以使用 Mac 应用，也可以在 macOS 或 Linux 上生成一份私用的离线审阅页。
+网页演示只使用虚构内容。想对比**自己的草稿**，下载 HTML 后在电脑上打开即可。它把 Mac 应用的 Swift 对比引擎编译成了 WebAssembly，无需安装、账号、服务器、模型或密钥。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/review-dark.png">
-  <img src="docs/images/zh/review.png" width="100%" alt="采用“分享给团队”的新措辞，划掉修订稿的 16:00，右侧仍显示原定的 15:00。">
+  <img src="docs/images/zh/review.png" width="100%" alt="Mac 应用采用了“分享给团队”的新措辞，划掉修订稿的 16:00，右侧仍显示原定的 15:00。">
 </picture>
-
-你可以带来两份草稿，整理从 PDF 粘贴的文字，也可以逐处核对 AI 的改写。**对比和本地工具无需账号、密钥、模型或辅助功能权限**，不联网，不写入历史记录。
 
 ## 快速开始
 
+### 离线审阅页
+
+1. [核对下载文件](Portable/README.md#check-the-download--核对下载文件)，再用新版桌面浏览器直接打开本机的 HTML 文件。可以先断网。
+2. 点**载入示例**，或在两侧粘贴文字、打开或拖入 UTF-8 纯文本文件，然后点**审阅改动**。
+3. 在双语示例中点**提醒处保留原文**。两种语言都应采用新措辞，时间和温度仍为 **15:00** 和 **20°C**。提醒可能遗漏，保存前请通读定稿。
+4. 点**微调定稿**，补上一句“请带上最新的草图。”按 **⌘S** 或 **Ctrl+S**，关掉标签页前请确认下载记录中有 `oneclick-edited.txt`。
+
+<details>
+<summary><strong>看看两份草稿和微调后的定稿</strong></summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/portable-dark.png">
+  <img src="docs/images/zh/portable.png" width="100%" alt="原稿和修订稿的措辞、时间、温度单位有差异。每栏分别显示打开文件按钮与字节数。">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/edit-dark.png">
+  <img src="docs/images/zh/edit.png" width="100%" alt="左侧修订稿写着 16:00 和 20°F，右侧微调稿保留了 15:00 和 20°C，还补上了带草图的提醒。">
+</picture>
+
+按 **Esc** 可回去核对勾选。此时保存的 `oneclick-final.txt` 只含勾选结果。想保留自己写的内容，请点**继续微调**后再保存。中途改了勾选，可以恢复之前的勾选接着写，也可放弃手动修改，从当前预览重新开始。
+
+</details>
+
+每侧最多 **128 KiB**。离线页不请求网络、不保存草稿历史。刷新或关闭后进度会清空，下载的文件未经加密。[快捷键、换行处理与常见问题](Portable/README.md)
+
 ### Mac 应用
+
+在菜单栏可对比不同模型的回复、[整理从 PDF 粘贴的文字](#整理粘贴的文字)，或把选区交给[工作流](docs/WORKFLOWS.md)。工作台的**对比**和**本地工具**无需配置供应商或授予辅助功能权限，不联网，不写入历史记录。
 
 请使用新版 Apple Command Line Tools 或 Xcode 提供的 Swift 6 和 Make。应用面向 macOS 13 及以上版本，已随附 [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) 源码，构建时无需下载第三方依赖。
 
@@ -36,16 +62,16 @@
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach v1.5.0
+git switch --detach v1.6.0
 make run
 ```
 
-也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
 
 1. 在工作台点**对比**，或按 **⌘2**。未编辑时首次打开会看到两份会议通知示例。如果看到自己的文字，请先保存，再点**载入示例**并确认替换。
 2. 按 **⇧⌘D** 审阅，取消勾选时间改动，或选择**1 处标记 → 标记处保留原文**。
 3. 按 **⇧⌘E** 微调成稿。在右侧副本按 **⌘↓** 移到文末，再按回车，补上“请带上最新的草图。”左侧可随时切换原稿和修订稿，边写边核对。
-4. 按 **⇧⌘C** 复制完整成稿，或按 **⌥⌘↩** 带回本地工具。工作台已有文字时，按钮会显示**替换工作台原文**。替换后可立即按 **⌥⌘Z** 撤销。
+4. 按 **⌘S** 将微调后的成稿保存到新的 UTF-8 文件，请选择私有目录和未使用的文件名。也可以按 **⇧⌘C** 复制完整成稿，或按 **⌥⌘↩** 带回本地工具。工作台已有文字时，按钮会显示**替换工作台原文**。替换后可立即按 **⌥⌘Z** 撤销。
 
 <details>
 <summary><strong>回去核对勾选时，刚写的几句话会丢吗？</strong></summary>
@@ -57,7 +83,11 @@ make run
 
 按 **Esc** 返回，手动修改会保留到本次审阅结束。再按 **⇧⌘E** 就能继续微调。如果中途改了勾选，可以恢复原勾选接着写，也可以放弃手动修改，从当前预览重新开始。
 
-**⇧⌘C 只复制当前视图的内容。** 在审阅中复制的是按勾选生成的预览。要保留手写内容，请在关闭前回到微调界面复制成稿或用作原文。按 **⌘Z** 在审阅时撤销勾选，在微调时撤销输入。继续微调后，按 **Esc** 时保留的手动修改合为一步，可整组撤销或重做。此前已撤销的内容不会带回来。
+**⌘S 和 ⇧⌘C 都以当前界面为准。** 在审阅页保存或复制的是勾选结果。想保留自己写的内容，请在关闭审阅前回到微调界面保存副本、复制成稿或用作原文。超过 128 KiB 仍可完整保存，再次对比前请分段。
+
+按 **⌘Z** 在审阅时撤销勾选，在微调时撤销输入。继续微调后，按 **Esc** 时保留的手动修改合为一步，可整组撤销或重做。此前已撤销的内容不会带回来。
+
+**退出审阅后想再看一眼？** 点**继续审阅**或按 **⇧⌘D**，就能回到上次查看的改动，勾选和撤销记录也在。点**采用全部**可重置勾选，按 **⌘Z** 可撤销。修改或重新导入稿件、再次运行、切换模式或关闭工作台都会清空这部分进度。
 
 切换模式会保留两份草稿。从浮窗或历史记录发起对比会替换两稿，此时立即在对比页按 **⌥⌘Z** 可恢复上一对。关闭工作台窗口会清空草稿。已打开的文件保持原样。
 </details>
@@ -93,6 +123,7 @@ make run
 | **⌥⌘↑** / **⌥⌘↓** | 上一处 / 下一处改动 |
 | **⌘K** / **⌘I** | 切换当前选择 / 查看完整改动 |
 | **⌥⌘J** / **⌥⌘L** / **⌥⌘B** | 下一项缺失或重复的任务 / 在修订稿中的位置 / 返回上次定位 |
+| **⌘S** | 将当前勾选结果或微调稿保存为新文件 |
 | **⇧⌘E** / **Esc** | 开始或继续微调成稿 / 返回审阅 |
 | **⌘Z** / **⇧⌘Z** | 撤销 / 重做一次审阅选择或原生文本编辑 |
 | **⇧⌘C** / **⌥⌘↩** | 在审阅或微调中复制当前内容 / 用作原文 |
@@ -118,7 +149,7 @@ make run
 
 ### 命令行与 Swift
 
-在 macOS 或 Linux 上准备好 Swift 6 和 Make。还没有源码时，可下载 [v1.5.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256)。[确认校验通过](docs/CLI.md#get-the-source--获取源码)后解压，在终端进入含 `Makefile` 的目录，先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)。
+在 macOS 或 Linux 上准备好 Swift 6 和 Make。还没有源码时，可下载 [v1.6.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256)。[确认校验通过](docs/CLI.md#get-the-source--获取源码)后解压，在终端进入含 `Makefile` 的目录，先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)。
 
 ```sh
 make cli
@@ -129,12 +160,15 @@ Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Dem
 
 **审阅自己的文件时**，把 `--files` 后的两个路径依次换成原稿和修订稿路径，分别加上引号。在私有目录中为 `.html` 选择新文件名。里面有两份未经加密的完整草稿，也能看到你舍弃的内容。刷新会重置勾选。[离线操作和文件安全](docs/CLI.md#offline-review--离线审阅)
 
-<img src="docs/images/zh/offline.png" width="100%" alt="本地离线审阅页的六处改动中，勾选了 share 和“分享”。四处提醒保留原文，定稿中的时间和温度仍为 15:00 和 20°C。">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/offline-dark.png">
+  <img src="docs/images/zh/offline.png" width="100%" alt="本地离线审阅页的六处改动中，勾选了 share 和“分享”。四处提醒保留原文，定稿中的时间和温度仍为 15:00 和 20°C。">
+</picture>
 
-在命令行里用 `--keep-flagged` 可以直接保留标记处的原文。下面的邀请函示例输出 `Share the draft at 15:00.`。
+要直接保存成稿，选一个未使用的 `.txt` 路径。第一条命令新建 `Build/final.txt`，如果文件已存在，会拒绝覆盖。第二条输出 `Share the draft at 15:00.`。
 
 ```sh
-Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt
+Build/bin/oneclick review --keep-flagged --output Build/final.txt --files Demo/original.txt Demo/revision.txt
 printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
 printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
@@ -142,7 +176,7 @@ printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`review` 默认输出含改动范围和标记的 JSON 报告，省略正文。用 `--files` 指定两份文件，也可从管道传入两个字符串组成的数组。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。`--check` 不输出正文，示例空格已规范，退出码为 0。[文件注意事项和退出码](docs/CLI.md#read-two-text-files--读取两份文本文件)
+`review` 默认输出含改动范围和标记的 JSON 报告，省略正文。用 `--files` 指定两份文件，也可从管道传入两个字符串组成的数组。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。使用 `--output` 时，如果写入中断，请检查文件是否完整。`--check` 不输出正文，示例空格已规范，退出码为 0。[文件注意事项和退出码](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
 Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。用 [`taskMoves`](docs/CLI.md#check-moved-tasks--核对调序任务) 检查任务缺失与重复。[SwiftPM 接入](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [示例源码](Examples/OfflineDemo.swift)
 

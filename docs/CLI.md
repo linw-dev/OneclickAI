@@ -4,13 +4,13 @@ The `oneclick` command uses the same four tools and draft review engine as the M
 
 命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具和 `OneclickReview` 的双稿对比功能。Swift 项目可以分别引入这两个库。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
 
-[Private HTML review · 离线审阅](#offline-review--离线审阅) · [Compare files · 对比文件](#read-two-text-files--读取两份文本文件) · [Swift API](#use-swift-package-manager--接入-swift-项目) · [Task order · 调序](#check-moved-tasks--核对调序任务)
+[Standalone HTML · 单文件离线版](../Portable/README.md) · [Private HTML export · 导出私用审阅页](#offline-review--离线审阅) · [Compare files · 对比文件](#read-two-text-files--读取两份文本文件) · [Swift API](#use-swift-package-manager--接入-swift-项目) · [Task order · 调序](#check-moved-tasks--核对调序任务)
 
 ## Get the source · 获取源码
 
-Download the [v1.5.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and its [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) into the same folder. Before unpacking, run `shasum -a 256 -c OneclickAI-1.5.0-source.zip.sha256` on macOS or `sha256sum -c OneclickAI-1.5.0-source.zip.sha256` on Linux. Check for `OK`. Unzip the archive and open a terminal in the folder with `Makefile`. You need Swift 6 and Make.
+Download the [v1.6.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) and its [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256) into the same folder. Before unpacking, run `shasum -a 256 -c OneclickAI-1.6.0-source.zip.sha256` on macOS or `sha256sum -c OneclickAI-1.6.0-source.zip.sha256` on Linux. Check for `OK`. Unzip the archive and open a terminal in the folder with `Makefile`. You need Swift 6 and Make.
 
-将 [v1.5.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) 放到同一目录。在该目录运行上方对应系统的校验命令，确认结果为 `OK` 后解压。在终端进入含 `Makefile` 的目录，准备好 Swift 6 和 Make。
+将 [v1.6.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256) 放到同一目录。在该目录运行上方对应系统的校验命令，确认结果为 `OK` 后解压。在终端进入含 `Makefile` 的目录，准备好 Swift 6 和 Make。
 
 ## Try a pipe · 管道示例
 
@@ -44,13 +44,13 @@ oneclick --version
 
 The workbench’s **Combine → Copy shell command** copies just `oneclick` and the tool names. You can substitute the built path. 工作台的**组合 → 复制命令行指令**只复制命令和工具名，不复制正文。
 
-**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.5.0 alongside an existing installation, use a separate prefix.
+**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.6.0 alongside an existing installation, use a separate prefix.
 
 **已安装过命令行工具？** 先对照 `oneclick --version` 和 `Build/bin/oneclick --version`。用下面的命令将新版装到单独的目录，保留原有安装。
 
 ```sh
-make install-cli PREFIX="$HOME/oneclick-1.5.0"
-"$HOME/oneclick-1.5.0/bin/oneclick" --version
+make install-cli PREFIX="$HOME/oneclick-1.6.0"
+"$HOME/oneclick-1.6.0/bin/oneclick" --version
 ```
 
 | Tool | Behavior |
@@ -66,7 +66,7 @@ The four text tools read up to **64 MiB** of UTF-8 from standard input into memo
 
 四个工具从标准输入读取最多 64 MiB 的 UTF-8 文本，按从左到右的顺序处理，不额外追加末尾换行。请写到另一个文件，避免 Shell 在读取前清空原文件。工作台与命令行要求单独使用 `format-json`，避免后续工具改动字符串值。允许一个开头的 UTF-8 BOM，格式化输出会移除它。嵌套最多 512 层，新增缩进等空白上限 64 MiB。
 
-**Unreleased · 本地候选版**
+**Full-width list markers · 全角列表符号**
 
 For a list such as `１）灯光` followed by `２）座位`, `join-lines` can now preserve the break so you can check the order later. Look for adjacent, consecutively numbered items with the same full-width `）` or `．` and simple titles. It recognizes titles such as `１）三脚架`. A full-width stop can indicate a decimal, so `１．三脚架` may still join the previous line. Check for skipped numbers, titles split over several lines and references within sentences. For schedules or documents where every row matters, leave `join-lines` out.
 
@@ -132,15 +132,15 @@ Bring ice
 12 kg
 ```
 
-In 1.5.0, a change such as `12 litres` to `12 gallons` can trigger a number flag. For an added or removed unit, the new rule looks for a standalone integer on the same line in both drafts. It skips ambiguous abbreviations like `gal` or `l`. Check shifted rows, decimals and tables yourself. The tool never converts units.
+Since 1.5.0, a change such as `12 litres` to `12 gallons` can trigger a number flag. For an added or removed unit, one rule looks for a standalone integer on the same line in both drafts. It skips ambiguous abbreviations like `gal` or `l`. Check shifted rows, decimals and tables yourself. The tool never converts units.
 
-从 1.5.0 起，`12 升` 改成 `12 加仑` 也可能触发数字标记。新增或删去单位时，新规则只检查两稿中行号相同、数量独占一行的整数，不处理 `gal` 和 `l` 等有歧义的简写。前面增删过行、有小数或分栏时请自行核对。工具不会换算单位。
+从 1.5.0 起，`12 升` 改成 `12 加仑` 也可能触发数字标记。新增或删去单位时，其中一条规则检查两稿中行号相同、数量独占一行的整数，不处理 `gal` 和 `l` 等有歧义的简写。前面增删过行、有小数或分栏时请自行核对。工具不会换算单位。
 
-**Unreleased · 本地候选版**
+**Units in a sentence · 句中的单位**
 
-When a revision adds or drops a unit, you can keep it with the number in some sentences. This branch looks for the same signed number on the same line, with a matching weight, length or temperature label. It also recognizes short readings on a line by themselves with final punctuation, such as `4℃。`.
+Since 1.6.0, you can also keep a missing or added unit with the number in some sentences. The rule looks for the same signed number on the same line, with a matching weight, length or temperature label. It also recognizes short readings on a line by themselves with final punctuation, such as `4℃。`.
 
-本分支也能提醒部分句中单位的增删。两稿的数字、正负号和行号须相同，数字前还须有相同的重量、长度或温度提示词。独占一行并带有句末标点的 `4℃。` 也能识别。下面的命令保留新措辞和原单位。
+从 1.6.0 起，也能提醒部分句中单位的增删。两稿的数字、正负号和行号须相同，数字前还须有相同的重量、长度或温度提示词。独占一行并带有句末标点的 `4℃。` 也能识别。下面的命令保留新措辞和原单位。
 
 ```sh
 printf '%s' '["前件净重 2 kg。","新件净重 2。"]' | Build/bin/oneclick review --keep-flagged
@@ -151,6 +151,19 @@ Output · 输出 `新件净重 2 kg。`
 Look over the mixed draft. A word such as `weight` can also refer to a field name. Unlabeled readings and rewritten labels may go unflagged.
 
 请核对混合后的完整草稿。「重量」也可能是字段名，工具无法判断文字的真实含义。缺少提示词、改写了标签或单位紧连其他词时，可能没有标记。
+
+**Percentages and order codes · 百分比和订单号**
+
+A change from `10 %` to `10 ‰` changes the scale. A changed suffix can point to a different order even if the digits match. Try these two proposals. The first prints `Earn 10 % tomorrow` and the second prints `Send PO-123-A tomorrow`.
+
+```sh
+printf '%s' '["Save 10 % today","Earn 10 ‰ tomorrow"]' | Build/bin/oneclick review --keep-flagged
+printf '%s' '["Ship PO-123-A today","Send SO-123-B tomorrow"]' | Build/bin/oneclick review --keep-flagged
+```
+
+These rules cover some short codes and numeric scales. Check complex identifiers, expressions like `10 % 3` and unusual spacing yourself. A spacing change alone between a value and its percent sign can remain unflagged.
+
+`10 %` 和 `10 ‰` 的含义相差十倍。订单编号即使数字相同，前后缀变化也可能指向另一笔订单。上面的命令分别输出 `Earn 10 % tomorrow` 和 `Send PO-123-A tomorrow`。规则仅覆盖部分短编号和数值写法。请自行核对复杂编号、`10 % 3` 等表达式和特殊间距。只调整百分号前的空格可能不会触发提醒。
 
 If you feed the result back into `review`, check its UTF-8 byte count first. Keeping some original edits and accepting others can produce a draft larger than the **128 KiB input limit**.
 
@@ -179,11 +192,30 @@ The report contains **six edits**. Four are flagged because the time moved to 16
 
 文件模式只读两份文件，不读取标准输入。系统可能解析符号链接或下载云端文件。文件路径可能出现在命令历史和进程列表中，请仅使用可信路径。**重定向时另存到新文件**，避免 Shell 在命令启动前清空原稿。
 
+### Save the final text · 保存成稿
+
+To write the result to a new file in 1.6.0, put `--output NEW.txt` immediately after `--keep-flagged`. Keep the original and revision paths last. You can also pipe in the JSON pair. Omit shell redirection, which could truncate a file before the command starts.
+
+```sh
+Build/bin/oneclick review --keep-flagged --output Build/final.txt --files Demo/original.txt Demo/revision.txt
+printf '%s' '["Send at 15:00","Share at 16:00"]' | Build/bin/oneclick review --keep-flagged --output Build/note.txt
+```
+
+On success, stdout stays empty. The second file contains `Share at 15:00` with no added newline. The command requests mode `0600` subject to your umask. It refuses an existing file or link with exit code **74**. Use a trusted private directory and a new name for each run. The file is unencrypted. A failed or interrupted write can leave an empty or partial file.
+
+从 1.6.0 起，可在 `--keep-flagged` 后紧跟 `--output 新文件.txt`。两个输入路径放在末尾，也可从管道传入 JSON。请勿再加 `>` 重定向，避免 Shell 提前截断文件。
+
+成功时标准输出为空。第二份文件含 `Share at 15:00`，不额外换行。新文件申请权限 `0600`，受 umask 约束。路径已存在时会返回 **74**，不会覆盖文件或链接。请使用可信的私有目录，每次换新文件名。输出未经加密，写入失败或中断时可能留下空文件或部分内容。
+
 ## Offline review · 离线审阅
 
-[Download and verify the source ZIP](#get-the-source--获取源码) if you're starting from the demo. Use Swift 6 and Make from the folder with `Makefile` on macOS or Linux. HTML export requires **oneclick 1.5.0** or newer. The page contains **both full drafts in readable form**. Keep it in a private local folder. Anyone with the file can read both texts, including rejected edits.
+**Which HTML file do I need?** The [standalone reviewer](../Portable/README.md) lets you open different pairs and edit the final text. The CLI command below creates a private page for **one fixed pair**. Anyone who can read that page can see both drafts.
 
-从演示页来到这里，可以先[下载并校验源码 ZIP](#get-the-source--获取源码)。在 macOS 或 Linux 上准备好 Swift 6 和 Make，进入含 `Makefile` 的目录。离线审阅页需要 **oneclick 1.5.0** 或更高版本。**HTML 内含两份完整草稿，未经加密**。拿到文件的人能读到被你舍弃的文字。请存放在私有本地目录中。
+**该用哪个 HTML？** [单文件离线版](../Portable/README.md)可打开不同稿件，还能微调定稿。下面的命令只为**指定的两份稿件**生成私用审阅页。拿到审阅页的人能读到两份完整草稿。
+
+[Download and verify the source ZIP](#get-the-source--获取源码) if you're starting from the demo. Use Swift 6 and Make from the folder with `Makefile` on macOS or Linux. HTML export requires **oneclick 1.5.0** or newer. Keep this unencrypted page in a private local folder. It retains rejected text too.
+
+从演示页来到这里，可以先[下载并校验源码 ZIP](#get-the-source--获取源码)。在 macOS 或 Linux 上准备好 Swift 6 和 Make，进入含 `Makefile` 的目录。生成私用审阅页需要 **oneclick 1.5.0** 或更高版本。页面未经加密，还会保留后来舍弃的内容。请存放在私有本地目录中。
 
 ```sh
 make cli
@@ -222,7 +254,11 @@ printf '%s' '["09:00 Lights\n10:00 Sound\n11:00 Seating","09:00 Seating\n10:00 L
 
 页面本身不联网，勾选只存在内存中。请留意浏览器、扩展、下载目录、备份和云同步的隐私设置。仅打开自己用可信版本生成的审阅页，请勿发布或附在公开反馈里。
 
-**Unreleased · 本地候选版**
+**Find the right edit · 找到要核对的改动**
+
+In 1.6.0, the page follows your light or dark appearance. **⌘S** or **Ctrl+S** requests the checked text. If it exceeds 128 KiB, you can still save the full file and split it before the next comparison.
+
+从 1.6.0 起，页面跟随系统的浅色或深色外观。按 **⌘S** 或 **Ctrl+S** 可下载勾选结果。定稿超过 128 KiB 时仍可完整保存，再次对比前请分段。
 
 When two edits on one line show the same before and after text, the list numbers all changes on that line. For example, **Line 2 · Change 4** is the fourth change in the whole draft. Filtering to **Flagged** keeps the same numbers. For moved tasks, the checkbox description includes any current warning and the other line to check. If undoing or redoing removes a focused **Next task** button, focus returns to the changed checkbox.
 
@@ -275,9 +311,9 @@ To use a release, put [OfflineDemo.swift](../Examples/OfflineDemo.swift) beside 
 
 在项目根目录或源码包解压目录运行上面的命令即可离线体验，最后一行会保留原来的 15:00。要验证发布版本，在空目录放入 [OfflineDemo.swift](../Examples/OfflineDemo.swift) 和下面的 `Package.swift`，运行 `swift run OfflineDemo`。SwiftPM 会从 GitHub 拉取依赖。请显式声明 macOS 13 或更高版本。示例依赖两个产品，自己的项目可按需选择。
 
-**Upgrading from 1.2, 1.3 or 1.4?** A normal build can reuse an older `Package.resolved`. For the review fixes, set the minimum to `from: "1.5.0"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.5.0. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
+**Upgrading from an earlier version?** A normal build can reuse an older `Package.resolved`. For the review fixes, set the minimum to `from: "1.6.0"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.6.0. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
 
-**从 1.2、1.3 或 1.4 升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。要获得审阅修复，请把最低版本改为 `from: "1.5.0"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.5.0，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
+**从旧版升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。要获得审阅修复，请把最低版本改为 `from: "1.6.0"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.6.0，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
 
 ```swift
 // swift-tools-version: 6.0
@@ -287,7 +323,7 @@ let package = Package(
     name: "OfflineDemo",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.5.0")
+        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.6.0")
     ],
     targets: [
         .executableTarget(
@@ -336,7 +372,7 @@ if let review = try await DraftReview.compare("Send the draft at 15:00.", "Share
 
 ### Check moved tasks · 核对调序任务
 
-With OneclickReview 1.5.0, read `taskMoves` once per comparison. When a choice changes, call `conflict(rejecting:)` with the same IDs used for the preview. Connect the two rows using `originalID` and `proposedID`. These are edit indices in the current review. Each edit may show only part of a name. The check never changes your choices.
+With OneclickReview 1.5.0 or later, read `taskMoves` once per comparison. When a choice changes, call `conflict(rejecting:)` with the same IDs used for the preview. Connect the two rows using `originalID` and `proposedID`. These are edit indices in the current review. Each edit may show only part of a name. The check never changes your choices.
 
 ```swift
 import OneclickReview
@@ -362,11 +398,15 @@ precondition(repeated[0].originalID == 0 && repeated[0].proposedID == 1)
 
 The rule looks for distinct, unchanged task names in a different order under the same increasing numbers or `HH:mm` labels. It needs one decision per moved row. Repeated names, amounts, links, ambiguous or grouped edits and cancellation can prevent detection.
 
+**Why does a row without digits have a number flag?** In 1.6.0, try replacing `Lights` above with `Room 1` in both drafts. The three rows form a cycle. Keeping the original for only the two edits containing `Room 1` would lose Seating and repeat Sound. All three edits receive the number flag so `--keep-flagged` keeps the original schedule together. You can still choose each row independently. A separate rotation of tasks without numbers can still use the proposed order.
+
 Each complete draft must fit in **16 KiB and 512 lines**, including empty lines. A block of time slots must fit in 2,048 UTF-8 bytes per side. When an unchanged prefix or suffix cuts through a list, recovering the complete rows also requires the comparison window and the recovered block together to fit in 2,048 bytes per side. This extra check applies to numbered lists too. An empty result can mean a limit was reached. Read the final text before copying it.
 
 从 1.5.0 起，每次对比后可读取一次 `taskMoves`。改变勾选时，将传给预览的同一组 ID 传给 `conflict(rejecting:)`。用 `originalID` 和 `proposedID` 找到任务原先所在行和新位置对应的两处改动。改动可能只包含部分任务名。`.missing` 表示两处都没保留该任务，`.duplicate` 表示两处都出现了它，`nil` 只说明这一项没有冲突。检查不会修改勾选。命令行默认的 JSON 报告保持原有字段。
 
 识别要求编号或 `HH:mm` 时间严格递增且未改动，任务名唯一、内容相同，调序所涉及的每行都能独立取舍。重名、语义不明、涉及金额或链接、改动被合并、操作被取消时，都可能没有提醒。
+
+**没有数字的那行为什么也有数字标记？** 在 1.6.0 中，把上面两份稿里的 `Lights` 都改为 `Room 1`。三项任务轮换了位置，如果只在两处含有 `Room 1` 的改动保留原文，Seating 就会遗漏，Sound 会重复。三行都加上数字标记后，`--keep-flagged` 就能保留原来的三项安排。仍可逐行勾选，独立调序的纯文字任务也仍可采用新顺序。
 
 每份完整草稿最多 **16 KiB 且不超过 512 行**，空行也计入。每段日程在两份草稿中各自最多占 2,048 个 UTF-8 字节。若去掉相同的开头或结尾后只剩部分清单，补齐任务行时，原对比区间连同补回的内容在每侧都要能放进 2,048 字节。编号清单也受这个补齐限制。没有提醒可能只是超出识别范围，复制前请通读定稿。
 

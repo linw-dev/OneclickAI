@@ -2,6 +2,7 @@
 import base64
 import csv
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,29 @@ import tempfile
 import zipfile
 
 from source_archive import REFERENCE, ROOT
+
+
+class DemoControls(HTMLParser):
+    """The public preview only needs a checkbox template and preset actions."""
+
+    def __init__(self):
+        super().__init__()
+        self.downloads = {}
+        self.checkboxes = 0
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag in {"form", "textarea", "iframe", "embed", "object"} or "contenteditable" in fields:
+            raise SystemExit("Use only preset actions in the public demo")
+        if tag == "input":
+            if fields.get("type") != "checkbox":
+                raise SystemExit("The demo must not accept real drafts")
+            self.checkboxes += 1
+        if tag == "a" and "download" in fields:
+            key = fields.get("id")
+            if key in self.downloads:
+                raise SystemExit("Duplicate demo download link")
+            self.downloads[key] = fields.get("href")
 
 
 def check_demo(library, version):
@@ -38,11 +62,19 @@ def check_demo(library, version):
     site = "https://linw-dev.github.io/OneclickAI/"
     tag = f"v{version}"
     release = f"{repo}/releases/tag/{tag}"
-    archive = f"{repo}/releases/download/{tag}/OneclickAI-{version}-source.zip"
+    asset = f"{repo}/releases/download/{tag}/OneclickAI-{version}"
+    archive = asset + "-source.zip"
+    reviewer = asset + "-offline.html"
+    controls = DemoControls()
+    controls.feed(page)
+    controls.close()
+    if controls.checkboxes != 1 or controls.downloads != {"offline": reviewer, "checksum": reviewer + ".sha256"}:
+        raise SystemExit("Check the demo checkbox and versioned reviewer downloads")
     routes = {
         "README.md": ("en", "start-here"),
         "README_ZH.md": ("zh", "快速开始"),
         "docs/CLI.md": (None, "offline-review--离线审阅"),
+        "Portable/README.md": (None, None),
     }
     examples = re.search(r'<script type="application/json" id="examples">(.*?)</script>', page, re.S)
     tabs = re.findall(r'<button role="tab" id="([^"]+)"', page)
@@ -53,28 +85,33 @@ def check_demo(library, version):
         raise SystemExit("Demo tabs and bilingual samples must agree")
 
     links = set(re.findall(r'<a\b[^>]*\bhref="([^"]+)"', page))
-    expected = {f"{repo}/blob/{tag}/{file}#{anchor}" for file, (_, anchor) in routes.items()}
-    expected.update({repo, release, f"{repo}/blob/{tag}/docs/PERFORMANCE.md", "#zh"})
+    expected = {f"{repo}/blob/{tag}/{file}" + ("#" + anchor if anchor else "")
+                for file, (_, anchor) in routes.items()}
+    expected.update({repo, release, f"{repo}/blob/{tag}/docs/PERFORMANCE.md", "#zh", reviewer, reviewer + ".sha256"})
     if links != expected or f"OneclickAI {tag}" not in page:
         raise SystemExit(f"Check the {tag} demo links to the release, quick starts and offline review")
 
     for file, (language, anchor) in routes.items():
         guide = (library / file).read_text(encoding="utf-8")
         headings = re.findall(r"^## (.+)$", guide, re.M)
-        if anchor not in {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}:
+        if anchor and anchor not in {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}:
             raise SystemExit(f"Missing demo destination in {file} at #{anchor}")
         urls = set(REFERENCE.findall(guide))
-        downloads = {archive, archive + ".sha256"}
+        downloads = set()
+        if file != "Portable/README.md":
+            downloads.update({archive, archive + ".sha256"})
+        if file != "docs/CLI.md":
+            downloads.update({reviewer, reviewer + ".sha256"})
         if language:
             downloads.add(release)
-            if any(ref != tag for ref in re.findall(r"^git switch --detach (\S+)", guide, re.M)):
+            if re.findall(r"^git switch --detach (\S+)", guide, re.M) != [tag]:
                 raise SystemExit(f"Check the {tag} checkout command in {file}")
             start = site + "#" + language
             valid = {start} | {f"{start}/{name}" for name in tabs}
             if start not in urls or any(u not in valid for u in urls if u.startswith(site)):
                 raise SystemExit(f"Check the {language} demo links in {file}")
         if {u for u in urls if u.startswith(repo + "/releases/")} != downloads:
-            raise SystemExit(f"Check the {tag} release and source download links in {file}")
+            raise SystemExit(f"Check the {tag} release and download links in {file}")
     print(f"Verified {tag} demo assets, policy and bilingual links against the source archive.")
 
 

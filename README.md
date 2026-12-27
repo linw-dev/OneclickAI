@@ -1,33 +1,59 @@
 <p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI icon"></p>
 <h1 align="center">OneclickAI</h1>
-<p align="center"><strong>Compare two drafts offline. Choose which edits to keep.</strong></p>
-<p align="center">Native macOS menu bar app · CLI and Swift libraries for macOS and Linux</p>
+<p align="center"><strong>Compare drafts offline. Keep the new wording and the right details.</strong></p>
+<p align="center">One HTML file for desktop browsers · Native Mac app · CLI and Swift libraries for macOS and Linux</p>
 <p align="center">
   <a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS and Linux verification"></a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0">v1.5.0 source preview</a> ·
-  <a href="docs/CLI.md">CLI &amp; Swift</a> · <a href="docs/WORKFLOWS.md">Workflows</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0">v1.6.0 preview</a> ·
+  <a href="#mac-app">Mac app</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
   <a href="docs/PERFORMANCE.md">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
-A rewrite moves your meeting from **15:00** to **16:00**. Uncheck the time change, keep the new wording and add a reminder to bring sketches. Both drafts stay intact.
+A rewrite changes “send” to “share” and moves your meeting from **15:00** to **16:00**. Uncheck the time change. The invitation now says “share” and the meeting still starts at **15:00**.
 
-**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · [Review your own files offline](#terminal-and-swift)
+**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)
 
-The browser demo uses fictional drafts. Try it without installing anything. To work with your own text, open the Mac app or generate a private review page on macOS or Linux.
+The live demo uses fictional text. To compare **your own drafts**, open the downloaded HTML on your computer. It runs the same Swift comparison engine as the Mac app, compiled to WebAssembly. No installation, account, server, model or API key required.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
-  <img src="docs/images/review.png" width="100%" alt="Two wording changes accepted. The proposed 16:00 is crossed out and the reviewed text still says 15:00.">
+  <img src="docs/images/review.png" width="100%" alt="The Mac app accepts two wording changes. The proposed 16:00 is crossed out and the reviewed text still says 15:00.">
 </picture>
-
-Bring your own drafts, clean up a PDF paste or review a reply from a model you choose. **Compare and Tools work without an account, model, API key or Accessibility permission.** Both run locally and leave history untouched.
 
 ## Start here
 
+### Offline reviewer
+
+1. [Verify the download](Portable/README.md#check-the-download--核对下载文件). Open the HTML file from disk in a current desktop browser. You can disconnect first.
+2. Choose **Load example** or paste, open or drop a UTF-8 text file on each side. Choose **Review changes**.
+3. In the bilingual example, choose **Keep flagged originals**. Check that the new wording appears alongside **15:00** and **20°C** in both languages. Flags can miss changes, so read the full result.
+4. Choose **Edit final text**, add a sentence and press **⌘S** or **Ctrl+S**. Check your downloads for `oneclick-edited.txt` before closing.
+
+<details>
+<summary><strong>See the two drafts and the edited copy</strong></summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/portable-dark.png">
+  <img src="docs/images/portable.png" width="100%" alt="The two notices differ in wording, time and temperature unit. Each draft has an Open file button and byte count.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/edit-dark.png">
+  <img src="docs/images/edit.png" width="100%" alt="The reference on the left says 16:00 and 20°F. The edited copy keeps 15:00 and 20°C and adds a reminder about sketches.">
+</picture>
+
+Press **Esc** to check your choices. Saving in review downloads `oneclick-final.txt` from the checkboxes alone. Choose **Resume editing** to save your own additions. If your choices have changed, you can restore the earlier choices or discard your typing and start again.
+
+</details>
+
+Each input can be up to **128 KiB**. The file makes no network requests and keeps no draft history. Reloading or closing ends the session. Downloads are unencrypted. [Keyboard shortcuts, line endings and troubleshooting](Portable/README.md)
+
 ### Mac app
+
+Use the menu bar to compare AI replies, [clean up a PDF paste](#clean-up-pasted-text) or send a selection to a [workflow](docs/WORKFLOWS.md). The workbench’s **Compare** and **Tools** run locally without a provider, Accessibility permission or history.
 
 Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targets macOS 13+. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads.
 
@@ -36,16 +62,16 @@ Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targ
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach v1.5.0
+git switch --detach v1.6.0
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. This **source preview** ships without a notarized installer.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. The Mac app is a **source preview**. There’s no notarized installer.
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench shows two versions of the same invitation. If you see your own text, save it before choosing **Load sample** and confirming the replacement.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
 3. Press **⇧⌘E** to edit a separate copy. In the right pane, press **⌘↓** to go to the end, then Return. Type “Please bring your latest sketches.” Switch the left pane between Original and Revision to check your work.
-4. Press **⇧⌘C** to copy the full text or **⌥⌘↩** to use it in Tools. If there’s already text in Tools, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately afterward to restore it.
+4. Press **⌘S** to save your edited text as a new UTF-8 file. Choose a private folder and a new name. Use **⇧⌘C** to copy the full text or **⌥⌘↩** to use it in Tools. If there’s already text in Tools, the button reads **Replace workbench input**. Press **⌥⌘Z** immediately afterward to restore it.
 
 <details>
 <summary><strong>Can I check the edits again without losing what I typed?</strong></summary>
@@ -57,7 +83,11 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 Press **Esc** to return to the review. Your hand edits stay in this review until you close it. Press **⇧⌘E** to resume. If you changed a checkbox, restore the earlier choices to continue or discard your edits to start from the current preview.
 
-**⇧⌘C copies the view you’re in.** In review it copies the checked preview. Return to the editor to copy your hand edits or use them as input before closing. In review, **⌘Z** undoes a choice. In the editor, it undoes typing. After you resume, you can undo or redo the edits saved at **Esc** as one step. Edits you’d already undone are left out.
+**⌘S and ⇧⌘C use the current view.** In review they save or copy the checked preview. To keep your hand edits, return to the editor before closing the review. A file over 128 KiB saves in full. Split it before comparing it again.
+
+In review, **⌘Z** undoes a choice. In the editor, it undoes typing. After you resume, you can undo or redo the edits saved at **Esc** as one step. Edits you’d already undone are left out.
+
+**Closed the review?** Choose **Resume review** or press **⇧⌘D** to return to the same edit, choices and undo history. **Accept all** resets the checkboxes and **⌘Z** restores them. Editing or reimporting a draft, running again, switching modes or closing the workbench clears that progress.
 
 Switching modes keeps both drafts. Comparing a result from the floating panel or History replaces them. Press **⌥⌘Z** immediately in Compare to restore the previous pair. Closing the workbench window clears the drafts. The files you opened stay unchanged.
 </details>
@@ -93,6 +123,7 @@ Flags can miss changes. Press **⌘I** to inspect a whole edit. Keeping the orig
 | **⌥⌘↑** / **⌥⌘↓** | Previous / next edit |
 | **⌘K** / **⌘I** | Toggle the selected edit / show it in full |
 | **⌥⌘J** / **⌥⌘L** / **⌥⌘B** | Next missing or repeated task / its proposed location / back |
+| **⌘S** | Save a new copy of the checked preview or edited text |
 | **⇧⌘E** / **Esc** | Edit or resume final text / return to review |
 | **⌘Z** / **⇧⌘Z** | Undo / redo a review decision or a native edit |
 | **⇧⌘C** / **⌥⌘↩** | In review or the final editor, copy the current text / use it as input |
@@ -118,7 +149,7 @@ Run `./script/build_and_run.sh --preview` for a separate app identity and prefer
 
 ### Terminal and Swift
 
-You'll need Swift 6 and Make on macOS or Linux. Download the [v1.5.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.5.0/OneclickAI-1.5.0-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
+You'll need Swift 6 and Make on macOS or Linux. Download the [v1.6.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
 
 ```sh
 make cli
@@ -129,12 +160,15 @@ Open `Build/review.html` in a browser. Choose **Keep flagged originals** to keep
 
 **For your own drafts**, replace the two paths after `--files` with the original and revision, each in quotes. Pick a new `.html` path in a private folder. The page contains both complete drafts, including rejected text, without encryption. Reloading resets the choices. [Offline controls and file safety](docs/CLI.md#offline-review--离线审阅)
 
-<img src="docs/images/offline.png" width="100%" alt="Private browser review after keeping four flagged originals. The preview uses share and 分享 while both notices still say 15:00 and 20°C.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/offline-dark.png">
+  <img src="docs/images/offline.png" width="100%" alt="Private browser review after keeping four flagged originals. The preview uses share and 分享 while both notices still say 15:00 and 20°C.">
+</picture>
 
-For a shell pipeline, use `--keep-flagged` directly. The short invitation below prints `Share the draft at 15:00.`.
+To save the mixed result directly, choose a new `.txt` path. The first command creates `Build/final.txt` and refuses to overwrite it. The second prints `Share the draft at 15:00.`.
 
 ```sh
-Build/bin/oneclick review --keep-flagged --files Demo/original.txt Demo/revision.txt
+Build/bin/oneclick review --keep-flagged --output Build/final.txt --files Demo/original.txt Demo/revision.txt
 printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/bin/oneclick review --keep-flagged
 printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
@@ -142,7 +176,7 @@ printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`review` reports ranges and flags in JSON without excerpts. Supply two files explicitly with `--files`, or pipe in a pair of strings. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample. [File safety and exit codes](docs/CLI.md#read-two-text-files--读取两份文本文件)
+`review` reports ranges and flags in JSON without excerpts. Supply two files explicitly with `--files`, or pipe in a pair of strings. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. With `--output`, inspect the file after an interruption. It may be incomplete. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample. [File safety and exit codes](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
 In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. Check for dropped and repeated tasks with [`taskMoves`](docs/CLI.md#check-moved-tasks--核对调序任务). [SwiftPM setup](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [Example source](Examples/OfflineDemo.swift)
 
