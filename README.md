@@ -32,7 +32,7 @@ The live demo uses fictional text. To compare **your own drafts**, open the down
 3. **All edits start checked.** In the sample, choose **Keep flagged originals** for the four flags. Look for the new wording, **15:00** and **20°C** in both languages. Flags can miss changes. With your own text, check each edit even if there are no flags.
 4. Choose **Edit final text**, add a sentence and press **⌘S** or **Ctrl+S**. Check your downloads for `oneclick-edited.txt` before closing.
 
-**Back in review?** Saving here gives you `oneclick-final.txt` with the checkbox choices alone. Choose **Resume editing** to save the sentence you added.
+**Back in review?** Saving here gives you `oneclick-final.txt` with the checkbox choices alone. Choose **Resume editing** to save the sentence you added. If you changed any checkboxes, choose **Check edits → Save earlier edit** to save your copy and keep the new choices.
 
 <details>
 <summary><strong>See the two drafts and the edited copy</strong></summary>
@@ -47,7 +47,7 @@ The live demo uses fictional text. To compare **your own drafts**, open the down
   <img src="docs/images/edit.png" width="100%" alt="The reference on the left says 16:00 and 20°F. The edited copy keeps 15:00 and 20°C and adds a reminder about sketches.">
 </picture>
 
-Press **Esc** to check your choices. If you change a checkbox and resume editing, you can restore the earlier choices or discard your typing and start again.
+Press **Esc** to check your choices. After a change, **Restore earlier choices** lets you keep writing. **Use current preview** asks before discarding your typing.
 
 </details>
 

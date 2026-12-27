@@ -17,7 +17,11 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
     back: "← Back to review", local: "Edits stay in this tab. Save a copy before closing.",
     reference: "Reference draft", original: "Original", revision: "Revision", preview: "Preview",
     readOnly: "Read only", label: "Edited copy", reset: "Start over",
-    different: "Your choices changed. Compare the current preview with your earlier copy before continuing.",
+    different: "Your choices changed. The earlier edit is read only. Save it separately or restore its choices to keep writing.",
+    earlier: "Save earlier edit", previous: "Earlier edit",
+    explain: "This earlier edit leaves out your new choices. Both versions will stay in this tab.",
+    downloadEarlier: "Download the earlier edit as oneclick-edited.txt?",
+    cancelled: "Download cancelled. Your edit is still here.",
     restore: "Restore earlier choices", discard: "Use current preview",
     replace: "Discard your hand edits and start again from the current preview?",
     separate: "Hand edits are separate.",
@@ -33,7 +37,11 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
     back: "← 返回审阅", local: "手动修改只在此标签页中保留，请在关闭前保存副本。",
     reference: "参考稿", original: "原稿", revision: "修订稿", preview: "当前预览",
     readOnly: "只读", label: "微调稿", reset: "重新开始",
-    different: "勾选已改变。请先对照当前预览和之前的微调稿，再决定接着写哪份。",
+    different: "勾选已改变，之前的微调稿暂时只读。可单独保存微调稿，或恢复之前的勾选接着写。",
+    earlier: "另存微调稿", previous: "之前的微调稿",
+    explain: "之前的微调稿不含新勾选的改动。两版内容都会留在此标签页中。",
+    downloadEarlier: "将之前的微调稿下载为 oneclick-edited.txt 吗？",
+    cancelled: "已取消下载，微调稿仍在。",
     restore: "恢复之前的勾选", discard: "使用当前预览",
     replace: "放弃手动修改，按当前预览重新开始？",
     separate: "手动修改请在微调页保存。",
@@ -46,6 +54,7 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
 
   let t, ui, area = id("manuscript"), buffer = null, decisions = [];
   let source = "original", view, referenceBytes = 0, composing = false;
+  let initialWarnings = false;
 
   // Warn when someone types in the final copy, even after leaving the editor.
   // A download request is the last event available to a local document.
@@ -70,6 +79,8 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
   function start() {
     setCloseWarning(false);
     decisions = api.choices();
+    // Later choices can introduce or resolve warnings in a different copy.
+    initialWarnings = api.hasWarnings();
     buffer = draftBuffer(api.preview());
     const fresh = area.cloneNode(false);
     fresh.value = buffer.display;
@@ -102,7 +113,7 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
     note.hidden = !note.textContent;
     area.setAttribute("aria-invalid", String(invalid));
     sizeDraftText(area, area.value, composing);
-    save.disabled = invalid || composing || area.readOnly;
+    save.disabled = invalid || composing;
     reset.disabled = composing || !hasEdit();
   }
 
@@ -131,8 +142,16 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
     language.lang = zh ? "en" : "zh-Hans";
     for (const node of panel.querySelectorAll("[data-edit]")) node.textContent = t[node.dataset.edit];
     nameReference();
-    save.setAttribute("aria-label", t.save);
-    save.title = t.save + " (⌘S / Ctrl+S)";
+    const label = area.readOnly ? t.earlier : t.save;
+    if (area.readOnly) {
+      id("edit-heading").textContent = t.previous;
+      save.querySelector(".wide").textContent = label;
+      save.setAttribute("aria-describedby", "different");
+    } else {
+      save.removeAttribute("aria-describedby");
+    }
+    save.setAttribute("aria-label", label);
+    save.title = label + " (⌘S / Ctrl+S)";
     measure();
   }
 
@@ -176,15 +195,20 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
     enter();
   };
   save.onclick = () => {
-    if (panel.inert || composing || area.readOnly) return;
+    if (panel.inert || composing) return;
     measure();
     if (save.disabled) return;
     const value = buffer.text(area.value);
-    const notes = [];
+    const notes = area.readOnly ? [t.explain] : [];
     if (!value) notes.push(t.empty);
     if (!note.hidden) notes.push(t.size);
-    if (api.hasWarnings()) notes.push(t.caution);
-    if (notes.length && !confirm([...notes, t.confirm].join("\n\n"))) return;
+    if (initialWarnings) notes.push(t.caution);
+    const question = area.readOnly ? t.downloadEarlier : t.confirm;
+    if (notes.length && !confirm([...notes, question].join("\n\n"))) {
+      receipt.removeAttribute("data-error");
+      receipt.textContent = t.cancelled;
+      return;
+    }
     const ok = api.download(value, "oneclick-edited.txt");
     if (ok) setCloseWarning(false);
     receipt.textContent = ok ? t.saved : t.failed;

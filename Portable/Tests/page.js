@@ -216,21 +216,45 @@ async function checkPage(language, dark, step) {
   press("Escape");
   click("accept");
   click("edit");
-  expect(editor.readOnly && !id("resolve").hidden && id("save-edit").disabled, "Missing conflict");
+  const earlier = id("save-edit");
+  expect(editor.readOnly && !id("resolve").hidden && !earlier.disabled, "Missing earlier copy");
+  expect(earlier.getAttribute("aria-describedby") === "different", "Unclear download target");
   const restore = id("restore-decisions");
   expect(document.activeElement === restore && restore.getAttribute("aria-describedby") === "different" &&
     id("different").textContent.trim(), "Missing explanation on the focused conflict action");
   expect(!allowsHistory(editor, "historyUndo"), "History allowed in the read-only copy");
   expect(id("reference").textContent === pair[1] && editor.value === edited, "Copies mixed");
+  // Declining or saving the earlier copy must keep the newer decisions
+  // and the hand edits separate. Confirm once per request.
+  press("s", { metaKey: true });
+  expect(!file && prompts === 2 && wouldWarn() && id("edit-receipt").textContent,
+    "Cancelled download dismissed the warning or left no feedback");
   click("discard-edit");
-  expect(prompts === 2 && editor.value === edited, "Discarded without consent");
+  expect(prompts === 3 && editor.value === edited, "Discarded without consent");
+  let confirmation;
+  window.confirm = message => { confirmation = message; prompts++; return true; };
+  click("save-edit");
+  expect(prompts === 4 && confirmation.includes("oneclick-edited.txt"), "Missing earlier copy confirmation");
+  await checkFile("oneclick-edited.txt", edited);
+  expect(!wouldWarn() && editor.readOnly && editor.value === edited && !id("resolve").hidden,
+    "Saving an earlier copy changed the conflict");
+  press("Escape");
+  expect(id("paper").textContent === pair[1] && id("list").querySelectorAll("input:checked").length === 6,
+    "Saving an earlier copy restored its choices");
+  click("save");
+  expect(prompts === 5, "No warning before omitting hand edits");
+  await checkFile("oneclick-final.txt", pair[1]);
+  click("edit");
+  expect(editor.readOnly && editor.value === edited, "Saving the selections lost the earlier copy");
+  window.confirm = () => false;
   click("edit-language");
   const translated = document.documentElement.lang;
   click("restore-decisions");
   expect(translated !== language && document.documentElement.lang === translated,
     "Restoring choices reset the editor language");
   click("edit-language");
-  expect(!editor.readOnly && editor.value === edited, "Lost earlier edits");
+  expect(!editor.readOnly && editor.value === edited && !earlier.hasAttribute("aria-describedby"),
+    "Lost earlier edits or retained an obsolete warning");
   press("Escape");
   expect(id("paper").textContent === selected, "Choices did not return");
   click("undo");

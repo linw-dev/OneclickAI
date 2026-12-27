@@ -43,7 +43,11 @@ Checked changes take the revision. Clear a checkbox to keep the original for the
 
 **Which copy will I save?** In review, Save downloads `oneclick-final.txt` from the checked edits, even when a reference is on screen. In the editor, Save downloads `oneclick-edited.txt` from the editable field, including your own changes. The editor starts with the checked text. Its task warnings refer to that starting point. Check your additions yourself.
 
-Press **Esc** to return to review. **Resume editing** brings back your copy. If you change a checkbox in between, **Check edits** puts the current preview beside your earlier copy. Restore the earlier choices to keep writing, or confirm that you want to discard your edits. You can undo the choice restoration in review. Discarded typing cannot be recovered.
+Press **Esc** to return to review. **Resume editing** brings back your copy. If you change a checkbox in between, **Check edits** puts the current preview beside your earlier copy. Your earlier edit stays read only until you choose what to do.
+
+- **Save earlier edit** or **⌘S** / **Ctrl+S** asks before saving your earlier copy as `oneclick-edited.txt`. Your newer choices stay in place. Press **Esc** and save again in review to get those choices in `oneclick-final.txt`. Check for both files before leaving.
+- **Restore earlier choices** lets you keep writing. You can undo this restoration in review.
+- **Use current preview** asks before discarding your edits. Discarded typing cannot be recovered.
 
 Use **Back to drafts** and **Resume review** to return to the same choices and hand edits. If you change an input, **Restore previous drafts** brings the last pair back. A new comparison replaces that review only when it succeeds.
 
@@ -61,7 +65,11 @@ Use **Back to drafts** and **Resume review** to return to the same choices and h
 
 **保存的是哪一份？** 在审阅页，即使查看的是参考稿，下载的 `oneclick-final.txt` 也是当前勾选结果。在微调页，下载的 `oneclick-edited.txt` 含手动修改。微调从勾选结果开始，调序提醒仍以微调前的文字为准，请自行核对补写的内容。
 
-按 **Esc** 返回审阅，点**继续微调**可接着写。中途改过勾选，点**核对手动修改**即可对照当前预览和之前的微调稿。可以恢复之前的勾选继续写，也可确认放弃手动修改，从当前预览重新开始。恢复勾选可在审阅页撤销。已放弃的手动修改无法找回。
+按 **Esc** 返回审阅，点**继续微调**可接着写。中途改过勾选，点**核对手动修改**即可对照当前预览和之前的微调稿。之前的微调稿暂时只读。
+
+- 点**另存微调稿**或按 **⌘S** / **Ctrl+S**，确认后下载之前的 `oneclick-edited.txt`。新勾选保持不变。按 **Esc** 返回审阅再保存，得到按新勾选生成的 `oneclick-final.txt`。关闭前请确认两份文件都已下载。
+- 点**恢复之前的勾选**可接着写。这一步可在审阅页撤销。
+- 点**使用当前预览**会先询问是否放弃手动修改。已放弃的文字无法找回。
 
 **返回草稿**后，点**继续审阅**可找回勾选和手动修改。输入已改变时，可以**恢复上次审阅的草稿**。新对比成功后才会替换上次审阅。
 
