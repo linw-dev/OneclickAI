@@ -97,12 +97,19 @@ sha256sum -c OneclickAI-1.6.0-offline.html.sha256
 
 **Windows PowerShell**
 
+Paste the whole block, including the braces. Stop if you see an error or the block does not print `OK`.
+
+请连同大括号一起粘贴。出现报错或未显示 `OK` 时，请先检查文件，暂勿打开。
+
 ```powershell
-$name = "OneclickAI-1.6.0-offline.html"
-$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
-$expected = (Get-Content -Raw -LiteralPath "$name.sha256").Trim()
-if ($expected -ne "$hash  $name") { throw "Checksum mismatch" }
-"OK"
+& {
+    $ErrorActionPreference = "Stop"
+    $name = "OneclickAI-1.6.0-offline.html"
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
+    $expected = (Get-Content -Raw -LiteralPath "$name.sha256").Trim()
+    if ($hash -and $expected -eq "$hash  $name") { "OK" }
+    else { throw "Checksum mismatch" }
+}
 ```
 
 **Can't see the editors?** Open a local copy directly in a desktop browser. A hosted page, embedded preview or network host won't activate the inputs. JavaScript, WebAssembly, workers and gzip decompression must be available. A managed browser may restrict these features. Leave security protections in place. On macOS or Linux, [get the source](../docs/CLI.md#get-the-source--获取源码), run `make cli`, then [compare two files in a terminal](../docs/CLI.md#read-two-text-files--读取两份文本文件).
