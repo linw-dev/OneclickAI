@@ -1,4 +1,4 @@
-// The builders pass a private copy of the demo or verified reviewer.
+// The builders pass a private copy of a demo page or the verified reviewer.
 // Exercise fictional samples in offscreen WebKit with a fresh data store.
 import AppKit
 import WebKit
@@ -8,10 +8,18 @@ enum PageError: Error {
 }
 
 enum Fixture: String {
-    case demo, portable
+    case demo, benchmarks, portable
 
-    var script: String { self == .demo ? "Demo/check.js" : "Portable/Tests/page.js" }
-    var steps: [String] { self == .demo ? ["demo", "large"] : ["portable", "edit", "check", "large"] }
+    var script: String {
+        switch self {
+        case .demo: "Demo/check.js"
+        case .benchmarks: "Demo/Benchmarks/check.js"
+        case .portable: "Portable/Tests/page.js"
+        }
+    }
+    var steps: [String] {
+        self == .portable ? ["portable", "edit", "check", "large"] : [rawValue, "large"]
+    }
 }
 
 @MainActor
@@ -110,6 +118,7 @@ Task { @MainActor in
         }
         switch fixture {
         case .demo: print("Verified both languages, all 60 choices, task warnings and sample edits at two sizes.")
+        case .benchmarks: print("Verified both benchmark languages, readings, filters, links and large text.")
         case .portable: print("Verified local comparisons, independent copies, recovery, download bytes and large text.")
         }
         exit(0)

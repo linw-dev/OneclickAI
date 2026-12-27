@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+%%LICENSE%%
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src %%STYLE_HASH%%; script-src %%CODE_HASH%%; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="color-scheme" content="light dark">
+<title>OneclickAI · Compare benchmark results · 性能实测</title>
+<meta name="description" content="Compare %%CASES%% OneclickAI timings on one Mac. Explore faster and slower results, see peak memory where measured and open the six original CSV files.">
+<link rel="canonical" href="https://linw-dev.github.io/OneclickAI/benchmarks/">
+<link rel="icon" href="data:,">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://linw-dev.github.io/OneclickAI/benchmarks/">
+<meta property="og:title" content="OneclickAI · v1.5.0 and v1.6.0 on Apple M6">
+<meta property="og:description" content="Explore %%CASES%% measurements with per-round timings and raw data. 查看每轮读数与原始 CSV。">
+<style>%%STYLE%%</style>
+</head>
+<body>
+<header>
+<nav aria-label="OneclickAI">
+<a class="brand" href="../index.html#en" id="back">← Try OneclickAI</a>
+<div class="row"><a href="https://github.com/linw-dev/OneclickAI">GitHub</a><a href="#method" id="about">Method</a><button type="button" id="lang" lang="zh-Hans" hidden>简体中文</button></div>
+</nav>
+</header>
+<main id="top">
+<p id="kicker">2026.12.27　/　Apple M6　/　macOS 27.3.1</p>
+<h1 id="title">How long did each task take?</h1>
+<p id="intro" class="brief">Compare v1.5.0 with the v1.6.0 candidate on one Mac. Choose a task to see the round medians or individual Mac timings.</p>
+<noscript><p><a href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md">Read the report and download the raw data</a> · <a lang="zh-Hans" href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md">查看双语实测报告和原始数据</a></p></noscript>
+<div id="app" hidden>
+<div class="filters">
+<label><span id="section-label">测量范围</span><select id="section"></select></label>
+<label><span id="order-label">显示顺序</span><select id="order"></select></label>
+<label class="wide"><span id="query-label">搜索名称或编号</span><input type="search" inputmode="search" id="query" maxlength="120" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="JSON、编号、stream…"></label>
+<button id="reset" type="button">重置</button>
+</div>
+<div class="grid">
+<section class="results" aria-labelledby="results-label">
+<div class="toolbar"><h2 id="results-label">结果</h2><span role="status" id="status" aria-atomic="true"></span></div>
+<div class="cols" aria-hidden="true" id="columns"><span id="case-label">操作</span><span>1.5.0</span><span>1.6.0</span><span id="change-label">变化</span></div>
+<div id="list"></div>
+<p id="empty" hidden>未匹配到测试。请换个关键词，或重置筛选。</p>
+<nav id="pagination" aria-label="分页">
+<button id="prev" type="button">上一页</button><span id="page"></span><button id="next" type="button">下一页</button>
+</nav>
+<p class="quiet" id="legend">两列数字均为耗时中位数，单位为毫秒。变化等于新版减旧版。负数表示用时减少。</p>
+</section>
+<section id="detail" aria-labelledby="case-title">
+<div class="row spread"><p class="meta" id="case-kind"></p><button type="button" id="to-list">返回列表</button></div>
+<h2 id="case-title" tabindex="-1"></h2>
+<p class="code" id="case-key"></p>
+<p class="quiet" id="size"></p>
+<figure><div id="bars"></div><figcaption id="scale"></figcaption></figure>
+<p class="finding" id="finding" aria-live="polite"></p>
+<div id="secondary"></div>
+<a id="samples-link" href="#readings" aria-controls="readings">展开本项读数</a>
+<div class="row" id="related" hidden></div>
+<div class="row sources"><a id="metric-link">本项链接</a><a id="raw">原始 CSV</a><a id="summary" href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md#reproduce--复现">复现方法</a></div>
+</section>
+</div>
+<section id="readings" hidden aria-labelledby="records-title">
+<div class="row spread"><h2 id="records-title" tabindex="-1">计时读数</h2><button id="close" type="button">收起</button></div>
+<p id="records-case"></p>
+<div id="records"></div>
+<p class="quiet" id="record-note"></p>
+</section>
+</div>
+<section id="method">
+<h2 id="method-title">How to read the measurements</h2>
+<div class="method-copy" lang="zh-Hans" hidden>
+<p><b>指标独立阅读。</b> 比较 v1.5.0 与 v1.6.0 候选提交 5795e85。所有测试都用合成输入。不同指标可能使用同一组草稿或重叠的计时区间。不可加总为应用提速。一次机器测量中细小差别可能来自调度和负载，五轮一致也不能推出其他机器上的表现。</p>
+<p><b>库、CLI 和解码。</b> 每项每版五轮，每轮预热三次后记 21 次。表里是五个 p50 的中位数，p95 同理。耗时比先在每轮用旧版 p50 除以新版 p50，再取五轮中位数。显示的两列相除可能得到不同结果。≈1.00× 表示舍入后接近 1，实际读数仍有差异。CLI 计入进程启动、读入和捕获输出。文件组把普通文件重定向到标准输入。流式测试按合成时钟在本地回放，排除模型、网络和画面显示。</p>
+<p><b>Mac 窗口。</b> 旧、新、新、旧四批。每批每项预热一次后记九次。两端各取 18 个样本的中位数，耗时比直接相除。分组显示两批读数，不能把不同时刻的两次采样视为一对。预览含通常的 80 毫秒等待、格式化和可见区排版。没有测量打字速度或屏幕绘制。</p>
+<p><b>环境。</b> Apple M6，12 核，16 GiB，macOS 27.3.1，Apple Swift 6.4.4。六组依次执行，同时有合成草稿持续回放。峰值内存是五个进程常驻集峰值的中位数，包含运行时与测试开销，空白项目没有采样。原始 %%RECORDS%% 行包括分轮统计和原生窗口的单次读数。</p>
+</div>
+<div class="method-copy" lang="en">
+<p><b>Read one task at a time.</b> We compared v1.5.0 with v1.6.0 candidate 5795e85 on synthetic inputs. Cases can reuse drafts and overlap in time. There is no app-wide total. System load can change small differences. Even five consistent rounds cannot predict performance on other machines.</p>
+<p><b>Library, CLI and local decoder.</b> For each revision, we ran five rounds of three warmups and 21 timed trials. Each column takes the median of the five p50s or p95s. The ratio takes the median of the five paired old / new p50s. It can differ from dividing the displayed columns. The symbol ≈ before 1.00× marks a difference that rounds away. CLI timings include process launch, input and captured output. File runs redirect a regular file to standard input. Stream replays use a synthetic clock. They exclude network, model and display time.</p>
+<p><b>Native Mac views.</b> Four batches ran in old, new, new, old order. Each batch discarded one warmup and retained nine observations per case. We divide the two 18-sample medians. Each batch ran at a different time. Individual samples are unpaired. JSON previews include the usual 80 ms wait, formatting and visible layout. They exclude typing and drawing.</p>
+<p><b>Environment.</b> Apple M6, 12 cores, 16 GiB, macOS 27.3.1, Apple Swift 6.4.4. Six consecutive suites ran alongside synthetic endurance tests. Peak RSS is the median of five process peaks and includes runtime and harness memory. Missing measurements are omitted. The %%RECORDS%% records combine round summaries and individual Mac observations.</p>
+</div>
+<div class="refs">
+<a href="https://github.com/linw-dev/OneclickAI/commit/%%BASE%%" id="baseline">v1.5.0</a>
+<a href="https://github.com/linw-dev/OneclickAI/commit/%%REV%%" id="candidate">v1.6.0 candidate</a>
+<a href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md" id="details">Full report</a>
+<a href="https://github.com/linw-dev/OneclickAI/tree/v1.6.0/Scripts" id="verify">Benchmark scripts</a>
+<a href="#top" id="up">Back to top ↑</a>
+</div>
+</section>
+</main>
+<script id="bench" type="application/json">%%DATA%%</script>
+<script>%%MAIN%%</script>
+</body>
+</html>

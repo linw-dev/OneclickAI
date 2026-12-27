@@ -6,6 +6,12 @@
 
 [Review · 审阅](#draft-comparison--草稿对比) · [CLI · 命令行](#command-line--命令行) · [Filters · 本地工具](#text-and-json--文字与-json) · [Streaming · 流式回复](#stream-decoding--流式解码) · [Mac · 原生编辑器](#native-editor--原生编辑器) · [Reproduce · 复现](#reproduce--复现) · [History · 历史数据](#earlier-versions--跨版本对照)
 
+[Explore all 208 measurements](https://linw-dev.github.io/OneclickAI/benchmarks/#en) · [浏览 208 项](https://linw-dev.github.io/OneclickAI/benchmarks/#zh) · [Long link · 长链接](https://linw-dev.github.io/OneclickAI/benchmarks/#en/core-review_link_unicode_start-120045) · [Price and percentage · 金额与百分比](https://linw-dev.github.io/OneclickAI/benchmarks/#zh/core-review_price_percent-18) · [Stream memory · 流式内存](https://linw-dev.github.io/OneclickAI/benchmarks/#zh/stream-stream_held_2-1261607)
+
+Open a case to compare both versions, then choose **Show readings** for the five round medians or the two Mac batches per version. Use **See also** to compare a Swift operation with the CLI or to change one test condition. The same draft can have different byte counts. A CLI review receives both drafts as JSON. The library lists the original draft alone.
+
+选一项后点**展开本项读数**，可核对每轮中位数或每版两批 Mac 计时。用**相关测量**切换同组样例，注意计时范围和字节数。命令行审阅计入两份草稿和 JSON 语法，Swift 库只列原稿大小。页面从六份已发布的 CSV 构建，详见[构建与核对](../Demo/README.md#explore-the-timings--查看性能实测)。
+
 ### How to read the tables · 如何读表
 
 Times are **milliseconds** on one Apple M6 Mac. We compared v1.5.0 with [the v1.6.0 candidate](https://github.com/linw-dev/OneclickAI/commit/5795e857f08f7c2330fb32e28aaea32463de269a) on synthetic inputs. The six reports cover **208 measurements**, including several views of the same inputs. None measures model speed, network time or a complete browser session.

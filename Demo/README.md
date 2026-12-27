@@ -40,6 +40,24 @@ Open `Build/Demo/index.html` in a browser. The language follows the browser unle
 
 构建后双击 `Build/Demo/index.html` 即可离线运行。无需服务器、模型或账号。用地址末尾的 `#zh` 或 `#en` 指定语言，再加 `/price`、`/link`、`/units` 或 `/tasks` 直达对应示例。链接不含你的勾选。切换语言和示例时，各自的选择、审阅记录和已添加的句子都保留在内存里，刷新后重置。[隐私说明](../PRIVACY.md)
 
+## Explore the timings · 查看性能实测
+
+[Compare versions](https://linw-dev.github.io/OneclickAI/benchmarks/#en) · [中文性能页](https://linw-dev.github.io/OneclickAI/benchmarks/#zh) · [Report and data · 报告和数据](../docs/PERFORMANCE.md)
+
+Search for `review_link_unicode_start` in either language. Select the Swift comparison, then follow **CLI pipe** to see what changes when a process also reads both drafts and writes the result. **Link to this case** gives you a bookmark with the language and public ID. Search terms and sort order stay in the tab. Use **Enter** on a task to move to the details. **Esc** returns to the list. In the readings, **Esc** closes the tables first.
+
+在搜索框输入「价格」或 `review_price_percent`，点**展开本项读数**核对五轮结果。比较两列中位数时，用时增加约 5 微秒。多出的一处勾选可以让你单独保留百分比。用**本项链接**分享这一项，只带语言和指标编号，不含搜索词和排序方式。用键盘选中一项后按 **Enter** 查看详情，按 **Esc** 返回列表。焦点在读数表内时，先按 **Esc** 收起表格。
+
+From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. This addition follows the v1.6.0 release. The release ZIP includes the measurements and summary scripts.
+
+```sh
+python3 -IB Demo/Benchmarks/build.py
+```
+
+Open `Build/Demo/benchmarks/index.html` locally. The [builder](Benchmarks/build.py) checks the six CSVs against their published digests. `make check-package` rebuilds from the source archive and compares all 208 items with the two summary scripts. On macOS, `make check-demo` also checks [links, readings, keyboard focus and narrow layouts](Benchmarks/check.js) in WebKit.
+
+性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。发布版 ZIP 中有六份 CSV 和复算脚本。
+
 ## How it works · 实现
 
 [Samples.swift](Samples.swift) uses [OneclickReview](../Sources/OneclickReview) to compute 60 outcomes across five samples in two languages. It checks 160 UTF-16 ranges and all 12 combinations with a missing and repeated task. [build.py](build.py) checks the invitation in both app languages and embeds the results, icon, styles and script in one file. [review.js](review.js) selects a precomputed outcome and renders the drafts as plain text.

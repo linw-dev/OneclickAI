@@ -106,8 +106,9 @@ def check_demo(library, version):
             if re.findall(r"^git switch --detach (\S+)", guide, re.M) != [tag]:
                 raise SystemExit(f"Check the {tag} checkout command in {file}")
             start = site + "#" + language
-            valid = {start} | {f"{start}/{name}" for name in tabs}
-            if start not in urls or any(u not in valid for u in urls if u.startswith(site)):
+            timings = site + "benchmarks/#" + language
+            valid = {start, timings} | {f"{start}/{name}" for name in tabs}
+            if not {start, timings} <= urls or any(u not in valid for u in urls if u.startswith(site)):
                 raise SystemExit(f"Check the {language} demo links in {file}")
         if {u for u in urls if u.startswith(repo + "/releases/")} != downloads:
             raise SystemExit(f"Check the {tag} release and download links in {file}")
@@ -173,6 +174,7 @@ def check_benchmark_reports(library):
     guide = (library / "docs/PERFORMANCE.md").read_text(encoding="utf-8")
     documented = set(re.findall(r"Scripts/benchmark_\w+\.py --summary docs/[\w.-]+\.csv\b", guide))
     seen = set()
+    published = {}
     for pattern, runner in (("benchmarks-v*.csv", "benchmark_workbench.py"),
                             ("draft-import-v*.csv", "benchmark_draft.py"),
                             ("draft-preview-v*.csv", "benchmark_draft.py")):
@@ -194,6 +196,8 @@ def check_benchmark_reports(library):
                 raise SystemExit(f"Expected paired benchmark results for {path.name}")
             if path.name in RELEASE_REPORTS:
                 check_release_data(path, rows, guide)
+                if RELEASE_REPORTS[path.name][0] == "v1.5.0":
+                    published[path.name] = rows
             seen.add(path.name)
     missing = RELEASE_REPORTS.keys() - seen
     if missing:
@@ -201,6 +205,73 @@ def check_benchmark_reports(library):
     if documented:
         raise SystemExit("Missing benchmark inputs for " + ", ".join(sorted(documented)))
     print(f"Verified {len(seen)} benchmark reports from the source archive.")
+    check_explorer(library, published)
+
+
+def check_explorer(library, reports):
+    """Rebuild without Git or Swift and check every displayed case against the release summary tools."""
+    relative = "Build/Demo/benchmarks/index.html"
+    subprocess.run([sys.executable, "-IB", "Demo/Benchmarks/build.py"], cwd=library, check=True, timeout=30)
+    source = (library / relative).read_bytes()
+    if source != (ROOT / relative).read_bytes():
+        raise SystemExit("The benchmark page differs from the archived sources")
+    page = source.decode("utf-8")
+    embedded = re.findall(r'<script id="bench" type="application/json">(.+?)</script>', page)
+    if len(embedded) != 1 or page.count("<script") != 2:
+        raise SystemExit("Expected only benchmark data and the viewer script")
+    for tag, file in [("style", "viewer.css"), ("script", "viewer.js")]:
+        text = (library / "Demo/Benchmarks" / file).read_bytes()
+        code = base64.b64encode(hashlib.sha256(text).digest()).decode("ascii")
+        if (f"{tag}-src 'sha256-{code}'" not in page.partition("<style>")[0]
+                or f"<{tag}>{text.decode('utf-8')}</{tag}>" not in page):
+            raise SystemExit(f"Check the benchmark page policy and archived {file}")
+
+    data = json.loads(embedded[0])
+    groups = data["files"]
+    rows = data["rows"]
+    count = sum(RELEASE_REPORTS[name][2] for name in reports)
+    if (len(groups) != 6 or set(groups.values()) != set(reports) or data["records"] != count
+            or len(rows) != len({r["id"] for r in rows}) or len(rows) != sum(map(len, reports.values()))
+            or f"The {count:,} records" not in page or f"原始 {count:,} 行" not in page):
+        raise SystemExit("Incomplete benchmark page or incorrect observation counts")
+    ids = set()
+    for group, name in groups.items():
+        items = [r for r in rows if r["group"] == group]
+        if len(items) != len(reports[name]):
+            raise SystemExit(f"Check the benchmark group for {name}")
+        for item, expected in zip(items, reports[name]):
+            size = int(expected["target_utf16" if group == "replace" else "input_bytes"])
+            key = expected["fixture"]
+            samples = int(expected.get("n_per_revision", "5"))
+            case = f"{group}-{key}-{size}"
+            ids.add(case)
+            if (item["id"] != case or item["key"] != key or item["input"] != size
+                    or [len(side) for side in item["times"]] != [samples, samples]
+                    or f"{item['ratio']:.2f}" != expected["median_ratio"]):
+                raise SystemExit(f"Check benchmark identity, samples and ratio for {case}")
+            for side, tag in enumerate(("v1.5.0", "current")):
+                # Even sample counts can put the median halfway between nanoseconds.
+                actual = item["ab"[side]]
+                if abs(actual - float(expected[tag + "_p50_ms"])) > 0.000000501:
+                    raise SystemExit(f"Check p50 in {case}")
+                if samples == 5:
+                    peak = f"{item['peak'][side]:.1f}" if "peak" in item else ""
+                    edits = str(item["choices"][side]) if "choices" in item else ""
+                    if (f"{item['tails'][side]:.6f}" != expected[tag + "_p95_ms"]
+                            or peak != expected[tag + "_peak_MiB"] or edits != expected[tag + "_edits"]):
+                        raise SystemExit(f"Check p95, edits and peak memory for {case}")
+                elif group == "preview":
+                    field = ("baseline", "current")[side] + "_layout_reused"
+                    if item["layouts"][side] != int(expected[field]):
+                        raise SystemExit(f"Check layout reuse for {case}")
+
+    prefix = "https://linw-dev.github.io/OneclickAI/benchmarks/"
+    routes = {prefix + "#" + lang + suffix for lang in ("en", "zh") for suffix in [""] + ["/" + k for k in ids]}
+    for file in ("docs/PERFORMANCE.md", "Demo/README.md", "PRIVACY.md"):
+        links = set(REFERENCE.findall((library / file).read_text(encoding="utf-8")))
+        if any(u not in routes for u in links if u.startswith(prefix)):
+            raise SystemExit(f"Check benchmark links in {file}")
+    print(f"Verified {len(ids)} interactive benchmarks against {count:,} records from the source archive.")
 
 
 def check_rebuild(library, archive):

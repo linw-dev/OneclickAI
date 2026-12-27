@@ -9,7 +9,7 @@
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
   <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0">v1.6.0 preview</a> ·
   <a href="#mac-app">Mac app</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
-  <a href="docs/PERFORMANCE.md">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
+  <a href="https://linw-dev.github.io/OneclickAI/benchmarks/#en">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
 A rewrite changes “send” to “share” and moves your meeting from **15:00** to **16:00**. Uncheck the time change. The invitation now says “share” and the meeting still starts at **15:00**.
@@ -31,6 +31,8 @@ The live demo uses fictional text. To compare **your own drafts**, open the down
 2. Choose **Load example**, then **Review changes**. To use your own drafts, paste text into each side or use the file buttons. You can also drop one UTF-8 text file on each side.
 3. **All edits start checked.** In the sample, choose **Keep flagged originals** for the four flags. Look for the new wording, **15:00** and **20°C** in both languages. Flags can miss changes. With your own text, check each edit even if there are no flags.
 4. Choose **Edit final text**, add a sentence and press **⌘S** or **Ctrl+S**. Check your downloads for `oneclick-edited.txt` before closing.
+
+**Replacing the entire edited copy?** Select all and type over it. In Chrome 158 on macOS, deleting everything first can leave the editor blank after undo and redo. If you see “The edited copy is empty,” cancel the download and check the text. [What you can still save](Portable/README.md#replacing-the-entire-copy--整篇替换)
 
 **Back in review?** Saving here gives you `oneclick-final.txt` with the checkbox choices alone. Choose **Resume editing** to save the sentence you added. If you changed any checkboxes, choose **Check edits → Save earlier edit** to save your copy and keep the new choices.
 
@@ -273,7 +275,7 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 The **7.37×** comparison uses a 120,045-byte stress case with 讲义 near the start of a long URL. Including CLI startup and I/O, the ratio was **3.17×**. Both short-link commands took about 2.8 ms. Splitting a price and percentage into two choices cost about 5 µs. In the streaming test the process peak rose from 16.4 to 17.1 MiB.
 
-One Apple M6 Mac, synthetic inputs. Timings exclude network, model and drawing time. The last row includes the usual 80 ms wait and compares medians of 18 samples per version. The other rows show medians from five paired rounds of 21 trials, including the median of the five ratios. [All 208 measurements, CSVs and reproduction steps](docs/PERFORMANCE.md)
+One Apple M6 Mac, synthetic inputs. Timings exclude network, model and drawing time. The last row includes the usual 80 ms wait and compares medians of 18 samples per version. The other rows show medians from five paired rounds of 21 trials, including the median of the five ratios. [Explore all 208 measurements](https://linw-dev.github.io/OneclickAI/benchmarks/#en) · [Raw data and reproduction steps](docs/PERFORMANCE.md)
 
 ## Build and contribute
 

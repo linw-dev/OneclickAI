@@ -9,6 +9,11 @@ ACKNOWLEDGEMENTS.md
 CHANGELOG.md
 CODE_OF_CONDUCT.md
 CONTRIBUTING.md
+Demo/Benchmarks/build.py
+Demo/Benchmarks/check.js
+Demo/Benchmarks/index.html.in
+Demo/Benchmarks/viewer.css
+Demo/Benchmarks/viewer.js
 Demo/README.md
 Demo/Samples.swift
 Demo/build.py

@@ -77,6 +77,16 @@ Use **Back to drafts** and **Resume review** to return to the same choices and h
 
 **关掉标签页前，请核对下载文件。** 微调稿有手动修改时，页面会请浏览器在离开前提醒，直到你请求下载微调稿。浏览器可能不显示提醒，发起下载也无法确认文件已保存。只有草稿或勾选变化时不会触发这项提醒。清空、关闭或刷新后无法恢复。
 
+### Replacing the entire copy · 整篇替换
+
+Select all and type over the selection. In Chrome 158 on macOS, deleting the entire edited copy, typing a letter, undoing twice and redoing twice can leave the editor empty. If the download prompt says **The edited copy is empty**, cancel it.
+
+**Keep this tab open.** Press **Esc** to return to review and check the current choices. Save them as `oneclick-final.txt`. Both input drafts are still there. Once you have saved what you need, **Start over** in the editor can rebuild the copy from the current choices. It discards any remaining hand edits. The reviewer has no separate backup of text you typed.
+
+整篇改写时请全选后直接输入。在 macOS 的 Chrome 158 中，若先删空微调稿，再输入一个字母，连续撤销两次又重做两次，编辑框可能停在空白。看到**微调稿为空**时，请取消下载。
+
+**先别关闭或刷新标签页。** 按 **Esc** 返回审阅，核对勾选后保存 `oneclick-final.txt`。两份输入稿也都还在。保存好需要的内容后，可在微调页点**重新开始**，从当前勾选结果重建一份副本。此操作会放弃剩余的手动修改。页面没有为手动输入的文字另做备份。
+
 ## Check the download · 核对下载文件
 
 Keep the HTML and its `.sha256` file together under their original names. Open a terminal in that directory, run the command for your system and check for `OK`. A matching checksum detects download errors. Get the file and reference hash from a source you trust.
