@@ -45,8 +45,10 @@ struct Native {
         guard fields.count == 2,
               let left = Data(base64Encoded: String(fields[0])),
               let right = Data(base64Encoded: String(fields[1])) else { throw Check.invalidFrame }
-        guard let old = String(validating: left, as: UTF8.self),
-              let new = String(validating: right, as: UTF8.self),
+        // Keep a leading BOM and reject repaired UTF-8 on macOS 13 and 14 too.
+        let old = String(decoding: left, as: UTF8.self)
+        let new = String(decoding: right, as: UTF8.self)
+        guard old.utf8.elementsEqual(left), new.utf8.elementsEqual(right),
               let result = try await DraftReview.compare(old, new) else { return nil }
 
         let all = Set(result.edits.indices)
