@@ -191,12 +191,15 @@ extension ReviewPage {
         }
         li + li { border-top: 1px solid #cad7e7; }
         li.current { background: var(--current); }
-        li.current::before {
+        /* Keep the indicator in place. Recreating it on each arrow key can
+           force the browser to lay out the entire preview again. */
+        li::before {
           content: "";
           position: absolute;
           inset: 0 auto 0 0;
           border-left: max(3px, .25rem) solid var(--blue);
         }
+        li:not(.current)::before { visibility: hidden; }
         label { justify-content: start; padding-left: .6rem; }
         /* Keep the decision in reach when a label is taller than the list. */
         input {

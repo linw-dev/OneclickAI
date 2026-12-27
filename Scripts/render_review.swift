@@ -112,8 +112,14 @@ func renderOfflineExample() async throws {
         document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
       }
       function onRow(i) {
+        // Keep each indicator box in place so arrows needn't reflow long drafts.
+        const indicators = Array.from(boxes).every((box, index) => {
+          const style = getComputedStyle(box.closest('li'), '::before');
+          return !['none', 'normal'].includes(style.content) && style.display !== 'none' &&
+            style.visibility === (index === i ? 'visible' : 'hidden');
+        });
         return document.activeElement === boxes[i] && document.querySelector('li.current input') === boxes[i] &&
-          document.querySelector('mark.current') === marks[i];
+          document.querySelector('mark.current') === marks[i] && indicators;
       }
       // Locate the later of two identical times from the preview. A drag
       // selection still belongs to the reader and never changes a decision.
