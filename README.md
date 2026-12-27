@@ -83,7 +83,7 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 Press **Esc** to return to the review. Your hand edits stay in this review until you close it. Press **⇧⌘E** to resume. If you changed a checkbox, restore the earlier choices to continue or discard your edits to start from the current preview.
 
-**⌘S and ⇧⌘C use the current view.** In review they save or copy the checked preview. To keep your hand edits, return to the editor before closing the review. A file over 128 KiB saves in full. Split it before comparing it again.
+**⌘S and ⇧⌘C use the current view.** In review they save or copy the checked preview. To keep your hand edits, return to the editor and save before closing the review. Saved copies remain on disk as unencrypted text. A file over 128 KiB saves in full. Split it before comparing it again.
 
 In review, **⌘Z** undoes a choice. In the editor, it undoes typing. After you resume, you can undo or redo the edits saved at **Esc** as one step. Edits you’d already undone are left out.
 
@@ -100,7 +100,9 @@ Switching modes keeps both drafts. Comparing a result from the floating panel or
   <img src="docs/images/drafts.png" width="100%" alt="Original and revision have independent editors, Paste buttons, byte counts and Open file controls.">
 </picture>
 
-Paste text or open a nonempty UTF-8 text file on each side. The app reads a copy and leaves the file untouched. A cloud file provider may download the file. The limit for opening files and starting a review is **128 KiB per side**. If you paste more, split it into sections to start reviewing. You can choose up to **256 changes** independently.
+Paste text or open a nonempty UTF-8 file on each side. Opening a file preserves its byte order mark and line endings and leaves the source untouched. A cloud file provider may download the file. The Mac app treats files with a NUL byte as binary and won’t open them, even if you saved the NUL in a text copy.
+
+Opening files and starting a review each have a limit of **128 KiB per side**. Split longer drafts into sections. You can choose up to **256 changes** independently.
 
 **What does a flag mean?** Local rules highlight some changes to values, times and HTTP(S) links. The digits can stay the same, as in [20°C becoming 20°F](https://linw-dev.github.io/OneclickAI/#en/units) or `9 AM` becoming `9 PM`. The menu shows the total number of flagged edits. After you keep some originals, the bulk action shows how many are left.
 
