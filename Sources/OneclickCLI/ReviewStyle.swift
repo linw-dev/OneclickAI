@@ -402,6 +402,12 @@ extension ReviewPage {
           header button { flex-shrink: 0; }
           #app { container: review / inline-size; }
 
+          /* Two columns fit the app's existing height floor. Avoid measuring the
+             grid's intrinsic height on every change to a long draft. */
+          @container review (width >= 42rem) {
+            main { min-height: 0; }
+          }
+
           /* Enlarging just the text can leave less room than the viewport suggests. */
           @container review (width < 42rem) {
             header { gap: .5rem; margin-inline: .35rem; }
