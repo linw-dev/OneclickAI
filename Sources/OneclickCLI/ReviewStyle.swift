@@ -220,6 +220,10 @@ extension ReviewPage {
           scroll-padding-block: 1.5em;
         }
         #paper.lengthy { font-kerning: none; letter-spacing: normal; }
+        .line-probe { position: fixed; top: 0; visibility: hidden; white-space: pre; width: max-content; }
+        /* These controls must stay in the selection. A real br would copy an extra LF. */
+        #paper [data-lines] { font-size: 0; letter-spacing: 0; line-height: 0; }
+        #paper [data-lines]::after { content: attr(data-lines); white-space: pre; }
         mark {
           color: inherit;
           border-radius: .14em;

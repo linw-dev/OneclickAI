@@ -152,6 +152,44 @@ func renderOfflineExample() async throws {
     guard try await page.evaluateJavaScript(labels) as? Bool == true else { throw RenderError.example }
     print("Verified bilingual labels and accessible names for spaces, invisible text and empty edits")
 
+    // The comparison counts eight line endings. Browsers disagree on
+    // which of these break a line, even with pre-wrap and the same font.
+    let prefix = "A\nB\r\nC\rD\u{b}E\u{c}F\u{85}G\u{2028}H\u{2029}"
+    try (prefix + "I").write(to: left, atomically: true, encoding: .utf8)
+    try (prefix + "K").write(to: right, atomically: true, encoding: .utf8)
+    try await load("breaks.html", left.path, right.path)
+    let endings = """
+    const paper = document.getElementById('paper');
+    const line = document.querySelector('#list .line').textContent;
+    if (!['Line 9', '第 9 行'].includes(line)) return false;
+    function check(last) {
+      const source = prefix + last;
+      const range = document.createRange();
+      range.selectNodeContents(paper);
+      if (paper.textContent !== source || range.toString() !== source) return false;
+      const walk = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT);
+      const rows = [];
+      while (walk.nextNode()) {
+        const node = walk.currentNode;
+        for (const match of node.data.matchAll(/[A-Z]/g)) {
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + 1);
+          rows.push(range.getBoundingClientRect().top);
+        }
+      }
+      const height = parseFloat(getComputedStyle(paper).lineHeight);
+      return rows.length === 9 && rows.every((y, i) => Math.round((y - rows[0]) / height) === i);
+    }
+    if (!check('K')) return false;
+    document.querySelector('#list input').click();
+    if (!check('I')) return false;
+    document.getElementById('undo').click();
+    return check('K');
+    """
+    let lines = try await page.callAsyncJavaScript(endings, arguments: ["prefix": prefix], in: nil, contentWorld: .page)
+    guard lines as? Bool == true else { throw RenderError.example }
+    print("Verified eight styles of line break, raw text, positions and undo")
+
     // Each conflict belongs to a task in a particular row. Describe it only
     // while it is visible. Undo from Next must leave focus on a visible edit.
     try "１）三脚架\n２）灯光".write(to: left, atomically: true, encoding: .utf8)

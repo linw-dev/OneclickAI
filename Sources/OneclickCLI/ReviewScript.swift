@@ -107,17 +107,56 @@ extension ReviewPage {
             return { changes, tail: original.slice(x), grouped, flagged, moves };
           }
 
+          // pre-wrap handles CRLF and LF, but engines differ on other Swift
+          // line breaks. Probe just the fixed control characters when needed.
+          const unusual = /\r(?!\n)|[\v\f\u0085\u2028\u2029]/;
+          function textRuns() {
+            const words = /[^ \t\r\n\v\f\u0085\u2028\u2029]+/g;
+            if (!unusual.test(data.original) && !unusual.test(data.revision)) return words;
+            const controls = [..."\r\v\f\u0085\u2028\u2029"];
+            const probe = document.createElement("span");
+            probe.className = "line-probe";
+            probe.setAttribute("aria-hidden", "true");
+            probe.textContent = "M" + controls.join("M") + "M";
+            document.body.append(probe);
+            const range = document.createRange();
+            const top = offset => {
+              range.setStart(probe.firstChild, offset);
+              range.setEnd(probe.firstChild, offset + 1);
+              return range.getBoundingClientRect().top;
+            };
+            const missing = controls.filter((_, i) => top(2 * i) === top(2 * i + 2));
+            probe.remove();
+            if (!missing.length) return words;
+            const pattern = missing.map(c => c === "\r" ? "\r(?!\n)" : c).join("|");
+            return new RegExp("((?:" + pattern + ")+)|" + words.source, "g");
+          }
+          const review = readReview();
+          const tokens = textRuns();
+
           // WebKit can mismeasure a very long unbroken word. Add only optional break
           // opportunities at grapheme boundaries. Neither textContent nor the file changes.
           const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
           function draftText(value) {
             const width = 1024;
-            if (!segmenter || value.length <= width) return document.createTextNode(value);
+            // Keep every character and generate just the visual line breaks.
+            if ((!segmenter || value.length <= width) && !unusual.test(value)) {
+              return document.createTextNode(value);
+            }
             const fragment = document.createDocumentFragment();
             let start = 0;
-            for (const match of value.matchAll(/[^ \t\r\n]+/g)) {
+            for (const match of value.matchAll(tokens)) {
               const run = match[0];
-              if (run.length <= width) continue;
+              if (match[1]) {
+                const node = document.createElement("span");
+                node.textContent = run;
+                node.dataset.lines = "\n".repeat(run.length);
+                if (start < match.index) fragment.append(value.slice(start, match.index));
+                fragment.append(node);
+                start = match.index + run.length;
+                continue;
+              }
+              if (!segmenter || run.length <= width) continue;
               const pieces = segmenter.segment(run);
               let next = width - 1;
               while (next < run.length) {
@@ -130,7 +169,7 @@ extension ReviewPage {
                 next = end + width - 1;
               }
             }
-            fragment.append(value.slice(start));
+            if (start < value.length) fragment.append(value.slice(start));
             return fragment;
           }
 
@@ -352,21 +391,39 @@ extension ReviewPage {
               else paper.removeAttribute("aria-describedby");
               const count = t.applied(accepted.filter(Boolean).length, total);
               for (const node of app.querySelectorAll(".applied")) node.textContent = count;
-              for (const change of changes) {
+              // A CR at the end of a selection or gap can meet an LF in the
+              // next nonempty slice. Count that pair once, even after undo.
+              let nextLF = tail.startsWith("\n");
+              function align(value, mark, inside) {
+                if (!value) return;
+                if (value.endsWith("\r")) {
+                  const node = inside ? mark.lastChild : mark.previousSibling;
+                  if (node.dataset?.lines !== undefined) {
+                    const count = node.textContent.length - Number(nextLF);
+                    if (node.dataset.lines.length !== count) node.dataset.lines = "\n".repeat(count);
+                  }
+                }
+                nextLF = value.startsWith("\n");
+              }
+              for (let i = changes.length - 1; i >= 0; i--) {
+                const change = changes[i];
                 const { id, row, checkbox, mark, from, to } = change;
                 row.classList.toggle("accepted", accepted[id]);
                 if (checkbox.checked !== accepted[id]) checkbox.checked = accepted[id];
                 const proposal = view === "final" ? accepted[id] : view === "revision";
+                const selected = proposal ? to : from;
                 if (change.proposal !== proposal) {
                   change.proposal = proposal;
-                  const selected = proposal ? to : from;
                   mark.replaceChildren(draftText(selected));
                   // Cloning the decoration on thousands of lines can make a single edit stall.
                   mark.classList.toggle("long", selected.length >= 4096);
-                  mark.classList.toggle("boundary", !selected || /^\p{Default_Ignorable_Code_Point}+$/u.test(selected));
+                  mark.classList.toggle("boundary", !selected ||
+                    /^[\p{Default_Ignorable_Code_Point}\r\n\v\f\u0085\u2028\u2029]+$/u.test(selected));
                   mark.classList.toggle("proposal", proposal);
                   mark.classList.toggle("kept", !proposal);
                 }
+                align(selected, mark, true);
+                align(change.gap, mark, false);
               }
               // The two IDs belong to one task. A mixed decision can omit it or include it twice.
               conflicts = [];
@@ -578,7 +635,7 @@ extension ReviewPage {
             show(t === chinese);
             return { show, hasChoices: () => past.length !== 0 || future.length !== 0 };
           }
-          return run(readReview());
+          return run(review);
         }
         """#
 
