@@ -1,14 +1,14 @@
 # Performance · 性能实测
 
-**How much time does the command save?** On a 120,045-byte test draft with Chinese text at the start of a long URL path, Swift comparison took **15.97 → 2.20 ms**. Including a fresh process, both drafts piped in and the result written to stdout, the same job took **20.67 → 6.48 ms**. On a 44-byte draft with a short link, both commands took about **2.8 ms**.
+**How much time does the command save?** On a 120,045-byte test draft with Chinese text at the start of a long URL path, Swift comparison took **16.12 → 2.20 ms**. Including a fresh process, both drafts piped in and the result written to stdout, the same job took **20.60 → 6.48 ms**. On a 44-byte draft with a short link, both commands took about **2.8 ms**.
 
-**新版本在什么情况下更快？** 这组长链接把「讲义」放在路径开头。单测对比函数，五轮耗时比的中位数为 **7.27 倍**。算上启动命令行、读入两稿和输出成稿则为 **3.17 倍**。短链接的整条命令几乎没有变化。下文还列出更慢的样例和内存开销。
+**新版本在什么情况下更快？** 这组长链接把「讲义」放在路径开头。单测对比函数，五轮耗时比的中位数为 **7.37 倍**。算上启动命令行、读入两稿和输出成稿则为 **3.17 倍**。短链接的整条命令几乎没有变化。下文还列出更慢的样例和内存开销。
 
 [Review · 审阅](#draft-comparison--草稿对比) · [CLI · 命令行](#command-line--命令行) · [Filters · 本地工具](#text-and-json--文字与-json) · [Streaming · 流式回复](#stream-decoding--流式解码) · [Mac · 原生编辑器](#native-editor--原生编辑器) · [Reproduce · 复现](#reproduce--复现) · [History · 历史数据](#earlier-versions--跨版本对照)
 
 ### How to read the tables · 如何读表
 
-Times are **milliseconds** on one Apple M6 Mac. We compared v1.5.0 with [the v1.6.0 candidate](https://github.com/linw-dev/OneclickAI/commit/e79b7f90d6366487c27c79fe13e9e94c050f2511) on synthetic inputs. The six reports cover **208 measurements**, including several views of the same inputs. None measures model speed, network time or a complete browser session.
+Times are **milliseconds** on one Apple M6 Mac. We compared v1.5.0 with [the v1.6.0 candidate](https://github.com/linw-dev/OneclickAI/commit/5795e857f08f7c2330fb32e28aaea32463de269a) on synthetic inputs. The six reports cover **208 measurements**, including several views of the same inputs. None measures model speed, network time or a complete browser session.
 
 - **Old / new** above 1 means v1.6.0 took less time. Each timing and ratio is a separate median. For the libraries, CLI and decoder, each of five rounds has 21 timed trials per version. We divide each pair of p50s and take the median of the five ratios. That can differ from dividing the two displayed p50s, even in direction when the difference is small.
 - For Mac editor tasks we divide the medians of 18 samples per version. The timers stop before drawing. Small differences and occasional pauses can vary between runs.
@@ -21,18 +21,18 @@ Times are **milliseconds** on one Apple M6 Mac. We compared v1.5.0 with [the v1.
 
 | Compare only | Original bytes | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new | Choices |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Short link | 44 | 0.00638 | 0.00354 | 0.00467 | 1.80× | 3 → 3 |
-| Chinese hostname | 72 | 0.01283 | 0.00579 | 0.00688 | 2.22× | 3 → 3 |
-| Long ASCII path | 120,038 | 2.481 | 2.376 | 2.408 | 1.04× | 3 → 3 |
-| Chinese at end of long path | 120,045 | 5.909 | 2.348 | 2.428 | 2.50× | 3 → 3 |
-| Chinese at start of long path | 120,045 | 15.970 | 2.196 | 2.219 | 7.27× | 3 → 3 |
-| 20,000 `%20` escapes | 120,038 | 2.480 | 2.361 | 2.403 | 1.04× | 3 → 3 |
-| Price + order ID | 26 | 0.00717 | 0.00671 | 0.00842 | 1.07× | 3 → 4 |
-| Price + percentage | 18 | 0.00792 | 0.01271 | 0.01467 | 0.62× | 3 → 4 |
-| Verb and temperature 1,500 paragraphs apart | 105,028 | 0.03800 | 0.03875 | 0.04183 | 0.98× | 2 → 2 |
-| Two changes around 1,200 notes | 57,223 | 0.02525 | 0.02563 | 0.03025 | 0.99× | 2 → 2 |
+| Short link | 44 | 0.00629 | 0.00354 | 0.00471 | 1.78× | 3 → 3 |
+| Chinese hostname | 72 | 0.01288 | 0.00579 | 0.00713 | 2.21× | 3 → 3 |
+| Long ASCII path | 120,038 | 2.510 | 2.429 | 2.536 | 1.01× | 3 → 3 |
+| Chinese at end of long path | 120,045 | 5.984 | 2.397 | 2.451 | 2.49× | 3 → 3 |
+| Chinese at start of long path | 120,045 | 16.118 | 2.202 | 2.234 | 7.37× | 3 → 3 |
+| 20,000 `%20` escapes | 120,038 | 2.530 | 2.289 | 2.339 | 1.10× | 3 → 3 |
+| Price + order ID | 26 | 0.00717 | 0.00683 | 0.00858 | 1.04× | 3 → 4 |
+| Price + percentage | 18 | 0.00796 | 0.01313 | 0.01475 | 0.62× | 3 → 4 |
+| Verb and temperature 1,500 paragraphs apart | 105,028 | 0.03800 | 0.03867 | 0.04196 | 0.98× | 2 → 2 |
+| Two changes around 1,200 notes | 57,223 | 0.02529 | 0.02571 | 0.02633 | 0.98× | 2 → 2 |
 
-In the six link examples, the first word changes from `Read` to `Open`, the last part of the address from `draft` to `final` and the last word from `today` to `tomorrow`. Choosing the flagged original keeps the old link and accepts the two new words in both versions. The long path deliberately repeats `hthx-` 24,000 times. Swift can now resume scanning plain bytes after Chinese characters. Moving those characters to the far end reduces the gain to **2.50×**. Rows with a `_preview` suffix in the CSV also include the proposed text and UTF-16 ranges.
+In the six link examples, the first word changes from `Read` to `Open`, the last part of the address from `draft` to `final` and the last word from `today` to `tomorrow`. Choosing the flagged original keeps the old link and accepts the two new words in both versions. The long path deliberately repeats `hthx-` 24,000 times. Swift can now resume scanning plain bytes after Chinese characters. Moving those characters to the far end reduces the gain to **2.49×**. Rows with a `_preview` suffix in the CSV also include the proposed text and UTF-16 ranges.
 
 The two price examples offer a fourth choice. For `$10 5%` → `$20 6 %`, you can accept the new price and keep the old percentage. Comparison took about **5 µs more** in all five rounds. We check the bytes of both complete drafts and the corresponding edit spans after the timer. We also check the mixed output that keeps all flagged originals against an independently written answer for each link and price case.
 
@@ -44,16 +44,16 @@ The two price examples offer a fourth choice. For `$10 5%` → `$20 6 %`, you ca
 
 | Input and operation | Bytes on stdin | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pipe, short link | 98 | 2.796 | 2.793 | 2.976 | 1.00× |
-| Pipe, Chinese at start of long path | 240,100 | 20.670 | 6.476 | 7.640 | 3.17× |
-| File, Chinese at start of long path | 240,100 | 19.722 | 5.598 | 6.612 | 3.54× |
-| Pipe, Chinese at end of long path | 240,100 | 10.104 | 6.560 | 6.767 | 1.54× |
-| File, Chinese at end of long path | 240,100 | 9.244 | 5.694 | 5.927 | 1.62× |
-| Pipe, price + percentage | 54 | 2.787 | 2.813 | 2.989 | 1.01× |
-| Pipe, bilingual paragraphs | 2,120,000 | 19.640 | 17.967 | 18.799 | 1.10× |
-| Pipe, mixed digits | 585,000 | 13.147 | 10.694 | 11.041 | 1.22× |
-| File, mixed digits | 585,000 | 10.873 | 8.467 | 9.363 | 1.28× |
-| File, `--check` only | 67,108,864 | 23.957 | 23.958 | 24.839 | 1.00× |
+| Pipe, short link | 98 | 2.824 | 2.797 | 2.988 | 1.01× |
+| Pipe, Chinese at start of long path | 240,100 | 20.595 | 6.483 | 6.753 | 3.17× |
+| File, Chinese at start of long path | 240,100 | 19.660 | 5.570 | 5.956 | 3.52× |
+| Pipe, Chinese at end of long path | 240,100 | 10.324 | 6.704 | 6.951 | 1.53× |
+| File, Chinese at end of long path | 240,100 | 9.270 | 5.763 | 5.968 | 1.60× |
+| Pipe, price + percentage | 54 | 2.750 | 2.804 | 3.029 | 0.99× |
+| Pipe, bilingual paragraphs | 2,120,000 | 19.711 | 18.034 | 18.287 | 1.09× |
+| Pipe, mixed digits | 585,000 | 13.194 | 10.892 | 11.142 | 1.21× |
+| File, mixed digits | 585,000 | 10.869 | 8.474 | 10.074 | 1.28× |
+| File, `--check` only | 67,108,864 | 23.786 | 24.151 | 24.993 | 1.00× |
 
 Each trial starts one CLI process, feeds it stdin and collects stdout and stderr. The review command uses `review --keep-flagged` with a JSON pair. The byte count includes both drafts and JSON syntax. Tests alternate which binary runs first. Both must give the expected exit status and exact output, with empty stderr. The runner checks `--check` separately, except in the final row which times the check itself.
 
@@ -63,22 +63,22 @@ Each trial starts one CLI process, feeds it stdin and collects stdout and stderr
 
 | Library operation | Bytes | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Join 50,000 Chinese paragraphs | 1,500,000 | 3.830 | 3.367 | 3.484 | 1.14× |
-| Join 40,000 bilingual paragraphs | 2,120,000 | 6.687 | 5.295 | 5.360 | 1.26× |
-| Join 12,000 varied Chinese paragraphs | 615,894 | 1.144 | 1.043 | 1.078 | 1.09× |
-| Join notes to 40,000 numbered items | 1,188,894 | 3.901 | 2.846 | 2.910 | 1.35× |
-| Keep 60,000 Chinese list items | 840,000 | 2.897 | 2.228 | 2.271 | 1.29× |
-| Keep 45,000 items with mixed digits | 585,000 | 7.618 | 5.424 | 5.553 | 1.40× |
-| Find the JSON error and select it, ASCII | 1,600,005 | 2.792 | 2.322 | 2.406 | 1.18× |
-| Find the JSON error and select it, Chinese | 1,600,008 | 1.776 | 1.605 | 1.644 | 1.11× |
-| Deduplicate 500,000 distinct lines | 4,000,000 | 21.635 | 21.771 | 21.923 | 0.99× |
-| Repeat 1,000 lines in shuffled batches | 4,000,000 | 12.642 | 12.614 | 13.155 | 0.99× |
+| Join 50,000 Chinese paragraphs | 1,500,000 | 3.901 | 3.428 | 3.529 | 1.14× |
+| Join 40,000 bilingual paragraphs | 2,120,000 | 6.758 | 5.305 | 5.448 | 1.28× |
+| Join 12,000 varied Chinese paragraphs | 615,894 | 1.175 | 1.059 | 1.106 | 1.11× |
+| Join notes to 40,000 numbered items | 1,188,894 | 3.949 | 2.871 | 2.950 | 1.36× |
+| Keep 60,000 Chinese list items | 840,000 | 2.920 | 2.254 | 2.330 | 1.30× |
+| Keep 45,000 items with mixed digits | 585,000 | 7.781 | 5.481 | 5.571 | 1.41× |
+| Find the JSON error and select it, ASCII | 1,600,005 | 2.825 | 2.317 | 2.483 | 1.22× |
+| Find the JSON error and select it, Chinese | 1,600,008 | 1.803 | 1.618 | 1.653 | 1.13× |
+| Deduplicate 500,000 distinct lines | 4,000,000 | 21.872 | 21.876 | 22.102 | 1.00× |
+| Repeat 1,000 lines in shuffled batches | 4,000,000 | 12.914 | 12.785 | 13.045 | 1.01× |
 
-All six `joinLines` cases improved in each of the five rounds. The varied Chinese sample has indentation, different instructions and eight types of line break. The mixed list alternates `1２.`, `2三、` and `3️⃣)`. Each item must keep its own line. Deduplication of 500,000 distinct lines took **0.14 ms longer** at the median, with a process peak of **24.3 → 24.2 MiB**.
+All six `joinLines` cases improved in each of the five rounds. The varied Chinese sample has indentation, different instructions and eight types of line break. The mixed list alternates `1２.`, `2三、` and `3️⃣)`. Each item must keep its own line. Deduplicating 500,000 distinct lines took **21.872 → 21.876 ms**. The median peak for each process was **24.2 MiB**.
 
 JSON rows use `_total`, from diagnosis through finding the selection. `_locate` in the CSV starts with an existing diagnostic. Both exclude scrolling and drawing. The target range and error reason are checked every time.
 
-六组断行修复都保留预期的段落和列表边界。50 万条不同的行去重略慢，按不同顺序反复输入相同的 1,000 行则接近持平。JSON 表格计入诊断和定位，单独的定位指标从已知错误开始。输入框刷新与结果排版见下方原生测试。
+六组断行修复都保留预期的段落和列表边界。50 万条不同的行去重，两版耗时相差约 4 微秒。按不同顺序反复输入相同的 1,000 行也接近持平。JSON 表格计入诊断和定位，单独的定位指标从已知错误开始。输入框刷新与结果排版见下方原生测试。
 
 ## Stream decoding · 流式解码
 
@@ -86,20 +86,20 @@ JSON rows use `_total`, from diagnosis through finding the selection. `_locate` 
 
 | Local replay | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new | Process peak MiB |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 128 structured events | 0.203 | 0.191 | 0.196 | 1.06× | 4.5 → 4.4 |
-| 2,048 structured events | 4.863 | 4.649 | 4.751 | 1.05× | 6.5 → 6.6 |
-| 16,384 structured, keep none | 37.659 | 35.785 | 36.777 | 1.05× | 16.0 → 16.7 |
-| 16,384 structured, keep one | 38.074 | 35.817 | 36.192 | 1.06× | 16.3 → 17.1 |
-| 16,384 structured, keep two | 100.175 | 36.242 | 36.634 | 2.76× | 16.4 → 17.1 |
-| 16,384 plain, keep one | 31.116 | 29.222 | 29.821 | 1.07× | 13.5 → 13.9 |
-| 16,384 structured at 5 ms, keep one | 37.207 | 35.847 | 36.264 | 1.04× | 16.1 → 17.2 |
-| 256 plain, 8 KiB each | 6.036 | 6.032 | 6.473 | 1.00× | 21.9 → 22.0 |
+| 128 structured events | 0.204 | 0.190 | 0.198 | 1.08× | 4.5 → 4.4 |
+| 2,048 structured events | 4.803 | 4.633 | 4.791 | 1.04× | 6.5 → 6.6 |
+| 16,384 structured, keep none | 37.893 | 36.225 | 36.712 | 1.05× | 16.0 → 16.7 |
+| 16,384 structured, keep one | 38.150 | 36.239 | 36.522 | 1.04× | 16.3 → 17.1 |
+| 16,384 structured, keep two | 102.703 | 36.351 | 36.719 | 2.83× | 16.4 → 17.1 |
+| 16,384 plain, keep one | 31.266 | 29.682 | 30.179 | 1.05× | 13.5 → 13.9 |
+| 16,384 structured at 5 ms, keep one | 37.514 | 35.700 | 36.314 | 1.05× | 16.1 → 17.2 |
+| 256 plain, 8 KiB each | 6.214 | 6.063 | 6.733 | 1.01× | 21.9 → 22.0 |
 
 Each structured run with 16,384 events feeds the same 1,261,607 bytes to the decoder. At a simulated 40 ms per event, it publishes 16,384 previews. Holding two previous previews used to make a full string copy more likely with each small update. While the buffers fit in 1 MiB each, the decoder can now wait one more frame before reusing one. That costs some memory. With zero or one previous preview the speedup was much smaller.
 
 The clock advances without waiting. Bursts at 5 ms are coalesced at a minimum interval of 33 ms. An untimed pass checks every preview. Timed runs check frame counts, total preview bytes, final text and the raw response after timing. The last column is the median of five **process** peaks, including setup, validation, warmups and all replays.
 
-同一份 16,384 段的结构化输入，保留两份旧预览时，每轮 p50 从 **97.81–104.28 毫秒**降至 **35.92–36.38 毫秒**。进程峰值中位数从 **16.4 增至 17.1 MiB**。只保留一份或不保留时变化较小。除标明 5 毫秒的一行外，事件间隔均模拟为 40 毫秒。这里只测本地解码和生成预览。
+同一份 16,384 段的结构化输入，保留两份旧预览时，每轮 p50 从 **98.71–103.98 毫秒**降至 **36.03–36.54 毫秒**。进程峰值中位数从 **16.4 增至 17.1 MiB**。只保留一份或不保留时变化较小。除标明 5 毫秒的一行外，事件间隔均模拟为 40 毫秒。这里只测本地解码和生成预览。
 
 ## Native editor · 原生编辑器
 
@@ -107,24 +107,24 @@ The clock advances without waiting. Bursts at 5 ms are coalesced at a minimum in
 
 | One letter changed | Bytes | v1.5.0 p50 | v1.6.0 p50 | Old / new | Layout reused / 18 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Near the start | 65,536 | 133.31 | 127.09 | 1.05× | 0 → 0 |
-| A quarter in | 65,536 | 122.69 | 120.31 | 1.02× | 18 → 18 |
-| Middle | 65,536 | 120.43 | 117.41 | 1.03× | 18 → 18 |
-| Near the end | 65,536 | 107.12 | 107.31 | 1.00× | 18 → 18 |
-| Middle, selection in old result | 65,536 | 121.00 | 118.14 | 1.02× | 18 → 18 |
-| Near the end, selection in old result | 65,536 | 113.80 | 114.06 | 1.00× | 18 → 18 |
-| Near the start | 262,144 | 429.82 | 363.51 | 1.18× | 0 → 0 |
-| A quarter in | 262,144 | 318.77 | 279.68 | 1.14× | 18 → 18 |
-| Middle | 262,144 | 229.37 | 205.43 | 1.12× | 18 → 18 |
-| Near the end | 262,144 | 116.92 | 118.41 | 0.99× | 18 → 18 |
-| Middle, selection in old result | 262,144 | 247.96 | 225.00 | 1.10× | 18 → 18 |
-| Near the end, selection in old result | 262,144 | 135.66 | 137.64 | 0.99× | 18 → 18 |
+| Near the start | 65,536 | 134.53 | 126.57 | 1.06× | 0 → 0 |
+| A quarter in | 65,536 | 124.41 | 118.94 | 1.05× | 18 → 18 |
+| Middle | 65,536 | 119.04 | 117.60 | 1.01× | 18 → 18 |
+| Near the end | 65,536 | 107.24 | 106.97 | 1.00× | 18 → 18 |
+| Middle, selection in old result | 65,536 | 119.47 | 117.35 | 1.02× | 18 → 18 |
+| Near the end, selection in old result | 65,536 | 113.89 | 113.98 | 1.00× | 18 → 18 |
+| Near the start | 262,144 | 429.53 | 363.59 | 1.18× | 0 → 0 |
+| A quarter in | 262,144 | 316.54 | 279.03 | 1.13× | 18 → 18 |
+| Middle | 262,144 | 226.17 | 204.15 | 1.11× | 18 → 18 |
+| Near the end | 262,144 | 118.36 | 115.49 | 1.02× | 18 → 18 |
+| Middle, selection in old result | 262,144 | 247.04 | 226.23 | 1.09× | 18 → 18 |
+| Near the end, selection in old result | 262,144 | 136.89 | 136.14 | 1.01× | 18 → 18 |
 
 A single letter changes inside a long JSON string mixing Chinese, Latin, emoji and combining marks. Each sample includes the normal **80 ms** wait, formatting, SwiftUI delivery and TextKit layout of the visible result in a hidden 566 × 320 point pane. We check the formatted bytes against an independent answer. The previous text must be hidden while waiting. If the old result had a selection, we check that it stays on its own copy.
 
 At 32 KiB and up the read-only JSON pane uses fixed spacing. Turning off pair kerning avoids work in long runs of fallback fonts. Some punctuation takes more space, which can change line breaks. The input editor and file contents are unaffected. The last column counts samples reusing the previous layout manager, even if the view itself changed.
 
-修改 256 KiB JSON 开头附近的字母，结果首屏排版从 **429.82 降至 363.51 毫秒**。修改末尾时从 **116.92 增至 118.41 毫秒**。最后一列是每版 18 次中复用排版管理器的次数。这里的固定字距只用于较大的只读预览。中文、日文标点可能恢复全宽，换行位置也可能跟着变化。
+修改 256 KiB JSON 开头附近的字母，结果首屏排版从 **429.53 降至 363.59 毫秒**。修改末尾时从 **118.36 降至 115.49 毫秒**。最后一列是每版 18 次中复用排版管理器的次数。这里的固定字距只用于较大的只读预览。中文、日文标点可能恢复全宽，换行位置也可能跟着变化。
 
 ### Replacing the input · 更换输入稿
 
@@ -132,9 +132,9 @@ At 32 KiB and up the read-only JSON pane uses fixed spacing. Turning off pair ke
 
 | Replace 66,012 UTF-16 units | New units | v1.5.0 p50 | v1.6.0 p50 | Old / new |
 | --- | ---: | ---: | ---: | ---: |
-| Switch font, short JSON | 14 | 0.5275 | 0.5361 | 0.98× |
-| Keep font, short JSON | 14 | 0.5032 | 0.4962 | 1.01× |
-| Switch font, equal length | 66,012 | 105.3415 | 105.4380 | 1.00× |
+| Switch font, short JSON | 14 | 0.5360 | 0.5152 | 1.04× |
+| Keep font, short JSON | 14 | 0.5100 | 0.5240 | 0.97× |
+| Switch font, equal length | 66,012 | 105.0244 | 104.9271 | 1.00× |
 
 With a word selected halfway down the input, the test times `openOffline` through layout of the first character of the replacement. The font switch goes from the default system face to monospaced JSON. It checks the new text, caret, view position and font. Tool completion and drawing happen outside the timer.
 
@@ -142,7 +142,7 @@ With a word selected halfway down the input, the test times `openOffline` throug
 
 ## Reproduce · 复现
 
-The test machine on 27 December 2026 was a 12-core Apple M6 Mac with 16 GiB of memory, macOS 27.3.1, Apple Swift 6.4.4 (arm64) and Python 3.9.6. We measured [v1.5.0](https://github.com/linw-dev/OneclickAI/tree/v1.5.0) and [e79b7f9](https://github.com/linw-dev/OneclickAI/commit/e79b7f90d6366487c27c79fe13e9e94c050f2511) one suite at a time. Paced synthetic stability tests continued in the background. The other processes and the OS can affect timing.
+The test machine on 27 December 2026 was a 12-core Apple M6 Mac with 16 GiB of memory, macOS 27.3.1, Apple Swift 6.4.4 (arm64) and Python 3.9.6. We measured [v1.5.0](https://github.com/linw-dev/OneclickAI/tree/v1.5.0) and [5795e85](https://github.com/linw-dev/OneclickAI/commit/5795e857f08f7c2330fb32e28aaea32463de269a) one suite at a time. Paced synthetic stability tests continued in the background. The other processes and the OS can affect timing.
 
 **Read the results.** Run these in the project root, including an unpacked source ZIP. Python 3 is enough. 六份 CSV 共 2,470 行记录，不含表头。其中 1,930 行为每轮的统计量，另有 540 次原生界面计时。复算已有数据无需 Mac、Swift 或 Git。
 
@@ -160,7 +160,7 @@ python3 Scripts/benchmark_draft.py --summary docs/draft-preview-v1.6.0.csv
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git
 cd OneclickAI
-git switch --detach e79b7f90d6366487c27c79fe13e9e94c050f2511
+git switch --detach 5795e857f08f7c2330fb32e28aaea32463de269a
 mkdir -p .build
 python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --extended --rounds 5 > .build/libraries.csv
 python3 Scripts/benchmark_workbench.py --summary .build/libraries.csv

@@ -29,8 +29,8 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 
 ### Local measurements · 本机实测
 
-- A stress test with Chinese characters at the start of a long URL path took **15.97 → 2.20 ms** in Swift and **20.67 → 6.48 ms** through a CLI pipe. Both short-link commands took about **2.8 ms**. 超长网址只代表这一组输入。金额与百分比同时变化的短稿可分开勾选，对比多用约 5 微秒。
-- Keeping two previous previews during local replay of 16,384 structured events took **100.17 → 36.24 ms**. The test process peaked at **16.4 → 17.1 MiB**. 保留两份旧预览时，本地处理更快，进程峰值内存略有增加。结果来自一台 Apple M6 Mac 和合成输入，不含网络与模型耗时。[Six reports and reproduction steps · 实测与复现](docs/PERFORMANCE.md)
+- A stress test with Chinese characters at the start of a long URL path took **16.12 → 2.20 ms** in Swift and **20.60 → 6.48 ms** through a CLI pipe. Both short-link commands took about **2.8 ms**. 超长网址只代表这一组输入。金额与百分比同时变化的短稿可分开勾选，对比多用约 5 微秒。
+- Keeping two previous previews during local replay of 16,384 structured events took **102.70 → 36.35 ms**. The test process peaked at **16.4 → 17.1 MiB**. 保留两份旧预览时，本地处理更快，进程峰值内存略有增加。结果来自一台 Apple M6 Mac 和合成输入，不含网络与模型耗时。[Six reports and reproduction steps · 实测与复现](docs/PERFORMANCE.md)
 
 **Keep your files private.** The standalone HTML ships with fictional samples. [CLI-generated HTML](docs/CLI.md#offline-review--离线审阅) contains both full drafts. Text downloads are unencrypted. 本版提供单文件审阅页和源码及各自的校验文件。命令行生成的审阅页含两份完整明文草稿。没有经 Apple 公证的安装包。
 

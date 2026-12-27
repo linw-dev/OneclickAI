@@ -263,15 +263,15 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 | Local task | v1.5.0 (ms) | v1.6.0 (ms) | Old / new |
 | --- | ---: | ---: | ---: |
-| Compare a long link with Chinese at the start of its path | 15.970 | 2.196 | 7.27× |
-| Same drafts through a CLI pipe, keeping the original link | 20.670 | 6.476 | 3.17× |
-| Short link through a CLI pipe | 2.796 | 2.793 | 1.00× |
-| Compare a price and percentage as separate choices in v1.6.0 | 0.00792 | 0.01271 | 0.62× |
-| Keep 45,000 list items with mixed digits in Swift | 7.618 | 5.424 | 1.40× |
-| Decode 16,384 events with two previous previews held | 100.17 | 36.24 | 2.76× |
-| Edit near the start of 256 KiB of JSON and lay out the result | 429.82 | 363.51 | 1.18× |
+| Compare a long link with Chinese at the start of its path | 16.118 | 2.202 | 7.37× |
+| Same drafts through a CLI pipe, keeping the original link | 20.595 | 6.483 | 3.17× |
+| Short link through a CLI pipe | 2.824 | 2.797 | 1.01× |
+| Compare a price and percentage as separate choices in v1.6.0 | 0.00796 | 0.01313 | 0.62× |
+| Keep 45,000 list items with mixed digits in Swift | 7.781 | 5.481 | 1.41× |
+| Decode 16,384 events with two previous previews held | 102.70 | 36.35 | 2.83× |
+| Edit near the start of 256 KiB of JSON and lay out the result | 429.53 | 363.59 | 1.18× |
 
-The **7.27×** comparison uses a 120,045-byte stress case with 讲义 near the start of a long URL. Including CLI startup and I/O, the ratio was **3.17×**. Both short-link commands took about 2.8 ms. Splitting a price and percentage into two choices cost about 5 µs. In the streaming test the process peak rose from 16.4 to 17.1 MiB.
+The **7.37×** comparison uses a 120,045-byte stress case with 讲义 near the start of a long URL. Including CLI startup and I/O, the ratio was **3.17×**. Both short-link commands took about 2.8 ms. Splitting a price and percentage into two choices cost about 5 µs. In the streaming test the process peak rose from 16.4 to 17.1 MiB.
 
 One Apple M6 Mac, synthetic inputs. Timings exclude network, model and drawing time. The last row includes the usual 80 ms wait and compares medians of 18 samples per version. The other rows show medians from five paired rounds of 21 trials, including the median of the five ratios. [All 208 measurements, CSVs and reproduction steps](docs/PERFORMANCE.md)
 
