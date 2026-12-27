@@ -4,7 +4,7 @@ import Testing
 @testable import OneclickAI
 
 @MainActor
-@Test func coalescedJSONPreviewsReplaceCanonicallyEquivalentText() throws {
+@Test func coalescedJSONPreviewsReplaceCanonicallyEquivalentText() async throws {
     @MainActor final class Source: ObservableObject {
         @Published var result = ""
         @Published var isPreparing = false
@@ -36,17 +36,26 @@ import Testing
     host.layoutSubtreeIfNeeded()
     let initial = try #require(field(in: host))
     try #require(initial.string.utf8.elementsEqual(first.utf8))
-    initial.setSelectedRange(NSRange(location: 5, length: 4))
+    try #require(first.utf16.count != second.utf16.count)
 
     // A complete paste can finish formatting before SwiftUI draws the pending state.
     for next in [second, first] {
+        let previous = try #require(field(in: host))
+        previous.setSelectedRange(NSRange(location: 5, length: 4))
         source.result = ""
         source.isPreparing = true
         source.result = next
         source.isPreparing = false
-        host.layoutSubtreeIfNeeded()
+        // Keep all four assignments on one turn. The next layout call can
+        // precede SwiftUI's delivery of the change on an older host.
+        let length = next.utf16.count
+        try await waitForAppState {
+            host.layoutSubtreeIfNeeded()
+            return field(in: host)?.textStorage?.length == length
+        }
         let view = try #require(field(in: host))
-        #expect(view.string.utf8.elementsEqual(next.utf8))
+        let sameBytes = view.string.utf8.elementsEqual(next.utf8)
+        #expect(sameBytes)
         #expect(view.selectedRange() == NSRange())
     }
 }

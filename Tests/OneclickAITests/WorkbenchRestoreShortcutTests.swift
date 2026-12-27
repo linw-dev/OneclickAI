@@ -7,7 +7,7 @@ private enum RestoreTarget: CaseIterable { case input, original, revision }
 
 @MainActor
 @Test(arguments: [false, true], [false, true])
-private func returningFromCompareKeepsAJustEditedSelection(caret: Bool, attached: Bool) throws {
+private func returningFromCompareKeepsAJustEditedSelection(caret: Bool, attached: Bool) async throws {
     let model = WorkbenchModel()
     defer { model.stop() }
     let initial = "Café\r\n🌱"
@@ -29,11 +29,20 @@ private func returningFromCompareKeepsAJustEditedSelection(caret: Bool, attached
     let saved = field.selectedRange()
     try #require(saved != NSRange())
 
+    // Switch immediately after typing. Only yield once the mode has
+    // changed, so the outgoing editor has to preserve the last edit.
     model.select(.compare)
-    host.layoutSubtreeIfNeeded()
+    try await waitForAppState {
+        host.layoutSubtreeIfNeeded()
+        return model.inputEditor.view == nil && model.comparison.originalEditor.view != nil
+    }
     model.select(.local)
-    host.layoutSubtreeIfNeeded()
+    try await waitForAppState {
+        host.layoutSubtreeIfNeeded()
+        return model.comparison.originalEditor.view == nil && model.inputEditor.view != nil
+    }
     let restored = try #require(model.inputEditor.view)
+    #expect(restored !== field)
     #expect(restored.string.utf8.elementsEqual((initial + "甲").utf8))
     #expect(restored.selectedRange() == saved)
 }
