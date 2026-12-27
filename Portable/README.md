@@ -40,7 +40,9 @@ Checked changes take the revision. Clear a checkbox to keep the original for the
 
 Press **Esc** to return to review. **Resume editing** brings back your copy. If you change a checkbox in between, **Check edits** puts the current preview beside your earlier copy. Restore the earlier choices to keep writing, or confirm that you want to discard your edits. You can undo the choice restoration in review. Discarded typing cannot be recovered.
 
-Use **Back to drafts** and **Resume review** to return to the same choices and hand edits. If you change an input, **Restore previous drafts** brings the last pair back. A new comparison replaces that review. Save anything you need before clearing, closing or reloading.
+Use **Back to drafts** and **Resume review** to return to the same choices and hand edits. If you change an input, **Restore previous drafts** brings the last pair back. A new comparison replaces that review.
+
+**Before you close the tab**, check your downloads. The page asks the browser to warn you about hand edits until you request the edited file. Browsers can skip this prompt. A download request doesn’t confirm that the file reached disk. Drafts and checkbox choices alone don’t trigger the warning. Clearing or leaving the page ends the session.
 
 每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。直接打开文件可保留原换行。统一使用 CRLF 或 CR 的文件在编辑后仍沿用原格式。若换行混用，编辑后 CRLF 和 CR 会变成 LF。粘贴也可能改变换行。撤销回最初的显示内容，可恢复原始字节，包括开头的 UTF-8 BOM 和末尾换行。
 
@@ -50,7 +52,9 @@ Use **Back to drafts** and **Resume review** to return to the same choices and h
 
 按 **Esc** 返回审阅，点**继续微调**可接着写。中途改过勾选，点**核对手动修改**即可对照当前预览和之前的微调稿。可以恢复之前的勾选继续写，也可确认放弃手动修改，从当前预览重新开始。恢复勾选可在审阅页撤销。已放弃的手动修改无法找回。
 
-**返回草稿**后，点**继续审阅**可找回勾选和手动修改。输入已改变时，可以**恢复上次审阅的草稿**。新的对比会替换上次审阅。清空、关闭或刷新前请先保存。
+**返回草稿**后，点**继续审阅**可找回勾选和手动修改。输入已改变时，可以**恢复上次审阅的草稿**。新的对比会替换上次审阅。
+
+**关掉标签页前，请核对下载文件。** 微调稿有手动修改时，页面会请浏览器在离开前提醒，直到你请求下载微调稿。浏览器可能不显示提醒，发起下载也无法确认文件已保存。只有草稿或勾选变化时不会触发这项提醒。清空、关闭或刷新后无法恢复。
 
 ## Check the download · 核对下载文件
 

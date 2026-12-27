@@ -23,6 +23,8 @@ async function checkPage(language, dark, step) {
     expect(document.documentElement.scrollWidth <= innerWidth &&
       document.documentElement.scrollHeight <= innerHeight + 1, "Unexpected page scrolling");
   }
+  // Check the request for a browser warning without showing a real dialog.
+  const wouldWarn = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   async function compare() {
     click("compare");
     for (let i = 0; !id("app") && i < 500; i++) {
@@ -60,7 +62,9 @@ async function checkPage(language, dark, step) {
     fits("list", "paper");
     click("edit");
     expect(id("manuscript").value === selected, "Edited a reference instead of the selections");
+    expect(!wouldWarn(), "Close warning on an untouched copy");
     input("manuscript", edited);
+    expect(wouldWarn(), "No warning for hand edits");
     document.querySelector('[data-source="revision"]').click();
     expect(id("reference").textContent === pair[1], "Wrong reference");
     expect(id("manuscript").value === edited && !id("save-edit").disabled, "Missing edited copy");
@@ -117,10 +121,17 @@ async function checkPage(language, dark, step) {
   editor.dispatchEvent(new Event("compositionend"));
   press("s", { ctrlKey: true });
   await checkFile("oneclick-edited.txt", edited);
+  expect(!wouldWarn(), "Close warning after requesting the edited copy");
+  input("manuscript", edited + "!");
   press("Escape");
+  expect(wouldWarn(), "Returning to review lost the close warning");
   expect(id("finish").inert && id("paper").textContent === selected, "Lost review");
   click("save");
   expect(!file && prompts === 1, "Saved selections without warning");
+  expect(wouldWarn(), "Saving selections dismissed the warning for a different copy");
+  click("edit");
+  input("manuscript", edited);
+  press("Escape");
   click("accept");
   click("edit");
   expect(editor.readOnly && !id("resolve").hidden && id("save-edit").disabled, "Missing conflict");
@@ -154,5 +165,6 @@ async function checkPage(language, dark, step) {
   await checkFile("oneclick-final.txt", selected);
   click("back");
   click("clear");
+  expect(!wouldWarn(), "Stale close warning");
   expect(!id("app") && !id("finish") && !id("a").value && !id("b").value, "Clear failed");
 }

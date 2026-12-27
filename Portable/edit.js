@@ -47,12 +47,28 @@ function mountFinalEditor(api, draftBuffer, copy) {
   let t, ui, area = id("manuscript"), buffer = null, decisions = [];
   let source = "original", view, referenceBytes = 0, composing = false;
 
+  // Warn when someone types in the final copy, even after leaving the editor.
+  // A download request is the last event available to a local document.
+  let watching = false;
+  function warnBeforeClose(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  function setCloseWarning(needed) {
+    if (needed === watching || (needed && signal.aborted)) return;
+    watching = needed;
+    if (needed) window.addEventListener("beforeunload", warnBeforeClose);
+    else window.removeEventListener("beforeunload", warnBeforeClose);
+  }
+  signal.addEventListener("abort", () => setCloseWarning(false), { once: true });
+
   function hasEdit() { return !!buffer && area.value !== buffer.display; }
   function changed() { return api.choices().some((choice, i) => choice !== decisions[i]); }
 
   // Never call this with the user's changed text without asking first.
   // Replace a discarded control so Undo can't resurrect an earlier draft.
   function start() {
+    setCloseWarning(false);
     decisions = api.choices();
     buffer = draftBuffer(api.preview());
     const fresh = area.cloneNode(false);
@@ -61,7 +77,10 @@ function mountFinalEditor(api, draftBuffer, copy) {
     area = fresh;
     area.setSelectionRange(0, 0);
     composing = false;
-    area.oninput = measure;
+    area.oninput = () => {
+      measure();
+      setCloseWarning(hasEdit());
+    };
     // Composition events need listeners. An oncompositionstart property
     // set on the element is not an event handler in every engine.
     for (const type of ["compositionstart", "compositionend"]) {
@@ -169,6 +188,7 @@ function mountFinalEditor(api, draftBuffer, copy) {
     if (api.hasWarnings()) notes.push(t.caution);
     if (notes.length && !confirm([...notes, t.confirm].join("\n\n"))) return;
     const ok = api.download(value, "oneclick-edited.txt");
+    if (ok) setCloseWarning(false);
     receipt.textContent = ok ? t.saved : t.failed;
     receipt.toggleAttribute("data-error", !ok);
   };
