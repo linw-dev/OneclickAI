@@ -10,13 +10,13 @@ struct ReviewPrompts {
 }
 
 struct DraftReviewSheet: View {
-    let input: String
-    let result: String
-    let monospaced: Bool
+    let request: ReviewProgress.Request
+    private var input: String { request.input }
+    private var monospaced: Bool { request.monospaced }
     // Compare owns two independent drafts. Its original can differ from
     // the working text that “Use as input” would replace.
     var workbenchInput: String? = nil
-    var isCurrent: () -> Bool = { true }
+    var isPresented: () -> Bool = { true }
     var copyText: (String) -> Bool = { PasteboardManager.shared.copy($0) }
     var chooseSaveLocation: ReviewSave.Choose = ReviewSave.choose
     let useAsInput: (String) -> Void
@@ -41,8 +41,7 @@ struct DraftReviewSheet: View {
                     if isEditing(visit) { editing.leave(visit, discarding: discard) }
                 }, copyText: copyText, chooseSaveLocation: chooseSaveLocation, use: { text in
                     guard isEditing(visit), canUseAsInput(text) else { return }
-                    close()
-                    useAsInput(text)
+                    close(using: text)
                 })
                 // A saved button can reopen editing before SwiftUI draws
                 // the intervening review. Retire the previous editor anyway.
@@ -70,10 +69,13 @@ struct DraftReviewSheet: View {
         .padding(20)
         .frame(width: 752, height: 448)
         .task {
-            let comparison = try? await DraftReview.compare(input, result)
+            let comparison = try? await DraftReview.compare(input, request.result)
             guard !Task.isCancelled, isCurrent() else { return }
-            if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
+            if let comparison { session = DraftReviewSession(comparison, resuming: request.bookmark) }
+            else { close() }
         }
+        // An interactive dismissal skips the close button.
+        .onDisappear { if session != nil { request.finish() } }
         .interactiveDismissDisabled(editing.visit != nil || editing.saved != nil || saving.blocksCommands)
         .resultCopyFeedback($copyFeedback, revision: session?.excluded)
         .alert(confirmationTitle, isPresented: $editing.isConfirming, presenting: editing.confirmation) { question in
@@ -97,6 +99,8 @@ struct DraftReviewSheet: View {
 
     // SwiftUI can still deliver commands to the previous controls until
     // the next layout pass. Read the live state before acting on a choice.
+    private func isCurrent() -> Bool { request.isCurrent && isPresented() }
+
     private var reviewing: Bool {
         !prompts.blocksCommands && !saving.blocksCommands && editing.canReview && session != nil && isCurrent()
     }
@@ -145,20 +149,26 @@ struct DraftReviewSheet: View {
         }
         guard editing.resolve(question, in: &current, restoringChoices: resume) else { return }
         if resume || question.intent == .startOver {
-            session = current
+            remember(current)
             openEditor(current)
         } else if question.intent == .close {
             close()
         } else {
-            close()
-            useAsInput(current.preview.text)
+            close(using: current.preview.text)
         }
     }
 
     private func updateReview(_ change: (inout DraftReviewSession) -> Void) {
         guard reviewing, var current = session else { return }
         change(&current)
+        remember(current)
+    }
+
+    // Record each decision before the next event. An interactive dismissal
+    // can clear the presentation binding before onDisappear runs.
+    private func remember(_ current: DraftReviewSession) {
         session = current
+        request.remember(current.bookmark)
     }
 
     private func header(_ state: DraftReviewSession) -> some View {
@@ -209,7 +219,7 @@ struct DraftReviewSheet: View {
                 case .taskBack where current.canReturnFromTask: current.returnFromTask()
                 default: return false
                 }
-                session = current
+                remember(current)
                 return true
             })
             Button(tr("采用全部")) { updateReview { $0.chooseAll(true) } }
@@ -230,11 +240,19 @@ struct DraftReviewSheet: View {
         return tr("标记处保留原文（剩余 \(remaining) 处）")
     }
 
+    private func choiceHint(_ state: DraftReviewSession) -> String {
+        if state.review.grouped { return tr("改动已分组，取消勾选可保留原文") }
+        if state.reveal == 0, !state.excluded.isEmpty {
+            return tr("已恢复上次的勾选。点「采用全部」可重置。")
+        }
+        return tr("取消勾选可保留该处原文")
+    }
+
     private func choices(_ state: DraftReviewSession) -> some View {
         let review = state.review
         return VStack(alignment: .leading, spacing: 0) {
             if state.taskWarnings.isEmpty {
-                Text(review.grouped ? tr("改动已分组，取消勾选可保留原文") : tr("取消勾选可保留该处原文"))
+                Text(choiceHint(state))
                     .font(.callout).foregroundStyle(Color.reviewContext)
                     .padding(.horizontal, 14).frame(height: 36)
             } else {
@@ -441,11 +459,13 @@ struct DraftReviewSheet: View {
         .reviewPanel()
     }
 
-    private func close() {
+    private func close(using text: String? = nil) {
         // A late button or key event must not export text after dismissal.
         editing.finish()
         session = nil
         dismiss()
+        if let text, request.isCurrent { useAsInput(text) }
+        request.finish()
     }
 
     func canUseAsInput(_ text: String) -> Bool {
@@ -488,7 +508,9 @@ struct DraftReviewSheet: View {
                 else { close() }
             }
             .keyboardShortcut(.cancelAction)
-            .help(tr("关闭 (Esc)"))
+            .help(editing.saved == nil && request.bookmark != nil
+                  ? tr("关闭审阅 (Esc)。按 ⇧⌘D 可继续本次审阅。")
+                  : tr("关闭 (Esc)"))
             if let focus = state.focus {
                 let use = state.excluded.contains(focus)
                 let label = use ? tr("采用此处改动") : tr("此处保留原文")
@@ -529,8 +551,7 @@ struct DraftReviewSheet: View {
                     editing.request(.usePreview, in: session)
                     return
                 }
-                close()
-                useAsInput(session.preview.text)
+                close(using: session.preview.text)
             }, copy: {
                 guard reviewing, let session, !session.preview.text.isEmpty else { return }
                 let success = copyText(session.preview.text)

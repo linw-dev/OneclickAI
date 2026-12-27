@@ -24,7 +24,7 @@ struct DraftReviewSession {
     private(set) var focus: Int?
     private(set) var reveal = 0
 
-    private struct Step {
+    fileprivate struct Step {
         let before: Set<Int>
         let after: Set<Int>
         let focus: Int?
@@ -33,13 +33,38 @@ struct DraftReviewSession {
     private var history = [Step]()
     private var position = 0
 
-    init(_ review: DraftReview) {
+    /// Only indices survive dismissal. The window retires this bookmark
+    /// whenever either draft changes, even if Undo restores the same bytes.
+    struct Bookmark {
+        fileprivate let count: Int
+        fileprivate let excluded: Set<Int>
+        fileprivate let focus: Int?
+        fileprivate let taskTrail: [Int]
+        fileprivate let history: [Step]
+        fileprivate let position: Int
+    }
+
+    var bookmark: Bookmark? {
+        guard !history.isEmpty || focus != review.edits.indices.first else { return nil }
+        return Bookmark(count: review.edits.count, excluded: excluded, focus: focus,
+                        taskTrail: taskTrail, history: history, position: position)
+    }
+
+    init(_ review: DraftReview, resuming bookmark: Bookmark? = nil) {
         self.review = review
         taskMoves = review.taskMoves
         marked = review.edits.compactMap { $0.details.isEmpty ? nil : $0.id }
         focusOffsets = review.edits.map(Self.focusOffset)
-        preview = review.preview(rejecting: [])
-        focus = review.edits.indices.first
+        let saved = bookmark.flatMap { $0.count == review.edits.count ? $0 : nil }
+        excluded = saved?.excluded ?? []
+        preview = review.preview(rejecting: excluded)
+        focus = saved?.focus ?? review.edits.indices.first
+        if let saved {
+            history = saved.history
+            position = saved.position
+            taskTrail = saved.taskTrail
+            updateTaskWarnings()
+        }
     }
 
     /// A uniform run matches itself shifted by one complete grapheme.
@@ -190,17 +215,21 @@ struct DraftReviewSession {
         excluded = choices
         preview = review.preview(rejecting: choices)
         taskTrail.removeAll()
+        updateTaskWarnings()
+        reveal += 1
+    }
+
+    private mutating func updateTaskWarnings() {
         taskWarnings.removeAll(keepingCapacity: true)
         missingTasks = 0
-        if !choices.isEmpty, choices.count < review.edits.count {
+        if !excluded.isEmpty, excluded.count < review.edits.count {
             for move in taskMoves {
-                guard let issue = move.conflict(rejecting: choices) else { continue }
+                guard let issue = move.conflict(rejecting: excluded) else { continue }
                 if issue == .missing { missingTasks += 1 }
                 taskWarnings[move.originalID] = TaskWarning(
                     issue: issue, proposedID: move.proposedID, proposedLine: review.edits[move.proposedID].line
                 )
             }
         }
-        reveal += 1
     }
 }

@@ -7,14 +7,9 @@ struct DraftComparisonView: View {
     let ready: () -> Bool
     var workbenchInput: String? = nil
     let accept: (String, Int) -> Void
-    @ViewState private var review: Request?
+    @ViewState private var review: ReviewProgress.Request?
     @ViewState private var confirmExample = false
     @ViewState private var noText = false
-
-    private struct Request: Identifiable {
-        let id: Int
-        let pair: DraftComparison.Pair
-    }
 
     var body: some View {
         let status = model.pair.status
@@ -30,27 +25,24 @@ struct DraftComparisonView: View {
                     .foregroundStyle(status == .oversized ? Color.orange : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button {
-                    guard model.pair.status == .ready, model.readingFile == nil, ready() else { return }
-                    review = Request(id: model.version, pair: model.pair)
-                } label: {
-                    Label(tr("审阅改动  ⇧⌘D"), systemImage: "checklist")
+                ReviewButton(progress: model.reviewProgress, comparing: true) {
+                    guard review == nil, ready() else { return }
+                    review = model.reviewDrafts()
                 }
-                .accessibilityLabel(tr("审阅改动"))
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(status != .ready || model.readingFile != nil)
             }
         }
         .sheet(item: $review) { request in
-            DraftReviewSheet(input: request.pair.original, result: request.pair.revision, monospaced: false,
-                             workbenchInput: workbenchInput,
-                             isCurrent: { review?.id == request.id && model.version == request.id }) {
-                accept($0, request.id)
+            DraftReviewSheet(request: request, workbenchInput: workbenchInput,
+                             isPresented: { review?.id == request.id }) {
+                accept($0, request.version)
             }
         }
-        .onChange(of: model.version) { _ in review = nil }
+        .onChange(of: model.version) { _ in
+            if review?.isCurrent == false { review = nil }
+        }
         .alert(tr("用示例替换两份草稿？"), isPresented: $confirmExample) {
             Button(tr("使用示例"), role: .destructive) { model.loadSample() }
             Button(tr("取消"), role: .cancel) {}
@@ -108,11 +100,24 @@ struct DraftComparisonView: View {
         case .identical:
             Label(tr("两份草稿完全相同。"), systemImage: "checkmark.circle")
         case .ready:
-            if model.pair.isSample {
-                Label(tr("试试选用新措辞，保留 15:00 的会议时间。"), systemImage: "lightbulb")
-            } else if let sample = model.pair.samples.first {
+            if !model.pair.isSample, let sample = model.pair.samples.first {
                 Label(sample == .original ? tr("原稿仍是示例，请确认后再审阅。") : tr("修订稿仍是示例，请确认后再审阅。"),
                       systemImage: "info.circle")
+            } else {
+                ReviewHint(progress: model.reviewProgress, sample: model.pair.isSample)
+            }
+        }
+    }
+
+    private struct ReviewHint: View {
+        @ObservedObject var progress: ReviewProgress
+        let sample: Bool
+
+        var body: some View {
+            if progress.canResume {
+                Label(tr("修改草稿、切换模式或关闭工作台会清除审阅进度。"), systemImage: "clock.arrow.circlepath")
+            } else if sample {
+                Label(tr("试试选用新措辞，保留 15:00 的会议时间。"), systemImage: "lightbulb")
             } else {
                 Label(tr("逐处选择要保留的改动，两份草稿都会保留。"), systemImage: "checklist")
             }

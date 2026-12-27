@@ -47,12 +47,15 @@ final class DraftComparison: ObservableObject {
 
     let originalEditor = NativeTextPane.Editor()
     let revisionEditor = NativeTextPane.Editor()
+    let reviewProgress = ReviewProgress()
 
-    @Published private(set) var pair = Pair.sample {
-        didSet { version += 1 }
+    // Publish one change per native edit. The version also covers explicit
+    // imports that change no bytes but still supersede an open review.
+    private(set) var pair = Pair.sample {
+        willSet { invalidateReview() }
     }
     @Published private(set) var readingFile: Side?
-    private(set) var version = 0
+    @Published private(set) var version = 0
     private var previous: (before: Pair, after: Pair)?
     private var started = false
     var canUndo: Bool {
@@ -63,7 +66,15 @@ final class DraftComparison: ObservableObject {
 
     /// An old sheet cannot commit after switching away and back, even
     /// when the same two editors still contain byte-identical text.
-    func invalidateReview() { version += 1 }
+    func invalidateReview() {
+        version += 1
+        reviewProgress.invalidate()
+    }
+
+    func reviewDrafts() -> ReviewProgress.Request? {
+        guard pair.status == .ready, readingFile == nil else { return nil }
+        return reviewProgress.begin(version: version, input: pair.original, result: pair.revision)
+    }
 
     /// Seed the first visit only. Returning to Compare never discards edits.
     func prepare(original: String, revision: String) {
@@ -135,8 +146,6 @@ final class DraftComparison: ObservableObject {
         var value = pair.isSample ? Pair(original: "", revision: "") : pair
         value[side] = WorkbenchText.snapshot(text)
         replace(with: value)
-        // A repeated import supersedes a pending read without spending the undo point.
-        if version == expectedVersion { invalidateReview() }
     }
 
     func swap() {
@@ -154,7 +163,12 @@ final class DraftComparison: ObservableObject {
 
     func replace(with value: Pair) {
         guard pair.samples != value.samples || !WorkbenchText.equal(pair.original, value.original) ||
-                !WorkbenchText.equal(pair.revision, value.revision) else { return }
+                !WorkbenchText.equal(pair.revision, value.revision) else {
+            // Reimporting one or both drafts supersedes a pending review
+            // or file read without spending the previous undo point.
+            invalidateReview()
+            return
+        }
         started = true
         previous = (pair, value)
         pair = value

@@ -13,7 +13,7 @@ struct WorkbenchView: View {
     @ViewState private var serviceID: UUID?
     @ViewState private var copyFeedback = ResultCopyFeedback<Int>()
     @ViewState private var confirmExample = false
-    @ViewState private var review: WorkbenchModel.ResultReview?
+    @ViewState private var review: ReviewProgress.Request?
     @ViewState private var noClipboardText = false
     @ViewState private var copyFailed = false
     @FocusState private var inputFocused: Bool
@@ -106,10 +106,11 @@ struct WorkbenchView: View {
             if !Task.isCancelled { model.dismissCompositionHint() }
         }
         .resultCopyFeedback($copyFeedback, revision: model.generation)
-        .onChange(of: model.generation) { _ in review = nil }
+        .onChange(of: model.generation) { _ in
+            if review?.isCurrent == false { review = nil }
+        }
         .sheet(item: $review) { request in
-            DraftReviewSheet(input: request.input, result: request.result, monospaced: request.monospaced,
-                             isCurrent: { review?.id == request.id && model.generation == request.id }) {
+            DraftReviewSheet(request: request, isPresented: { review?.id == request.id }) {
                 if model.acceptResult($0, from: request) { editor.focus() }
             }
         }
@@ -420,19 +421,11 @@ struct WorkbenchView: View {
                 Spacer(minLength: 5)
                 if model.hasCompletedChanges {
                     let supported = DraftReview.supported(model.input, model.result)
-                    Button {
+                    ReviewButton(progress: model.reviewProgress, supported: supported) {
+                        guard review == nil else { return }
                         review = model.reviewResult()
-                    } label: {
-                        ViewThatFits(in: .horizontal) {
-                            Label(tr("审阅"), systemImage: "checklist").fixedSize()
-                            Image(systemName: "checklist")
-                        }
                     }
                     .buttonStyle(.borderless)
-                    .keyboardShortcut("d", modifiers: [.command, .shift])
-                    .accessibilityLabel(tr("审阅改动"))
-                    .help(supported ? tr("逐处选择要保留的改动 (⇧⌘D)") : tr("审阅适用于不超过 128 KiB 的原文和结果。"))
-                    .disabled(!supported)
                 }
                 Button {
                     guard let text = model.resultForCopy() else { return }

@@ -794,6 +794,12 @@
 "降低优先级" = "Move down";
 "审阅改动" = "Review edits";
 "审阅" = "Review";
+"继续审阅" = "Resume review";
+"继续审阅  ⇧⌘D" = "Resume review  ⇧⌘D";
+"从上次的勾选和位置继续 (⇧⌘D)" = "Resume with your last choices and position (⇧⌘D)";
+"关闭审阅 (Esc)。按 ⇧⌘D 可继续本次审阅。" = "Close review (Esc). Press ⇧⌘D to resume.";
+"已恢复上次的勾选。点「采用全部」可重置。" = "Choices restored. Use Accept all to reset them.";
+"修改草稿、切换模式或关闭工作台会清除审阅进度。" = "Editing a draft, switching modes or closing the workbench clears review progress.";
 "正在本机对比文本…" = "Comparing drafts on this Mac…";
 "已采用 %lld / %lld" = "%lld of %lld selected";
 "采用全部" = "Accept all";

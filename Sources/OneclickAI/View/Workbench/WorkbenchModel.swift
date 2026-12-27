@@ -8,6 +8,7 @@ final class WorkbenchModel: ObservableObject {
     enum Mode: String, CaseIterable { case local, compare, onDevice, agent }
 
     let comparison = DraftComparison()
+    let reviewProgress = ReviewProgress()
     let inputEditor = NativeTextPane.Editor()
     @Published private(set) var waitingForComposition = false
 
@@ -136,14 +137,6 @@ final class WorkbenchModel: ObservableObject {
         return true
     }
 
-    /// A delayed action from an older sheet must never replace a newer draft.
-    struct ResultReview: Identifiable {
-        let id: Int
-        let input: String
-        let result: String
-        let monospaced: Bool
-    }
-
     // Partial output stays selectable, but whole-result actions require a successful finish.
     var hasCompletedResult: Bool {
         mode != .compare && !result.isEmpty && !isRunning && !isPreparing && !stopped && issue == nil
@@ -169,14 +162,16 @@ final class WorkbenchModel: ObservableObject {
         return true
     }
 
-    func reviewResult() -> ResultReview? {
+    func reviewResult() -> ReviewProgress.Request? {
         guard hasCompletedChanges && DraftReview.supported(input, result), readyForAction() else { return nil }
-        return ResultReview(id: generation, input: input, result: result, monospaced: mode == .local && tool == .formatJSON)
+        return reviewProgress.begin(version: generation, input: input, result: result,
+                                    monospaced: mode == .local && tool == .formatJSON)
     }
 
     @discardableResult
-    func acceptResult(_ text: String, from review: ResultReview) -> Bool {
-        guard generation == review.id, hasCompletedChanges, !text.isEmpty, readyForAction() else { return false }
+    func acceptResult(_ text: String, from review: ReviewProgress.Request) -> Bool {
+        guard generation == review.version, reviewProgress.isCurrent(review),
+              hasCompletedChanges, !text.isEmpty, readyForAction() else { return false }
         let exactFormat = formattingInput && WorkbenchText.equal(text, result)
         replaceInput(with: text, source: exactFormat ? .formattedJSON : .review)
         return true
@@ -438,6 +433,7 @@ final class WorkbenchModel: ObservableObject {
 
     func stop() {
         generation += 1
+        reviewProgress.invalidate()
         comparison.invalidateReview()
         task?.cancel()
         task = nil

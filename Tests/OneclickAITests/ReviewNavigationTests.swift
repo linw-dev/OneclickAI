@@ -4,6 +4,15 @@ import SwiftUI
 import Testing
 @testable import OneclickAI
 
+extension DraftReviewSheet {
+    // Standalone fixtures have no workbench or previous visit.
+    init(input: String, result: String, monospaced: Bool, workbenchInput: String? = nil,
+         useAsInput: @escaping (String) -> Void) {
+        let request = ReviewProgress().begin(version: 0, input: input, result: result, monospaced: monospaced)
+        self.init(request: request, workbenchInput: workbenchInput, useAsInput: useAsInput)
+    }
+}
+
 /// Only the in-process host receives these key equivalents. No visible window,
 /// pasteboard, accessibility permission or foreground application is needed.
 @MainActor
@@ -13,21 +22,22 @@ final class ReviewHost {
     let review: DraftReview
     let candidate: String
 
-    init(input: String = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
+    init(request: ReviewProgress.Request? = nil,
+         input: String = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
          candidate: String = "Share the draft at 16:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
          expectedEdits: Int = 2, workbenchInput: String? = nil, disabled: Bool = false,
          isCurrent: @escaping () -> Bool = { true },
          chooseSaveLocation: @escaping ReviewSave.Choose = { _, _, _ in Issue.record("Unexpected save"); return {} },
-         copyText: @escaping (String) -> Bool = { _ in Issue.record("Unexpected copy"); return false }) async throws {
-        self.candidate = candidate
-        let comparison = try await DraftReview.compare(input, candidate)
+         copyText: @escaping (String) -> Bool = { _ in Issue.record("Unexpected copy"); return false },
+         useAsInput: @escaping (String) -> Void = { _ in Issue.record("Unexpected replacement") }) async throws {
+        let request = request ?? ReviewProgress().begin(version: 0, input: input, result: candidate)
+        self.candidate = request.result
+        let comparison = try await DraftReview.compare(request.input, request.result)
         review = try #require(comparison)
         try #require(review.edits.count == expectedEdits)
-        let sheet = DraftReviewSheet(input: input, result: candidate, monospaced: false,
-                                     workbenchInput: workbenchInput, isCurrent: isCurrent,
-                                     copyText: copyText, chooseSaveLocation: chooseSaveLocation) { _ in
-            Issue.record("A navigation action should never replace text")
-        }
+        let sheet = DraftReviewSheet(request: request, workbenchInput: workbenchInput, isPresented: isCurrent,
+                                     copyText: copyText, chooseSaveLocation: chooseSaveLocation,
+                                     useAsInput: useAsInput)
         let area = NSRect(x: 0, y: 0, width: 752, height: 448)
         window = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
