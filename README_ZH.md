@@ -60,9 +60,9 @@
 **从旧版升级时**，请先保存草稿、退出旧版并阅读[迁移说明](PRIVACY.md#哪些数据保存在本机)。如需用独立设置试用，把下面的 `make run` 换成 `./script/build_and_run.sh --preview`。
 
 ```sh
-git clone https://github.com/linw-dev/OneclickAI.git
-cd OneclickAI
-git switch --detach v1.6.0
+git clone https://github.com/linw-dev/OneclickAI.git &&
+cd OneclickAI &&
+git switch --detach v1.6.0 &&
 make run
 ```
 

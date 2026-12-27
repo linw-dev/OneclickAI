@@ -36,9 +36,9 @@ You can keep using `Build/bin/oneclick` from the source directory. To run `onecl
 在源码目录执行 `make cli` 后，可以直接用 `Build/bin/oneclick`。想在任意目录使用 `oneclick`，可按下面的步骤安装，并为当前终端添加搜索路径。安装命令不会改动 Shell 配置，遇到已有文件或符号链接时会停止。请在 Shell 中展开 `PREFIX` 路径，Make 会保留目录名里的美元符号和引号。
 
 ```sh
-make install-cli PREFIX="$HOME/.local"
-"$HOME/.local/bin/oneclick" --version
-export PATH="$HOME/.local/bin:$PATH"
+make install-cli PREFIX="$HOME/.local" &&
+"$HOME/.local/bin/oneclick" --version &&
+export PATH="$HOME/.local/bin:$PATH" &&
 oneclick --version
 ```
 
@@ -49,7 +49,7 @@ The workbench’s **Combine → Copy shell command** copies just `oneclick` and 
 **已安装过命令行工具？** 先对照 `oneclick --version` 和 `Build/bin/oneclick --version`。用下面的命令将新版装到单独的目录，保留原有安装。
 
 ```sh
-make install-cli PREFIX="$HOME/oneclick-1.6.0"
+make install-cli PREFIX="$HOME/oneclick-1.6.0" &&
 "$HOME/oneclick-1.6.0/bin/oneclick" --version
 ```
 

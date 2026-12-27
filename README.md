@@ -60,9 +60,9 @@ Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targ
 **Upgrading?** Save your drafts, quit the running app and read the [migration notes](PRIVACY.md#what-is-stored) before launch. For separate settings, use `./script/build_and_run.sh --preview` in place of `make run`.
 
 ```sh
-git clone https://github.com/linw-dev/OneclickAI.git
-cd OneclickAI
-git switch --detach v1.6.0
+git clone https://github.com/linw-dev/OneclickAI.git &&
+cd OneclickAI &&
+git switch --detach v1.6.0 &&
 make run
 ```
 
