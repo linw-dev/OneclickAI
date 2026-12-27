@@ -623,9 +623,18 @@ def check_documented_examples(binary, root):
     if expected.count("15:00") != 2 or expected.count("20°C") != 2:
         raise SystemExit("Check the original invitation")
     wording = '["Send the draft at 15:00.","Share the draft at 15:00."]'
+    # Both silent status codes must be visible when pasting the block in a
+    # shell with errexit. Check the capture, order and output as one example.
+    flags = "\n".join([
+        "```sh", "make cli && (", "  meeting=0",
+        f"  Build/bin/oneclick --check review --flagged {files} || meeting=$?",
+        "  wording=0", f"  printf '%s' '{wording}' |",
+        "    Build/bin/oneclick --check review --flagged || wording=$?",
+        "  printf 'meeting %s\\nwording %s\\n' \"$meeting\" \"$wording\"", ")", "```",
+    ])
+    if guides["docs/CLI.md"].count(flags) != 1:
+        raise SystemExit("Check both exit codes in the flag example in docs/CLI.md")
     examples = ("Build/bin/oneclick review --keep-flagged --files " + " ".join(paths),
-                "Build/bin/oneclick --check review --flagged --files " + " ".join(paths),
-                f"printf '%s' '{wording}' | Build/bin/oneclick --check review --flagged",
                 "Build/bin/oneclick --check clean-spacing < Demo/original.txt",
                 """printf '%s' '{"n":1}' | Build/bin/oneclick --check format-json""")
     if not all(command in guides["docs/CLI.md"].splitlines() for command in examples):
