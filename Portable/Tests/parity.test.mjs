@@ -89,6 +89,26 @@ test("fresh views decode both flag bits after linear memory growth", () => {
   assert.equal(validate(pair("😀\r\nA", "😀\r\nB"), output), null);
 });
 
+test("the address itself carries the link and any numeric cue", () => {
+  for (const group of ["link-slice", "long-link"]) {
+    for (const token of ["notes", "%20", "５", "𝟟"]) {
+      const url = "https://例子.test/" + token;
+      const input = { ...pair(url + "a", url + "b"), group };
+      const length = url.length + 1;
+      const report = flags => direct(mockWasm([0, 1, 1, 0, length, 0, length, flags]), empty, empty);
+      const expected = token === "notes" ? 2 : 3;
+      assert.equal(validate(input, report(expected)), null);
+      assert.throws(() => validate(input, report(expected ^ 1)), /link cue/);
+      assert.throws(() => validate(input, report(expected ^ 2)), /link cue/);
+      const phrase = { ...pair("Read " + url + "a", "Open " + url + "b"), group };
+      const wrongWord = direct(mockWasm([
+        0, 2, 1, 0, 4, 0, 4, expected, 1, 5, length, 5, length, 0
+      ]), empty, empty);
+      assert.throws(() => validate(phrase, wrongWord), /link cue/);
+    }
+  }
+});
+
 test("invalid response sizes, groups, flags and edit counts fail", () => {
   for (const words of [[], [0], [2, 0], [0, 257], [0, 1], [0, 0, 0], [0, 1, 1, 0, 1, 0, 1, 4]]) {
     assert.throws(() => direct(mockWasm(words), empty, empty));

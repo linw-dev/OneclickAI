@@ -231,6 +231,14 @@ export function validate(sample, result) {
       "The complete cycle must follow the numbered task");
   } else if (sample.group === "ambiguous-move") {
     requireCheck(!result.moves.length, "Ambiguous tasks produced a confident move");
+  } else if (sample.group === "link-slice" || sample.group === "long-link") {
+    // Each fixed pair has one changed HTTPS address. All digits are in
+    // that address, including escaped spaces and non-ASCII numerals.
+    const expected = /\p{Decimal_Number}/u.test(a) ? ["number", "link"] : ["link"];
+    const marked = edits.filter(edit => edit.flags.length);
+    requireCheck(marked.length === 1 && isDeepStrictEqual(marked[0].flags, expected)
+      && marked[0].original.offset === a.search(/https:\/\//i)
+      && marked[0].revision.offset === b.search(/https:\/\//i), "Changed address has the wrong link cue");
   } else if (sample.group === "currency-prefix") {
     requireCheck(edits.length === 26 && edits.every((edit, i) => edit.line === i + 1
       && edit.flags.includes("number")), "Currency probe skipped a price");
