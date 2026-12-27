@@ -8,15 +8,18 @@ Include the affected version or commit, OS, how you triggered the issue and a mi
 
 ## Safe operation · 使用建议
 
-- **Source previews.** Use a reviewed tag and verify the release checksum. The checksum detects corruption, and cannot independently prove who published the ZIP. Builds are signed locally for development. Keep Gatekeeper and system security controls enabled.
-- **Private input.** Start with local tools or Compare drafts. Opening a file reads a copy. Your file provider can download a cloud file. The CLI reads UTF-8 from stdin by default. Explicit `review --files` paths may appear in shell history and process listings. Use trusted paths, keep private text out of commands and write results to a separate destination.
+- **Release files.** Use a trusted tag and verify each download. A matching checksum detects corruption. Establish the source of the checksum separately. Mac app builds are signed locally for development. Keep Gatekeeper and system security controls enabled.
+- **Offline reviewer.** The [release HTML](Portable/README.md) includes executable JavaScript and WebAssembly. Open a verified copy directly from disk in a current desktop browser. Keep your browser protections enabled. You can check the interface and embedded engine from a trusted checkout with [`make verify-portable`](Portable/README.md#verify-from-source--从源码验证) before opening the file.
+- **Private input.** Start with local tools or Compare drafts. Opening a file reads a copy. Your file provider can download a cloud file. The CLI reads UTF-8 from stdin by default. Explicit `review --files` paths may appear in shell history and process listings. Use trusted paths, keep private text out of commands and save to a private, unsynced folder. On Mac, choose a new name with **⌘S**. For the CLI, `--keep-flagged --output NEW.txt` creates a new file. Check the exit status and the result before using it.
 - **Private HTML.** `review --html` includes both full drafts, even text you reject later. Keep the file out of shared or synced folders. Open only pages you created with a trusted build. Never attach a real review or downloaded draft to a report.
 - **Permissions.** Use the macOS Services import when available. Grant Accessibility for cross-app actions and Input Monitoring only when single-Fn handling needs it.
 - **Routing.** Review each included provider and workflow destination. Fallback, comparison, retries and follow-ups can send input more than once. Prefer HTTPS and keep certificate verification enabled. Workflow live tests can have real side effects.
 - **Credentials.** Use narrowly scoped keys in the dedicated Keychain controls. Keep secrets out of URLs, templates, Agent instructions and field names. If exposed, rotate the key at its issuer. Local removal alone leaves the remote credential valid.
 - **Review before applying.** Check amounts, dates and destinations yourself. Flags highlight some changes and can miss others. A workflow can display a summary and write a different field. Inspect **Write-back** or **Compare write-back** before applying. Clipboard tools, endpoint logs and optional local history can retain text.
 
-请从经过审阅的标签构建，核对校验值并保留系统安全保护。处理隐私内容时优先使用离线工具，避免把正文写进命令历史。`review --files` 的路径可能显示在进程列表和命令历史中，请使用可信路径，输出另存。`review --html` 生成的文件含有两份未经加密的完整草稿。请保存在非共享、非同步目录中，只打开自己用可信版本生成的审阅页，切勿将真实文件作为反馈附件。对比草稿只读文件副本，云盘提供商可能下载所选文件。按需授予辅助功能及输入监控权限。核实每个接收方并保留 HTTPS 证书验证。使用范围受限的密钥，泄露后在服务端吊销或轮换。
+[单文件离线版](Portable/README.md)含可执行的 JavaScript 和 WebAssembly。请确认发布来源可信，核对校验值，再用新版桌面浏览器从本机直接打开。也可在可信的对应版本源码目录运行 [`make verify-portable`](Portable/README.md#verify-from-source--从源码验证)，核对页面和引擎。请保留系统及浏览器的安全保护。
+
+处理隐私内容时优先使用离线工具，避免把正文写进命令历史。`review --files` 的路径可能显示在进程列表和命令历史中，请使用私有、不同步的文件夹。Mac 可用 **⌘S** 另存副本，命令行可用 `--keep-flagged --output 新文件.txt`。使用成稿前请检查退出状态和内容。`review --html` 生成的文件含有两份未经加密的完整草稿。请保存在非共享、非同步目录中，只打开自己用可信版本生成的审阅页，切勿将真实文件作为反馈附件。对比草稿只读文件副本，云盘提供商可能下载所选文件。按需授予辅助功能及输入监控权限。核实每个接收方并保留 HTTPS 证书验证。使用范围受限的密钥，泄露后在服务端吊销或轮换。
 
 请手动核对金额、日期与链接，标记可能漏掉改动。实际工作流可能修改远端数据。浮窗展示的摘要和要写回的内容可能不同，请先检查**写回内容**或选择**对比回填内容**。剪贴板工具、服务器日志和已启用的历史记录都可能保留文本。
 
