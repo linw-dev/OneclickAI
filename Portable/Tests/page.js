@@ -230,9 +230,16 @@ async function checkPage(language, dark, step) {
   click("save");
   await checkFile("oneclick-final.txt", selected);
   click("back");
+  const oldA = id("a"), oldB = id("b");
+  input("b", "");
   click("clear");
   expect(!wouldWarn(), "Stale close warning");
   expect(!id("app") && !id("finish") && !id("a").value && !id("b").value, "Clear failed");
+  expect(oldA !== id("a") && oldB !== id("b"), "Clear kept a draft's native history");
+  id("b").dispatchEvent(new Event("compositionstart"));
+  expect(id("compare").disabled, "Replacement field ignored composition");
+  id("b").dispatchEvent(new Event("compositionend"));
+  expect(!id("compare").disabled, "Replacement field stayed disabled");
 
   // Each new pair gets a new worker. Losing a compiled module in transit
   // must not lose the drafts or send a second copy of them.

@@ -163,14 +163,18 @@ function alignDraftText(area) {
     return { display, text, notice };
   }
   const fields = ["a", "b"].map((key, index) => {
-    const area = id(key), count = id("bytes-" + key), ending = id("ending-" + key);
+    let area = id(key), source = null;
+    const count = id("bytes-" + key), ending = id("ending-" + key);
     const open = id("open-" + key), section = area.closest("section");
-    let source = null;
     function set(value) {
+      // Assigning .value can leave native Undo or Redo pointing at the
+      // previous draft, even after clearing an already empty field.
       source = value.includes("\r") ? draftBuffer(value) : null;
-      area.value = source ? source.display : value;
+      const fresh = id("entry").content.querySelector("#" + key).cloneNode(false);
+      fresh.value = source ? source.display : value;
+      area.replaceWith(fresh);
+      area = fresh;
       area.setSelectionRange(0, 0);
-      area.scrollTop = area.scrollLeft = 0;
     }
     function text() {
       return source ? source.text(area.value) : area.value;
@@ -189,27 +193,34 @@ function alignDraftText(area) {
       open.setAttribute("aria-label", index ? t.to : t.from);
       return issue;
     }
+    // The section outlives the textarea. Capture events only from its
+    // current draft, including non-bubbling input method events.
+    function on(type, handle) {
+      section.addEventListener(type, event => {
+        if (event.target === area) handle();
+      }, true);
+    }
     // The key that commits an input method can arrive with isComposing
     // already false. Keep provisional text in this field until compositionend.
-    area.addEventListener("compositionstart", () => {
+    on("compositionstart", () => {
       invalidatePicker();
       composing = area;
       show();
     });
-    area.addEventListener("compositionend", () => {
+    on("compositionend", () => {
       if (composing !== area) return;
       composing = null;
       show();
       prepare();
     });
-    area.oninput = () => {
+    on("input", () => {
       invalidatePicker();
       if (pending) finish(pending);
       show();
       prepare();
-    };
+    });
     open.onclick = () => pick(index);
-    return { area, section, set, text, measure };
+    return { get area() { return area; }, section, set, text, measure };
   });
 
   function hasText() { return fields.some(field => field.text().length); }
@@ -247,10 +258,14 @@ function alignDraftText(area) {
     show(message, error);
   }
 
-  function replace(pair, key) {
+  function replace(pair, key, clear = false) {
     invalidatePicker();
-    fields.forEach((field, i) => field.set(pair[i]));
+    const focused = !clear && fields.find(field => field.area === document.activeElement);
+    fields.forEach((field, i) => {
+      if (clear || field.text() !== pair[i]) field.set(pair[i]);
+    });
     show(key);
+    if (focused) focused.area.focus({ preventScroll: true });
     prepare();
   }
 
@@ -263,7 +278,7 @@ function alignDraftText(area) {
     if (review) review.controller.abort();
     review = null;
     mount.replaceChildren();
-    replace(["", ""], "");
+    replace(["", ""], "", true);
     desk.inert = false;
   }
 
