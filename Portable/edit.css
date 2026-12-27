@@ -14,6 +14,7 @@
   font-weight: 600;
 }
 #finish {
+  container: review / inline-size;
   --inset: 1.4rem;
   --edge: var(--rule);
   display: flex;
@@ -30,6 +31,7 @@
 #edit-receipt[data-error] { color: var(--error); }
 #start-again { font-size: .94rem; font-weight: 500; }
 #resolve {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -66,7 +68,6 @@
   #save-edit:enabled:hover { background: var(--blue-hover); }
 }
 @media (width > 55em) {
-  #finish { container: review / inline-size; }
   @container review (width < 42rem) {
     .privacy > svg { display: none; }
     .privacy [data-label="privacy"] { order: 1; width: 100%; }
@@ -107,6 +108,10 @@
 @media (max-width: 22.5em) {
   #finish { --inset: .78rem; }
   #sources button { padding-inline: .28em; }
+}
+@container review (width <= 11rem) {
+  #edit .compact { white-space: normal; }
+  #save-edit svg { display: none; }
 }
 @media (forced-colors: active) {
   #edit, #finish button { border: 1px solid ButtonText; }

@@ -124,7 +124,9 @@ async function checkPage(language, dark, step) {
   if (step === "large") {
     function inside(selector) {
       const el = document.querySelector(selector);
+      const rect = el.getBoundingClientRect();
       expect(el.clientWidth && el.scrollWidth <= el.clientWidth + 1 &&
+        rect.left >= -1 && rect.right <= innerWidth + 1 &&
         document.documentElement.scrollWidth <= innerWidth, "Clipped large controls in " + selector);
     }
     expect(innerWidth === 390 && parseFloat(getComputedStyle(id("locale")).fontSize) >= 32,
@@ -145,6 +147,15 @@ async function checkPage(language, dark, step) {
     expect(!original.classList.contains("unbroken"), "Did not restore the usual font");
     click("example");
     inside(".mast");
+    // Text-only scaling can leave the screen wider than a media breakpoint.
+    const root = document.documentElement;
+    root.style.fontSize = "300%";
+    for (const selector of ["#help", ".caption", "#label-a", "#label-b", "#compare"]) inside(selector);
+    click("help");
+    inside("#guide .bar");
+    inside("#guide .instructions");
+    click("done");
+    root.style.removeProperty("font-size");
     await compare();
     click("keep");
     inside(".bulk");
@@ -158,6 +169,9 @@ async function checkPage(language, dark, step) {
     click("edit");
     inside("#sources");
     expect(id("manuscript").value === selected, "Lost review after resizing");
+    root.style.fontSize = "300%";
+    for (const selector of ["#sources", "#save-edit", "#edit-heading"]) inside(selector);
+    root.style.removeProperty("font-size");
     // A WebKit textarea can report a normal scrollWidth yet clip the last
     // part of an unbroken word. The final visual line must fit on its own.
     if (CSS.supports("font-size-adjust", "ic-width calc(round(1ch, 1px) / 1ch)")) {

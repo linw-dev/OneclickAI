@@ -456,24 +456,47 @@ func renderOfflineExample() async throws {
     print("Compact bilingual review with enlarged text: \(layout ?? "unknown")")
     guard layout == "ok" else { throw RenderError.example }
 
-    // Text-only zoom can leave a phone above the narrow viewport breakpoint.
-    window.setContentSize(NSSize(width: 390, height: 844))
+    // Text zoom leaves media queries unchanged. Check the left edge as
+    // well as scrollWidth, since a control can disappear off the left.
     page.configuration.preferences.minimumFontSize = 0
-    try await load("zoom.html", "Demo/original.txt", "Demo/revision.txt")
-    let zoom = """
-    (() => {
-      document.documentElement.style.fontSize = '200%';
-      const flags = [...document.querySelectorAll('#list .flag:not([hidden])')];
-      return innerWidth === 390 && flags.length > 0 && flags.every(flag => {
-        const revised = flag.closest('li').querySelector('.to');
-        const text = document.createRange();
-        text.selectNodeContents(revised);
-        return revised.clientWidth > 0 && text.getBoundingClientRect().right <= flag.getBoundingClientRect().left + 1;
-      });
-    })()
-    """
-    guard try await page.evaluateJavaScript(zoom) as? Bool == true else { throw RenderError.example }
-    print("Verified space for revised text next to flags at 200% text size")
+    for width in [290, 320, 390] {
+        window.setContentSize(NSSize(width: CGFloat(width), height: 844))
+        try await load("zoom-\(width).html", "Demo/original.txt", "Demo/revision.txt")
+        let zoom = """
+        (() => {
+          const root = document.documentElement, id = key => document.getElementById(key);
+          if (innerWidth !== \(width)) return 'viewport';
+          for (const size of ['200%', '300%']) {
+            root.style.fontSize = size;
+            for (const zh of [false, true]) {
+              if (root.lang.startsWith('zh') !== zh) id('language').click();
+              if (root.scrollWidth > innerWidth + 1) return 'page';
+              for (const key of ['undo', 'redo', 'flagged', 'save', 'list']) {
+                const node = id(key), rect = node.getBoundingClientRect();
+                if (!rect.width || rect.left < -1 || rect.right > innerWidth + 1 ||
+                    node.scrollWidth > node.clientWidth + 1) return key;
+              }
+              const flags = document.querySelectorAll('#list .flag:not([hidden])');
+              if (flags.length !== 4) return 'flags';
+              for (const flag of flags) {
+                const icon = flag.getBoundingClientRect();
+                for (const cell of flag.closest('li').querySelectorAll('.from, .to')) {
+                  const text = document.createRange();
+                  text.selectNodeContents(cell);
+                  const box = text.getBoundingClientRect();
+                  if (!cell.clientWidth || (box.top < icon.bottom - 1 && box.bottom > icon.top + 1 &&
+                      box.left < icon.right - 1 && box.right > icon.left + 1)) return 'text';
+                }
+              }
+            }
+          }
+          return 'ok';
+        })()
+        """
+        let result = try await page.evaluateJavaScript(zoom) as? String
+        print("Bilingual review at \(width) px with 200% and 300% text: \(result ?? "unknown")")
+        guard result == "ok" else { throw RenderError.example }
+    }
 
     // A wide window can still have too little room for two columns.
     window.setContentSize(NSSize(width: 881, height: 620))

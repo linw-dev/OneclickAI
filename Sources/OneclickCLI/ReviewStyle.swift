@@ -65,6 +65,7 @@ extension ReviewPage {
         :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; z-index: 1; }
         #start { max-width: 34em; margin: 12vh auto; padding: 1.5em; }
         #app {
+          container: review / inline-size;
           display: flex;
           flex-direction: column;
           height: 100vh;
@@ -400,7 +401,6 @@ extension ReviewPage {
         @media (width > 55em) {
           header { flex-wrap: wrap; justify-content: flex-end; }
           header button { flex-shrink: 0; }
-          #app { container: review / inline-size; }
 
           /* Two columns fit the app's existing height floor. Avoid measuring the
              grid's intrinsic height on every change to a long draft. */
@@ -445,6 +445,10 @@ extension ReviewPage {
           .history { border: 0; padding: 0; }
           #language, #save { justify-self: end; }
           #language { min-width: 0; padding: 0; }
+        }
+        /* Zooming text alone leaves the viewport unchanged. Stack the two
+           readings before the check box and icons consume the entire line. */
+        @container review (width <= 18rem) {
           .switch { flex-wrap: wrap; }
           .switch button { flex: auto; }
           li { grid-template-columns: 2rem minmax(0, 1fr); }
@@ -459,18 +463,32 @@ extension ReviewPage {
           .from + svg { grid-row: 3; transform: rotate(90deg); }
           .to { grid-row: 4; }
         }
-        @media (max-width: 15em) {
+        @container review (width <= 14rem) {
           .switch button { flex: 1 0 100%; }
           .switch button + button::before { border-width: 0; }
           .bulk { align-items: start; flex-direction: column; gap: 0; }
           .bulk button { text-align: left; }
           .bulk button + button::before { display: none; }
-          #warning, .applied, h2 { overflow-wrap: anywhere; }
+          #warning, .conflict, .applied, h2, .switch { overflow-wrap: anywhere; }
         }
-        @media (max-width: 12em) {
-          h1 { font-size: .92rem; }
+        @container review (width <= 11rem) {
+          header { display: flex; gap: .15rem; margin: 0; }
+          h1 { font-size: min(.92rem, 16cqi); overflow-wrap: anywhere; }
+          .history { padding: 0; border: 0; }
+          .history button { width: max(2rem, 44px); }
+          .key, .head, .privacy { overflow-wrap: anywhere; }
+          .switch button { padding-inline: .18rem; }
+          #reader, #decisions { padding-inline: .25rem; }
+          #flagged { flex-wrap: wrap; row-gap: .08em; }
           #save { margin: 0; padding: .35rem .45rem; }
           #language { font-size: .82rem; }
+        }
+        @container review (width < 7rem) {
+          /* Give the readings room for a time like 15:00. */
+          #changes { font-size: 1rem; }
+          li { grid-template-columns: 1.6rem minmax(0, 1fr); padding-right: .1rem; }
+          .locate { grid-template-columns: minmax(0, 1fr) 1rem; font-size: .92rem; }
+          .locate .flag { width: 1rem; }
         }
         @media (prefers-color-scheme: dark) and (forced-colors: none) {
           :root {

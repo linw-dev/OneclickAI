@@ -1,5 +1,6 @@
 /* Share the review's type scale, colors and interaction states. */
 #desk {
+  container: drafts / inline-size;
   --inset: 1.4rem;
   --edge: #b4d1f4;
   display: flex;
@@ -256,6 +257,22 @@
   .mast { display: grid; grid-template-columns: 1fr auto; }
   #desk #example { justify-self: start; padding: 0; }
   #desk #example::before { display: none; }
+}
+/* Text zoom can leave less than the width of a single button. Keep
+   controls legible and let the privacy and help text wrap in full. */
+.bar, .instructions, .caption, .commands, .local, .bytes, .notice { overflow-wrap: anywhere; }
+@container drafts (width < 19rem) {
+  .mast h1 span { display: none; }
+  .mast h1 { font-size: 1.05rem; }
+}
+@container (width < 10rem) {
+  .sheets section { padding-inline: .35rem; }
+  .caption h2, #desk #compare { font-size: 1rem; }
+  .mast h1, #about { font-size: min(1rem, 16cqi); }
+  #guide .bar, #guide .instructions { padding-inline: .35rem; }
+  .mast, .local { margin-inline: 0; overflow-wrap: anywhere; }
+  #desk #example { padding-inline: 0; }
+  .mast img, #desk #compare svg, #desk #example svg, #example::before, .local > svg { display: none; }
 }
 @media (prefers-color-scheme: dark) and (forced-colors: none) {
   #desk { --edge: var(--rule); }
