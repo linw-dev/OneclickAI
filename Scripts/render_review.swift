@@ -274,11 +274,31 @@ func renderOfflineExample() async throws {
           document.getElementById('undo').click();
         }
       }
-      return document.getElementById('paper').textContent.endsWith('Room 5, new box 5, aisle 5.');
+      const id = name => document.getElementById(name);
+      const matches = bits => rows.map(r => Number(r.querySelector('input').checked)).join('') === bits;
+      if (!id('paper').textContent.endsWith('Room 5, new box 5, aisle 5.')) return false;
+      id('all').click();
+      id('reject').click();
+      if (!matches('00000') || !id('paper').textContent.endsWith('Room 4, red box 4, aisle 4.')) return false;
+      id('flagged').click();
+      for (const label of ['Accept flagged', '提醒处采用修订']) {
+        id('language').click();
+        if (!id('reject').hidden || id('accept').textContent !== label) return false;
+        id('accept').click();
+        if (!matches('01011') || !id('paper').textContent.endsWith('Room 5, red box 5, aisle 5.')) return false;
+        id('keep').click();
+        if (!matches('00000')) return false;
+        id('undo').click();
+        if (!matches('01011')) return false;
+        id('undo').click();
+      }
+      id('all').click();
+      id('undo').click();
+      return matches('11111') && !id('reject').hidden;
     })()
     """
     guard try await page.evaluateJavaScript(numbers) as? Bool == true else { throw RenderError.example }
-    print("Verified distinct change numbers across filtering, language changes and undo")
+    print("Verified change numbers, filtered decisions and undo in both languages")
 
     // Keep long, heavily fragmented marks inline. Per-line decoration cloning
     // can stall the browser even when the content is a single decision.

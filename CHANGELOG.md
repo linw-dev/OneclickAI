@@ -11,12 +11,14 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 ### Review changes · 核对改动
 
 - **Browser.** Open, paste or drop two UTF-8 drafts, up to 128 KiB each. The Swift engine runs locally through WebAssembly. Undo a choice, compare your edits with a changed selection or return to your drafts. The page makes no network requests and keeps no history. 离线页无需安装、账号或模型。可逐项取舍最多 256 处改动。点**返回草稿**可继续审阅，清空、关闭或重新载入后无法恢复。
+- **Bulk decisions.** In either HTML reviewer, choose **All → Reject all** to start from the original. Check just the edits you want. Undo a batch in one step. 两种 HTML 审阅页均可在**全部**下点**保留全部原文**，再逐项勾选。筛选到**提醒**后，批量操作只影响有提醒的行。
 - **Details.** Check a change from `10 %` to `10 ‰` or from `PO-123-A` to `SO-123-B` even though the digits stay the same. Keep a missing unit in more cases such as `前件净重 2 kg。` → `新件净重 2。`. 可保留原单位并得到「新件净重 2 kg。」。数字、编号和网址可能漏标，保留整处原文也可能带回相邻措辞。[Examples · 示例](docs/CLI.md#review-from-a-pipe--在命令行对比两稿)
 - **Lists.** Track more moved tasks in short numbered lists and see which choices leave a gap or duplicate. Repeated edits on a line have separate numbers. 改善调序核对、不可见字符提示和大字号下的键盘定位。修复断行时尽量保留「１）三脚架」「２）灯光」等连续条目。请核对清单是否完整。
 
 ### Mac and CLI · Mac 与命令行
 
 - **[Mac](README.md#mac-app).** Save the current preview or hand edits as a new UTF-8 file with **⌘S**. Reopen the review with **⇧⌘D** to resume choices and undo for the same drafts. Save hand edits before closing the review. [Mac 应用](README_ZH.md#mac-应用)可保存当前勾选或手动微调后的成稿。关闭审阅后，原来两稿可继续勾选和撤销，手动微调不会保留。恢复草稿后可以立即输入，选区避开组合字符内部。
+- **JSON.** Large, read-only previews use fixed character spacing. Some Chinese and Japanese punctuation takes more room and lines may wrap differently. 大 JSON 结果栏采用固定字距，改善了长段落换字后的排版。中日韩标点可能恢复全宽。输入框和保存内容保持原样。
 - **Streams.** More incomplete, malformed or refused replies stop before write-back. Previously displayed text stays selectable in the workbench. 改善流式预览，遇到部分缺失、乱序或拒答的响应时阻止整段写回。
 - **[CLI](docs/CLI.md#check-for-flags--只检查标记).** `oneclick --check review --flagged` exits silently with 1 if any edit has a flag. A zero result can still include important changes. `review --keep-flagged --output NEW.txt` writes a new file and refuses to overwrite one. 只检查标记时不输出正文或位置。保存成稿请使用新文件名。非阻塞管道暂时无数据时会等待输入。
 

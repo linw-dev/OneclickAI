@@ -56,6 +56,27 @@ async function checkPage(language, dark, step) {
     expect(id("compare").disabled && id("stop").hidden, "Compared a provisional draft");
     id("a").dispatchEvent(new Event("compositionend"));
     await compare();
+    // Start from the original. In the filtered list, applying all visible
+    // changes must leave both wording choices alone.
+    const count = () => document.querySelectorAll("#list input:checked").length;
+    const flagged = pair[0].replaceAll("15:00", "16:00").replaceAll("20°C", "20°F");
+    expect(id("reject") && id("accept").getAttribute("aria-disabled") === "true", "Missing bulk controls");
+    id("reject").focus();
+    click("reject");
+    expect(id("paper").textContent === pair[0] && count() === 0, "Could not start with the original");
+    expect(document.activeElement === id("reject"), "Bulk decision moved focus");
+    click("flagged");
+    expect(id("reject").hidden, "Offered to change hidden rows");
+    click("accept");
+    expect(id("paper").textContent === flagged && count() === 4, "Touched hidden wording");
+    click("accept");
+    click("undo");
+    expect(id("paper").textContent === pair[0] && count() === 0, "Undo lost the original");
+    click("redo");
+    expect(id("paper").textContent === flagged && count() === 4, "Redo changed hidden rows");
+    click("all");
+    click("accept");
+    expect(id("paper").textContent === pair[1], "Could not accept all six");
     click("keep");
     expect(id("paper").textContent === selected, "Unexpected selections");
     expect(document.querySelectorAll("#list input:checked").length === 2, "Wrong number of choices");
@@ -99,6 +120,8 @@ async function checkPage(language, dark, step) {
     inside(".mast");
     await compare();
     click("keep");
+    inside(".bulk");
+    inside("#reject");
     inside(".head .switch");
     const paper = id("paper"), style = getComputedStyle(paper);
     expect(paper.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >=

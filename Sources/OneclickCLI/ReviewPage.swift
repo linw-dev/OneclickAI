@@ -32,7 +32,7 @@ enum ReviewPage {
         <html lang="en" translate="no">
         <head>
           <meta charset="utf-8">
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-XnSX2gQYY5giiWK/0qzxCv5n0FlJskdpGIpY5Tm6PKo='; script-src 'sha256-MH4TKNJNyvGpviB5oCWi7H1ywG7rRTDBumD/APkJ4Jw='; base-uri 'none'; form-action 'none'">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-S0jwhcorcf3mwUC57MyNxNWRAe0Fov7Ap+XPbHqWd7k='; script-src 'sha256-nFJMMNUKCbkBHZT4k8BLK4m0P8k5nqz3RHnH0dMuQIM='; base-uri 'none'; form-action 'none'">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="referrer" content="no-referrer">
           <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
@@ -92,7 +92,8 @@ enum ReviewPage {
                     <button id="flagged"><svg aria-hidden="true"><use href="#flag"/></svg><span></span></button>
                   </div>
                   <div class="bulk">
-                    <button id="accept" data-label="accept"></button>
+                    <button id="accept"></button>
+                    <button id="reject" data-label="reject"></button>
                     <button id="keep" data-label="keep"></button>
                   </div>
                   <div id="warning" hidden>

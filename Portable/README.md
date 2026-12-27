@@ -36,6 +36,8 @@ Paste text, open a UTF-8 plain text file or drop one file on each side. Each dra
 
 Checked changes take the revision. Clear a checkbox to keep the original for the **whole edit**. Up to 256 edits can be selected separately. Some changes are grouped. The flags cover some values, times and web links, and the reviewer can point out some missing or repeated tasks. Check the full result. A result over 128 KiB downloads in full. Split it before comparing again.
 
+**Want only a few edits?** Under **All**, choose **Reject all**. The final text is now the original. Check the few changes you want. **Accept all** takes the full revision. In **Flagged**, the two actions affect only flagged edits. Undo reverses one batch at a time.
+
 **Which copy will I save?** In review, Save downloads `oneclick-final.txt` from the checked edits, even when a reference is on screen. In the editor, Save downloads `oneclick-edited.txt` from the editable field, including your own changes. The editor starts with the checked text. Its task warnings refer to that starting point. Check your additions yourself.
 
 Press **Esc** to return to review. **Resume editing** brings back your copy. If you change a checkbox in between, **Check edits** puts the current preview beside your earlier copy. Restore the earlier choices to keep writing, or confirm that you want to discard your edits. You can undo the choice restoration in review. Discarded typing cannot be recovered.
@@ -47,6 +49,8 @@ Use **Back to drafts** and **Resume review** to return to the same choices and h
 每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。直接打开文件可保留原换行。统一使用 CRLF 或 CR 的文件在编辑后仍沿用原格式。若换行混用，编辑后 CRLF 和 CR 会变成 LF。粘贴也可能改变换行。撤销回最初的显示内容，可恢复原始字节，包括开头的 UTF-8 BOM 和末尾换行。
 
 勾选表示采用修订稿，取消则整处保留原文。最多可独立选择 256 处改动，有些改动会合并。数值、时间、网址以及任务重复或遗漏的提醒可能不全，保存前请通读定稿。超过 128 KiB 仍可完整保存，再次对比时请分段。
+
+**只想采纳几处改动？** 在**全部**下点**保留全部原文**，定稿就回到原稿。勾选想采用的几处即可。点**采用全部**可换成完整修订稿。筛选到**提醒**时，两个批量操作都只影响有提醒的改动。每次批量操作都能一步撤销。
 
 **保存的是哪一份？** 在审阅页，即使查看的是参考稿，下载的 `oneclick-final.txt` 也是当前勾选结果。在微调页，下载的 `oneclick-edited.txt` 含手动修改。微调从勾选结果开始，调序提醒仍以微调前的文字为准，请自行核对补写的内容。
 

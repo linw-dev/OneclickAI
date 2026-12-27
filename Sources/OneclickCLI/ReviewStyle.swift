@@ -152,9 +152,23 @@ extension ReviewPage {
         .filters button { flex: 1 1 50%; }
         #flagged svg, .flag { color: #c36400; }
         #flagged[aria-pressed=true] svg { color: inherit; }
-        .bulk { gap: 1.3rem; padding: .3rem 0 .55rem; font-size: .95rem; color: var(--blue); }
-        .bulk button + button { position: relative; padding-left: 1.3rem; }
-        .bulk button + button::before { height: 60%; }
+        /* Wrap whole actions before splitting labels. Clip just the separator
+           at the start of a new row and keep keyboard outlines inside. */
+        .bulk {
+          flex-wrap: wrap;
+          gap: 0 .5em;
+          padding: .3rem 0 .55rem;
+          font-size: .92rem;
+          color: var(--blue);
+          overflow: clip;
+        }
+        .bulk button { flex: auto; text-wrap: balance; padding: 0 .25em; }
+        .bulk button:focus-visible { outline-offset: -3px; }
+        .bulk button + button { position: relative; }
+        .bulk button + button::before { left: -.25em; height: 60%; }
+        @media (forced-colors: none) {
+          .bulk button[aria-disabled=true] { color: var(--dim); opacity: 1; }
+        }
         #warning, .conflict { color: var(--amber); font-size: .9rem; }
         #warning { padding-bottom: .5em; }
         #moveNote, .related {
@@ -304,8 +318,7 @@ extension ReviewPage {
           #tools { margin-top: .64rem; }
           .filters { width: min(14.5rem, 100%); font-size: .85rem; }
           .filters button { flex: auto; }
-          .bulk { padding: .08rem 0 .2rem; font-size: .85rem; gap: .9rem; }
-          .bulk button + button { padding-left: .9rem; }
+          .bulk { padding: .08rem 0 .2rem; font-size: .85rem; }
           #grouped { font-size: .82rem; }
           li { grid-template-columns: 2.86rem minmax(0, 1fr); }
           label { padding-left: .65rem; }
@@ -389,7 +402,7 @@ extension ReviewPage {
           .switch button { flex: 1 0 100%; }
           .switch button + button::before { border-width: 0; }
           .bulk { align-items: start; flex-direction: column; gap: 0; }
-          .bulk button + button { padding: 0; text-align: left; }
+          .bulk button { text-align: left; }
           .bulk button + button::before { display: none; }
           #warning, .applied, h2 { overflow-wrap: anywhere; }
         }

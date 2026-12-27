@@ -12,7 +12,8 @@ extension ReviewPage {
             title: "Draft review", privacy: "This file contains both drafts. Keep it private.",
             save: "Save final text", shortSave: "Save", undo: "Undo", redo: "Redo",
             changes: "Changes", filter: "Show changes", all: "All", flagged: "Flagged",
-            accept: "Use all", keep: "Keep flagged originals", show: "Select a draft",
+            accept: "Accept all", reject: "Reject all", acceptFlagged: "Accept flagged",
+            keep: "Keep flagged originals", show: "Select a draft",
             final: "Final text", original: "Original", revision: "Revision", reader: "Draft preview",
             applied: (used, total) => used + " of " + total + " applied",
             line: n => "Line " + n, change: n => "Change " + n,
@@ -36,7 +37,8 @@ extension ReviewPage {
             title: "草稿审阅", privacy: "文件含两份完整草稿，请妥善保管。",
             save: "保存定稿", shortSave: "保存", undo: "撤销", redo: "重做",
             changes: "改动", filter: "筛选改动", all: "全部", flagged: "提醒",
-            accept: "全部采用", keep: "提醒处保留原文", show: "选择预览稿件",
+            accept: "采用全部", reject: "保留全部原文", acceptFlagged: "提醒处采用修订",
+            keep: "提醒处保留原文", show: "选择预览稿件",
             final: "定稿", original: "原文", revision: "修订稿", reader: "草稿预览",
             applied: (used, total) => "已采用 " + used + " / " + total + " 处",
             line: n => "第 " + n + " 行", change: n => "改动 " + n,
@@ -376,8 +378,21 @@ extension ReviewPage {
               row.classList.toggle("current", active);
               mark.classList.toggle("current", active);
             }
+            // A filtered list offers decisions for the visible flags only.
+            // Keep focus on a bulk control after its action becomes a no-op.
+            function updateBulk() {
+              const accept = byId("accept"), reject = byId("reject");
+              const label = filtered ? t.acceptFlagged : t.accept;
+              if (accept.textContent !== label) accept.textContent = label;
+              const selected = change => accepted[change.id];
+              accept.setAttribute("aria-disabled", (filtered ? flaggedChanges : changes).every(selected));
+              reject.hidden = filtered;
+              reject.setAttribute("aria-disabled", !accepted.some(Boolean));
+              byId("keep").setAttribute("aria-disabled", !flaggedChanges.some(selected));
+            }
             function filter(onlyFlagged) {
               filtered = onlyFlagged;
+              updateBulk();
               byId("all").setAttribute("aria-pressed", !filtered);
               byId("flagged").setAttribute("aria-pressed", filtered);
               for (const { row, flags } of changes) {
@@ -385,6 +400,7 @@ extension ReviewPage {
               }
             }
             function draw() {
+              updateBulk();
               byId("receipt").textContent = "";
               byId("undo").setAttribute("aria-disabled", !past.length);
               byId("redo").setAttribute("aria-disabled", !future.length);
@@ -587,7 +603,9 @@ extension ReviewPage {
               filter(true);
               reveal(changes[current].flags.length ? current : flaggedChanges[0].id);
             };
-            byId("accept").onclick = () => choose(changes.map(() => true));
+            byId("accept").onclick = () => choose(changes.map(({ flags, id }) =>
+              !filtered || flags.length > 0 || accepted[id]));
+            byId("reject").onclick = () => { if (!filtered) choose(changes.map(() => false)); };
             byId("keep").onclick = () => choose(changes.map(({ flags, id }) => !flags.length && accepted[id]));
             byId("next").onclick = () => jump((conflicts.find(([a]) => a > current) || conflicts[0])[0]);
             for (const button of app.querySelectorAll("[data-view]")) {
