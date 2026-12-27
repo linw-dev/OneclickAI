@@ -530,7 +530,7 @@ struct WorkbenchView: View {
                 else { appState.presentPermissionGuideIfNeeded() }
             }
             setupLink(tr("AI 供应商"), ready: !registry.enabledServices.isEmpty) { appState.openSettings(.services) }
-            setupLink(tr("Agent 快捷键"), ready: !hotkeys.agentShortcutAssignments.isEmpty) { appState.openSettings(.agents) }
+            setupLink(tr("Agent 快捷键"), ready: hotkeys.configuredShortcuts.hasAgent) { appState.openSettings(.agents) }
         }
     }
 

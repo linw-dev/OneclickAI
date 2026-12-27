@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import OneclickAI
 
@@ -35,4 +36,23 @@ import Testing
     gesture.reset()
     #expect(!consume(.keyUp, 63))
     #expect(events == ["press", "cancel", "press", "cancel"])
+}
+
+@Test func shortcutSetupIgnoresUnrecordedKeysAndCountsFnRules() {
+    let agent = ExecutionTriggerTarget.agent(UUID())
+    let workflow = ExecutionTriggerTarget.workflow(UUID())
+    var setup = HotkeyManager.ShortcutSetup()
+    setup.include(agent, mode: .keyboardShortcut, recorded: false)
+    setup.include(workflow, mode: .keyboardShortcut, recorded: false)
+    #expect(!setup.hasAny && !setup.hasAgent)
+    setup.include(workflow, mode: .keyboardShortcut, recorded: true)
+    #expect(setup.hasAny && !setup.hasAgent)
+    setup.include(agent, mode: .fnKey, recorded: false)
+    #expect(setup.hasAgent && setup.hasWorkflow)
+
+    var other = HotkeyManager.ShortcutSetup()
+    other.include(workflow, mode: .fnKey, recorded: false)
+    #expect(other.hasAny && !other.hasAgent)
+    other.include(agent, mode: .keyboardShortcut, recorded: true)
+    #expect(other.hasAgent)
 }

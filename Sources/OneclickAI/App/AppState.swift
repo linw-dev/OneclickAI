@@ -56,7 +56,7 @@ final class AppState: ObservableObject {
         refreshPermissionStatus(reloadHotkeyRegistration: false)
         let store = UserDefaultsStore.shared
         let firstOpen = !store.bool(for: PreferenceKeys.didOpenWorkbench, default: false)
-        let hasShortcuts = !hotkeyManager.agentShortcutAssignments.isEmpty || !hotkeyManager.workflowShortcutAssignments.isEmpty
+        let hasShortcuts = hotkeyManager.configuredShortcuts.hasAny
         if CommandLine.arguments.contains("--workbench") || (firstOpen && !hasShortcuts) {
             openSettings(.workbench)
         } else if hasShortcuts {

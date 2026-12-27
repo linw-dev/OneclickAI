@@ -25,6 +25,22 @@ final class HotkeyManager: ObservableObject {
     @Published private(set) var isFnEventTapEnabled = false
     @Published private(set) var lastRegistrationMessage = tr("快捷键未初始化")
     @Published private(set) var shortcutConflictMessages: [UUID: String] = [:]
+    @Published private(set) var configuredShortcuts = ShortcutSetup()
+
+    // A newly added keyboard rule is only a placeholder until a key is recorded.
+    struct ShortcutSetup: Equatable {
+        private(set) var hasAgent = false
+        private(set) var hasWorkflow = false
+        var hasAny: Bool { hasAgent || hasWorkflow }
+
+        mutating func include(_ target: ExecutionTriggerTarget, mode: ShortcutMode, recorded: Bool) {
+            guard mode == .fnKey || recorded else { return }
+            switch target {
+            case .agent: hasAgent = true
+            case .workflow: hasWorkflow = true
+            }
+        }
+    }
 
     @Published var disabledGlobalAgentAssignments: [AppDisabledGlobalAgentAssignment] {
         didSet {
@@ -34,7 +50,7 @@ final class HotkeyManager: ObservableObject {
                 return
             }
             UserDefaultsStore.shared.saveCodable(disabledGlobalAgentAssignments, forKey: PreferenceKeys.disabledGlobalAgentAssignments)
-            refreshShortcutConflictMessages()
+            refreshShortcutState()
         }
     }
 
@@ -77,7 +93,7 @@ final class HotkeyManager: ObservableObject {
                 preferredAppAgentAssignments = sanitizedPreferredAssignments
             }
 
-            refreshShortcutConflictMessages()
+            refreshShortcutState()
             syncAgentKeyboardShortcutHandlers()
             refreshRegistration()
         }
@@ -91,7 +107,7 @@ final class HotkeyManager: ObservableObject {
                 return
             }
             UserDefaultsStore.shared.saveCodable(disabledGlobalWorkflowAssignments, forKey: PreferenceKeys.disabledGlobalWorkflowAssignments)
-            refreshShortcutConflictMessages()
+            refreshShortcutState()
         }
     }
 
@@ -111,7 +127,7 @@ final class HotkeyManager: ObservableObject {
                 disabledGlobalWorkflowAssignments = sanitizedDisabledAssignments
             }
 
-            refreshShortcutConflictMessages()
+            refreshShortcutState()
             syncWorkflowKeyboardShortcutHandlers()
             refreshRegistration()
         }
@@ -168,7 +184,7 @@ final class HotkeyManager: ObservableObject {
 
         resetLegacyPrimaryTriggers(from: legacyAssignments)
         sanitizeStoredKeyboardShortcuts()
-        refreshShortcutConflictMessages()
+        refreshShortcutState()
         syncAgentKeyboardShortcutHandlers()
         syncWorkflowKeyboardShortcutHandlers()
     }
@@ -725,7 +741,11 @@ final class HotkeyManager: ObservableObject {
         rule: ResolvedRule,
         shortcut: KeyboardShortcuts.Shortcut?
     ) {
-        if suppressedRecorderResetAssignmentIDs.remove(assignmentID) != nil {
+        // The recorder saves before notifying us. Include any conflict reset below,
+        // without clearing the message explaining why that shortcut disappeared.
+        defer { refreshShortcutState(updateConflicts: false) }
+        // A programmatic reset can be silent. Never discard the user's next recorded key.
+        if suppressedRecorderResetAssignmentIDs.remove(assignmentID) != nil, shortcut == nil {
             return
         }
 
@@ -966,11 +986,13 @@ final class HotkeyManager: ObservableObject {
         }
     }
 
-    private func refreshShortcutConflictMessages() {
+    private func refreshShortcutState(updateConflicts: Bool = true) {
         var nextMessages: [UUID: String] = [:]
-
-        for rule in resolvedRules where rule.mode == .keyboardShortcut {
-            guard let shortcut = keyboardShortcut(for: rule),
+        var setup = ShortcutSetup()
+        for rule in resolvedRules {
+            let shortcut = rule.mode == .keyboardShortcut ? keyboardShortcut(for: rule) : nil
+            setup.include(rule.target, mode: rule.mode, recorded: shortcut != nil)
+            guard updateConflicts, let shortcut,
                   let conflictMessage = keyboardShortcutConflictMessage(for: rule, shortcut: shortcut)
             else {
                 continue
@@ -978,7 +1000,8 @@ final class HotkeyManager: ObservableObject {
             nextMessages[rule.assignmentID] = conflictMessage
         }
 
-        shortcutConflictMessages = nextMessages
+        if configuredShortcuts != setup { configuredShortcuts = setup }
+        if updateConflicts { shortcutConflictMessages = nextMessages }
     }
 
     private func resetRemovedShortcuts(from original: [AgentShortcutAssignment], keeping sanitized: [AgentShortcutAssignment]) {
