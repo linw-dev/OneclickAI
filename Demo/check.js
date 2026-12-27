@@ -55,13 +55,20 @@ async function checkPage(language, dark, step) {
       for (const node of document.querySelectorAll("#offline, .diff, .values, #result, .resources")) fits(node);
       expect(document.documentElement.scrollWidth <= innerWidth, "Unexpected horizontal scroll");
       expect(id("task-warning").hidden === !warning, "Unexpected task warning");
+      if (topic === "tasks" && mask === 1) {
+        expect(warning?.checkID === 0 && warning.missing === (zh ? "座位" : "Seating") &&
+          warning.duplicate === (zh ? "灯光" : "Lights"), "Wrong 09:00 task warning");
+      }
       if (warning) {
         const target = boxes[warning.checkID];
         const message = id("task-message").textContent;
         expect(message.includes(warning.missing) && message.includes(warning.duplicate) &&
           target.getAttribute("aria-describedby") === "task-message", "Missing task details");
+        const action = (zh ? "核对 " : "Check ") + edits[warning.checkID].time;
+        expect(id("locate-task").textContent === action, "Wrong task location label");
         click("locate-task");
-        expect(document.activeElement === target && result.textContent === text, "Wrong task focus");
+        expect(document.activeElement === target && result.textContent === text &&
+          boxes.every((box, i) => box.checked !== Boolean(mask & (1 << i))), "Wrong task focus or choice");
         target.click();
         expect(id("task-warning").hidden && !target.hasAttribute("aria-describedby"), "Stale warning");
         click("undo");
