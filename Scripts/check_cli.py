@@ -58,31 +58,36 @@ def check_stream_limits(binary):
 
 
 def check_nonblocking_input(binary):
-    # EAGAIN may be reported as an I/O error or the read may wait. It must
-    # never be treated as EOF while the producer still has a suffix to send.
-    reader, writer = os.pipe()
-    with os.fdopen(reader, "rb", 0) as source, os.fdopen(writer, "wb", 0) as upstream:
-        os.set_blocking(reader, False)
-        upstream.write(b"private sample")
-        with subprocess.Popen(
-            [binary, "clean-spacing"], stdin=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        ) as run:
-            try:
-                output, error = run.communicate(timeout=0.25)
-            except subprocess.TimeoutExpired:
-                upstream.write(b" end")
-                upstream.close()
+    # Wait across a producer pause without changing flags on the shared pipe.
+    tea = "🍵".encode()
+    for args, prefix, suffix, expected in (
+        (["clean-spacing"], b"private  sample", b" end", b"private sample end"),
+        (["unique-lines"], tea[:-1], tea[-1:], tea),
+        (["review", "--keep-flagged"], b"", b'["Send at 15:00.","Share at 16:00."]', b"Share at 15:00."),
+        (["clean-spacing"], b"", b"", b""),
+    ):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb", 0) as source, os.fdopen(writer, "wb", 0) as upstream:
+            os.set_blocking(reader, False)
+            upstream.write(prefix)
+            with subprocess.Popen(
+                [binary, *args], stdin=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            ) as run:
                 try:
-                    output, error = run.communicate(timeout=15)
+                    run.communicate(timeout=0.15)
+                    raise SystemExit("Exited before the nonblocking producer closed stdin")
                 except subprocess.TimeoutExpired:
-                    run.kill()
-                    raise
-        if os.get_blocking(reader):
-            raise SystemExit("Changed shared stdin flags")
-        if run.returncode == 74 and not output and b"text stream" in error and b"private sample" not in error:
-            return
-        if run.returncode != 0 or output != b"private sample end" or error:
-            raise SystemExit("Unexpected result from a nonblocking input pipe")
+                    upstream.write(suffix)
+                    upstream.close()
+                    try:
+                        output, error = run.communicate(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        run.kill()
+                        raise
+            if os.get_blocking(reader):
+                raise SystemExit("Changed shared stdin flags")
+            if run.returncode or output != expected or error:
+                raise SystemExit(f"Unexpected result from a nonblocking pipe for {args}")
 
 
 def check_delayed_reader(binary):

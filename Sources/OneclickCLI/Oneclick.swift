@@ -159,23 +159,27 @@ struct Oneclick {
         guard flags >= 0, flags & O_ACCMODE != O_WRONLY else { throw POSIXError(.EBADF) }
         return try readUTF8(.standardInput, limit: limitMiB * 1_024 * 1_024,
                             excess: "Input exceeds \(limitMiB) MiB. \(guidance)",
-                            invalid: "Expected UTF-8 text on standard input.")
+                            invalid: "Expected UTF-8 text on standard input.", nonblocking: flags & O_NONBLOCK != 0)
     }
 
-    static func readUTF8(_ handle: FileHandle, limit: Int, excess: String, invalid: String) throws -> String {
+    static func readUTF8(
+        _ handle: FileHandle, limit: Int, excess: String, invalid: String, nonblocking: Bool = false
+    ) throws -> String {
         // A regular file's size is only a hint for the first read. The file
         // can change, and the descriptor may start partway through it.
         let blockSize = 64 * 1_024
         var info = stat()
         var firstSize = blockSize
-        if fstat(handle.fileDescriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-           info.st_size > blockSize {
+        let kind = fstat(handle.fileDescriptor, &info) == 0 ? info.st_mode & S_IFMT : 0
+        if kind == S_IFREG, info.st_size > blockSize {
             firstSize = Int(clamping: info.st_size)
         }
+        let waitForPipe = nonblocking && kind == S_IFIFO
         var data = Data()
         func readChunk() throws -> Data? {
             // Reject the first excess byte without waiting for a full chunk or EOF.
             let chunkSize = min(data.isEmpty ? firstSize : blockSize, limit - data.count + 1)
+            if waitForPipe { return try readPipe(handle.fileDescriptor, count: chunkSize) }
             #if canImport(ObjectiveC)
             // Release Foundation's temporary read buffers on each iteration.
             return try autoreleasepool { try handle.read(upToCount: chunkSize) }
@@ -216,6 +220,30 @@ struct Oneclick {
         try? write("oneclick: \(message)\n", to: STDERR_FILENO)
         exit(code)
     }
+}
+
+// FileHandle can consume part of a pipe read and then throw EAGAIN, losing
+// those bytes. Return each successful read before waiting for more data.
+private func readPipe(_ descriptor: Int32, count: Int) throws -> Data? {
+    var chunk = Data(count: count)
+    let received = try chunk.withUnsafeMutableBytes { buffer in
+        guard let base = buffer.baseAddress else { throw POSIXError(.EIO) }
+        while true {
+            let amount = read(descriptor, base, count)
+            if amount >= 0 { return amount }
+            if errno == EINTR { continue }
+            guard errno == EAGAIN || errno == EWOULDBLOCK else { throw POSIXError(.EIO) }
+
+            var target = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            let status = poll(&target, 1, -1)
+            if status < 0 && errno == EINTR { continue }
+            // POLLHUP can arrive with queued bytes. Read again to detect EOF.
+            guard status > 0, target.revents & Int16(POLLIN | POLLHUP) != 0 else { throw POSIXError(.EIO) }
+        }
+    }
+    guard received > 0 else { return nil }
+    chunk.count = received
+    return chunk
 }
 
 // A nonblocking pipe may accept only a prefix or report EAGAIN. Wait for the
