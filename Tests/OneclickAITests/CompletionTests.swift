@@ -85,6 +85,24 @@ func sse(_ text: String) throws -> String {
     #expect(try CompletionDecoder.finalize(structured).text == "Ready")
 }
 
+@Test func twoRecentFramesSurviveSplitGraphemesAcrossTheReuseLimit() {
+    let count = 1_024 * 1_024 - 24
+    var text = String(repeating: "x", count: count)
+    var expected = Data(repeating: 0x78, count: count)
+    var buffer = StreamPreviewBuffer()
+    var held = [(String, Int)]()
+    for piece in ["", "e", "\u{301}", "👩", "🏽", "\u{200d}", "💻", "🇨", "🇳", "\r", "\n", "终"] {
+        buffer.prepareAppend(to: &text)
+        text.append(piece)
+        expected.append(contentsOf: piece.utf8)
+        #expect(Data(text.utf8) == expected)
+        for (frame, length) in held { #expect(Data(frame.utf8) == expected.prefix(length)) }
+        buffer.didPublish(text)
+        held.append((text, expected.count))
+        if held.count > 2 { held.removeFirst() }
+    }
+}
+
 @Test(arguments: [false, true])
 func retainedPreviewsSurviveSplitGraphemesAndLargeJumps(structured: Bool) throws {
     let pieces = [

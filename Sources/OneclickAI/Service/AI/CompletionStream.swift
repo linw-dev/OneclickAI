@@ -102,6 +102,7 @@ struct StreamPreviewBuffer {
     private enum Preparation { case none, reserve, reuse }
     private var next = Preparation.none
     private var spare = ""
+    private var older = ""
     private var publishedBytes = 0
 
     mutating func didPublish(_ text: String) {
@@ -115,7 +116,10 @@ struct StreamPreviewBuffer {
         } else {
             next = growth <= 4_096 ? .reuse : .reserve
         }
-        if next != .reuse { spare = "" }
+        if next != .reuse {
+            spare = ""
+            older = ""
+        }
     }
 
     mutating func prepareAppend(to text: inout String) {
@@ -128,6 +132,10 @@ struct StreamPreviewBuffer {
             text.reserveCapacity(capacity)
             return
         }
+        // A consumer may still hold the two most recent previews. Wait one
+        // more frame to reuse their storage while buffers fit within 1 MiB.
+        if capacity <= 1_024 * 1_024 { swap(&spare, &older) }
+        else { older = "" }
         guard !spare.isEmpty else {
             spare = text
             return
@@ -136,7 +144,7 @@ struct StreamPreviewBuffer {
         // grapheme, for example before a newly appended combining mark.
         let start = text.utf8.index(text.startIndex, offsetBy: spare.utf8.count)
         spare.reserveCapacity(capacity)
-        spare.append(String(text.unicodeScalars[start...]))
+        spare.append(contentsOf: Substring(text.unicodeScalars[start...]))
         swap(&text, &spare)
     }
 }
