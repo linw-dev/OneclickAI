@@ -360,7 +360,7 @@ private struct RepositoryPreview: View {
                          "采用更自然的措辞，\n会议仍在 15:00 开始。")
                         .font(.system(size: 27, weight: .medium)).lineSpacing(6)
                         .foregroundStyle(.white.opacity(0.92)).padding(.top, 26)
-                    Text(english ? "macOS app  ·  Swift libraries  ·  CLI" : "macOS 应用  ·  Swift 库  ·  命令行")
+                    Text(english ? "HTML file  ·  Mac app  ·  CLI  ·  Swift" : "离线网页  ·  Mac 应用  ·  命令行  ·  Swift 库")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72)).padding(.top, 32)
                 }
