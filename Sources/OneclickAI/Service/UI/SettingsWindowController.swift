@@ -8,10 +8,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var windowController: NSWindowController?
     private var workbench: WorkbenchModel?
 
+    var hasAttachedSheet: Bool { windowController?.window?.attachedSheet != nil }
+
     func openOffline(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
         show()
         // An open review or file picker owns its drafts until dismissed.
-        guard windowController?.window?.attachedSheet == nil, let workbench else { return false }
+        guard !hasAttachedSheet, let workbench else { return false }
         return workbench.openOffline(destination)
     }
 
@@ -44,8 +46,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func show(leavingWorkbench: Bool = false, preparing navigate: () -> Void = {}) -> Bool {
         // Menu bar actions remain reachable while the window has a sheet.
         // Bring the dialog forward without changing its tab or selection.
-        let allowed = Self.canNavigate(hasSheet: windowController?.window?.attachedSheet != nil,
-                                       leaving: leavingWorkbench ? workbench : nil)
+        let allowed = Self.canNavigate(hasSheet: hasAttachedSheet, leaving: leavingWorkbench ? workbench : nil)
         if allowed { navigate() }
         if windowController == nil {
             let window = NSWindow(

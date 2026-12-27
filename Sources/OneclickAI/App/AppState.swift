@@ -623,7 +623,7 @@ final class AppState: ObservableObject {
                            preserveCurrentWindowPosition: true)
     }
 
-    private func reportBusyWorkbench() {
+    func reportBusyWorkbench() {
         lastStatusMessage = tr("请先完成工作台中的操作，再重试。")
         floatingPanel.showHint(text: lastStatusMessage)
     }

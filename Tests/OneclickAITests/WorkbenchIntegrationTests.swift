@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import OneclickAI
 
@@ -202,6 +203,41 @@ func deviceModelHardwareCheck() async throws {
     try await waitForAppState { !model.isRunning }
     #expect(model.result == "Something new" && model.input == "Keep this draft.")
     #expect(SettingsWindowController.canNavigate(hasSheet: false, leaving: model))
+}
+
+@MainActor
+@Test func settingsTabsRestoreTheVisibleSelectionUntilTheEditorIsReady() async throws {
+    let model = WorkbenchModel(deviceModel: TestDeviceModel())
+    defer { model.stop() }
+    var current = SettingsTab.workbench
+    var writes = [SettingsTab]()
+    var sheet = false
+    var hints = 0
+    let selected = Binding(get: { current }, set: { current = $0; writes.append($0) })
+    let tabs = SettingsView.tabSelection(selected, workbench: model, hasSheet: { sheet }) { hints += 1 }
+
+    model.select(.onDevice)
+    await model.checkDeviceModel()
+    model.edit("Keep this draft.")
+    model.runOnDevice(agent: AIAgent.defaults[0])
+    try #require(model.isRunning)
+    tabs.wrappedValue = .workbench
+    #expect(writes.isEmpty && hints == 0)
+    tabs.wrappedValue = .general
+    #expect(writes == [.workbench] && hints == 1)
+    #expect(model.isRunning && !model.stopped)
+    model.stop()
+    tabs.wrappedValue = .general
+    #expect(current == .general)
+
+    sheet = true
+    tabs.wrappedValue = .workbench
+    #expect(current == .general && hints == 1)
+    sheet = false
+    tabs.wrappedValue = .history
+    tabs.wrappedValue = .workbench
+    #expect(current == .workbench && model.input == "Keep this draft.")
+    #expect(writes == [.workbench, .general, .general, .history, .workbench])
 }
 
 @MainActor

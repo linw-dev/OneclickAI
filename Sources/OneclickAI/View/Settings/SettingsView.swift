@@ -12,8 +12,34 @@ struct SettingsView: View {
     @EnvironmentObject private var resultHandlingManager: ResultHandlingManager
     @EnvironmentObject private var customWorkflowManager: CustomWorkflowManager
 
+    // Tab clicks and keyboard navigation must respect the same active editor as menu commands.
+    static func tabSelection(_ selected: Binding<SettingsTab>, workbench: WorkbenchModel,
+                             hasSheet: @escaping () -> Bool, onBusy: @escaping () -> Void) -> Binding<SettingsTab> {
+        Binding(get: { selected.wrappedValue }, set: { next in
+            let current = selected.wrappedValue
+            guard current != next else { return }
+            let sheet = hasSheet()
+            let leaving = current == .workbench ? workbench : nil
+            if SettingsWindowController.canNavigate(hasSheet: sheet, leaving: leaving) {
+                selected.wrappedValue = next
+            } else {
+                // NSTabView has already selected the other item. Republish the
+                // current tab so AppKit and SwiftUI display the same selection.
+                selected.wrappedValue = current
+                if !sheet && !workbench.waitingForComposition { onBusy() }
+            }
+        })
+    }
+
+    private var selectedTab: Binding<SettingsTab> {
+        Self.tabSelection($appState.selectedSettingsTab, workbench: workbench,
+                          hasSheet: { SettingsWindowController.shared.hasAttachedSheet }) {
+            if !appState.isProcessing { appState.reportBusyWorkbench() }
+        }
+    }
+
     var body: some View {
-        TabView(selection: $appState.selectedSettingsTab) {
+        TabView(selection: selectedTab) {
             WorkbenchView(model: workbench)
                 .tabItem { Label(tr("工作台"), systemImage: "rectangle.split.2x1") }
                 .tag(SettingsTab.workbench)
