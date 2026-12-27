@@ -62,15 +62,31 @@ SOURCES_14 = {
     "Sources/OneclickReview/ReviewValues.swift": "647e585559c1e708c1381bab9dc6ed3ea8a12f99789491c0cf98354c5d0ad5ec",
     "Sources/OneclickAI/View/Workbench/JSONSelection.swift": "0e820c94d26b00b291d0aa3a501a2607a5dbccc9584c5e52d13e369d011bc140",
 }
+SOURCES_15 = {
+    **SOURCES_14,
+    "Sources/OneclickCore/JSONFormatter.swift": "152badc45fc507b559b19c3cf3ae15f36342f10a9838b082f05775555295e6c5",
+    "Sources/OneclickCore/TextLines.swift": "31ee91b934efbc3f95a9d49f8f035e887293a2af88b999e71a106a8505c2711f",
+    "Sources/OneclickReview/DraftReview.swift": "05c880d30557e47ee0592a58768a9e64b80c16e62f97218ffaec4722ae295961",
+    "Sources/OneclickReview/ReviewFields.swift": "940218f41e0eee488f08b5aa7c799ee5dc16bf9a8e190c05ec7a59a851e76e71",
+    "Sources/OneclickReview/ReviewModifiers.swift": "38f272abb58a7e59a08ef19868f9bd9090d7718b99c9b584c5eb8b6e56936733",
+    "Sources/OneclickReview/ReviewRegion.swift": "449a92a596942776edd6367299efb3c3d30c89e39c4cdaddc82adfc4a46dc535",
+    "Sources/OneclickReview/ReviewRows.swift": "961a10c78d21845d6496ae3a506c6d5c5bdc655195a40be81c9f1ccd4c37442b",
+}
 STREAM_14 = {
     "Sources/OneclickAI/Service/AI/CompletionStream.swift": "f1e76ab6139631c20d9014fcfbbd51e93c1814153fb381f6c4204dbecfa0fbd6",
     "Sources/OneclickAI/Service/AI/StructuredPreview.swift": "6ee0eec818c60d82f4e66734a732f0ae14a9c3d34d7a7ceb6ac48beccef8140e",
 }
+STREAM_15 = {
+    "Sources/OneclickAI/Service/AI/CompletionStream.swift": "3ff376ac8f6c8962749131678c2d48f2b883d8ab6953616854d42afc17bc601c",
+    "Sources/OneclickAI/Service/AI/StructuredPreview.swift": "2d0b1818c735162fd96c9d9148c770ed46ae9724db23cabb3c4590cfd25483ed",
+}
+STREAM_BASELINES = {"v1.4.0": STREAM_14, "v1.5.0": STREAM_15}
 BASELINES = {
     "v1.2.0": ("020e02555bf82844eb2ab2e84cf58f5b43796b0c", SOURCES_12),
     "v1.3.0": ("df6ebe516b6ea51e0d45f6fe62714ac5940be677", SOURCES_13),
     "v1.3.1": ("bb1af36742e40e1503c99f00751b6c7d117e2881", SOURCES_131),
     "v1.4.0": ("7253cd02f57fd3748dff475aa71ce2b8f2d22b3d", SOURCES_14),
+    "v1.5.0": ("5839e6214f97e5cb113988daa4187e50039bfd89", SOURCES_15),
 }
 
 
@@ -79,7 +95,7 @@ def baseline(folder, label, stream=False):
         return None
     commit, sources = BASELINES[label]
     if stream:
-        sources = STREAM_14
+        sources = STREAM_BASELINES[label]
     # Also deny transports on older Git versions without GIT_NO_LAZY_FETCH.
     env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
     files = []
@@ -112,7 +128,51 @@ def current(folder):
             *sorted((ROOT / "Sources/OneclickReview").glob("*.swift")), selection]
 
 
-def filter_cases(controls=False):
+def paragraph_cases(include_editor):
+    if include_editor:
+        # The library already times these exact inputs in the editor suite.
+        for name, source, joined, count in (
+            ("join_cjk", "今天交付\n设计文稿。", "今天交付设计文稿。", 50_000),
+            ("join_mixed", "Please send\nthe draft.\n今天交付\n设计文稿。",
+             "Please send the draft.今天交付设计文稿。", 40_000),
+        ):
+            yield name, "join-lines", (source + "\n\n") * count, "\n\n".join([joined] * count)
+
+    # Use different paragraphs, indentation and all eight line separators as a control.
+    subjects = ("春季展览", "楼下会议室", "三脚架", "北侧仓库", "舞台灯光")
+    instructions = ("核对编号。", "安排座位。", "移至北侧入口。")
+    breaks = ("\n", "\r\n", "\r", "\v", "\f", "\x85", "\u2028", "\u2029")
+    raw, expected = [], []
+    for i in range(12_000):
+        gap = breaks[i % len(breaks)]
+        heading = f"{subjects[i % len(subjects)]}第{i + 1}组，"
+        action = instructions[i % len(instructions)]
+        raw.append("\u3000" + heading + gap + "\t" + action + gap * 2)
+        expected.append(heading + action)
+    yield "join_varied_zh", "join-lines", "".join(raw), "\n\n".join(expected)
+
+
+def review_cases(label):
+    """Use the same pair and keep-flagged answer for the CLI and library."""
+    if label != "v1.5.0":
+        return
+    # A short control and two paths with many false scheme starts. No digits
+    # can mask a missed link. Both long drafts fit the 128 KiB review limit.
+    path = "hthx-" * 24_000
+    for name, body in (("short", "guide/"), ("long", path), ("long_mixed", path + "讲义/")):
+        url = "HTTPS://files.invalid/" + body
+        yield ("review_link_" + name, "Read " + url + "draft today", "Open " + url + "final tomorrow",
+               "Open " + url + "draft tomorrow")
+
+    # Keep both changed values and accept both words. The older release
+    # can group the price and the field after it into a single decision.
+    for name, old, new in (("order", "US$10 PO-123-A", "CA$20 SO-456-B"),
+                           ("percent", "$10 5%", "$20 6 %")):
+        yield ("review_price_" + name, "Draft\r\n" + old + "\r\nnow", "Final\r\n" + new + "\r\nlater",
+               "Final\r\n" + old + "\r\nlater")
+
+
+def filter_cases(controls=False, label=None):
     """Match the library and CLI inputs. Construct the answers independently of both tools."""
     rows = [f"{i}\n" for i in range(1_000_000, 1_001_000)]
     batch = "".join(rows)
@@ -143,6 +203,8 @@ def filter_cases(controls=False):
     yield "clean_paste", "clean-spacing", "\t  Draft  8   提案   🚀   \r\n" * 40_000, "Draft 8 提案 🚀\n" * 40_000
     yield "clean_short", "clean-spacing", "  Draft   8 / 上海   \n", "Draft 8 / 上海\n"
 
+    if label == "v1.5.0":
+        yield from paragraph_cases(include_editor=controls)
     numbered = [f"{i}. Design review" for i in range(1, 40_001)]
     yield ("join_numbered", "join-lines", "".join(f" {s}\r\n notes\n" for s in numbered),
            "\n".join(s + " notes" for s in numbered))
@@ -175,9 +237,9 @@ def filter_cases(controls=False):
 
 def cli_cases(label, regular_file):
     """Yield arguments, stdin, expected stdout and the independent --check status."""
-    for name, tool, source, expected in filter_cases(controls=True):
+    for name, tool, source, expected in filter_cases(controls=True, label=label):
         yield name, [tool], source.encode(), expected.encode(), int(source != expected)
-    if label == "v1.4.0":
+    if label in ("v1.4.0", "v1.5.0"):
         gap = " parcel. " + "Please confirm delivery by Friday. 如需改期，请联系门店。\r\n" * 1_500 + " Report: "
         for name, body, before, after in (
             ("meeting", " the draft at ", "15:00", "16:00"),
@@ -200,6 +262,9 @@ def cli_cases(label, regular_file):
                 pair = [head + stamp + tail for stamp in ("07:35", "06:00")]
                 data = json.dumps(pair, ensure_ascii=False, separators=(",", ":")).encode()
                 yield f"review_{kind}_{ending}", ["review", "--keep-flagged"], data, pair[0].encode(), 1
+    for name, original, revision, kept in review_cases(label):
+        data = json.dumps([original, revision], ensure_ascii=False, separators=(",", ":")).encode()
+        yield name, ["review", "--keep-flagged"], data, kept.encode(), 1
     if regular_file:
         # A single unique line at the input limit. No 64 MiB stdout pipe.
         yield "check_64mib", ["--check", "unique-lines"], b"x" * (64 * 1024 * 1024), b"", 0
@@ -258,7 +323,7 @@ def measure(folder, rounds, version, extended, stream=False):
     if not files:
         print(f"Local {version} history unavailable. Measuring current sources only.", file=sys.stderr)
     binaries = []
-    latest = [ROOT / name for name in STREAM_14] if stream else current(folder)
+    latest = [ROOT / name for name in STREAM_BASELINES[version]] if stream else current(folder)
     harness = ROOT / ("Scripts/BenchmarkStream.swift" if stream else "Scripts/BenchmarkWorkbench.swift")
     for label, sources in [(version, files), ("current", latest)]:
         if not sources:
@@ -288,10 +353,16 @@ def measure(folder, rounds, version, extended, stream=False):
                 for line in output.splitlines():
                     print(f"{index + 1},{binary.name},{line}", flush=True)
             if extended:
-                for case in filter_cases():
-                    payload = json.dumps(case, ensure_ascii=False).encode()
-                    output = subprocess.check_output([binary, "filter"], input=payload)
-                    print(f"{index + 1},{binary.name},{output.decode().strip()}", flush=True)
+                for mode, cases in (("filter", filter_cases(label=version)), ("review", review_cases(version))):
+                    for case in cases:
+                        payload = json.dumps(case, ensure_ascii=False).encode()
+                        output = subprocess.check_output([binary, mode], input=payload)
+                        lines = output.decode("ascii").splitlines()
+                        expected = [case[0]] if mode == "filter" else [case[0], case[0] + "_preview"]
+                        if [line.partition(",")[0] for line in lines] != expected:
+                            raise SystemExit(f"Incorrect {mode} report for {case[0]}")
+                        for line in lines:
+                            print(f"{index + 1},{binary.name},{line}", flush=True)
 
 
 def summarize(path):
@@ -354,7 +425,7 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", choices=BASELINES, help=f"local release to compare (default: {DEFAULT})")
     suite = parser.add_mutually_exclusive_group()
     suite.add_argument("--extended", action="store_true", help="also measure distant edits and more offline filters")
-    suite.add_argument("--stream", action="store_true", help="compare the macOS stream decoder with v1.4.0")
+    suite.add_argument("--stream", action="store_true", help="compare the macOS stream decoder (default baseline v1.4.0)")
     suite.add_argument("--cli", type=Path, nargs=2, metavar=("OLD", "NEW"),
                        help="run two local oneclick binaries with fresh pipes (default baseline v1.4.0)")
     suite.add_argument("--cli-file", type=Path, nargs=2, metavar=("OLD", "NEW"),
@@ -379,9 +450,9 @@ if __name__ == "__main__":
             parser.error(str(error))
         sys.exit(0)
     if options.stream:
-        if sys.platform != "darwin" or options.baseline not in (None, "v1.4.0"):
-            parser.error("--stream requires macOS and supports --baseline v1.4.0")
-        options.baseline = "v1.4.0"
+        options.baseline = options.baseline or "v1.4.0"
+        if sys.platform != "darwin" or options.baseline not in STREAM_BASELINES:
+            parser.error("--stream requires macOS and supports --baseline v1.4.0 or v1.5.0")
     build = ROOT / ".build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="workbench-", dir=build) as scratch:

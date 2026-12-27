@@ -16,6 +16,7 @@ CASES = [("switch_short", 14), ("same_short", 14), ("switch_equal", 66_012)]
 PREVIEW_RELEASES = {
     "v1.3.1": "bb1af36742e40e1503c99f00751b6c7d117e2881",
     "v1.4.0": "7253cd02f57fd3748dff475aa71ce2b8f2d22b3d",
+    "v1.5.0": "5839e6214f97e5cb113988daa4187e50039bfd89",
 }
 IMPORT_RELEASES = {
     "v1.3.0": "df6ebe516b6ea51e0d45f6fe62714ac5940be677",
@@ -71,12 +72,12 @@ def validate_preview(rows, header=PREVIEW_HEADER):
                 or any(flag not in ("0", "1") for flag in row[6:])):
             raise SystemExit(f"Unexpected preview sample on CSV line {line}")
         # v1.3.1 mounted a new pane. v1.4.0 could reuse the tail only.
-        # A selected pane must be replaced even if its layout survives.
+        # From v1.5.0 a selected pane can transfer its layout, never its view.
         view, layout = int(row[6]), int(row[-1])
-        candidate = bool(side and not legacy)
-        same = (name == "tail" and (side or version == "v1.4.0")) or (
-            candidate and name in ("quarter", "middle"))
-        transferred = candidate and name in ("selected", "selected_middle")
+        modern = not legacy and (side == 1 or version == "v1.5.0")
+        tail = name == "tail" and (side == 1 or version != "v1.3.1")
+        same = tail or (modern and name in ("quarter", "middle"))
+        transferred = modern and name in ("selected", "selected_middle")
         if (view and not same) or (view != layout and not transferred):
             raise SystemExit(f"Unexpected reuse flags on CSV line {line}")
         groups.setdefault((name, size, side), []).append((int(row[5]), view, layout))
@@ -167,7 +168,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize either saved comparison without building")
-    mode.add_argument("--preview", action="store_true", help="compare local JSON preview updates with v1.4.0")
+    mode.add_argument("--preview", action="store_true", help="compare local JSON preview updates (default baseline v1.4.0)")
     parser.add_argument("--baseline", choices=IMPORT_RELEASES,
                         help="pinned release (default v1.3.0 for imports, v1.4.0 for --preview)")
     options = parser.parse_args()

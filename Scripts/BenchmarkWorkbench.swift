@@ -59,7 +59,7 @@ enum BenchmarkWorkbench {
     }
 
     private static func review(_ name: String, _ original: String, _ revision: String,
-                               measurePreview: Bool = false) async throws {
+                               measurePreview: Bool = false, keepingFlagged expected: String? = nil) async throws {
         var durations = [UInt64](), ready = [UInt64]()
         let originalBytes = Array(original.utf8), revisionBytes = Array(revision.utf8)
         var count: Int?
@@ -91,6 +91,16 @@ enum BenchmarkWorkbench {
                 let kept = Range(rejected.ranges[edit.id], in: rejected.text)!
                 precondition(proposal.text[accepted].utf8.elementsEqual(edit.proposed.utf8))
                 precondition(rejected.text[kept].utf8.elementsEqual(edit.original.utf8))
+            }
+            if let expected {
+                // Different groupings may still produce the same mixed result.
+                // Verify the bytes after both timers, including every warmup.
+                #if LEGACY_GROUPED_REVIEW
+                fatalError("Flagged previews require v1.3.0 or later")
+                #else
+                let flagged = result.edits.filter { !$0.details.isEmpty }.map(\.id)
+                precondition(result.preview(rejecting: Set(flagged)).text.utf8.elementsEqual(expected.utf8))
+                #endif
             }
             durations.append(end - start)
             ready.append(finished - start)
@@ -307,15 +317,18 @@ enum BenchmarkWorkbench {
                           input: String(repeating: batch, count: 500), expected: batch, measurePeak: true)
         case "extended":
             try await extended()
-        case "filter":
+        case "filter", "review":
             // Use the same constructed text and expected result as the pipe benchmark.
             // Parsing the synthetic fixture is outside the timed interval.
             let data = FileHandle.standardInput.readDataToEndOfFile()
             let fields = try JSONDecoder().decode([String].self, from: data)
-            guard fields.count == 4, let tool = TextTool(rawValue: fields[1]) else {
-                fatalError("Invalid benchmark fixture")
+            guard fields.count == 4 else { fatalError("Invalid benchmark fixture") }
+            if CommandLine.arguments.last == "review" {
+                try await review(fields[0], fields[1], fields[2], measurePreview: true, keepingFlagged: fields[3])
+            } else {
+                guard let tool = TextTool(rawValue: fields[1]) else { fatalError("Unknown tool") }
+                try transform(fields[0], tools: [tool], input: fields[2], expected: fields[3])
             }
-            try transform(fields[0], tools: [tool], input: fields[2], expected: fields[3])
         case "editor":
             try await diagnostic("json_short", prefix: "[1", token: ",", suffix: "\r\n]")
             try await diagnostic("json_ascii", prefix: "[" + String(repeating: "\"entry\",", count: 200_000) + "3",
