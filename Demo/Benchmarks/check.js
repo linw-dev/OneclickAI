@@ -9,6 +9,11 @@ async function checkPage(language, dark, step) {
     id(key).dispatchEvent(new Event(key === "query" ? "input" : "change"));
   };
   const check = (ok, note) => { if (!ok) throw new Error(note); };
+  const inView = key => {
+    const node = id(key), rect = node.getBoundingClientRect();
+    check(document.activeElement === node && rect.top >= -1 && rect.bottom <= innerHeight + 1,
+          "Focus outside the viewport " + key);
+  };
   const fit = () => {
     check(document.documentElement.scrollWidth <= innerWidth + 1, "Page is wider than the viewport");
     for (const node of document.querySelectorAll("button, a[href], label, select, input, th, td, .amount, h2, svg")) {
@@ -31,20 +36,28 @@ async function checkPage(language, dark, step) {
   check(links.includes(prefix + pipe), "Missing CLI comparison");
   fit();
   click("samples-link");
+  inView("records-title");
   check(id("records").querySelectorAll("tbody tr").length === 5, "Five rounds");
   fit();
   click("close");
-  check(id("readings").hidden && document.activeElement === id("samples-link"), "Return to task");
+  check(id("readings").hidden, "Close readings");
+  inView("samples-link");
   press("section", "preview");
   click("samples-link");
+  inView("records-title");
   check(id("records").querySelectorAll("tbody tr").length === 18, "Two tables, nine trials each");
   fit();
   click("close");
   if (step === "large") {
+    press("query", "preview-selected_middle-262144");
     active().click();
-    check(document.activeElement === id("case-title"), "Open the details at phone width");
+    inView("case-title");
+    click("samples-link");
+    inView("records-title");
+    click("close");
+    inView("samples-link");
     click("to-list");
-    check(document.activeElement === active(), "Return to the selected task");
+    inView(active().id);
     return;
   }
   click("reset");
@@ -76,4 +89,34 @@ async function checkPage(language, dark, step) {
   check(id("metric-link").getAttribute("href") === (language === "en" ? "#zh/" : "#en/") + pipe,
         "Keep the task when switching languages");
   click("lang");
+
+  // A burst must settle on the last selection without leaking search text.
+  click("reset");
+  const burst = () => {
+    const rows = id("list").children;
+    for (let i = 0; i < 27; i++) {
+      const row = rows[i % rows.length];
+      row.click();
+      check(id("metric-link").getAttribute("href") === prefix + row.id.slice(4), "Stale share link");
+    }
+    return id("metric-link").getAttribute("href");
+  };
+  const last = burst();
+  for (let i = 0; i < 40 && location.hash !== last; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  check(location.hash === last, "Missing final address");
+  burst();
+  // Navigate to a different page so the fragment must change.
+  const elsewhere = "preview-selected_middle-262144";
+  const before = location.hash;
+  location.hash = prefix + elsewhere;
+  await new Promise(resolve => setTimeout(resolve, 500));
+  check(location.hash === prefix + elsewhere && active().id === "row-" + elsewhere,
+        "Navigation was overwritten " + [before, location.hash, active().id]);
+  burst();
+  press("query", "private-filter");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  check(location.hash === prefix.slice(0, -1) && !location.href.includes("private-filter"),
+        "Stale case or exposed search");
 }

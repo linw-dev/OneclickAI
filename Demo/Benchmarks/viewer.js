@@ -113,11 +113,32 @@
   const address = r => "#"+(english?"en":"zh")+(r?"/"+r.id:"")
   // Filters and queries belong only to this tab. An explicit choice can
   // be bookmarked even when changing rows via keyboard.
-  function syncAddress(r){
-    const hash=address(r)
-    if(location.hash===hash)return
+  // Browsers limit history writes. Allow a short burst, then coalesce
+  // rapid choices. The share link itself always updates immediately.
+  const interval=400, burst=10
+  let nextWrite=-burst*interval, pendingAddress
+  function cancelAddress(){
+    clearTimeout(pendingAddress)
+    pendingAddress=undefined
+  }
+  function replaceAddress(hash){
     try { history.replaceState(null,"",hash) }
     catch { /* Some local file viewers only support the ordinary link. */ }
+  }
+  function syncAddress(r){
+    cancelAddress()
+    const hash=address(r), before=location.hash
+    if(before===hash)return
+    function write(){
+      pendingAddress=undefined
+      if(location.hash!==before)return
+      const now=performance.now()
+      nextWrite=Math.max(nextWrite,now-(burst-1)*interval)+interval
+      replaceAddress(hash)
+    }
+    const delay=nextWrite-performance.now()
+    if(delay>0)pendingAddress=setTimeout(write,delay)
+    else write()
   }
   const set = (key,str)=>{el(key).textContent=str}
   const create = (tag,str,className)=>{
@@ -189,7 +210,7 @@
     showDetails()
     // In a single column the details are below the entire list.
     const stacked=el("detail").getBoundingClientRect().left<el("list").getBoundingClientRect().right
-    if(keyboard || stacked) focusCase()
+    if(keyboard || stacked) focusPanel("detail","case-title")
   }
   function addBar(version,value,cls,max,text) {
     const labels=create("div",undefined,"labels")
@@ -396,14 +417,28 @@
   })
   for(const [key,step] of [["prev",-1],["next",1]])el(key).addEventListener("click",()=>{
     page+=step;selected=null;readings=false;syncAddress(null);render()
-    el("list").firstElementChild?.focus()
+    const first=el("list").firstElementChild
+    if(first)focusControl(first)
   })
-  function returnToList(){
-    if(selected)el("row-"+selected.id).focus()
+  // Native focus may leave a partially visible heading at the bottom
+  // of a short viewport. Bring its content into view as one section.
+  function focusPanel(panel,title){
+    const heading=el(title)
+    heading.focus({preventScroll:true})
+    el(panel).scrollIntoView({block:"start"})
+    // With enlarged text the panel controls and a long heading can
+    // exceed the viewport together. Give the focused heading priority.
+    const box=heading.getBoundingClientRect()
+    if(box.bottom>innerHeight-6 || box.top<6){
+      heading.scrollIntoView({block:box.height>innerHeight-12?"start":"center"})
+    }
   }
-  function focusCase(){
-    el("case-title").focus({preventScroll:true})
-    el("detail").scrollIntoView({block:"start"})
+  function focusControl(control){
+    control.focus({preventScroll:true})
+    control.scrollIntoView({block:"nearest"})
+  }
+  function returnToList(){
+    if(selected)focusControl(el("row-"+selected.id))
   }
   el("to-list").addEventListener("click",returnToList)
   for(const key of ["detail","readings"])el(key).addEventListener("keydown",event=>{
@@ -414,10 +449,15 @@
     else returnToList()
   })
   el("samples-link").addEventListener("click",e=>{
-    e.preventDefault();readings=true;showDetails();el("records-title").focus()
+    e.preventDefault()
+    readings=true
+    showDetails()
+    focusPanel("readings","records-title")
   })
   el("close").addEventListener("click",()=>{
-    readings=false;showDetails();el("samples-link").focus()
+    readings=false
+    showDetails()
+    focusControl(el("samples-link"))
   })
   // Only accept an exact public metric ID. Search text stays in this tab.
   function openMetric(){
@@ -437,16 +477,26 @@
       render(metric)
     }else render()
     el("app").hidden=false
-    focusCase()
+    focusPanel("detail","case-title")
     return true
   }
+  // Back should return to the task the visitor just left, even if a
+  // rapid selection has not yet reached the address bar.
+  el("related").addEventListener("click",e=>{
+    if(pendingAddress===undefined || !selected || !e.target.closest("a") ||
+       e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)return
+    cancelAddress()
+    replaceAddress(address(selected))
+  })
   el("metric-link").addEventListener("click",e=>{
     if(location.hash===e.currentTarget.getAttribute("href")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
       e.preventDefault()
       openMetric()
     }
   })
+  window.addEventListener("pagehide",cancelAddress)
   window.addEventListener("hashchange",()=>{
+    cancelAddress()
     if(openMetric())return
     if(!location.hash||location.hash==="#en"||location.hash==="#zh"){
       english=location.hash?location.hash==="#en":initialEnglish

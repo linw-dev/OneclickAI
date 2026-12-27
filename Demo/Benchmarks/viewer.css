@@ -41,6 +41,7 @@ h1{font-size:clamp(1.85rem,3.4vw,3rem);letter-spacing:-.04em}
 .filters button{height:3rem;border-color:var(--line);color:var(--blue)}
 .grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start;gap:clamp(1.1rem,2.45vw,2.25rem)}
 h2{font-size:1.32rem;font-weight:680;letter-spacing:-.02em;overflow-wrap:anywhere}
+#case-title,#records-title,#samples-link{scroll-margin-block:.4rem}
 #case-title{font-size:1.6rem;margin:.45rem 0 .35rem}
 #detail,#readings{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,2.2vw,2rem);scroll-margin-block:1.2rem}
 @media(min-width:64rem) and (min-height:51rem){#detail{position:sticky;top:1rem}}
@@ -142,6 +143,7 @@ main{container:sheet / inline-size}
  .filters .wide{grid-column:1}
 }
 @container sheet (max-width:18em){
+ #case-title{font-size:1.28rem}
  .filters{grid-template-columns:minmax(0,1fr)}
  .filters button{justify-self:start}
  .filters select{padding-inline:.35em}
