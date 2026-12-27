@@ -14,6 +14,9 @@ async function checkPage(language, dark, step) {
   function press(key, options = {}) {
     document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...options }));
   }
+  function allowsHistory(area, inputType) {
+    return area.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true }));
+  }
   function fits(...keys) {
     for (const key of keys) {
       const el = id(key);
@@ -167,6 +170,8 @@ async function checkPage(language, dark, step) {
   }
 
   const editor = id("manuscript");
+  expect(allowsHistory(editor, "historyUndo") && !allowsHistory(id("b"), "historyRedo"),
+    "History crossed from the editor to an inactive draft");
   editor.dispatchEvent(new Event("compositionstart"));
   press("s", { metaKey: true });
   press("Escape");
@@ -188,6 +193,7 @@ async function checkPage(language, dark, step) {
   click("accept");
   click("edit");
   expect(editor.readOnly && !id("resolve").hidden && id("save-edit").disabled, "Missing conflict");
+  expect(!allowsHistory(editor, "historyUndo"), "History allowed in the read-only copy");
   expect(id("reference").textContent === pair[1] && editor.value === edited, "Copies mixed");
   click("discard-edit");
   expect(prompts === 2 && editor.value === edited, "Discarded without consent");
@@ -200,6 +206,13 @@ async function checkPage(language, dark, step) {
   click("redo");
   click("back");
   expect(id("a").value === pair[0] && id("b").value === pair[1], "Changed the original inputs");
+  expect(!allowsHistory(editor, "historyUndo") && allowsHistory(id("a"), "historyRedo"),
+    "History crossed from a draft to the inactive editor");
+  if (!id("help").hidden) {
+    click("help");
+    expect(!allowsHistory(id("a"), "historyUndo"), "Draft history allowed behind Help");
+    click("done");
+  }
   click("compare");
   click("edit");
   expect(id("manuscript") === editor && editor.value === edited, "Could not resume editing");

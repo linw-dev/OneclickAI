@@ -540,6 +540,16 @@ function alignDraftText(area) {
       submit.focus();
     }
   };
+  // Chromium can advance Undo in an inactive textarea without changing
+  // its text. Redo then repeats the edit. Check the actual history target,
+  // since it may be in a different panel from the focused control.
+  document.addEventListener("beforeinput", event => {
+    if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return;
+    const area = event.target;
+    if (area instanceof HTMLTextAreaElement && (guide.open || area.readOnly || area.closest("[inert]"))) {
+      event.preventDefault();
+    }
+  });
   document.addEventListener("keydown", event => {
     if (desk.inert || event.altKey || event.shiftKey) return;
     if (event.key.toLowerCase() === "s" && (event.metaKey || event.ctrlKey)) {
