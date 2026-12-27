@@ -57,6 +57,7 @@ func renderOfflineExample() async throws {
         const boxes = Array.from(document.querySelectorAll('li input'), b => Number(b.checked));
         const paper = document.querySelector('#paper');
         if (boxes.join('') !== '100010' || document.documentElement.lang !== language) return false;
+        if (document.querySelector('#list').hasAttribute('aria-describedby')) return false;
         if (['#list', '#paper'].some(s => {
             const el = document.querySelector(s);
             return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
@@ -435,6 +436,7 @@ func renderOfflineExample() async throws {
       if (innerWidth !== 320 || innerHeight !== 568 || parseFloat(getComputedStyle(list).fontSize) < 20)
         return 'viewport or font';
       if (document.getElementById('grouped').hidden || boxes.length < 2) return 'grouping';
+      if (list.getAttribute('aria-describedby') !== 'grouped') return 'missing grouping description';
       for (const zh of [false, true]) {
         if (document.documentElement.lang.startsWith('zh') !== zh) document.getElementById('language').click();
         if (document.documentElement.scrollWidth > innerWidth || paper.clientHeight < 40 ||

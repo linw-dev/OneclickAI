@@ -293,6 +293,7 @@ extension ReviewPage {
             byId("total").textContent = total;
             byId("same").hidden = !!total;
             byId("grouped").hidden = !grouped;
+            if (grouped) list.setAttribute("aria-describedby", "grouped");
             byId("tools").hidden = list.hidden = !total;
             byId("flagged").disabled = byId("keep").disabled = !flagged;
             app.querySelector(".key").hidden = !total;
