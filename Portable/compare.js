@@ -1,0 +1,468 @@
+(() => {
+  "use strict";
+  // Never create an editable field inside a hosted document, embedded preview
+  // or remote file URL. The public demo is a separate, example-only page.
+  if (location.protocol !== "file:" || location.hostname || window.top !== window) return;
+  if (!window.Worker || !window.WebAssembly || !window.DecompressionStream ||
+      !window.TextEncoder || !window.TextDecoder || !window.AbortController) return;
+
+  const id = key => document.getElementById(key);
+  id("input").append(id("entry").content.cloneNode(true));
+  const desk = id("desk"), mount = id("review"), submit = id("compare"), stop = id("stop");
+  const encoder = new TextEncoder();
+  const limit = 128 * 1024;
+  const guide = id("guide");
+  const example = JSON.parse(id("examples").content.textContent);
+
+  const english = {
+    title: "Compare drafts", local: "This file compares text on your device. Nothing is uploaded.",
+    help: "Help", done: "Done", licenses: "Licenses and acknowledgments",
+    start: "Start with two drafts",
+    add: "Paste text, open a UTF-8 text file or drop one file on each side. Use ⌘↩ or Ctrl+Enter to compare. Each draft can be up to 128 KiB.",
+    choose: "Decide what to keep",
+    how: "Uncheck an edit to keep the original. Use ↑ and ↓ to move between checkboxes and Space to toggle. Flags can miss changes. Read the final text before saving.",
+    keep: "Save before closing",
+    save: "⌘S or Ctrl+S downloads the final text as an unencrypted UTF-8 file. Return to the same drafts in this tab to resume. Reloading or closing the tab clears your work.",
+    privacy: "Working offline",
+    safety: "This file uses local rules. It makes no network requests and stores no draft history. Browser extensions, cloud folders and input tools may still have access to your text.",
+    example: "Load example", original: "Original", revision: "Revision", open: "Open file",
+    from: "Open original file", to: "Open revision file",
+    paste: ["Paste the original here", "Paste the revision here"],
+    swap: "Swap drafts", clear: "Clear both", limit: "128 KiB per draft",
+    compare: "Review changes", resume: "Resume review", restore: "Restore previous drafts",
+    cancel: "Cancel", compareKey: "Review changes (⌘ or Ctrl + Enter)",
+    bytes: n => n === 1 ? "1 byte" : n.toLocaleString("en-US") + " bytes",
+    endings: "Original line breaks kept. Edits use LF.", edited: "Edited text uses LF.",
+    over: "Over 128 KiB", shorter: "Shorten this draft to 128 KiB or less.",
+    incomplete: "Incomplete character. Paste the affected text again.",
+    empty: "Add some text or load the example.",
+    saveHint: "Review the changes first. Then press ⌘S or Ctrl+S to save the final text.",
+    replace: "Replace both drafts with the example?",
+    replaceFile: ["Replace the original with this file?", "Replace the revision with this file?"],
+    erase: "Clear both drafts and all review choices from this tab?",
+    returnToPair: "Replace these drafts with the pair from your previous review?",
+    newPair: "Start a new review? This will clear your previous review choices.",
+    reading: "Reading file…", running: "Comparing on this device…", stopped: "Cancelled. Your drafts are unchanged.",
+    tooBig: "File exceeds 128 KiB. Choose a smaller file.",
+    utf8: "This file is not valid UTF-8. Export it as UTF-8 plain text and try again.",
+    readError: "Couldn’t read this file. Try opening a local copy or paste the text.",
+    drop: "Drop one text file onto Original or Revision.",
+    timeout: "Comparison took too long. Try shorter drafts.",
+    failure: "Couldn’t compare here. Try a fresh copy of this file in a current desktop browser.",
+    cleared: "Both drafts and review choices cleared.", swapped: "Drafts swapped.",
+    loaded: "File opened.", ready: "Example loaded."
+  };
+  const chinese = {
+    title: "对比草稿", local: "在本机对比，不上传文字。",
+    help: "帮助", done: "完成", licenses: "许可与致谢",
+    start: "放入两份草稿",
+    add: "粘贴文字、打开 UTF-8 纯文本文件，或往每一栏拖入一个文件。每份最多 128 KiB。按 ⌘↩ 或 Ctrl+回车对比。",
+    choose: "挑选要采用的改动",
+    how: "取消勾选可保留原文。用 ↑ 和 ↓ 在复选框之间移动，按空格键切换。提醒可能有遗漏，请在保存前通读定稿。",
+    keep: "关闭前保存",
+    save: "按 ⌘S 或 Ctrl+S 将定稿下载为未加密的 UTF-8 纯文本。在同一标签页返回相同的两稿可继续审阅。重新载入或关闭标签页会清空进度。",
+    privacy: "离线使用",
+    safety: "这个文件用本机规则对比文字，不请求网络，也不保存草稿历史。浏览器扩展、云端文件夹和输入工具仍可能接触文字。",
+    example: "载入示例", original: "原稿", revision: "修订稿", open: "打开文件",
+    from: "打开原稿文件", to: "打开修订稿文件",
+    paste: ["在这里粘贴原稿", "在这里粘贴修订稿"],
+    swap: "交换两稿", clear: "清空", limit: "每份最多 128 KiB",
+    compare: "审阅改动", resume: "继续审阅", restore: "恢复上次审阅的草稿",
+    cancel: "取消", compareKey: "审阅改动（⌘ 或 Ctrl + 回车）",
+    bytes: n => n.toLocaleString("zh-Hans") + " 字节",
+    endings: "保留原换行，编辑后改用 LF。", edited: "已编辑，换行使用 LF。",
+    over: "超过 128 KiB", shorter: "请将这份草稿缩短至 128 KiB 以内。",
+    incomplete: "字符不完整。请重新粘贴这段文字。",
+    empty: "请先输入文字或载入示例。",
+    saveHint: "请先审阅改动，再按 ⌘S 或 Ctrl+S 保存定稿。",
+    replace: "用示例替换两份草稿？", replaceFile: ["用此文件替换原稿？", "用此文件替换修订稿？"],
+    erase: "清空此标签页中的两份草稿和所有审阅选择？",
+    returnToPair: "用上次审阅的两份草稿替换当前内容？",
+    newPair: "开始新的审阅？上次的审阅选择将被清除。",
+    reading: "正在读取文件…", running: "正在本机对比…", stopped: "已取消，两份草稿保持不变。",
+    tooBig: "文件超过 128 KiB，请选择较小的文件。",
+    utf8: "文件编码不是有效的 UTF-8。请另存为 UTF-8 纯文本后重试。",
+    readError: "无法读取此文件。请尝试打开本机副本，或直接粘贴文字。",
+    drop: "请将单个文本文件拖入原稿或修订稿区域。",
+    timeout: "对比耗时过长，请缩短草稿后重试。",
+    failure: "无法在此对比。请重新下载文件并使用新版桌面浏览器打开。",
+    cleared: "已清空两份草稿和审阅选择。", swapped: "已交换两稿。",
+    loaded: "已打开文件。", ready: "已载入示例。"
+  };
+  let t = /^zh\b/i.test(navigator.language) ? chinese : english;
+  let review = null, pending = null, picker = null;
+  let message = "", error = false;
+  let idle = null, timer;
+
+  // A textarea normalizes CRLF and CR to LF. Retain an unmodified UTF-8
+  // file separately so that merely opening it (or undoing edits) is lossless.
+  const fields = ["a", "b"].map((key, index) => {
+    const area = id(key), count = id("bytes-" + key), ending = id("ending-" + key);
+    const open = id("open-" + key), section = area.closest("section");
+    let source = null;
+    function set(value) {
+      area.value = value;
+      source = value.includes("\r") ? { raw: value, display: area.value } : null;
+      area.setSelectionRange(0, 0);
+      area.scrollTop = area.scrollLeft = 0;
+    }
+    function text() {
+      return source && area.value === source.display ? source.raw : area.value;
+    }
+    function measure() {
+      const value = text();
+      // TextEncoder would silently turn a lone UTF-16 surrogate into U+FFFD.
+      // In Unicode mode the pattern skips every valid pair, including emoji.
+      const n = value.length > limit ? limit + 1 :
+        /[\uD800-\uDFFF]/u.test(value) ? -1 : encoder.encode(value).length;
+      const issue = n < 0 ? "incomplete" : n > limit ? "shorter" : "";
+      area.classList.toggle("lengthy", value.length >= 2048);
+      count.textContent = n < 0 ? t.incomplete : n > limit ? t.over : t.bytes(n);
+      ending.textContent = source ? (value === source.raw ? t.endings : t.edited) : "";
+      count.parentElement.toggleAttribute("data-error", !!issue);
+      area.setAttribute("aria-invalid", String(!!issue));
+      area.placeholder = t.paste[index];
+      open.setAttribute("aria-label", index ? t.to : t.from);
+      return issue;
+    }
+    area.oninput = () => {
+      invalidatePicker();
+      if (pending) finish(pending);
+      show();
+      prepare();
+    };
+    open.onclick = () => pick(index);
+    return { area, section, set, text, measure };
+  });
+
+  function hasText() { return fields.some(field => field.text().length); }
+  function same() { return review && fields.every((field, i) => field.text() === review.pair[i]); }
+
+  function show(key = "", failed = false) {
+    message = key;
+    error = failed;
+    const valid = !fields.map(field => field.measure()).some(Boolean);
+    const unchanged = same();
+    const status = id("message");
+    status.classList.toggle("sr", ["loaded", "cleared", "swapped", "ready"].includes(key));
+    status.toggleAttribute("data-error", failed);
+    status.textContent = key ? t[key] : "";
+    id("restore").hidden = !review || !!unchanged;
+    submit.querySelector("span").textContent = unchanged ? t.resume : t.compare;
+    submit.title = t.compareKey;
+    submit.disabled = !valid;
+    submit.hidden = !!pending;
+    stop.hidden = !pending;
+    for (const button of desk.querySelectorAll("button:not(#stop, #compare)")) button.disabled = !!pending;
+    for (const { area } of fields) area.readOnly = !!pending;
+    desk.setAttribute("aria-busy", String(!!pending));
+  }
+
+  function localize(zh) {
+    t = zh ? chinese : english;
+    document.documentElement.lang = zh ? "zh-Hans" : "en";
+    document.title = "OneclickAI · " + t.title;
+    id("locale").textContent = zh ? "English" : "中文";
+    id("locale").lang = zh ? "en" : "zh-Hans";
+    for (const label of desk.querySelectorAll("[data-copy]")) label.textContent = t[label.dataset.copy];
+    show(message, error);
+  }
+
+  function replace(pair, key) {
+    invalidatePicker();
+    fields.forEach((field, i) => field.set(pair[i]));
+    show(key);
+    prepare();
+  }
+
+  function wipe() {
+    if (guide.open) guide.close();
+    forget();
+    if (pending) finish(pending);
+    if (review) review.controller.abort();
+    review = null;
+    mount.replaceChildren();
+    mount.hidden = true;
+    replace(["", ""], "");
+    desk.hidden = false;
+  }
+
+  function invalidatePicker() {
+    if (picker) picker.remove();
+    picker = null;
+  }
+
+  function begin(key) {
+    invalidatePicker();
+    const job = {};
+    pending = job;
+    show(key);
+    stop.focus({ preventScroll: true });
+    return job;
+  }
+
+  function finish(job, key, failed = false) {
+    if (pending !== job) return false;
+    clearTimeout(job.timer);
+    release(job);
+    pending = null;
+    show(key, failed);
+    if (key) submit.focus({ preventScroll: true });
+    return true;
+  }
+
+  // A stale OS dialog or a late arrayBuffer() must never replace a newer draft.
+  function pick(index) {
+    if (pending) return;
+    invalidatePicker();
+    const input = document.createElement("input");
+    picker = input;
+    input.type = "file";
+    input.hidden = true;
+    input.autocomplete = "off";
+    input.oncancel = () => { if (picker === input) invalidatePicker(); };
+    input.onchange = () => {
+      if (picker !== input) return;
+      const file = input.files[0];
+      invalidatePicker();
+      if (file) read(index, file);
+    };
+    desk.append(input);
+    input.click();
+  }
+
+  async function read(index, file) {
+    if (pending || desk.hidden) return;
+    if (file.size > limit) return show("tooBig", true);
+    const job = begin("reading");
+    try {
+      const data = await file.slice(0, limit + 1).arrayBuffer();
+      if (pending !== job) return;
+      if (data.byteLength > limit) return finish(job, "tooBig", true);
+      if (data.byteLength !== file.size) return finish(job, "readError", true);
+      let text;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
+      } catch {
+        return finish(job, "utf8", true);
+      }
+      const field = fields[index];
+      if (field.text() && field.text() !== text && !confirm(t.replaceFile[index])) {
+        finish(job, "stopped");
+        return;
+      }
+      field.set(text);
+      finish(job);
+      show("loaded");
+      prepare();
+      field.area.focus({ preventScroll: true });
+    } catch {
+      finish(job, "readError", true);
+    }
+  }
+
+  function home(zh) {
+    mount.hidden = true;
+    id("app").hidden = true;
+    desk.hidden = false;
+    localize(zh);
+    submit.focus();
+  }
+
+  function present(pair, result) {
+    // Keep previous decisions until the replacement report passes all the
+    // shared CLI span and task checks. A failed comparison remains retryable.
+    const previous = Array.from(mount.childNodes);
+    const controller = new AbortController();
+    mount.hidden = false;
+    mount.replaceChildren(id("interface").content.cloneNode(true));
+    try {
+      const data = { original: pair[0], revision: pair[1], report: result.report, moves: result.moves };
+      const ui = mountReview(data, { signal: controller.signal, chinese: t === chinese, back: home });
+      if (review) review.controller.abort();
+      review = { ui, controller, pair };
+      desk.hidden = true;
+      id("back").focus();
+    } catch {
+      controller.abort();
+      mount.hidden = true;
+      mount.replaceChildren(...previous);
+      localize(t === chinese);
+      show("failure", true);
+      submit.focus();
+    }
+  }
+
+  function bundle() {
+    const engine = id("engine");
+    return { encoded: engine.content.textContent, byteLength: Number(engine.dataset.size) };
+  }
+
+  function connect(job) {
+    // No user input goes into script, markup or a URL.
+    const source = new Blob(["(", offlineEngine.toString(), ")(self)"], { type: "text/javascript" });
+    job.url = URL.createObjectURL(source);
+    job.worker = new Worker(job.url);
+  }
+
+  function release(job) {
+    if (job.worker) job.worker.terminate();
+    if (job.url) URL.revokeObjectURL(job.url);
+  }
+
+  function forget() {
+    clearTimeout(timer);
+    timer = null;
+    if (idle) release(idle);
+    idle = null;
+  }
+
+  // Decode and compile while the user prepares a draft. This worker has
+  // no text. Retire it after a minute, when hidden or when the pair clears.
+  function prepare() {
+    if (!hasText() || same() || submit.disabled) return forget();
+    if (timer || idle || document.hidden) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (pending || desk.hidden || document.hidden) return;
+      try {
+        const job = idle = {};
+        connect(job);
+        job.worker.onerror = event => {
+          event.preventDefault();
+          if (job === idle) forget();
+        };
+        job.worker.postMessage({ prepare: true, ...bundle() });
+        timer = setTimeout(forget, 60000);
+      } catch {
+        forget();
+      }
+    }, 80);
+  }
+
+  function compare() {
+    if (pending || desk.hidden) return;
+    invalidatePicker();
+    const issues = fields.map(field => field.measure());
+    const invalid = issues.findIndex(Boolean);
+    if (invalid >= 0 || !hasText()) {
+      show(issues[invalid] || "empty", true);
+      (fields[invalid] || fields[0]).area.focus();
+      return;
+    }
+    if (same()) {
+      desk.hidden = true;
+      mount.hidden = false;
+      review.ui.show(t === chinese);
+      id("back").focus();
+      return;
+    }
+    if (review && review.ui.hasChoices() && !confirm(t.newPair)) return;
+    clearTimeout(timer);
+    timer = null;
+    const pair = fields.map(field => field.text());
+    const job = begin("running");
+    try {
+      const data = idle ? {} : bundle();
+      if (idle) {
+        Object.assign(job, idle);
+        idle = null;
+      } else {
+        connect(job);
+      }
+      const worker = job.worker;
+      job.timer = setTimeout(() => finish(job, "timeout", true), 30000);
+      worker.onerror = worker.onmessageerror = event => {
+        event.preventDefault();
+        finish(job, "failure", true);
+      };
+      worker.onmessage = event => {
+        if (!event.data) return finish(job, "failure", true);
+        if (finish(job)) present(pair, event.data);
+      };
+      const [left, right] = pair.map(value => encoder.encode(value));
+      worker.postMessage({ ...data, left, right }, [left.buffer, right.buffer]);
+    } catch {
+      finish(job, "failure", true);
+    }
+  }
+
+  id("help").hidden = typeof guide.showModal !== "function";
+  id("help").onclick = () => {
+    invalidatePicker();
+    id("notices").open = false;
+    guide.showModal();
+    guide.querySelector(".instructions").scrollTop = 0;
+  };
+  id("notices").ontoggle = () => {
+    const text = guide.querySelector("pre");
+    if (!text.firstChild && id("notices").open) text.textContent = id("licenses").content.textContent;
+  };
+  id("done").onclick = () => guide.close();
+
+  submit.onclick = compare;
+  stop.onclick = () => { if (pending) finish(pending, "stopped"); };
+  id("locale").onclick = () => localize(t !== chinese);
+  id("example").onclick = () => {
+    if (!hasText() || confirm(t.replace)) replace(example, "ready");
+  };
+  id("swap").onclick = () => replace([fields[1].text(), fields[0].text()], "swapped");
+  id("clear").onclick = () => {
+    if ((hasText() || review) && !confirm(t.erase)) return;
+    wipe();
+    show("cleared");
+    fields[0].area.focus();
+  };
+  id("restore").onclick = () => {
+    if (review && (!hasText() || confirm(t.returnToPair))) {
+      replace(review.pair);
+      submit.focus();
+    }
+  };
+  document.addEventListener("keydown", event => {
+    if (desk.hidden || event.isComposing || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() === "s" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      if (!pending && !event.repeat && !guide.open) show("saveHint");
+      return;
+    }
+    if (event.repeat || guide.open) return;
+    if (event.key === "Escape" && pending) {
+      event.preventDefault();
+      stop.click();
+    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      compare();
+    }
+  });
+
+  function highlight(index) {
+    fields.forEach((field, i) => field.section.classList.toggle("drop", index === i));
+  }
+  for (const type of ["dragover", "drop"]) {
+    document.addEventListener(type, event => {
+      const data = event.dataTransfer;
+      if (!data || !data.types.includes("Files")) return;
+      event.preventDefault();
+      if (desk.hidden || pending || guide.open) return;
+      const index = fields.findIndex(field => field.section.contains(event.target));
+      if (event.type === "dragover") {
+        data.dropEffect = index < 0 ? "none" : "copy";
+        highlight(index);
+        return;
+      }
+      highlight(-1);
+      if (index < 0 || data.files.length !== 1) return show("drop", true);
+      read(index, data.files[0]);
+    });
+  }
+  document.addEventListener("dragleave", event => { if (!event.relatedTarget) highlight(-1); });
+
+  document.addEventListener("visibilitychange", () => { if (document.hidden) forget(); });
+  window.addEventListener("pagehide", () => {
+    wipe();
+    localize(t === chinese);
+  });
+  localize(t === chinese);
+  id("start").hidden = true;
+})();

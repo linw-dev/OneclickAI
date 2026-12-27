@@ -31,6 +31,8 @@ jobs:
         run: |
           swift --version
           make test check-cli check-replays check-package verify-source
+      - name: Check the offline reviewer and release verification tools
+        run: make test-portable
 
   macos:
     name: macOS • app, library and CLI

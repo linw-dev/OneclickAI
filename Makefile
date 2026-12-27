@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays demo integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays demo portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -28,6 +28,27 @@ check-cli: cli
 
 demo:
 	python3 -B Demo/build.py
+
+# The WebAssembly SDK is needed only to build a new reviewer.
+# A downloaded reviewer can be checked with native Swift, Python and Node.
+PORTABLE_HTML ?= Build/Portable/OneclickAI-$(shell cat VERSION)-offline.html
+PORTABLE_CASES ?= 20000
+
+portable:
+	python3 -IB Portable/build.py
+
+verify-portable: | $(if $(filter portable,$(MAKECMDGOALS)),portable)
+	python3 -IB Portable/build.py --verify "$(PORTABLE_HTML)"
+
+test-portable:
+	python3 -IB Portable/Tests/test_release.py
+	node --check Portable/compare.js
+	node --check Portable/engine.js
+	node --test Portable/Tests/parity.test.mjs
+
+check-portable: verify-portable test-portable
+	node --max-old-space-size=192 Portable/Tests/parity.mjs --source . --html "$(PORTABLE_HTML)" \
+		--pin Portable/engine.sha256 --cases "$(PORTABLE_CASES)"
 
 check-package: source-archive demo
 	python3 Scripts/check_package.py

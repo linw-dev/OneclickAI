@@ -1,0 +1,127 @@
+// Fast checks for the differential tool itself. No project or Wasm required.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { gzipSync } from "node:zlib";
+import { byteLimit, direct, extract, loadModule, validate } from "./runtime.mjs";
+import { fixedCount, sample } from "./samples.mjs";
+
+const bridge = "function offlineEngine() {}";
+const binary = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
+const encoded = gzipSync(binary).toString("base64");
+function page(size = binary.length, content = encoded) {
+  const tag = '<template id="engine" data-size="' + size + '">' + content + "</template>";
+  return Buffer.from("<script>" + bridge + '; throw Error("must not run")</script>' + tag);
+}
+
+test("read compressed inert data without executing a page script", () => {
+  assert.deepEqual(extract(page(), bridge).bytes, binary);
+  assert.throws(() => extract(page(), bridge + "// changed"), /verbatim/);
+});
+
+test("a mismatched release pin fails before WebAssembly compilation", () => {
+  // This source is deliberately not a Wasm module.
+  const wasm = new URL(import.meta.url);
+  const pin = new URL("../engine.sha256", import.meta.url);
+  assert.throws(() => loadModule({ wasm, pin }, bridge), /differs from the expected engine/);
+});
+
+test("ambiguous or malformed embedded payloads fail closed", () => {
+  assert.throws(() => extract(Buffer.concat([page(), page()]), bridge), /one engine/);
+  assert.throws(() => extract(page(0), bridge));
+  assert.throws(() => extract(page(8 * 1024 * 1024 + 1), bridge));
+  assert.throws(() => extract(page(7), bridge));
+  assert.throws(() => extract(page(9), bridge));
+  assert.throws(() => extract(page(8, encoded.slice(0, -12)), bridge));
+  assert.throws(() => extract(page(8, encoded + " "), bridge), /base64/);
+});
+
+function mockWasm(words, status = words.length) {
+  const memory = new WebAssembly.Memory({ initial: 5, maximum: 6 });
+  const start = 64;
+  return {
+    memory,
+    drafts: () => start,
+    compare() {
+      memory.grow(1);
+      const view = new DataView(memory.buffer);
+      words.forEach((value, i) => view.setUint32(start + i * 4, value, true));
+      return status;
+    }
+  };
+}
+const pair = (a, b) => ({ left: Buffer.from(a), right: Buffer.from(b) });
+const empty = Buffer.alloc(0);
+
+test("fresh views decode both flag bits after linear memory growth", () => {
+  const output = direct(mockWasm([0, 1, 2, 4, 1, 4, 1, 3]), empty, empty);
+  assert.deepEqual(output.report.edits[0].flags, ["number", "link"]);
+  assert.equal(output.report.flagged, 1);
+  assert.equal(validate(pair("😀\r\nA", "😀\r\nB"), output), null);
+});
+
+test("invalid response sizes, groups, flags and edit counts fail", () => {
+  for (const words of [[], [0], [2, 0], [0, 257], [0, 1], [0, 0, 0], [0, 1, 1, 0, 1, 0, 1, 4]]) {
+    assert.throws(() => direct(mockWasm(words), empty, empty));
+  }
+  assert.throws(() => direct(mockWasm([], -2), empty, empty));
+  assert.equal(direct(mockWasm([], -1), empty, empty), null);
+});
+
+test("UTF-16 ranges cannot split surrogate pairs, CRLF or skip changed bytes", () => {
+  const position = (offset, line = 1) => direct(mockWasm([0, 1, line, offset, 1, offset, 1, 0]), empty, empty);
+  assert.throws(() => validate(pair("😀A", "😀B"), position(1)), /surrogate/);
+  assert.throws(() => validate(pair("\r\nA", "\r\nB"), position(1)), /CRLF/);
+  assert.throws(() => validate(pair("\r\nA", "\r\nB"), position(2)), /Starting line/);
+  assert.throws(() => validate(pair("aa", "bb"), position(1)), /untouched text/);
+  assert.throws(() => validate(pair("aa", "bb"), position(0)), /untouched tail/);
+  assert.equal(validate(pair("\uFEFFA", "\uFEFFB"), position(1)), null);
+});
+
+test("validation preserves UTF-8 draft boundaries and rejects excess bytes", () => {
+  assert.equal(validate(pair([0xe2, 0x82], [0xac]), null), "invalidUTF8");
+  assert.equal(validate(pair("a", Buffer.alloc(byteLimit + 1)), null), "oversize");
+  assert.throws(() => validate(pair("a", "b"), null), /Valid input rejected/);
+  assert.throws(() => validate(pair([0xff], []), {}), /Invalid input accepted/);
+});
+
+test("invalid move IDs, duplicate destinations and grouped moves fail", () => {
+  const edits = [1, 0, 1, 0, 1, 0, 2, 2, 1, 2, 1, 0];
+  const changes = pair("a\nb", "b\na");
+  for (const [grouped, moves] of [[0, [0, 2]], [0, [0, 1, 0, 1]], [1, [0, 1]]]) {
+    const result = direct(mockWasm([grouped, 2, ...edits, ...moves]), empty, empty);
+    assert.throws(() => validate(changes, result), /move IDs/);
+  }
+});
+
+test("numbered tasks move in complete cycles with matching cues", () => {
+  const changes = pair("a\nb", "b\na");
+  const moved = (x, y, ids = [0, 1, 1, 0]) => direct(mockWasm([
+    0, 2, 1, 0, 1, 0, 1, x, 2, 2, 1, 2, 1, y, ...ids
+  ]), empty, empty);
+  for (const f of [0, 1]) assert.equal(validate(changes, moved(f, f)), null);
+  for (const [x, y] of [[1, 0], [0, 1], [2, 2], [3, 3]]) {
+    assert.throws(() => validate(changes, moved(x, y)), /move IDs/);
+  }
+  assert.throws(() => validate(changes, moved(1, 1, [0, 1])), /move IDs/);
+});
+
+test("fixtures cover every three-letter uppercase prefix exactly once", () => {
+  const prefixes = new Set();
+  for (let i = 0; i < fixedCount; i++) {
+    const entry = sample(i, 41);
+    if (entry.group !== "currency-prefix") continue;
+    for (const row of entry.left.toString().split("\n")) {
+      assert.match(row, /^[A-Z]{3}12\.50 fee$/);
+      assert.ok(!prefixes.has(row.slice(0, 3)));
+      prefixes.add(row.slice(0, 3));
+    }
+  }
+  assert.equal(prefixes.size, 26 ** 3);
+});
+
+test("random cases replay independently by ID and seed", () => {
+  const first = sample(fixedCount + 1, 41);
+  sample(fixedCount + 99, 42);
+  assert.deepEqual(sample(fixedCount + 1, 41), first);
+  assert.notDeepEqual(sample(fixedCount + 1, 42), first);
+});

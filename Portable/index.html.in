@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-@@STYLE_HASH@@'; script-src 'sha256-@@SCRIPT_HASH@@' 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+  <meta name="color-scheme" content="light">
+  <meta name="application-name" content="OneclickAI @@VERSION@@">
+  <title>OneclickAI · Compare drafts</title>
+  <link rel="icon" href="data:,">
+  <style>@@STYLE@@</style>
+</head>
+<body spellcheck="false" autocorrect="off">
+  <p id="start">Download this file and open it from your device in a current desktop browser with JavaScript and WebAssembly enabled.<br>
+    <span lang="zh-Hans">请先下载文件，再从本机用新版桌面浏览器打开。需要启用 JavaScript 和 WebAssembly。</span></p>
+  <template id="entry">
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+      <symbol id="local" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+      <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3.1 3.1 0 0 1 6.2 0c0 2.6-3.2 2.8-3.2 5m0 3h.01"/></symbol>
+      <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-3.5-3-7-3-10-1v14c3-2 6.5-2 10 1 3.5-3 7-3 10-1V5c-3-2-6.5-2-10 1v14"/></symbol>
+      <symbol id="folder" viewBox="0 0 24 24"><path d="M4 4h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></symbol>
+      <symbol id="both" viewBox="0 0 24 24"><path d="M5 7h17m-4-4 4 4-4 4M19 17H2m4-4-4 4 4 4"/></symbol>
+      <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V4c0-1 1-2 2-2h2c1 0 2 1 2 2v2m3.5 0-.75 14c0 1-1 2-2 2h-7.5c-1 0-2-1-2-2L5.5 6M10 10v8m4-8v8"/></symbol>
+      <symbol id="go" viewBox="0 0 24 24"><path d="M3 12h18m-6-6 6 6-6 6"/></symbol>
+    </svg>
+    <div id="desk">
+      <div class="mast">
+        <img src="data:image/png;base64,@@ICON@@" alt="">
+        <h1>OneclickAI<span data-copy="title"></span></h1>
+        <button id="locale"></button>
+        <button id="example"><svg aria-hidden="true"><use href="#book"/></svg><span data-copy="example"></span></button>
+      </div>
+      <div class="local">
+        <svg aria-hidden="true"><use href="#local"/></svg>
+        <span data-copy="local"></span>
+        <button id="help" aria-haspopup="dialog" aria-controls="guide">
+          <svg aria-hidden="true"><use href="#question"/></svg><span data-copy="help"></span>
+        </button>
+      </div>
+      <dialog id="guide" aria-labelledby="about">
+        <div class="bar">
+          <h2 id="about">OneclickAI <span>v@@VERSION@@</span></h2>
+          <button id="done" data-copy="done" autofocus></button>
+        </div>
+        <div class="instructions" tabindex="0">
+          <h3 data-copy="start"></h3>
+          <p data-copy="add"></p>
+          <h3 data-copy="choose"></h3>
+          <p data-copy="how"></p>
+          <h3 data-copy="keep"></h3>
+          <p data-copy="save"></p>
+          <h3 data-copy="privacy"></h3>
+          <p data-copy="safety"></p>
+          <details id="notices">
+            <summary data-copy="licenses"></summary>
+            <pre lang="en"></pre>
+          </details>
+        </div>
+      </dialog>
+      <div class="notice">
+        <p id="message" role="status" aria-atomic="true"></p>
+        <button id="restore" data-copy="restore" hidden></button>
+      </div>
+      <div class="sheets" role="main" aria-labelledby="draft-label">
+        <span class="sr" id="draft-label" data-copy="title"></span>
+        <section aria-labelledby="label-a">
+          <div class="caption">
+            <h2 id="label-a" data-copy="original"></h2>
+            <button id="open-a"><svg aria-hidden="true"><use href="#folder"/></svg><span data-copy="open"></span></button>
+          </div>
+          <textarea id="a" aria-labelledby="label-a" aria-describedby="bytes-a ending-a" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" dir="auto"></textarea>
+          <p class="bytes"><span id="bytes-a"></span><span id="ending-a"></span></p>
+        </section>
+        <section aria-labelledby="label-b">
+          <div class="caption">
+            <h2 id="label-b" data-copy="revision"></h2>
+            <button id="open-b"><svg aria-hidden="true"><use href="#folder"/></svg><span data-copy="open"></span></button>
+          </div>
+          <textarea id="b" aria-labelledby="label-b" aria-describedby="bytes-b ending-b" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" dir="auto"></textarea>
+          <p class="bytes"><span id="bytes-b"></span><span id="ending-b"></span></p>
+        </section>
+      </div>
+      <div class="commands">
+        <button id="swap"><svg aria-hidden="true"><use href="#both"/></svg><span data-copy="swap"></span></button>
+        <button id="clear"><svg aria-hidden="true"><use href="#bin"/></svg><span data-copy="clear"></span></button>
+        <p><span class="encoding">UTF-8 · </span><span data-copy="limit"></span></p>
+        <button id="compare" aria-keyshortcuts="Meta+Enter Control+Enter"><span></span><svg aria-hidden="true"><use href="#go"/></svg></button>
+        <button id="stop" data-copy="cancel" hidden></button>
+      </div>
+    </div>
+  </template>
+  <div id="input"></div>
+  <div id="review"></div>
+  <template id="interface">@@INTERFACE@@</template>
+  <template id="examples">@@EXAMPLES@@</template>
+  <template id="engine" data-size="@@LENGTH@@">@@ENGINE@@</template>
+  <template id="licenses">OneclickAI @@VERSION@@
+
+@@LICENSES@@</template>
+  <script>@@SCRIPT@@</script>
+</body>
+</html>

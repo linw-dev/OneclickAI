@@ -1,0 +1,114 @@
+# Compare your own drafts offline · 离线对比两份草稿
+
+**[Download the reviewer · 下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256) · [Try a fictional meeting · 试用虚构会议通知](https://linw-dev.github.io/OneclickAI/#en)
+
+Save the HTML file and [verify it](#check-the-download--核对下载文件). Open it from disk in a current desktop browser. It works offline, with no account, model, server or installation. The public [demo](../Demo/README.md) accepts only preset actions on fictional text.
+
+下载 HTML 并[核对文件](#check-the-download--核对下载文件)，用新版桌面浏览器从本机打开。断网可用，无需账号、模型、服务器或安装。公开[演示页](https://linw-dev.github.io/OneclickAI/#zh)只提供虚构示例和预设操作。
+
+## One minute with the sample · 一分钟试用
+
+1. Choose **Load example** and **Review changes**. The invitation appears in English and Chinese. The revision changes the wording, moves the meeting to 16:00 and switches the gallery temperature from Celsius to Fahrenheit.
+2. Choose **Keep flagged originals**. Look for **share**, **分享**, **15:00** and **20°C** in the final text. Undo that step and try choosing edits one by one.
+3. Choose **Save final text**. Check for `oneclick-final.txt` in your downloads. Your browser controls the destination and may ask for permission or rename the file.
+
+**中文操作**
+
+1. 点**载入示例**和**审阅改动**。中英两段通知都换了措辞，还把会议改到 16:00，把展厅温度从摄氏换成了华氏。
+2. 点**提醒处保留原文**。定稿应采用 **share** 和**分享**，两段都保留 **15:00** 和 **20°C**。试试撤销，再逐项勾选。
+3. 点**保存定稿**。在下载记录中查找 `oneclick-final.txt`。浏览器决定保存位置，可能提示确认或调整文件名。
+
+| Action · 操作 | Mac | Windows / Linux |
+| --- | --- | --- |
+| Review the drafts · 审阅两稿 | ⌘ Return | Ctrl+Enter |
+| Move between checkboxes · 在勾选框间移动 | ↑ ↓ Home End | ↑ ↓ Home End |
+| Toggle the focused edit · 切换当前选择 | Space / Return | Space / Enter |
+| Undo / redo a choice · 撤销 / 重做勾选 | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
+| Download from review · 在审阅页下载定稿 | ⌘S | Ctrl+S |
+| Cancel the current read or comparison · 取消读取或对比 | Esc | Esc |
+
+## Use your own files · 换成自己的文件
+
+Paste text, open a UTF-8 plain text file or drop one file on each side. Each draft can hold **128 KiB** of UTF-8. One side can be empty. To keep original line endings, open the files without editing them. Typing or pasting can normalize line breaks to LF. An unedited file retains a leading UTF-8 BOM, CRLF and the presence or absence of a final newline.
+
+Checked changes take the revision. Clear a checkbox to keep the original for the **whole edit**. Up to 256 edits can be selected separately. Some changes are grouped. The flags cover some values, times and web links, and the reviewer can point out some missing or repeated tasks. Check the full result. Save downloads the current combination, even when you're looking at a reference. A result over 128 KiB downloads in full. Split it before comparing again.
+
+Use **Back to drafts** and **Resume review** to return to the same choices. If you've changed the input, **Restore previous drafts** brings the last reviewed pair back. A new comparison replaces that review. Save anything you need before **Clear both**, closing or reloading. To write a final sentence yourself, open the download in a text editor or try the [Mac app](../README.md#start-here).
+
+每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。想保留原换行时，直接打开文件并保持原样。粘贴或编辑可能把换行转成 LF。未经编辑的文件会保留开头的 UTF-8 BOM、原有 CRLF 和末尾换行状态。
+
+勾选表示采用修订稿，取消则整处保留原文。最多可独立选择 256 处改动，有些改动会合并。数值、时间、网址以及任务重复或遗漏的提醒可能不全，保存前请通读定稿。即使正在看参考稿，下载的也是当前勾选生成的定稿。超过 128 KiB 仍可完整保存，再次对比时请分段。
+
+**返回草稿**后，点**继续审阅**即可恢复勾选。输入已改变时，可以**恢复上次审阅的草稿**。新的对比会替换上次审阅。清空、关闭或刷新前请先保存。需要再写几句时，用文本编辑器打开定稿，或试试 [Mac 应用](../README_ZH.md#快速开始)。
+
+## Check the download · 核对下载文件
+
+Keep the HTML and its `.sha256` file in one directory. Use the original names and check for `OK`. A matching checksum detects download errors. Get the file and reference hash from a source you trust.
+
+将 HTML 和 `.sha256` 放在同一目录，保留原名。核对结果应为 `OK`。校验值可发现下载损坏，请确认文件和校验值的来源可信。
+
+```sh
+# macOS
+shasum -a 256 -c OneclickAI-1.6.0-offline.html.sha256
+# Linux
+sha256sum -c OneclickAI-1.6.0-offline.html.sha256
+```
+
+```powershell
+# Windows PowerShell
+$name = "OneclickAI-1.6.0-offline.html"
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
+$expected = (Get-Content -Raw -LiteralPath "$name.sha256").Trim()
+if ($expected -ne "$hash  $name") { throw "Checksum mismatch" }
+"OK"
+```
+
+**Can't see the editors?** Open a local copy directly in a desktop browser. A hosted page, embedded preview or network host won't activate the inputs. JavaScript, WebAssembly, workers and gzip decompression must be available. A managed browser may restrict these features. Leave security protections in place. The [CLI](../docs/CLI.md#read-two-text-files--读取两份文本文件) also works without a browser.
+
+**看不到输入框？** 请把文件保存在本机，直接用新版桌面浏览器打开。在线页面、嵌入式预览或带远程主机名的文件地址不会启用输入框。需要 JavaScript、WebAssembly、后台线程和 gzip 解压支持。若浏览器策略有限制，请保留安全防护，也可用[命令行](../docs/CLI.md#read-two-text-files--读取两份文本文件)。
+
+## What's private · 隐私边界
+
+The release HTML contains only the program and sample text. It makes no network requests, writes no draft history and never modifies your input files. A worker can prepare the engine while you type. It gets your text only when you start a comparison. Reloading the original file starts fresh.
+
+Downloads are unencrypted. Browsers, extensions, clipboard tools, input methods and synced folders can still keep copies. Use a trusted local folder. A [CLI-generated review](../docs/CLI.md#offline-review--离线审阅) embeds **both complete drafts**, including rejected text. Keep it private. [Privacy details](../PRIVACY.md)
+
+发布的 HTML 只含程序和示例文字。它不请求网络，不保存草稿历史，不改写原文件。输入期间后台线程可以准备引擎，开始对比时才会收到文字。重新载入原文件会从头开始。
+
+下载的定稿未经加密。浏览器、扩展、剪贴板工具、输入法及同步文件夹仍可能保留副本。请选择可信的本机目录。[命令行生成的审阅页](../docs/CLI.md#offline-review--离线审阅)包含两份完整草稿，连同后来舍弃的内容，请妥善保管。[隐私说明](../PRIVACY.md)
+
+## Verify from source · 从源码验证
+
+Use a clean, trusted checkout at the same tag. Put the pair in `Build/Portable` or supply `PORTABLE_HTML`. The first command needs Swift 6, Python 3 and Make. It checks the sidecar, decompresses the bounded data, verifies the engine against [the committed hash](engine.sha256) and reconstructs the entire HTML from local sources. It never executes the download.
+
+```sh
+make verify-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.0-offline.html"
+make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.0-offline.html" PORTABLE_CASES=50000
+```
+
+The second command also needs a recent Node.js with WebAssembly and `DecompressionStream`. It runs the fast tests, checks the same engine hash again before compilation, then compares the embedded module with native Swift. It exercises positions, flags, moved tasks, invalid UTF-8 and size limits. Differences in Swift Unicode tables or the host's currency list can affect results. The default is 20,000 pairs. Run `node Portable/Tests/parity.mjs --help` for the options to replay a single case by ID and seed.
+
+在相同标签的可信源码目录运行。首条命令只需 Swift 6、Python 3 与 Make。它核对校验文件、限定解压大小、核对引擎摘要，再从本地源码还原整个页面，期间不运行下载文件。第二条命令还需支持 WebAssembly 和 `DecompressionStream` 的新版 Node.js。它会在编译前复核引擎，再与原生 Swift 对比范围、标记、调序、编码和大小限制。默认对比两万对合成草稿，Unicode 数据或系统货币列表不同可能影响结果。
+
+## Build the reviewer · 构建离线版
+
+The Mac app, libraries, CLI and public demo build without a WebAssembly SDK. For the optional reviewer use the [Swift.org toolchain and matching Wasm SDK](https://www.swift.org/install/). This release uses Swift 6.4.4 for `wasm32-unknown-wasip1`. Set `WASM_SWIFTC` to the Swift.org compiler and `WASM_SDK` to the directory containing `WASI.sdk` and `swift.xctoolchain` inside the extracted bundle. Use `SWIFTC` for the native compiler if `swiftc` on your path is unsuitable.
+
+```sh
+export WASM_SWIFTC="/path/to/toolchain/usr/bin/swiftc"
+export WASM_SDK="/path/to/swift-6.4.4-RELEASE_wasm.artifactbundle/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1"
+make portable
+make test-portable
+```
+
+[build.py](build.py) uses the same [Swift sources](../Sources/OneclickReview) as the app. [Export.swift](Export.swift) exports the host's ISO currency list and the CLI's review UI. [Engine.swift](Engine.swift) returns numeric UTF-16 ranges, flags and move pairs to [engine.js](engine.js). Each comparison uses one worker and one instance with a 128 MiB linear memory ceiling. This excludes other browser memory. The UI builds text nodes from the selected slices. [Runtime licenses](NOTICE.txt) are available offline under **Help**.
+
+The result and checksum are under `Build/Portable`. The release SDK archive has SHA-256 `01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734`. The release used 308 currency identifiers from a macOS host. A different host, code change, compiler or compression library can change the bytes. `make test-portable` runs Python and Node tests without the SDK or a built page. For an engine you've just built from trusted local modifications, run the differential tool directly without the release pin.
+
+```sh
+node Portable/Tests/parity.mjs --source . --html Build/Portable/OneclickAI-1.6.0-offline.html
+```
+
+只有构建独立离线页才需要 Swift.org 编译器和同版本 Wasm SDK。指定工具链和解包目录后运行 `make portable`，文件和校验值在 `Build/Portable`。本版使用 Swift 6.4.4、macOS 提供的 308 个货币标识和与 Mac 应用相同的 Swift 审阅代码。每次对比使用一个独立的后台线程和实例，线性内存上限为 128 MiB，浏览器其他开销另计。许可文本已嵌入**帮助**。
+
+主机、源码、编译器或压缩库差异都可能改变文件内容。`make test-portable` 只需 Python 和 Node。最后一条命令会直接执行模块，仅用于自己从可信源码构建的版本。
