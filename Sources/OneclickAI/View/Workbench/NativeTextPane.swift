@@ -31,6 +31,30 @@ struct NativeTextPane: NSViewRepresentable {
         fileprivate var position: ReadingPosition?
         private var navigationRevision: UInt64 = 0
 
+        // SwiftUI may replay a value from before the last keystroke while
+        // removing a pane. Take its position before resigning first responder.
+        func prepareForRemoval() {
+            guard let view, let coordinator = view.delegate as? Coordinator,
+                  coordinator.editor === self, !coordinator.leaving else { return }
+            coordinator.leaving = true
+            // A pending JSON format or restore already describes the next
+            // draft. Otherwise keep the passage from an unseen intermediate view.
+            if position == nil {
+                position = coordinator.pendingPosition?() ?? ReadingPosition(view, text: coordinator.rendered)
+            }
+        }
+
+        // A quick switch back can keep the same native pane and undo stack.
+        // Never let its old selection override the reader's next move.
+        func cancelRemoval() {
+            guard let coordinator = view?.delegate as? Coordinator,
+                  coordinator.editor === self, coordinator.leaving else { return }
+            coordinator.leaving = false
+            if let position, let current = coordinator.rendered, WorkbenchText.equal(position.text, current) {
+                self.position = nil
+            }
+        }
+
         func discardFinalCopy() {
             // The previous view can still be waiting for SwiftUI to
             // dismantle it. Don't save another bookmark when it leaves.
@@ -191,6 +215,7 @@ struct NativeTextPane: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         weak var editor: Editor?
+        fileprivate var leaving = false
         var rendered: String?
         var onEdit: ((String) -> Void)?
         // Revalidate the draft, selection and navigation at delivery or handoff.
@@ -392,14 +417,7 @@ struct NativeTextPane: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         if let editor = coordinator.editor, let view = scroll.documentView as? NSTextView, editor.view === view {
-            // A format or restore can be waiting for the next layout when
-            // Compare removes this still-outdated editor.
-            if editor.position == nil {
-                // An unseen intermediate editor has no reading location of
-                // its own. Keep the original passage even if selection is elsewhere.
-                editor.position = coordinator.pendingPosition?()
-                    ?? Editor.ReadingPosition(view, text: coordinator.rendered)
-            }
+            editor.prepareForRemoval()
             editor.view = nil
         }
         coordinator.cancelPendingClear()
@@ -434,7 +452,7 @@ struct NativeTextPane: NSViewRepresentable {
     }
 
     func apply(to scroll: NSScrollView, coordinator: Coordinator? = nil) {
-        guard let view = scroll.documentView as? NSTextView else { return }
+        guard let view = scroll.documentView as? NSTextView, coordinator?.leaving != true else { return }
         let editable = editor != nil
         coordinator?.onEdit = onEdit
         let composing = view.hasMarkedText()

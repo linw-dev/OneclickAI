@@ -57,6 +57,83 @@ private struct DraftPane {
 }
 
 @MainActor
+@Test(arguments: [nil, DraftComparison.Side.original, .revision])
+func anOutgoingEditorKeepsItsLastSelectionThroughAStaleRedraw(side: DraftComparison.Side?) throws {
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    let draft = "Cafe\u{301}\r\n🌱"
+    let editor: NativeTextPane.Editor
+    if let side {
+        try #require(model.openOffline(.drafts(original: draft, revision: draft)))
+        editor = side == .original ? model.comparison.originalEditor : model.comparison.revisionEditor
+    } else {
+        model.replaceInput(with: draft)
+        editor = model.inputEditor
+    }
+    let pane = try DraftPane(draft, editor: editor)
+    let old = NativeTextPane(text: draft, monospaced: false, editor: editor) { text in
+        if let side { model.comparison.edit(text, side: side) } else { model.edit(text) }
+    }
+    old.apply(to: pane.scroll, coordinator: pane.coordinator)
+    pane.view.insertText("甲", replacementRange: NSRange(location: draft.utf16.count, length: 0))
+    let selected = ["e\u{301}", "🌱"].map { NSValue(range: (draft as NSString).range(of: $0)) }
+    pane.view.setSelectedRanges(selected, affinity: .upstream, stillSelecting: false)
+    try #require(pane.view.selectedRanges == selected)
+    let affinity = pane.view.selectionAffinity
+    model.select(side == nil ? .compare : .local)
+    // SwiftUI may deliver the last value from before the edit on removal.
+    old.apply(to: pane.scroll, coordinator: pane.coordinator)
+    #expect(pane.view.string.utf8.elementsEqual((draft + "甲").utf8))
+    // Dismantling can also clear the native selection independently of text.
+    pane.view.setSelectedRange(NSRange())
+    pane.close()
+
+    model.select(side == nil ? .local : .compare)
+    let text = side.map { model.comparison.pair[$0] } ?? model.input
+    try #require(text.utf8.elementsEqual((draft + "甲").utf8))
+    let returned = try DraftPane(text, editor: editor)
+    defer { returned.close() }
+    #expect(returned.view.selectedRanges == selected)
+    #expect(returned.view.selectionAffinity == affinity)
+}
+
+@MainActor
+@Test func returningWithoutDismantlingKeepsNewerNavigationAndUndo() throws {
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    let draft = "Café\r\n🌱"
+    model.replaceInput(with: draft)
+    let pane = try DraftPane(draft, editor: model.inputEditor)
+    let current = WorkbenchView(model: model).inputEditorPane
+    current.apply(to: pane.scroll, coordinator: pane.coordinator)
+    pane.view.setSelectedRange((draft as NSString).range(of: "🌱"))
+    model.select(.compare)
+    NativeTextPane(text: "stale", monospaced: false, editor: model.inputEditor)
+        .apply(to: pane.scroll, coordinator: pane.coordinator)
+    model.select(.local)
+    try #require(model.inputEditor.view === pane.view)
+    #expect(WorkbenchText.equal(pane.view.string, draft))
+    let manager = pane.coordinator.undo
+    manager.groupsByEvent = false
+    manager.beginUndoGrouping()
+    pane.view.insertText("甲", replacementRange: NSRange())
+    pane.view.breakUndoCoalescing()
+    manager.endUndoGrouping()
+    #expect(WorkbenchText.equal(model.input, "甲" + draft))
+    try #require(manager.canUndo)
+    manager.undo()
+    #expect(WorkbenchText.equal(model.input, draft))
+    let next = (draft as NSString).range(of: "Café")
+    pane.view.setSelectedRange(next)
+    model.select(.compare)
+    pane.close()
+    model.select(.local)
+    let returned = try DraftPane(model.input, editor: model.inputEditor)
+    defer { returned.close() }
+    #expect(returned.view.selectedRange() == next)
+}
+
+@MainActor
 @Test func returningToCompareRestoresEachSelectionAndReadingPosition() async throws {
     let text = "First\r\n" + String(repeating: "漢字 👩🏽‍💻 e\u{301}\r\n", count: 900) + "Last"
     let start = (text as NSString).range(of: "First")

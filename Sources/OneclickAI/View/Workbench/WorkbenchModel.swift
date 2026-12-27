@@ -17,8 +17,12 @@ final class WorkbenchModel: ObservableObject {
             guard mode != newValue, mode == .compare || newValue == .compare else { return }
             // SwiftUI can remove this editor a turn later. Until then a queued
             // key must not modify the draft we are leaving.
-            let outgoing = mode == .compare ? [comparison.originalEditor, comparison.revisionEditor] : [inputEditor]
+            let pair = [comparison.originalEditor, comparison.revisionEditor]
+            let incoming = mode == .compare ? [inputEditor] : pair
+            let outgoing = mode == .compare ? pair : [inputEditor]
+            for editor in incoming { editor.cancelRemoval() }
             for editor in outgoing {
+                editor.prepareForRemoval()
                 if let view = editor.view, let window = view.window, window.firstResponder === view {
                     window.makeFirstResponder(nil)
                 }
@@ -91,11 +95,6 @@ final class WorkbenchModel: ObservableObject {
         guard mode != next, readyForAction() else { return }
         statusCheck += 1
         if next == .compare {
-            // A last redraw of stale text during removal can erase the current
-            // selection. Flush the host even if it is still waiting for a window.
-            var root = inputEditor.view?.window?.contentView ?? inputEditor.view
-            while root?.window == nil, let parent = root?.superview { root = parent }
-            root?.layoutSubtreeIfNeeded()
             comparison.prepare(original: showingExample ? "" : input,
                                revision: !showingExample && hasCompletedResult ? result : "")
             stop()
