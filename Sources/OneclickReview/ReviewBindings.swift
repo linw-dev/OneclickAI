@@ -113,27 +113,193 @@ extension ReviewDetails {
         return numberEnd(amount) == amount.endIndex
     }
 
-    // A shared hyphen can leave a new suffix on an old item or order
-    // number. Check both boundaries and stop before surrounding prose.
-    static func codeEnd(_ change: Substring, after prior: Substring) -> String.Index? {
-        let text = change.base, bytes = text.utf8, hyphen = UInt8(ascii: "-")
-        guard prior.endIndex < change.startIndex, bytes[prior.endIndex] == hyphen,
-              bytes.index(after: prior.endIndex) == change.startIndex else { return nil }
-        // At most SKU, one hyphen and eight decimal digits.
-        let head = bytes[..<prior.endIndex].suffix(12)
-        guard let dash = head.lastIndex(of: hyphen) else { return nil }
-        let serial = head[head.index(after: dash)...]
-        guard serial.startIndex >= prior.startIndex, (2...8).contains(serial.count),
-              serial.allSatisfy({ (48...57).contains($0) }) else { return nil }
-        let item = head[..<dash].suffix(3), order = head[..<dash].suffix(2)
+    // Leave room for the longest compact marker, three UTF-8 bytes.
+    static let scaleNumberLimit = 32
+    static let scaleTokenLimit = scaleNumberLimit + 3
+
+    // A scale may be attached or separated by one ordinary, nonbreaking
+    // or narrow nonbreaking space. Only inspect a short window around the edit.
+    static func scaleScalar(_ c: Unicode.Scalar) -> Bool {
+        c == "%" || c == "％" || c == "‰"
+    }
+
+    static func scaleMark(_ c: Character?) -> Bool {
+        c == "%" || c == "％" || c == "‰"
+    }
+
+    // With many "5%" → "5 %" changes the alignment can exhaust its
+    // budget or find no common token. Keep only the actual gaps after
+    // proving every other scalar (including signs) stayed identical.
+    static func scaleGaps(_ a: Substring, _ b: Substring) throws -> [DraftReview.Change]? {
+        let left = a.unicodeScalars, right = b.unicodeScalars
+        var i = left.startIndex, j = right.startIndex
+        // ReviewRegion leaves a long word or URL intact. Skip shared
+        // blocks, then back up to the start of a split Unicode scalar.
+        if min(a.utf8.count, b.utf8.count) >= 512 {
+            var before = a, after = b
+            let shared = before.withUTF8 { x in after.withUTF8 { y in
+                var n = 0
+                while n + 512 <= min(x.count, y.count), x[n..<(n + 512)].elementsEqual(y[n..<(n + 512)]) { n += 512 }
+                while n > 0, n < x.count, x[n] & 0xc0 == 0x80 { n -= 1 }
+                return n
+            } }
+            i = a.utf8.index(i, offsetBy: shared)
+            j = b.utf8.index(j, offsetBy: shared)
+        }
+        var gaps = [DraftReview.Change]()
+        func gap(_ c: Unicode.Scalar) -> Bool { c == " " || c == "\u{a0}" || c == "\u{202f}" }
+        func marker(_ text: String, _ at: String.Index) -> Bool {
+            let scalars = text.unicodeScalars, end = scalars.index(after: at)
+            // A digit or a space before a standalone marker and a
+            // whitespace scalar after it are both character boundaries.
+            if end == scalars.endIndex || scalars[end].properties.isWhitespace { return true }
+            guard let p = String.Index(at, within: text), scaleMark(text[p]) else { return false }
+            let tail = text[end...]
+            return unitBoundary(tail) && scaleBoundary(tail.first) && !scaleMark(tail.first)
+        }
+        while i < left.endIndex && j < right.endIndex {
+            if left[i] != right[j] {
+                let old = i, new = j
+                guard a.base.unicodeScalars[..<i].last.map(isDigit) == true,
+                      b.base.unicodeScalars[..<j].last.map(isDigit) == true else { return nil }
+                if gap(left[i]) { left.formIndex(after: &i) }
+                if gap(right[j]) { right.formIndex(after: &j) }
+                guard i < left.endIndex, j < right.endIndex, left[i] == right[j],
+                      scaleScalar(left[i]),
+                      marker(a.base, i), marker(b.base, j) else { return nil }
+                if gaps.count.isMultiple(of: 1_024) { try Task.checkCancellation() }
+                gaps.append((old..<i, new..<j, []))
+            }
+            left.formIndex(after: &i)
+            right.formIndex(after: &j)
+        }
+        guard i == left.endIndex, j == right.endIndex, !gaps.isEmpty else { return nil }
+        // Spaces inside a link can change its target. Check only the
+        // token leading up to each gap. A different link, date or time
+        // on the same row does not make the percentage part of a URL.
+        if a.base.utf8.contains(58), a.base.utf8.contains(47) {
+            var start = a.base.startIndex
+            for (index, change) in gaps.enumerated() {
+                if index.isMultiple(of: 1_024) { try Task.checkCancellation() }
+                let head = a.base[start..<change.0.lowerBound]
+                let tail = head.unicodeScalars.suffix(128)
+                let boundary = tail.lastIndex(where: { $0.properties.isWhitespace }) ?? tail.startIndex
+                if boundary == tail.startIndex, boundary > head.startIndex { return nil }
+                let word = head.utf8[boundary...]
+                if word.contains(58), word.contains(47) { return nil }
+                start = change.0.upperBound
+            }
+        }
+        return gaps
+    }
+
+    private static func scaleBoundary(_ c: Character?) -> Bool {
+        guard let c else { return true }
+        if c.unicodeScalars.first?.properties.isIdeographic == true { return true }
+        return !c.isLetter && !c.isNumber && c != "_" &&
+            c.unicodeScalars.first?.properties.generalCategory != .currencySymbol
+    }
+
+    // Removing a percent sign can leave the same number before a
+    // description or the next price. Exclude operators and new units.
+    private static func bareBoundary(_ rest: Substring) -> Bool {
+        guard unitBoundary(rest) else { return false }
+        let tail = dropLeadingSpace(rest)
+        if let c = tail.first, "+-−".contains(c), rest.startIndex < tail.startIndex {
+            // The next field can be a signed amount. An operator
+            // separated from its operand does not qualify.
+            let amount = tail.dropFirst(), unit = unitName(amount)
+            return amount.unicodeScalars.first.map(isDigit) == true ||
+                amount.unicodeScalars.first?.properties.generalCategory == .currencySymbol ||
+                isCurrencyUnit(unit) || dollarPrefix(unit) && amount[unit.endIndex...].first == "$"
+        }
+        if let c = tail.first, scaleMark(c) || "+-−*/／=÷".contains(c) { return false }
+        let name = unitName(tail), next = tail[name.endIndex...]
+        if isCurrencyUnit(name), dropLeadingSpace(next).first?.isNumber == true { return true }
+        if isReadingUnit(name) || billingUnit(name) || zoneName(name) != nil ||
+            name.last == "s" && billingUnit(withoutLast(name)) { return false }
+        switch name.lowercased() {
+        case "mod", "am", "pm", "点", "點", "º", "gram", "grams": return false
+        default: break
+        }
+        if dollarPrefix(name), next.first == "$" { return dropLeadingSpace(next.dropFirst()).first?.isNumber == true }
+        return true
+    }
+
+    // numberEnd also accepts dates and clocks. Adjacent columns
+    // need plain decimal values, including a signed exponent.
+    static func scaleNumber(_ number: Substring) -> Bool {
+        guard number.utf8.count <= scaleNumberLimit, let first = number.first,
+              number.unicodeScalars.last.map(isDigit) == true else { return false }
+        let unsigned = "+-−".contains(first) ? number.dropFirst() : number
+        return unsigned.indices.allSatisfy { at in
+            let c = unsigned[at]
+            if c == "-" { return unsigned[..<at].last == "e" || unsigned[..<at].last == "E" }
+            return c.unicodeScalars.count == 1 && !":：/年月".contains(c)
+        }
+    }
+
+    static func percentage(_ edit: Substring, bareNumber: Substring? = nil) -> Substring? {
+        let text = edit.base
+        var start = edit.startIndex
+        let prefix = dropTrailingSpace(text[..<start])
+        if prefix.unicodeScalars.last.map(isDigit) == true {
+            let nearby = prefix.suffix(scaleNumberLimit + 1)
+            let separator = nearby.lastIndex { $0.isWhitespace && $0 != "\u{a0}" && $0 != "\u{202f}" }
+            start = separator.map { prefix.index(after: $0) } ?? nearby.startIndex
+        }
+        for i in text[start..<edit.endIndex].indices {
+            let c = text[i]
+            guard isDigit(text.unicodeScalars[i]) || "+-−".contains(c) else { continue }
+            let head = text[..<i]
+            if let last = head.last {
+                if !scaleBoundary(last) || ".-+/\\@−".contains(last) { continue }
+                if ":：".contains(last) && withoutLast(head).last?.isNumber == true { continue }
+            }
+            guard let end = numberEnd(text[i...]) else { continue }
+            if let bareNumber {
+                // The edit can start just after a shared space.
+                guard end >= prefix.endIndex, end <= edit.endIndex,
+                      text[i..<end].utf8.elementsEqual(bareNumber.utf8), bareBoundary(text[end...]) else { continue }
+                return text[i..<end]
+            }
+            let stop: String.Index
+            if scaleMark(text[..<end].last) { stop = end }
+            else {
+                let rest = text[end...]
+                guard space(rest.first), scaleMark(rest.dropFirst().first) else { continue }
+                stop = rest.dropFirst(2).startIndex
+            }
+            guard stop > edit.startIndex, unitBoundary(text[stop...]), scaleBoundary(text[stop...].first),
+                  !scaleMark(text[stop...].first) else { continue }
+            let value = text[i..<stop]
+            guard scaleNumber(dropTrailingSpace(withoutLast(value))) else { continue }
+            return value
+        }
+        return nil
+    }
+
+    // Parse only the three supported labels. A serial can stand alone or
+    // have a short, uppercase suffix. Verify both ends before widening an edit.
+    private static func code(at dash: String.Index, in text: String) -> Substring? {
+        let bytes = text.utf8, head = bytes[..<dash]
+        let item = head.suffix(3), order = head.suffix(2)
         let label: String.Index
         if item.elementsEqual("SKU".utf8) { label = item.startIndex }
         else if order.elementsEqual("PO".utf8) || order.elementsEqual("SO".utf8) { label = order.startIndex }
         else { return nil }
-        guard let start = String.Index(label, within: text) else { return nil }
-        let suffix = change.prefix(3).prefix { $0.isASCII && $0.isUppercase }
-        guard (1...2).contains(suffix.utf8.count), suffix != "AM", suffix != "PM" else { return nil }
-        let left = text[..<start].last, tail = text[suffix.endIndex...]
+
+        let serial = bytes[bytes.index(after: dash)...].prefix(9).prefix { (48...57).contains($0) }
+        guard (2...8).contains(serial.count) else { return nil }
+        var end = serial.endIndex
+        if end < bytes.endIndex && bytes[end] == 45 {
+            let suffix = bytes[bytes.index(after: end)...].prefix(3).prefix { (65...90).contains($0) }
+            guard (1...2).contains(suffix.count), !suffix.elementsEqual("AM".utf8),
+                  !suffix.elementsEqual("PM".utf8) else { return nil }
+            end = suffix.endIndex
+        }
+        guard let start = String.Index(label, within: text), let stop = String.Index(end, within: text) else { return nil }
+        let left = text[..<start].last, tail = text[stop...]
         // Keep currency symbols, operators and longer codes out. A
         // compact ID can sit right next to Han text or Markdown emphasis.
         func boundary(_ c: Character?) -> Bool {
@@ -145,7 +311,34 @@ extension ReviewDetails {
         }
         guard boundary(left), boundary(tail.first), left != "." else { return nil }
         if tail.first == ".", let next = tail.dropFirst().first, isWord(next) { return nil }
-        return suffix.endIndex
+        return text[start..<stop]
+    }
+
+    // A shared hyphen can leave a new suffix on an old item or order
+    // number. Join these early, even in a list too large for label refinement.
+    static func codeEnd(_ change: Substring, after prior: Substring) -> String.Index? {
+        let bytes = change.base.utf8
+        guard prior.endIndex < change.startIndex, bytes[prior.endIndex] == 45,
+              bytes.index(after: prior.endIndex) == change.startIndex,
+              let dash = bytes[..<prior.endIndex].suffix(9).lastIndex(of: 45),
+              bytes.index(after: dash) >= prior.startIndex,
+              let id = code(at: dash, in: change.base), id.endIndex > change.startIndex,
+              id.endIndex <= change.endIndex else { return nil }
+        return id.endIndex
+    }
+
+    // A prefix or suffix change may leave no digit in the edit itself.
+    // The first hyphen is at most 12 bytes behind the end of the code.
+    static func orderCode(_ edit: Substring, addingSuffix: Bool) -> Substring? {
+        let bytes = edit.base.utf8
+        let head = bytes[..<edit.startIndex].suffix(12), tail = bytes[edit.endIndex...].prefix(1)
+        for dash in bytes[head.startIndex..<tail.endIndex].indices where bytes[dash] == 45 {
+            guard let id = code(at: dash, in: edit.base), id.startIndex < edit.endIndex,
+                  edit.base[..<id.startIndex].last != "@", edit.base[id.endIndex...].first != "@",
+                  id.endIndex > edit.startIndex || addingSuffix && id.endIndex == edit.startIndex else { continue }
+            return id
+        }
+        return nil
     }
 
     // A shared °, scale or slash can leave half of a changed unit outside

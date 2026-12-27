@@ -97,9 +97,12 @@ enum ReviewFields {
         coarse: Bool, matches: inout [(Int, Int)], moved: inout [Pair], paired: inout Bool
     ) throws -> [Pair] {
         let limit = min(before.count, after.count)
-        if !coarse, limit > 1, max(before.count, after.count) <= sizeTokenLimit,
-           let gaps = sizeBoundaries(a, b, before, after, matches: &matches) {
-            return gaps
+        if !coarse, limit > 1, max(before.count, after.count) <= sizeTokenLimit {
+            if let gaps = sizeBoundaries(a, b, before, after, matches: &matches) { return gaps }
+            if let gaps = percentageColumns(a, b, before, after) {
+                matches.removeAll()
+                return gaps
+            }
         }
         if !coarse, limit > 1,
            let first = (0..<limit).first(where: { before[$0].id != after[$0].id }) {
@@ -460,6 +463,84 @@ enum ReviewFields {
             while right < cuts.count && after[r].range.lowerBound >= cuts[right].1.upperBound { right += 1 }
             return inside[left] || left != right
         }
+        return cuts
+    }
+
+    // An isolated % can align with the next amount's marker across a
+    // formatting change (10% 15 % → 10 % 15 ‰). Respect the slots only
+    // for complete values. Keep a changed word or price independent.
+    private static func percentageColumns(
+        _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
+    ) -> [Pair]? {
+        func marked(_ text: Substring) -> Bool {
+            text.utf8.contains(37) || (text.utf8.contains(0xe2) || text.utf8.contains(0xef)) &&
+                text.unicodeScalars.contains(where: ReviewDetails.scaleScalar)
+        }
+        guard marked(a) || marked(b) else { return nil }
+        func numbers(_ text: Substring, _ tokens: [Token]) -> [Substring] {
+            tokens.compactMap { token in
+                let part = text[token.range]
+                if number(text, token) { return part }
+                // A prefixed price such as US$10 is a single word token.
+                guard part.utf8.count <= ReviewDetails.scaleTokenLimit, part.utf8.contains(36),
+                      let dollar = part.firstIndex(of: "$"),
+                      ReviewDetails.dollarPrefix(part[..<dollar]) else { return nil }
+                let amount = part[part.index(after: dollar)...]
+                return ReviewDetails.numberEnd(amount) == amount.endIndex ? amount : nil
+            }
+        }
+        let left = numbers(a, before), right = numbers(b, after)
+        guard left.count == right.count, !left.isEmpty else { return nil }
+        // The shared edge of a long draft may stop between the first
+        // number and its marker. Keep every cut within the active text.
+        func clippedMark(_ text: Substring, _ first: Token) -> String.Index? {
+            guard text.startIndex > text.base.startIndex, text.utf8[first.range].count <= 3,
+                  ReviewDetails.scaleMark(text[first.range].first), let field = ReviewDetails.scaleToken(text[first.range]),
+                  field.endIndex == first.range.upperBound,
+                  ReviewDetails.dropTrailingSpace(ReviewDetails.withoutLast(field)).endIndex == text.startIndex
+            else { return nil }
+            return field.endIndex
+        }
+        // A changed separator can contain whitespace or one word.
+        // Keep tabs and padding selectable without crossing line breaks.
+        func separator(_ edge: Substring, outer: Bool = false) -> Bool {
+            guard edge.utf8.count <= 48, outer || !edge.isEmpty else { return false }
+            func gap(_ c: Character) -> Bool { c.isWhitespace && !c.isNewline }
+            let text = edge.drop(while: gap)
+            guard let end = text.lastIndex(where: { !gap($0) }) else { return true }
+            let part = text[...end]
+            return part.allSatisfy(\.isLetter) ||
+                outer && part.count == 1 && part.first?.isPunctuation == true
+        }
+        let head = clippedMark(a, before[0]), other = clippedMark(b, after[0])
+        var scaled = head != nil || other != nil
+        guard scaled || left.count > 1 else { return nil }
+        var first = !scaled
+        var cuts = [Pair]()
+        var u = head ?? a.startIndex, v = other ?? b.startIndex
+        for (l, r) in zip(left, right) {
+            guard let (x, y, hasScale) = ReviewDetails.scaleColumn(l, r),
+                  u <= x.startIndex, v <= y.startIndex,
+                  (x.endIndex > a.endIndex) == (y.endIndex > b.endIndex) else { return nil }
+            scaled = scaled || hasScale
+            let gap = a[u..<x.startIndex], other = b[v..<y.startIndex]
+            if gap.utf8.elementsEqual(other.utf8) {
+                guard first || (1...12).contains(gap.utf8.count) &&
+                    gap.allSatisfy({ $0.isWhitespace || $0.isLetter || ",，;；|、".contains($0) ||
+                        $0.unicodeScalars.first?.properties.generalCategory == .currencySymbol }) else { return nil }
+                cuts.append((u..<x.startIndex, v..<y.startIndex))
+            } else {
+                guard separator(gap, outer: first), separator(other, outer: first) else { return nil }
+                if !first { cuts.append((u..<u, v..<v)) }
+                cuts.append((x.startIndex..<x.startIndex, y.startIndex..<y.startIndex))
+            }
+            first = false
+            u = min(a.endIndex, x.endIndex)
+            v = min(b.endIndex, y.endIndex)
+        }
+        guard scaled, a[u...].utf8.elementsEqual(b[v...].utf8) ||
+                separator(a[u...], outer: true) && separator(b[v...], outer: true) else { return nil }
+        cuts.append((u..<u, v..<v))
         return cuts
     }
 

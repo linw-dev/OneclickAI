@@ -15,6 +15,7 @@ extension ReviewDetails {
         }
     }
 
+    private static let labelEditLimit = 96
     private typealias Change = (Range<String.Index>, Range<String.Index>, ReviewDetails)
 
     // Widen only across identical bytes and edits inside the value.
@@ -65,6 +66,10 @@ extension ReviewDetails {
             defer { i += 1 }
             let current = edits[i]
             let numeric = current.2 == .number
+            if numeric, let (x, y) = scaleSpacing(a[current.0], b[current.1]) {
+                edits[i] = (x, y, [])
+                continue
+            }
             if numeric, let x = unitIndex(a[current.0]), let y = unitIndex(b[current.1]),
                x.utf8.elementsEqual(y.utf8) {
                 edits[i] = (current.0.lowerBound..<x.startIndex, current.1.lowerBound..<y.startIndex, [])
@@ -72,7 +77,7 @@ extension ReviewDetails {
             }
             let prior = i > 0 && !edits[i - 1].2.isEmpty ? edits[i - 1] : nil
             guard current.2.isEmpty || numeric,
-                  let (x, y, wholeSize) = labeledChange(a[current.0], b[current.1], numeric: numeric,
+                  let (x, y, extent) = labeledChange(a[current.0], b[current.1], numeric: numeric,
                                                        after: prior, sameRow: sameRow)
             else { continue }
 
@@ -96,7 +101,8 @@ extension ReviewDetails {
                 // of one clock. The same edit can include a new
                 // sentence or a second number beyond the offset.
                 let left = next.0.lowerBound, right = next.1.lowerBound
-                let offset = next.2 == .number && left <= x.upperBound && right <= y.upperBound
+                let offset = (next.2 == .number || extent == .field && next.2.isEmpty)
+                    && left <= x.upperBound && right <= y.upperBound
                     && (left < x.upperBound || right < y.upperBound)
                 // The last marker in a written time can be optional
                 // (八点半 → 三点). Its other side is an empty slice.
@@ -110,7 +116,8 @@ extension ReviewDetails {
             else { continue }
             // A single changed dimension still belongs to the whole size,
             // even when there are too many tokens for sizeBoundaries.
-            if numeric && !wholeSize && i == j && x.lowerBound <= first.0.lowerBound && y.lowerBound <= first.1.lowerBound
+            if numeric && extent == .label && i == j
+                && x.lowerBound <= first.0.lowerBound && y.lowerBound <= first.1.lowerBound
                 && x.upperBound >= first.0.upperBound && y.upperBound >= first.1.upperBound {
                 continue
             }
@@ -123,11 +130,22 @@ extension ReviewDetails {
             let prefix = choice(startA..<x.lowerBound, startB..<y.lowerBound)
             let suffix = choice(x.upperBound..<endA, y.upperBound..<endB)
             var parts = [Change]()
-            if let prefix { parts.append(prefix) }
+            if var prefix {
+                if extent == .field && !first.2.isEmpty {
+                    prefix.2 = inChange(a[prefix.0]).union(inChange(b[prefix.1]))
+                }
+                parts.append(prefix)
+            }
             // A phrase can move past an unchanged value. Keep the
             // wording choices and skip the redundant number cue.
             let changed = !a[x].utf8.elementsEqual(b[y].utf8)
-            if changed { parts.append((x, y, .number)) }
+            if changed {
+                if extent == .field, let (old, new) = scaleSpacing(a[x], b[y]) {
+                    parts.append((old, new, []))
+                } else {
+                    parts.append((x, y, .number))
+                }
+            }
             if var suffix {
                 if !last.2.isEmpty {
                     suffix.2 = inChange(a[suffix.0]).union(inChange(b[suffix.1]))
@@ -147,7 +165,8 @@ extension ReviewDetails {
     static func quantityAfterLabel(
         _ a: Substring, _ b: Substring, after previous: DraftReview.Change
     ) -> ReviewFields.Pair? {
-        guard a.utf8.count <= 96, b.utf8.count <= 96, let u = a.first, let v = b.first else { return nil }
+        guard a.utf8.count <= labelEditLimit, b.utf8.count <= labelEditLimit, let u = a.first, let v = b.first
+        else { return nil }
         let left = u == "度" || u == "量", right = v == "度" || v == "量"
         guard left != right else { return nil }
         let suffix = left ? u : v
@@ -337,17 +356,130 @@ extension ReviewDetails {
         return at..<end
     }
 
+    static func scaleToken(_ token: Substring) -> Substring? {
+        guard token.utf8.count <= scaleTokenLimit, scaleMark(token.last) ||
+                token.base.unicodeScalars[token.endIndex...].prefix(2).contains(where: scaleScalar),
+              let window = Window(token, reach: 48),
+              let field = percentage(window.local),
+              let range = window.restore(field.startIndex..<field.endIndex) else { return nil }
+        return token.base[range]
+    }
+
+    // The neighboring amount may be a price with its own changed
+    // currency. Leave units and clock labels to their existing parsers.
+    private static func adjacentAmount(_ token: Substring, bareOnly: Bool = false) -> Substring? {
+        guard token.utf8.count <= scaleNumberLimit, let window = Window(token, reach: 48) else { return nil }
+        let part = window.local
+        let signed = part.first.map { "+-−".contains($0) } == true
+        if !bareOnly, let value = measurement(at: part, in: part, includesSign: signed) {
+            guard case .price = value.kind, let range = window.restore(value.range) else { return nil }
+            return token.base[range]
+        }
+        guard bareOnly || scaleNumber(part), percentage(part, bareNumber: part) != nil else { return nil }
+        return token
+    }
+
+    // Match only complete fields in a row containing percentages.
+    // An omitted marker must leave exactly the same signed digits.
+    static func scaleColumn(_ a: Substring, _ b: Substring) -> (Substring, Substring, Bool)? {
+        if a.utf8.first == 45, b.utf8.first == 45, a.utf8.count <= 9, b.utf8.count <= 9,
+           let x = orderCode(a, addingSuffix: false), let y = orderCode(b, addingSuffix: false) {
+            return (x, y, false)
+        }
+        let left = scaleToken(a), right = scaleToken(b)
+        guard let value = left ?? right else {
+            guard let x = adjacentAmount(a), let y = adjacentAmount(b) else { return nil }
+            return (x, y, false)
+        }
+        if left == nil || right == nil {
+            let bare = left == nil ? a : b
+            guard bare.utf8.elementsEqual(dropTrailingSpace(withoutLast(value)).utf8),
+                  adjacentAmount(bare, bareOnly: true) != nil else { return nil }
+        }
+        return (left ?? a, right ?? b, true)
+    }
+
+    private static func percentages(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        func possible(_ part: Substring) -> Bool {
+            let rest = part.base.unicodeScalars[part.endIndex...].prefix(2)
+            return part.unicodeScalars.contains(where: scaleScalar) || rest.contains(where: scaleScalar)
+        }
+        guard possible(a) || possible(b), let left = Window(a, reach: 48), let right = Window(b, reach: 48)
+        else { return nil }
+        // If one side dropped the marker, match exactly the same signed
+        // number before considering a percentage on the following field.
+        func bare(_ gap: Substring, before next: Substring?, matching value: Substring, in edit: Substring) -> Substring? {
+            if let next {
+                if next.startIndex < gap.startIndex { return nil }
+                if value.startIndex >= edit.startIndex,
+                   !gap[..<next.startIndex].unicodeScalars.contains(where: isDigit) { return nil }
+            }
+            let number = dropTrailingSpace(withoutLast(value))
+            guard let other = percentage(gap, bareNumber: number),
+                  (other.startIndex < gap.startIndex) == (value.startIndex < edit.startIndex),
+                  next.map({ other.endIndex <= $0.startIndex }) ?? true else { return nil }
+            // When only the mark was removed ("5 %!" → "5 !"), the
+            // preceding space stayed put. Avoid creating a second edit.
+            if gap.isEmpty, other.endIndex < gap.startIndex, edit.count == 1, scaleMark(edit.first) {
+                return gap.base[other.startIndex..<gap.startIndex]
+            }
+            // Replacing the mark with another symbol or unit (10 % → 10 €)
+            // is not a deletion. A paired description or amount can vary.
+            let rest = gap.base[other.endIndex..<gap.endIndex].drop(while: \.isWhitespace)
+            if let c = rest.first {
+                let money = c.unicodeScalars.first?.properties.generalCategory == .currencySymbol &&
+                    dropLeadingSpace(rest.dropFirst()).first?.isNumber == true
+                guard c.isLetter || c.isNumber || money,
+                      value.endIndex > edit.endIndex ||
+                        !edit[value.endIndex...].allSatisfy(\.isWhitespace) else { return nil }
+            }
+            return other
+        }
+        let x = percentage(left.local), y = percentage(right.local)
+        let lBare = y.flatMap { bare(left.local, before: x, matching: $0, in: right.local) }
+        let rBare = x.flatMap { bare(right.local, before: y, matching: $0, in: left.local) }
+        guard lBare == nil || rBare == nil, let old = lBare ?? x, let new = rBare ?? y,
+              !old.utf8.elementsEqual(new.utf8),
+              let l = left.restore(old.startIndex..<old.endIndex), let r = right.restore(new.startIndex..<new.endIndex)
+        else { return nil }
+        return (l, r)
+    }
+
+    private static func scaleSpacing(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        guard a.utf8.count <= labelEditLimit, b.utf8.count <= labelEditLimit,
+              scaleMark(a.last), a.last == b.last else { return nil }
+        let left = withoutLast(a), right = withoutLast(b)
+        let x = dropTrailingSpace(left), y = dropTrailingSpace(right)
+        guard x.unicodeScalars.last.map(isDigit) == true, x.utf8.elementsEqual(y.utf8),
+              unitBoundary(a.base[a.endIndex...]), unitBoundary(b.base[b.endIndex...]) else { return nil }
+        return (x.endIndex..<left.endIndex, y.endIndex..<right.endIndex)
+    }
+
+    private static func completeField(_ a: Substring, _ b: Substring) -> ReviewFields.Pair? {
+        let values = percentages(a, b)
+        func possible(_ part: Substring) -> Bool { part.utf8.contains { $0 == 45 || (65...90).contains($0) } }
+        guard possible(a) || possible(b),
+              let x = orderCode(a, addingSuffix: b.first == "-"),
+              let y = orderCode(b, addingSuffix: a.first == "-"), !x.utf8.elementsEqual(y.utf8)
+        else { return values }
+        // Process the first field, then resume at its remaining suffix.
+        if let values, values.0.lowerBound < x.startIndex && values.1.lowerBound < y.startIndex { return values }
+        return (x.startIndex..<x.endIndex, y.startIndex..<y.endIndex)
+    }
+
+    private enum Extent { case label, size, field }
+
     private static func labeledChange(
         _ a: Substring, _ b: Substring, numeric: Bool, after previousValue: Change?,
         sameRow: (String.Index) -> Bool
-    ) -> (Range<String.Index>, Range<String.Index>, wholeSize: Bool)? {
-        guard a.utf8.count <= 96, b.utf8.count <= 96, let first = a.first ?? b.first else { return nil }
+    ) -> (Range<String.Index>, Range<String.Index>, Extent)? {
+        guard a.utf8.count <= labelEditLimit, b.utf8.count <= labelEditLimit,
+              let first = a.first ?? b.first else { return nil }
+        if !numeric && (first.isWhitespace && a.allSatisfy(space) && b.allSatisfy(space) || !nearDigits(a)) { return nil }
+        if let (x, y) = completeField(a, b) { return (x, y, .field) }
         // A shared word can leave just the space before a value in
         // one edit and the last part of the new word in the other.
-        if first.isWhitespace {
-            guard space(first), numeric || !a.allSatisfy(space) || !b.allSatisfy(space) else { return nil }
-        }
-        if !numeric && !nearDigits(a) { return nil }
+        if first.isWhitespace && !space(first) { return nil }
         if !numeric, let x = wholeAmount(a), let y = wholeAmount(b), x.utf8.elementsEqual(y.utf8) {
             // An entire row can lose its unit while keeping the digits.
             // Leave ambiguous volume abbreviations to paired labels.
@@ -356,7 +488,7 @@ extension ReviewDetails {
                 || (from != nil && to != nil && from != to)
                 || (measurementNames.contains(a) && measurementNames.contains(b))
                 || (isCurrencyUnit(a) && isCurrencyUnit(b)) {
-                return (x.startIndex..<a.endIndex, y.startIndex..<b.endIndex, false)
+                return (x.startIndex..<a.endIndex, y.startIndex..<b.endIndex, .label)
             }
         }
         let size = mayContainSize(a)
@@ -376,7 +508,7 @@ extension ReviewDetails {
            !left.local.base[x].utf8.elementsEqual(right.local.base[y].utf8),
            let old = left.restore(x), let new = right.restore(y),
            previousValue.map({ old.lowerBound >= $0.0.upperBound && new.lowerBound >= $0.1.upperBound }) ?? true {
-            return (old, new, true)
+            return (old, new, .size)
         }
         func pair() -> ReviewFields.Pair? {
             if !numeric && first.isWhitespace { return labels(left.local, right.local) }
@@ -389,7 +521,7 @@ extension ReviewDetails {
         guard let (x, y) = pair(),
               let old = left.restore(x), let new = right.restore(y)
         else { return nil }
-        return (old, new, false)
+        return (old, new, .label)
     }
 
     // Match complete fields only inside a short pair.
@@ -951,15 +1083,16 @@ extension ReviewDetails {
         "秒", "分钟", "分鐘", "小时", "小時", "天"
     ]
 
-    private static func measurement(at digits: Substring, in edit: Substring) -> Value? {
+    private static func measurement(at digits: Substring, in edit: Substring, includesSign: Bool = false) -> Value? {
         let text = digits.base
         // Permit a grouped amount such as 1,250.00 but not a date,
         // version number or identifier.
-        let separators = digits.filter { !$0.isNumber }
+        let amount = includesSign ? digits.dropFirst() : digits
+        let separators = amount.filter { !$0.isNumber }
         if !separators.isEmpty {
             guard let first = separators.first, ".,．，٫٬’'\u{202f}\u{a0}".contains(first) else { return nil }
             if separators.count > 1 {
-                let parts = digits.split { !$0.isNumber }
+                let parts = amount.split { !$0.isNumber }
                 guard first != "．", first != "٫", let leading = parts.first, leading.count <= 3,
                       parts.count == separators.count + 1, let last = separators.last,
                       separators.dropLast().allSatisfy({ $0 == first }),

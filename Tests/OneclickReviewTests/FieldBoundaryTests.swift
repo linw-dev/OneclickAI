@@ -314,3 +314,112 @@ private func checkFields(_ old: [String], _ new: [String], separatedBy separator
         }
     }
 }
+
+@Test func changingScaleSpacingDoesNotHideOrFlagNeighboringWordsAndAmounts() async throws {
+    for gap in [" ", "\u{a0}", "\u{202f}"] {
+        for mark in ["%", "％", "‰"] {
+            let old = ["Discount", "−1.25" + mark, "ends", "$10"]
+            let new = ["Offer", "−1.25" + gap + mark, "starts", "$20"]
+            for (a, b) in [(old, new), (new, old)] {
+                let review = try await checkFields(a, b, separatedBy: " ")
+                #expect(review.edits.map(\.details) == [[], [], [], .number])
+                #expect(review.edits[1].original.allSatisfy { $0.isWhitespace })
+                #expect(review.edits[1].proposed.allSatisfy { $0.isWhitespace })
+            }
+        }
+    }
+    let prices = try await checkFields(["$10", "5%", "25%"], ["$20", "5 %", "30 %"], separatedBy: " ")
+    #expect(prices.edits.map(\.details) == [.number, [], .number])
+}
+
+@Test func orderAndScaleChangesLeaveTheSurroundingFieldsSelectable() async throws {
+    for (old, new, flags) in [
+        (["Ship", "PO-123-A", "now"], ["Send", "SO-123-B", "later"], [[], .number, []]),
+        (["Ship", "PO-123-A", "now"], ["Send", "SO-123", "later"], [[], .number, []]),
+        (["Ship", "PO-123-A", "now"], ["Send", "SO-456-B", "later"], [[], .number, []]),
+        (["Save", "10 %", "today"], ["Earn", "10 ‰", "tomorrow"], [[], .number, []]),
+        (["Save", "10 %", "today"], ["Earn", "10", "tomorrow"], [[], .number, []]),
+        (["$10", "PO-123-A", "5 %"], ["$20", "SO-123-B", "5 ‰"], [.number, .number, .number]),
+        (["PO-123-A", "PO-456-B"], ["SO-123-C", "SO-456-D"], [.number, .number]),
+        (["PO-123-A", "US$100"], ["SO-123-B", "CA$500"], [.number, .number]),
+        (["5 %", "$10"], ["5", "$20"], [.number, .number])
+    ] as [([String], [String], [ReviewDetails])] {
+        for (a, b) in [(old, new), (new, old)] {
+            let review = try await checkFields(a, b, separatedBy: " ")
+            #expect(review.edits.map(\.details) == flags)
+        }
+    }
+    let han = try await checkFields(["预计", "PO-123-A", "发货"], ["实际", "SO-123-B", "收货"], separatedBy: "")
+    #expect(han.edits.map(\.details) == [[], .number, []])
+}
+
+@Test func anIsolatedPercentMarkCannotJumpToTheNextAmount() async throws {
+    let edge = String(repeating: "🛶 e\u{301}\r\n", count: 75)
+    for gap in [" ", " | ", "\t", "\r\n", "\u{2028}"] {
+        for (one, two, flags) in [
+            (["10%", "15 %"], ["10 %", "15 ‰"], [[], .number]),
+            (["5 %", "10%"], ["5", "10 %"], [.number, []]),
+            (["SO-456", "10%"], ["SO-456-AB", "10 %"], [.number, []]),
+            (["10%", "10 %" + edge], ["10 %", "20 %" + edge], [[], .number])
+        ] as [([String], [String], [ReviewDetails])] {
+            for (a, b) in [(one, two), (two, one)] {
+                let review = try await checkFields(a, b, separatedBy: gap)
+                #expect(review.edits.map(\.details) == flags)
+                #expect(review.edits.map(\.line) == [1, gap.first?.isNewline == true ? 2 : 1])
+            }
+        }
+    }
+    let front = try await checkFields([edge + "10 %", "10%"], [edge + "10 ‰", "10 %"], separatedBy: " ")
+    #expect(front.edits.map(\.details) == [.number, []])
+}
+
+@Test func aPriceCanRepeatTheDigitsOfAnAdjacentPercentage() async throws {
+    for (x, y) in [
+        ("$10", "$20"), ("US$10", "CA$20"), ("USD 10", "EUR 20"), ("10 €", "20 €"),
+        ("−$10", "+$20"), ("$-10", "$+20"), ("−USD 10", "+EUR 20"), ("-10 €", "+20 €"),
+        ("−10.50", "+20.50"), ("10.50", "20.50")
+    ] {
+        for (a, b, flags) in [
+            (["Save", "10%", "now", x], ["Earn", "10 %", "later", y], [[], [], [], .number]),
+            (["Save", x, "now", "10%"], ["Earn", y, "later", "10 %"], [[], .number, [], []]),
+            (["10 %", x], ["10", y], [.number, .number])
+        ] as [([String], [String], [ReviewDetails])] {
+            for (old, new) in [(a, b), (b, a)] {
+                let review = try await checkFields(old, new, separatedBy: " ")
+                #expect(review.edits.map(\.details) == flags)
+            }
+        }
+    }
+}
+
+@Test func aNewHeadingDoesNotConcealAnUnchangedSerialOrPercentageNumber() async throws {
+    for (a, b) in [("PO-123-A", "SO-123-B"), ("5 %", "5 ‰"), ("10 %", "10")] {
+        let result = try await DraftReview.compare("Estimate " + a, "🧭 Summary\r\nEstimate " + b)
+        let review = try #require(result)
+        #expect(review.edits.map(\.details) == [[], .number])
+        #expect(review.preview(rejecting: [1]).text == "🧭 Summary\r\nEstimate " + a)
+        #expect(review.preview(rejecting: [0]).text == "Estimate " + b)
+    }
+}
+
+@Test func percentageSpacingAndOuterPaddingRemainSeparateFromPrices() async throws {
+    for (a, b, flags) in [
+        (["", "10%", " ", "$10", ""], [" ", "10 %", "  ", "$20", "\t"], [[], [], [], .number, []]),
+        (["10%", " $10", " plus ", "$20", ""], ["10 %", " $20", " and ", "$30", " "], [[], .number, [], .number, []])
+    ] as [([String], [String], [ReviewDetails])] {
+        for (old, new) in [(a, b), (b, a)] {
+            let review = try await checkFields(old, new, separatedBy: "")
+            #expect(review.edits.map(\.details) == flags)
+        }
+    }
+}
+
+@Test func aSpaceAtTheEndOfALinkStillNeedsReview() async throws {
+    let url = "https://example.invalid/" + String(repeating: "x", count: 120) + "/10"
+    let before = [url + "%", "10%"], after = [url + " %", "10 %"]
+    for (a, b) in [(before, after), (after, before)] {
+        let review = try await checkFields(a, b, separatedBy: " and ")
+        #expect(review.edits[0].details.contains(.link))
+        #expect(review.edits[1].details.isEmpty)
+    }
+}

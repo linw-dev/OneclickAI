@@ -197,3 +197,85 @@ private func expectOneValue(_ a: String, _ b: String) async throws {
         ("42 × 20 × 30 mm", "21 × 20 × 35 mm")
     ] { try await expectOneValue(a, b) }
 }
+
+@Test func aChangeToTheScaleOrOrderLabelCanLeaveEveryDigitUntouched() async throws {
+    for (a, b) in [
+        ("5 %", "5 ‰"), ("5\u{a0}‰", "5\u{202f}％"), ("10 %", "10"),
+        ("5 %", "5 "), ("10\u{a0}‰!", "10\u{a0}!"), ("10\u{202f}％后", "10\u{202f}后"),
+        ("−0.45\u{202f}%", "−0.45"), ("١٢٫٣٤ %", "١٢٫٣٤ ‰"), ("２５ ％", "２５ ‰"),
+        ("10%", "10 ‰"), ("−10%", "+10 %"), ("+12.50 %", "+12.5%"), ("15%", "150 %"),
+        ("1.1e-3 %", "1.1e-3 ‰"), ("1e-2%", "1e+2 %"),
+        ("PO-36", "SO-36"), ("PO-36", "PO-36-A"), ("SO-36-MK", "PO-36"),
+        ("SKU-122-A", "SKU-122-D"), ("SKU-12345678-AB", "SO-12345678-XY")
+    ] { try await expectOneValue(a, b) }
+}
+
+@Test func aScaleOrOrderCueRequiresTheWholeField() async throws {
+    for (a, b) in [
+        ("title %", "title ‰"), ("10\t%", "10\t‰"), ("10\n%", "10\n‰"), ("10  %", "10  ‰"),
+        ("10 % 3", "10 / 3"), ("10 % 3", "10 & 3"), ("10 %s", "10 %d"),
+        ("10 %\u{301}", "10 ‰\u{301}"), ("10 %", "10 ‰\u{301}"),
+        ("10 %", "10 €"), ("10 %", "10 °C"), ("10 % off", "10 kg now"),
+        ("x10 %", "x10 ‰"), ("v1.0 %", "v1.0 ‰"), ("01:30 %", "01:30 ‰"),
+        ("Ａ10 %", "Ａ10 ‰"), ("10 %Ａ", "10 ‰Ａ"), ("$10 %", "$10 ‰"),
+        ("NO-123-A", "NO-123-B"), ("PO-1-A", "PO-1-B"), ("PO-123456789-A", "PO-123456789-B"),
+        ("SO-123-AM", "SO-123-PM"), ("extraPO-123-A", "extraPO-123-B"),
+        ("SO-123-A.txt", "SO-123-B.txt"), ("dir/PO-12-A", "dir/PO-12-B"),
+        ("PO-123-A@example.invalid", "PO-123-B@example.invalid"),
+        ("PO-123-A-CD", "PO-123-B-CD"), ("SKU-123-ABX", "SKU-123-ABY"),
+        ("PO-123-A\u{301}", "PO-123-B\u{301}")
+    ] {
+        let result = try await DraftReview.compare(a, b)
+        let review = try #require(result)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty }, "\(a) → \(b)")
+    }
+}
+
+@Test func denseScaleSpacingDoesNotUndoFormattingOrMissAChangedSign() async throws {
+    for n in [25, DraftReview.groupLimit, DraftReview.groupLimit + 1, 500] {
+        let before = String(repeating: "5% ", count: n), after = String(repeating: "5 % ", count: n)
+        for (a, b) in [(before, after), (after, before)] {
+            let result = try await DraftReview.compare(a, b)
+            let review = try #require(result)
+            #expect(review.grouped == (n > DraftReview.groupLimit))
+            #expect(review.edits.count <= DraftReview.groupLimit)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty })
+            if n <= DraftReview.groupLimit {
+                #expect(review.edits.count == n)
+                let ids = Set((0..<n).filter { $0.isMultiple(of: 2) })
+                let mixed = (0..<n).map { ids.contains($0) == (a == before) ? "5% " : "5 % " }.joined()
+                #expect(review.preview(rejecting: ids).text.utf8.elementsEqual(mixed.utf8))
+            }
+        }
+        let changed = try await DraftReview.compare(before + "−5%", after + "+5 %")
+        let mixed = try #require(changed)
+        #expect(mixed.edits.contains { $0.details == .number })
+    }
+}
+
+@Test func aDateOrLinkElsewhereOnTheLineDoesNotTurnSpacingIntoAValueChange() async throws {
+    for label in ["10:30 kg/day ", "https://example.invalid/10%20 "] {
+        let before = String(repeating: label + "5%\n", count: 500)
+        let after = String(repeating: label + "5\u{202f}%\n", count: 500)
+        for (a, b) in [(before, after), (after, before)] {
+            let result = try await DraftReview.compare(a, b)
+            let review = try #require(result)
+            #expect(review.grouped)
+            #expect(review.edits.count <= DraftReview.groupLimit)
+            #expect(review.edits.allSatisfy { $0.details.isEmpty })
+        }
+    }
+}
+
+@Test func anUnbrokenUnicodePrefixCanSpanSeveralBlocksBeforePercentageSpacing() async throws {
+    for offset in 0...3 {
+        let prefix = String(repeating: "a", count: offset) + String(repeating: "🕊️", count: 300)
+        let a = String(repeating: "5% ", count: 256), b = String(repeating: "5 % ", count: 256)
+        let result = try await DraftReview.compare(prefix + a, prefix + b)
+        let review = try #require(result)
+        #expect(!review.grouped)
+        #expect(review.edits.count == 256)
+        #expect(review.edits.allSatisfy { $0.details.isEmpty })
+        #expect(review.preview().text.utf8.elementsEqual((prefix + b).utf8))
+    }
+}
