@@ -156,11 +156,19 @@ def review_cases(label):
     """Use the same pair and keep-flagged answer for the CLI and library."""
     if label != "v1.5.0":
         return
-    # A short control and two paths with many false scheme starts. No digits
-    # can mask a missed link. Both long drafts fit the 128 KiB review limit.
+    # False scheme starts and non-ASCII runs near either end exercise
+    # different scanning paths. Only the escaped control includes digits.
+    # All drafts stay within the 128 KiB limit.
     path = "hthx-" * 24_000
-    for name, body in (("short", "guide/"), ("long", path), ("long_mixed", path + "讲义/")):
-        url = "HTTPS://files.invalid/" + body
+    root = "HTTPS://files.invalid/"
+    for name, url in (
+        ("short", root + "guide/"),
+        ("long", root + path),
+        ("long_mixed", root + path + "讲义/"),
+        ("unicode_host", "https://数据.invalid/" + "view/plans/" * 3),
+        ("unicode_start", root + "讲义/" + path),
+        ("escaped", root + "abc%20" * 20_000),
+    ):
         yield ("review_link_" + name, "Read " + url + "draft today", "Open " + url + "final tomorrow",
                "Open " + url + "draft tomorrow")
 
