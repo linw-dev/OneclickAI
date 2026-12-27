@@ -29,6 +29,8 @@ body:
       label: Where would you use it? · 使用位置
       multiple: true
       options:
+        - Downloaded offline reviewer · 下载的单文件离线版
+        - Browser demo · 网页演示
         - macOS workbench · 工作台
         - Menu or shortcuts · 菜单或快捷键
         - Provider or on-device model · 供应商或本机模型

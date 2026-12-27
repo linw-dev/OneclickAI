@@ -8,7 +8,8 @@ body:
       value: |
         **This report is public.** Use invented text. Remove credentials, headers, private URLs, documents, personal paths and real AI replies from all attachments.
         **这里的反馈公开可见。** 请使用虚构数据，移除密钥、请求头、私有地址、真实文档、个人路径和模型回复。
-        An offline review HTML file includes **both drafts**. Never attach it. 离线审阅文件含有**两份完整草稿**，请勿上传。
+        Keep files private. A CLI-generated HTML page contains **both drafts**. Use the built-in example or two invented lines instead.
+        请勿上传审阅文件或下载的定稿。命令行生成的 HTML 包含**两份完整草稿**，请改用内置示例或两行虚构文字。
         [Report security issues privately · 私密报告安全漏洞](https://github.com/linw-dev/OneclickAI/security/advisories/new)
   - type: dropdown
     id: area
@@ -17,7 +18,8 @@ body:
       options:
         - Workbench or review · 工作台或审阅
         - Browser demo · 网页演示
-        - Private review file (do not attach) · 离线审阅页（请勿上传）
+        - Downloaded offline reviewer · 下载的单文件离线版
+        - CLI-generated review page · 命令行生成的审阅页
         - Local tools or JSON · 本地工具或 JSON
         - Menu, Services or shortcuts · 菜单、系统服务或快捷键
         - Selection, panel or write-back · 选区、浮窗或写回
@@ -36,14 +38,15 @@ body:
     id: version
     attributes:
       label: Version or commit · 版本或提交号
-      placeholder: "v1.5.0"
+      description: In the downloaded reviewer, open Help. For the CLI, run oneclick --version. 离线版可打开帮助查看，命令行请运行 oneclick --version。
+      placeholder: "v1.6.0"
     validations:
       required: true
   - type: input
     id: platform
     attributes:
       label: OS and architecture · 系统及芯片
-      description: Include the browser for demo issues or the Swift version for build issues. 网页问题请附浏览器版本，构建问题请附 Swift 版本。
+      description: For browser issues include browser and version. For builds include the Swift version. 网页问题请附浏览器名称及版本，构建问题请附 Swift 版本。
       placeholder: "macOS 15 arm64 / Ubuntu 24.04 x86_64"
     validations:
       required: true
@@ -51,7 +54,7 @@ body:
     id: steps
     attributes:
       label: Steps with a small sample · 最小复现步骤
-      description: Name the trigger and app, or include a command with fictional input. Describe any slowdown with input size and timing.
+      description: Include the action or shortcut, your choices and an invented example. For slowdowns, include input size and timing. 请附操作顺序、勾选项和虚构示例，性能问题请附输入大小与耗时。
       placeholder: |
         1. Open the workbench / 打开工作台
         2. Select a tool and enter sample text / 选择工具并输入示例

@@ -3,6 +3,9 @@ contact_links:
   - name: Private security report · 私密安全报告
     url: https://github.com/linw-dev/OneclickAI/security/advisories/new
     about: Keep vulnerability details and sensitive data out of public issues. 漏洞请通过此入口私密报告。
+  - name: Offline reviewer help · 离线审阅页使用说明
+    url: https://github.com/linw-dev/OneclickAI/blob/main/Portable/README.md
+    about: Check the download and learn how to save the right copy. 校验下载文件，了解怎样保存勾选结果和微调稿。
   - name: Build and first run · 构建与快速开始
     url: https://github.com/linw-dev/OneclickAI#start-here
     about: Try the app, command-line filter or Swift libraries. 试用应用、命令行或 Swift 库。

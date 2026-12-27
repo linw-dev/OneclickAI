@@ -11,7 +11,8 @@ English and Chinese are both welcome. A small reproducible example often makes a
 | Fix how selected prose joins · 断行与空白 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
 | Change how edits are grouped · 草稿分组 | [OneclickReview](Sources/OneclickReview) | [Review tests](Tests/OneclickReviewTests), `make check-replays` |
 | Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price, link, temperature and task order in both languages |
-| Review a private HTML file · 离线审阅页 | [Page](Sources/OneclickCLI/ReviewPage.swift), [script](Sources/OneclickCLI/ReviewScript.swift), [style](Sources/OneclickCLI/ReviewStyle.swift) | `make check-cli`, then try the [two fictional notices](docs/CLI.md#offline-review--离线审阅) |
+| Review files locally in a browser · 单文件离线版 | [Portable](Portable/README.md), [worker](Portable/engine.js), [editor](Portable/edit.js) | `make test-portable` and the [native comparison](Portable/README.md#verify-from-source--从源码验证) |
+| Review a fixed pair in HTML · 命令行生成的审阅页 | [Page](Sources/OneclickCLI/ReviewPage.swift), [script](Sources/OneclickCLI/ReviewScript.swift), [style](Sources/OneclickCLI/ReviewStyle.swift) | `make check-cli`, then try the [two fictional notices](docs/CLI.md#offline-review--离线审阅) |
 | Improve a shell pipe · 命令行 | [oneclick](Sources/OneclickCLI) | [CLI integration](Scripts/check_cli.py) |
 | Polish draft review · 审阅与编辑 | [Workbench](Sources/OneclickAI/View/Workbench) | [Comparison](Tests/OneclickAITests/DraftComparisonTests.swift), [files](Tests/OneclickAITests/DraftFileTests.swift), [review](Tests/OneclickAITests/ReviewInteractionTests.swift), [TextKit](Tests/OneclickAITests/TextPaneTests.swift) |
 | Handle a provider response · 供应商 | [AI services](Sources/OneclickAI/Service/AI) | [Mock transport](Tests/OneclickAITests/MockTransport.swift), `make integration` |
@@ -45,7 +46,8 @@ For an interactive preview, save any work in the previous preview before restart
 
 - `make test` uses synthetic inputs, mock HTTP transports, isolated preferences and in-memory credentials. Keep the general clipboard, real Keychain, remote services and other users' windows out of automated tests.
 - `make test-release` runs the same tests in Release. On macOS, `make verify` runs both configurations and checks the packaged app, resource bundles and CLI.
-- The standalone review ships inside the CLI. Run `make check-cli` after changing its styles or script. Check the page policy in `ReviewPage.swift` against the hashes printed by the test. On a Mac, `make screenshots-review` also checks keyboard navigation, undo, redo and the accessible names of invisible edits in WebKit. Keep the policy restrictive and render all draft text as text nodes. Never commit a generated review. 修改离线审阅页后请核对样式和脚本的哈希值，保留页面的内容安全策略。Mac 上可用 `make screenshots-review` 验证键盘定位、撤销、重做和不可见字符的无障碍标签。仅使用虚构样例，切勿提交生成的 HTML。
+- The page created by `oneclick review --html` and the downloaded reviewer share review controls. Run `make check-cli` after changing its styles or script. Check the page policy in `ReviewPage.swift` against the hashes printed by the test. On a Mac, `make screenshots-review` also checks keyboard navigation, undo, redo and the accessible names of invisible edits in WebKit. Keep the policy restrictive and render all draft text as text nodes. Never commit a generated review. 修改离线审阅页后请核对样式和脚本的哈希值，保留页面的内容安全策略。Mac 上可用 `make screenshots-review` 验证键盘定位、撤销、重做和不可见字符的无障碍标签。仅使用虚构样例，切勿提交生成的 HTML。
+- The public demo accepts preset actions only. To test its examples in both languages on a recent Mac, run `make check-demo`. Keep the buttons that load personal files in the [downloaded reviewer](Portable/README.md).
 - `make check-replays` runs 210 edits through OneclickCore and 210 draft pairs through OneclickReview in optimized builds. For changes to grouping, check the exact UTF-8 of both extremes and a mixed preview. Include the UTF-16 ranges and a case where two neighboring values must stay together.
 - `make integration` starts a short-lived HTTP server bound to `127.0.0.1`. It checks the production transport, including cancellation and response limits. No third-party endpoint is used.
 - `make check-package` builds the browser demo and a deterministic source ZIP. It checks the embedded styles, script, content security policy, sample links and download URLs against the archived files and `VERSION`. It also rebuilds the ZIP with an extra, private test file present and checks that the bytes stay identical. All checks run offline.
@@ -65,13 +67,24 @@ The demo and package checks run short-lived programs from the temporary director
 
 演示和源码包检查会在临时目录中运行小程序。实测 Apple Swift 6.4.4 可以在中文项目目录中构建，但将 `TMPDIR` 指向中文目录时，连版本查询也可能失败。上述 `env -u TMPDIR` 只对当前命令使用系统默认临时目录。Linux 上请选用允许执行本地构建的私有临时目录。
 
+### Test the downloaded reviewer · 检查单文件离线版
+
+```sh
+make test-portable
+make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.0-offline.html"
+```
+
+The first command needs Python 3 and a recent Node.js. It tests the release verifier and the native comparison harness without a built file. The second also needs Swift 6, the matching HTML and its SHA-256 file. Use a trusted checkout of the release tag. It checks the interface and pinned module before comparing results. On a Mac, `make screenshots-portable` uses the same `PORTABLE_HTML` setting and runs the sample in offscreen WebKit. See [build and verification](Portable/README.md#build-the-reviewer--构建离线版) if changing the Swift engine. Check the runtime licenses when updating the SDK.
+
+首条命令只需 Python 3 和新版 Node.js，检查发布验证工具及对照测试。第二条还要准备 Swift 6、对应发布标签的可信源码、HTML 和校验文件，会先核对页面及模块，再对比原生结果。Mac 上可为 `make screenshots-portable` 指定相同的 `PORTABLE_HTML`，在离屏 WebKit 中运行示例。修改引擎后请参考[构建说明](Portable/README.md#build-the-reviewer--构建离线版)。更新 SDK 时同步检查运行库许可。
+
 ## Before a pull request · 提交前
 
 1. Reproduce the behavior with a short example. Add a test for the edge case and describe how to run it. For performance work include the input size, machine, reference, checks for identical output and [measurement method](docs/PERFORMANCE.md).
 2. Keep changes focused. Call out effects on the public Swift API, CLI exit status, persistent preferences, request routing, permissions and cancellation. Consider an issue first for large changes to those areas.
 3. For app text, follow the existing `tr(...)` convention and add an English entry in [Localizable.strings](Sources/OneclickAI/Resources/en.lproj/Localizable.strings). Keep format arguments intact. Check light and dark modes, narrow windows and keyboard navigation. Use only reviewed sample renders from `.build/screenshots/en` and `.build/screenshots/zh-Hans` in public materials.
 4. Review `git diff --check` and the files to be committed. Keep credentials, real examples, local paths and generated products out of Git. Describe any checks you could not run.
-5. Keep licensing and attribution current in [ThirdPartyNotices.txt](Sources/OneclickAI/Resources/ThirdPartyNotices.txt). Contributions are distributed under the project's [MIT license](LICENSE).
+5. Keep licensing and attribution current in [the Mac notices](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) and [the reviewer notices](Portable/NOTICE.txt). Contributions are distributed under the project's [MIT license](LICENSE).
 
 请尽量让每个 PR 解决一个明确的问题，说明复现步骤、修复效果和测试结果。性能改动请附可复现数据。涉及接口、命令行退出码、存储、网络接收方及权限时请说明影响。界面改动同步维护中英文，检查窄窗、深浅色和键盘操作。截图只用虚构数据。请注明未能运行的检查，保留第三方授权和署名。
 
