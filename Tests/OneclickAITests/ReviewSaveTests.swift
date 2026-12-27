@@ -139,6 +139,23 @@ struct ReviewSaveTests {
         let last = folder.item("final.txt")
         chooser.replies[1](.file(last))
         try await host.saved(last, text: exact + "!", label: tr("保存成稿副本…"))
+
+        // These display identically, but use 120,000 and 140,000 UTF-8 bytes.
+        let composed = String(repeating: "Café\n", count: 20_000)
+        let decomposed = String(repeating: "Cafe\u{301}\n", count: 20_000)
+        try #require(composed == decomposed)
+        for (value, oversized) in [(composed, false), (decomposed, true), (composed, false)] {
+            field.insertText(value, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
+            field.breakUndoCoalescing()
+            try await waitForAppState { host.includesSizeNotice() == oversized }
+            #expect(field.string.utf8.elementsEqual(value.utf8))
+            let next = chooser.replies.count
+            try #require(try host.send(1, "s", .command))
+            try #require(chooser.replies.count == next + 1)
+            let output = folder.item("spelling-\(next).txt")
+            chooser.replies[next](.file(output))
+            try await host.saved(output, text: value, label: tr("保存成稿副本…"))
+        }
     }
 
     @Test func shortcutSavesTheFullVisibleVersionAndKeepsHandEditsIndependent() async throws {

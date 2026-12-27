@@ -143,10 +143,13 @@ final class ReviewSave: NSObject, ObservableObject {
 /// Two supported drafts can produce a larger text after mixing choices.
 /// The review entry limit never truncates the saved file or disables Save.
 struct ReviewSizeNotice: View {
-    let text: String
+    // Canonically equivalent spellings can straddle the UTF-8 import limit.
+    private let oversized: Bool
+
+    init(text: String) { oversized = text.utf8.count > DraftReview.byteLimit }
 
     var body: some View {
-        if text.utf8.count > DraftReview.byteLimit {
+        if oversized {
             Divider()
             Text(tr("超过 128 KiB。可完整保存，再次对比时请分段。"))
                 .font(.caption)
