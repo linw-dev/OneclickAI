@@ -30,7 +30,8 @@ extension DraftReview {
         }
     }
 
-    /// Exact plain-task permutations under unchanged increasing numbers or HH:mm labels.
+    /// Exact task permutations under unchanged increasing numbers or HH:mm labels.
+    /// A numbered task can mark every edit in its own cycle for review.
     /// Computed on request in original edit order. Cache this array while toggling choices.
     /// At most groupLimit entries. A move needs a single edit on each affected row.
     /// Each edit appears at most once on each side. Repeated names, ambiguous layouts,
@@ -147,26 +148,66 @@ extension ReviewFields {
         return (rows: result, timed: previousTime != nil)
     }
 
-    // Only distinct tasks that match byte for byte may change time slots.
+    // Only admit a single decimal identifier in a simple name. Keep
+    // prices, measurements and time expressions on the normal field path.
+    private static func numberedTask(_ title: Substring) -> Bool {
+        let terminal = title.last.map { ".!?。！？".contains($0) } == true
+        let name = terminal ? ReviewDetails.withoutLast(title) : title
+        func digit(_ c: Character) -> Bool { c.unicodeScalars.first.map(ReviewDetails.isDigit) == true }
+        guard let i = name.firstIndex(where: digit),
+              name.allSatisfy({ $0.isLetter || digit($0) || " -_#".contains($0) }) else { return false }
+        let prefix = name[..<i].split(separator: " ").last ?? ""
+        let rest = name[i...].drop(while: digit)
+        let suffix = rest.split(separator: " ").first ?? ""
+        if let first = suffix.first, "点點时時年月日元圆圓円".contains(first) { return false }
+        return !rest.contains(where: digit) && !ReviewDetails.isCurrencyUnit(prefix)
+            && !ReviewDetails.endsInCurrency(prefix) && !ReviewDetails.isReadingUnit(suffix)
+            && !ReviewDetails.isCurrencyUnit(suffix.prefix(2)) && !ReviewDetails.currencyName(suffix.prefix(3))
+            && !ReviewDetails.isEnglishMonth(prefix) && !ReviewDetails.isEnglishMonth(suffix)
+            && !["am", "pm"].contains(suffix.lowercased())
+    }
+
+    // Only distinct names that match byte for byte may change slots.
     // A leading time zone or day period might belong to the clock itself.
-    private static func plainTaskRotation(_ old: [LabeledRow], _ new: [LabeledRow]) -> Bool {
-        func plain(_ task: Substring) -> Bool {
+    private static func taskRotation(
+        _ old: [LabeledRow], _ new: [LabeledRow], allowingNumbers: Bool = false
+    ) -> (destinations: [Int], numbered: Set<Int>)? {
+        var positions = [[UInt8]: Int]()
+        for i in new.indices {
+            guard positions.updateValue(i, forKey: Array(new[i].body.utf8)) == nil else { return nil }
+        }
+        var destinations = [Int](), seeds = [Int]()
+        for i in old.indices {
+            let task = old[i].body
             let head = task.prefix(4).lowercased()
             let word = head.prefix(while: ReviewDetails.isWord)
-            return task.first?.isLetter == true && task.last?.isWhitespace != true && !task.contains("\t")
-                && !head.hasPrefix("a.m") && !head.hasPrefix("p.m")
-                && !["am", "pm", "gmt", "utc"].contains(word)
-                && ReviewDetails.zoneName(task, allowingCode: true) == nil
-                && !ReviewDetails.isChinesePeriod(task.prefix(2)) && ReviewDetails.inChange(task).isEmpty
+            guard let j = positions.removeValue(forKey: Array(task.utf8)),
+                  task.first?.isLetter == true, task.last?.isWhitespace != true, !task.contains("\t"),
+                  !head.hasPrefix("a.m"), !head.hasPrefix("p.m"),
+                  !["am", "pm", "gmt", "utc"].contains(word),
+                  !ReviewDetails.isChinesePeriod(task.prefix(2)) else { return nil }
+            let cues = ReviewDetails.inChange(task)
+            if !cues.isEmpty {
+                guard allowingNumbers, cues == .number, numberedTask(task) else { return nil }
+                seeds.append(i)
+            }
+            guard ReviewDetails.zoneName(task, allowingCode: true) == nil ||
+                    (cues == .number && ReviewDetails.orderCode(task, addingSuffix: false)?.startIndex == task.startIndex)
+            else { return nil }
+            destinations.append(j)
         }
-        var tasks = Set<[UInt8]>()
-        for row in old {
-            guard plain(row.body), tasks.insert(Array(row.body.utf8)).inserted else { return false }
+        guard positions.isEmpty else { return nil }
+
+        // Keeping just part of a cycle drops and duplicates tasks.
+        // Follow the permutation once per affected slot. An interleaved
+        // cycle of plain tasks can still take the proposed order.
+        var numbered = Set<Int>()
+        for var i in seeds where destinations[i] != i {
+            while numbered.insert(i).inserted { i = destinations[i] }
         }
-        for row in new {
-            guard tasks.remove(Array(row.body.utf8)) != nil else { return false }
-        }
-        return tasks.isEmpty
+        // A fixed numbered row alone is no evidence of a numbered move.
+        guard seeds.isEmpty || !numbered.isEmpty else { return nil }
+        return (destinations, numbered)
     }
 
     // A run needs two labels. The common prefix can hide one of them.
@@ -199,6 +240,33 @@ extension ReviewFields {
         let start: Int
         let old: [LabeledRow]
         let new: [LabeledRow]
+        let destinations: [Int]
+        let numbered: Set<Int>
+
+        func details(_ row: Int) -> ReviewDetails { numbered.contains(row) ? .number : [] }
+
+        func choices() -> [DraftReview.Change] {
+            var changes = [DraftReview.Change]()
+            for i in old.indices where destinations[i] != i {
+                var u = old[i].body, v = new[i].body
+                // Preserve whole names in lists with numbered moves. For
+                // plain tasks a shared ideograph can stand on its own.
+                if numbered.isEmpty {
+                    while let first = u.first, !ReviewDetails.isWord(first),
+                          let other = v.first, first.utf8.elementsEqual(other.utf8) {
+                        u.removeFirst()
+                        v.removeFirst()
+                    }
+                    while let last = u.last, !ReviewDetails.isWord(last),
+                          let other = v.last, last.utf8.elementsEqual(other.utf8) {
+                        u.removeLast()
+                        v.removeLast()
+                    }
+                }
+                changes.append((u.startIndex..<u.endIndex, v.startIndex..<v.endIndex, details(i)))
+            }
+            return changes
+        }
     }
 
     // The UTF-8 view is well formed. These scalars are always grapheme
@@ -271,18 +339,22 @@ extension ReviewFields {
                 guard fits(x, left, from: runs.first?.old[0].header.lowerBound),
                       fits(y, right, from: runs.first?.new[0].header.lowerBound) else { continue }
             }
-            guard !x.utf8.elementsEqual(y.utf8),
+            guard x.utf8.count == y.utf8.count, !x.utf8.elementsEqual(y.utf8),
                   let (before, timed) = try labeledRows(x, from: x.startIndex, to: x.endIndex),
                   let (after, alsoTimed) = try labeledRows(y, from: y.startIndex, to: y.endIndex),
                   timed == alsoTimed, before.count == i - start, after.count == before.count,
                   before.indices.allSatisfy({ a[before[$0].header].utf8.elementsEqual(b[after[$0].header].utf8) }),
-                  plainTaskRotation(before, after), Set(before.map(\.body)).count == before.count else { continue }
+                  let rotation = taskRotation(before, after, allowingNumbers: true),
+                  Set(before.map(\.body)).count == before.count else { continue }
             if window == nil, before.contains(where: { hasClock($0.body) }) { continue }
-            runs.append(TaskRun(start: start, old: before, new: after))
+            runs.append(TaskRun(start: start, old: before, new: after,
+                                destinations: rotation.destinations, numbered: rotation.numbered))
         }
         if window != nil, !runs.isEmpty {
             // A clipped title can hide part of a price, link or written time.
-            // Keep existing choices if another changed line carries a cue.
+            // Keep existing choices for plain lists if another line
+            // carries a cue. For numbered cycles the original task, its
+            // destination and the cue are all known from complete rows.
             func plain(_ row: Substring) -> Bool {
                 row.utf8.count <= scheduleLimit && ReviewDetails.inChange(row).isEmpty && !hasClock(row)
             }
@@ -296,7 +368,9 @@ extension ReviewFields {
                     return p.count == q.count && memcmp(l, r, p.count) == 0
                 } }
                 if same { continue }
-                guard plain(old[i]), plain(new[i]) else { return [] }
+                guard plain(old[i]), plain(new[i]) else {
+                    return runs.filter { !$0.numbered.isEmpty }
+                }
             }
         }
         return runs
@@ -322,7 +396,7 @@ extension ReviewFields {
             if scanned > scheduleLimit { return true }
             if new[..<i].contains(where: {
                 b.base.utf8[..<$0.endIndex].suffix(task.utf8.count).elementsEqual(task.utf8)
-            }), ReviewDetails.inChange(task).isEmpty { return true }
+            }), ReviewDetails.inChange(task).isEmpty || numberedTask(task) { return true }
         }
         return false
     }
@@ -423,9 +497,53 @@ extension ReviewFields {
         }
     }
 
+    // For a verified numbered rotation at the start of the draft,
+    // no token alignment is needed if everything after it is identical.
+    // The first task in either draft only serves as a quick filter.
+    static func numberedChoices(_ a: String, _ b: String) throws -> [DraftReview.Change]? {
+        func startsWithID(_ text: String) -> Bool {
+            guard let label = rowNumber(text[...]) else { return false }
+            let tail = text[label.endIndex...]
+            guard tail.first == ":" || isListMark(tail) else { return false }
+            let first = tail.dropFirst(tail.first == ":" ? 3 : 1).prefix(64).prefix { !$0.isNewline }
+            return numberedTask(first)
+        }
+        guard a.utf8.count == b.utf8.count, a.utf8.count <= taskByteLimit,
+              a.first?.isNumber == true, startsWithID(a) || startsWithID(b),
+              let run = try taskRuns(a, b).first, run.start == 0, !run.numbered.isEmpty,
+              let p = run.old.last?.body.endIndex, let q = run.new.last?.body.endIndex,
+              a.utf8[p...].elementsEqual(b.utf8[q...]) else { return nil }
+        let choices = run.choices()
+        return choices.count <= DraftReview.groupLimit ? choices : nil
+    }
+
+    // Even when two tasks share the same digit, e.g. Room 1 and Gate 1,
+    // it must lie on a changed row. Look beside each edit, stopping at
+    // the next edit or line break. A fixed label has no preceding letter.
+    private static func mightMoveNumber(_ a: String, _ edits: [DraftReview.Change]) -> Bool {
+        if edits.contains(where: { $0.2 == .number }) { return true }
+        var start = a.startIndex
+        for i in edits.indices {
+            let part = edits[i].0
+            let end = i + 1 == edits.count ? a.endIndex : edits[i + 1].0.lowerBound
+            let rest = a[part.upperBound..<end].prefix { !$0.isNewline }
+            if rest.unicodeScalars.contains(where: ReviewDetails.isDigit) { return true }
+            var digit = false
+            for c in a[start..<part.lowerBound].reversed() {
+                if c.isNewline { break }
+                if digit && c.isLetter { return true }
+                if c.isNumber { digit = true }
+            }
+            start = part.upperBound
+        }
+        return false
+    }
+
     // A short task can resemble a unit after HH:mm. Token matching can
     // then move an unchanged time to a different row. Repair only an
-    // isolated, verified rotation. Never reach into a neighboring edit.
+    // isolated, verified rotation. For numbered cycles assign each
+    // task to a single decision so the same cue reaches every slot.
+    // Never reach into a neighboring edit.
     static func protectTaskTimes(
         _ a: String, _ b: String,
         _ changes: inout [DraftReview.Change]
@@ -441,16 +559,19 @@ extension ReviewFields {
             if a[part.0].contains(where: \.isNewline) || b[part.1].contains(where: \.isNewline) { return true }
             return changes.count > 1 && u.prefix(5).contains(58) && u.prefix(6).elementsEqual(v.prefix(6))
         }
-        guard changes.contains(where: clock) else { return }
+        guard let first = changes.first, let last = changes.last,
+              a.utf8[first.0.lowerBound..<last.0.upperBound].contains(where: {
+                  (10...13).contains($0) || $0 == 0xc2 || $0 == 0xe2
+              }), mightMoveNumber(a, changes) else { return }
         var start = 0
         for run in try taskRuns(a, b) {
             let x = run.old[0].header.lowerBound, y = run.new[0].header.lowerBound
-            guard a.utf8[run.old[0].header].contains(58),
+            guard !run.numbered.isEmpty || a.utf8[run.old[0].header].contains(58),
                   let p = run.old.last?.body.endIndex, let q = run.new.last?.body.endIndex,
                   let i = changes[start...].firstIndex(where: { $0.0.upperBound > x || $0.1.upperBound > y })
             else { continue }
             let j = changes[i...].firstIndex { $0.0.lowerBound >= p && $0.1.lowerBound >= q } ?? changes.count
-            guard i < j, changes[i..<j].contains(where: clock),
+            guard i < j, !run.numbered.isEmpty || changes[i..<j].contains(where: clock),
                   changes[i].0.lowerBound >= x, changes[i].1.lowerBound >= y,
                   changes[j - 1].0.upperBound <= p, changes[j - 1].1.upperBound <= q else { continue }
 
@@ -462,23 +583,7 @@ extension ReviewFields {
             guard a.utf8[left..<x].elementsEqual(b.utf8[right..<y]),
                   a.utf8[p..<endA].elementsEqual(b.utf8[q..<endB]) else { continue }
 
-            var decisions = [DraftReview.Change]()
-            for (old, new) in zip(run.old, run.new) {
-                var u = old.body, v = new.body
-                if u.utf8.elementsEqual(v.utf8) { continue }
-                // Retain word tokens. A shared ideograph can stand on its own.
-                while let first = u.first, !ReviewDetails.isWord(first),
-                      let other = v.first, first.utf8.elementsEqual(other.utf8) {
-                    u.removeFirst()
-                    v.removeFirst()
-                }
-                while let last = u.last, !ReviewDetails.isWord(last),
-                      let other = v.last, last.utf8.elementsEqual(other.utf8) {
-                    u.removeLast()
-                    v.removeLast()
-                }
-                decisions.append((u.startIndex..<u.endIndex, v.startIndex..<v.endIndex, []))
-            }
+            let decisions = run.choices()
             guard changes.count - (j - i) + decisions.count <= DraftReview.groupLimit else { continue }
             changes.replaceSubrange(i..<j, with: decisions)
             start = i + decisions.count
@@ -508,17 +613,16 @@ extension ReviewFields {
         }
         func inspect(_ run: TaskRun) -> [DraftReview.TaskMove] {
             let before = run.old, after = run.new
-            var destinations = [Substring: Int]()
-            for i in after.indices { destinations[after[i].body] = i }
             var moves = [DraftReview.TaskMove]()
             for i in before.indices {
-                guard let j = destinations[before[i].body] else { return [] }
+                let j = run.destinations[i]
                 if i == j {
                     guard owner[run.start + i] == nil else { return [] }
                     continue
                 }
+                let cue = run.details(i)
                 guard let source = owner[run.start + i], let dest = owner[run.start + j], source >= 0, dest >= 0,
-                      edits[source].details.isEmpty, edits[dest].details.isEmpty,
+                      edits[source].details == cue, edits[dest].details == cue,
                       edits[source].original.startIndex >= before[i].body.startIndex,
                       edits[source].original.endIndex <= before[i].body.endIndex,
                       edits[dest].proposed.startIndex >= after[j].body.startIndex,
@@ -551,7 +655,7 @@ extension ReviewFields {
         func changed(_ i: Int) -> Bool { i >= common || !old[i].body.utf8.elementsEqual(new[i].body.utf8) }
         if timed {
             guard old.count == new.count, old.indices.lazy.filter(changed).prefix(3).count == 3,
-                  plainTaskRotation(old, new) else { return nil }
+                  taskRotation(old, new) != nil else { return nil }
             var cuts = old.indices.map { (old[$0].header, new[$0].header) }
             if !tail.0.isEmpty { cuts.append(tail) }
             return cuts

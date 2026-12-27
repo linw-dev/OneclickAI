@@ -29,6 +29,122 @@ import Testing
     }
 }
 
+@Test func keepingNumberedTasksKeepsEveryMemberOfTheirCycle() async throws {
+    let tasks = ["Room 1", "Sound", "Seating"]
+    let proposal = [tasks[2], tasks[0], tasks[1]]
+    func page(_ rows: [String]) -> String {
+        "09:00 \(rows[0])\n10:00 \(rows[1])\n11:00 \(rows[2])"
+    }
+    let result = try await DraftReview.compare(page(tasks), page(proposal))
+    let review = try #require(result)
+    try #require(review.edits.map(\.line) == [1, 2, 3])
+    #expect(review.edits.map(\.details) == [.number, .number, .number])
+    #expect(review.edits.map(\.original) == ["Room 1", "Sound", "Seating"])
+    let flagged = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+    #expect(review.preview(rejecting: flagged).text == page(tasks))
+    #expect(review.preview().text == page(proposal))
+    #expect(review.taskMoves.map(\.proposedID) == [1, 2, 0])
+    #expect(review.taskMoves.compactMap { $0.conflict(rejecting: flagged) }.isEmpty)
+    #expect(review.taskMoves.compactMap { $0.conflict(rejecting: [0]) } == [.duplicate, .missing])
+}
+
+@Test func interleavedPlainTasksStillMoveWhenKeepingNumberedOnes() async throws {
+    let tasks = ["设备３", "Lights", "Sound", "Seating", "Music", "Desk 1"]
+    let proposal = [3, 4, 0, 2, 1, 5].map { tasks[$0] }
+    for labels in [["1、", "2、", "3、", "4、", "5、", "6、"],
+                   ["07:10 ", "08:20 ", "09:30 ", "10:40 ", "11:50 ", "12:00 "]] {
+        func page(_ rows: [String]) -> String {
+            rows.indices.map { labels[$0] + rows[$0] }.joined(separator: "\r\n")
+        }
+        let result = try await DraftReview.compare(page(tasks), page(proposal))
+        let review = try #require(result)
+        try #require(review.edits.map(\.line) == [1, 2, 3, 4, 5])
+        #expect(review.edits.map(\.details) == [.number, [], .number, .number, []])
+        let moves = review.taskMoves
+        try #require(moves.map(\.proposedID) == [2, 4, 3, 0, 1])
+        let flagged = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+        #expect(review.preview(rejecting: flagged).text == page(["设备３", "Music", "Sound", "Seating", "Lights", "Desk 1"]))
+        #expect(moves.compactMap { $0.conflict(rejecting: flagged) }.isEmpty)
+        for mask in 0..<32 {
+            let keep = Set(review.edits.indices.filter { mask & (1 << $0) != 0 })
+            let words = tasks.indices.map { keep.contains($0) ? tasks[$0] : proposal[$0] }
+            let preview = review.preview(rejecting: keep)
+            #expect(preview.text.utf8.elementsEqual(page(words).utf8))
+            for move in moves {
+                let i = move.originalID
+                let text = (preview.text as NSString).substring(with: preview.ranges[i])
+                #expect(text.utf8.elementsEqual(words[i].utf8))
+                let count = words.filter { $0 == tasks[i] }.count
+                let expected: DraftReview.TaskMove.Conflict? = count == 0 ? .missing : count == 2 ? .duplicate : nil
+                #expect(move.conflict(rejecting: keep) == expected)
+            }
+        }
+    }
+}
+
+@Test func equalDigitsInDifferentTasksNeverStandInForWholeNames() async throws {
+    for (x, y) in [("Room 1", "Gate 1"), ("B2 gate", "B2 door"), ("PO-12-A", "PO-12-B"),
+                   ("Station 4!", "Gate 4?")] {
+        let old = "Notes\n09:00 \(x)\n10:00 \(y)"
+        let new = "Notes\n09:00 \(y)\n10:00 \(x)"
+        let result = try await DraftReview.compare(old, new)
+        let review = try #require(result)
+        #expect(review.edits.map(\.details) == [.number, .number])
+        #expect(review.taskMoves.map(\.proposedID) == [1, 0])
+        #expect(review.preview(rejecting: [0]).text == "Notes\n09:00 \(x)\n10:00 \(x)")
+    }
+}
+
+@Test func aClippedNumberedCycleStaysSeparateFromTheTitleAndFooter() async throws {
+    let pad = String(repeating: "📋", count: 601)
+    for gap in ["\u{85}", "\u{2028}", "\r\n"] {
+        let old = [pad, "07:00", "09:00 Room 1", "10:00 Sound", "11:00 Seating", "Before", pad]
+        let new = [pad, "09:00", "09:00 Seating", "10:00 Room 1", "11:00 Sound", "After", pad]
+        let result = try await DraftReview.compare(old.joined(separator: gap), new.joined(separator: gap))
+        let review = try #require(result)
+        try #require(review.edits.map(\.line) == [2, 3, 4, 5, 6])
+        #expect(review.edits.map(\.details) == [.number, .number, .number, .number, []])
+        #expect(review.taskMoves.map { [$0.originalID, $0.proposedID] } == [[1, 2], [2, 3], [3, 1]])
+        var kept = old
+        kept[5] = "After"
+        #expect(review.preview(rejecting: [0, 1, 2, 3]).text.utf8.elementsEqual(kept.joined(separator: gap).utf8))
+    }
+}
+
+@Test func numberedMovesStillRequireUnambiguousNamesAndUnchangedLabels() async throws {
+    let old = "09:00 Room 1\n10:00 Sound\n11:00 Seating"
+    let new = "09:00 Seating\n10:00 Room 1\n11:00 Sound"
+    let ambiguous = ["15", "Pay €17.50", "12 kg", "09:30", "UTC 3", "Meet 7pm", "到3点见", "费用100元整",
+                     "Open https://room.invalid/1", "Sound"]
+    var cases = ambiguous.map { (old.replacingOccurrences(of: "Room 1", with: $0),
+                                 new.replacingOccurrences(of: "Room 1", with: $0)) }
+    cases += [(old, new.replacingOccurrences(of: "10:00", with: "10:30")),
+              (old, new.replacingOccurrences(of: "Room 1", with: "Room 2")),
+              (old, new + "\n12:00 Lunch"), (old, "09:00 Seating\n10:00 Room 1"),
+              ("09:00 Café 1\n10:00 Read", "09:00 Read\n10:00 Cafe\u{301} 1")]
+    for (a, b) in cases {
+        let result = try await DraftReview.compare(a, b)
+        let review = try #require(result)
+        #expect(review.taskMoves.isEmpty, "\(a) → \(b)")
+    }
+}
+
+@Test func numberedTaskChoicesStayInsideTheReviewBudget() async throws {
+    for count in [DraftReview.groupLimit, DraftReview.groupLimit + 1] {
+        func rows(_ step: Int) -> String {
+            (0..<count).map { "\($0 + 1). Gate \(($0 + step) % count)" }.joined(separator: "\n")
+        }
+        let before = rows(0), after = rows(1)
+        let result = try await DraftReview.compare(before, after)
+        let review = try #require(result)
+        #expect(review.edits.count <= DraftReview.groupLimit)
+        #expect(review.taskMoves.count == (count == DraftReview.groupLimit ? count : 0))
+        #expect(review.preview().text == after)
+        let flagged = Set(review.edits.filter { !$0.details.isEmpty }.map(\.id))
+        #expect(review.preview(rejecting: flagged).text == before)
+    }
+}
+
 @Test func clippedTaskPrefixesKeepTheTimeAndPunctuationWithEachChoice() async throws {
     let heads = ["\t01:15\t", "\t04:30\t", "\t07:15\t", "\t10:30\t"]
     let old = ["Meet Alex：", "Meet Sam？", "Meet Kelly。", "Meet Jordan..."]

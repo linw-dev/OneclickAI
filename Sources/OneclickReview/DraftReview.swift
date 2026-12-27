@@ -202,10 +202,10 @@ public struct DraftReview: Sendable {
             }
             ranges.append(change)
         }
-        let scaleGaps = try ReviewDetails.scaleGaps(old, new)
-        if let gaps = scaleGaps {
-            ranges = gaps
-            rawCount = gaps.count
+        let direct = try ReviewDetails.scaleGaps(old, new) ?? ReviewFields.numberedChoices(input, result)
+        if let direct {
+            ranges = direct
+            rawCount = direct.count
         } else if min(old.utf8.count, new.utf8.count) >= 4_096,
            let substitutions = try isolatedSubstitutions(old, new) {
             for (x, y) in substitutions { visit(x, y) }
@@ -265,7 +265,7 @@ public struct DraftReview: Sendable {
 
         // A common currency symbol and a billing interval can make two
         // edits per amount. Allow both halves before the UI groups them.
-        if scaleGaps == nil, !coarse, ranges.count <= groupLimit * 2 {
+        if direct == nil, !coarse, ranges.count <= groupLimit * 2 {
             ReviewDetails.markLabels(input, result, &ranges)
             if rawCount <= groupLimit, ranges.count <= groupLimit {
                 try ReviewFields.protectTaskTimes(input, result, &ranges)
@@ -275,7 +275,7 @@ public struct DraftReview: Sendable {
 
         // Bound UI work even if every line in a paste has a spacing change.
         var size = max(1, (ranges.count + groupLimit - 1) / groupLimit)
-        if scaleGaps == nil, !coarse, rawCount <= groupLimit {
+        if direct == nil, !coarse, rawCount <= groupLimit {
             if ranges.count > 1 && rotatedProse(input, result, ranges) {
                 size = ranges.count
             } else {

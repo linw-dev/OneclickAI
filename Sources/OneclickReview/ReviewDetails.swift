@@ -14,7 +14,8 @@ public struct ReviewDetails: OptionSet, Sendable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
 
-    /// A changed slice contains decimal digits or a recognized written Chinese clock time.
+    /// A changed slice contains decimal digits or a recognized written Chinese clock time,
+    /// or belongs to a verified cycle that moves a numbered task between fixed labels.
     public static let number = Self(rawValue: 1)
     /// A changed slice contains an HTTP or HTTPS scheme.
     public static let link = Self(rawValue: 2)

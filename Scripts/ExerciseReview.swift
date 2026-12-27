@@ -69,6 +69,16 @@ struct ExerciseReview {
             return ("Send the draft at 15:00 for €10.25 via https://a.invalid/one." + suffix,
                     "Share the draft at 16:00 for €12.50 via https://b.invalid/two." + suffix)
         case 1:
+            if step % 80 == 21 {
+                // The third choice has no digits but completes the same move.
+                let numbered = step % 160 == 21
+                let slots = numbered ? ["09:00 ", "10:00 ", "11:00 "] : ["1、", "2、", "3、"]
+                let names = numbered ? ["Room 1", "Sound", "Seating"] : ["仓库３", "音响", "座椅"]
+                func list(_ order: [Int]) -> String {
+                    slots.indices.map { slots[$0] + names[order[$0]] }.joined(separator: line)
+                }
+                return (list([0, 1, 2]), list([2, 0, 1]))
+            }
             if step % 80 == 41 {
                 let gap = breaks[(step / 160 + 6) % breaks.count]
                 let (left, right) = step % 160 == 41 ? ("SKU-1001", "仓位1001") : ("仓位1001", "SKU-1001")
@@ -337,7 +347,13 @@ struct ExerciseReview {
                   review.edits.map(\.proposed) == ["Ship today", "Check delivery status"]
             else { throw Failure.details(step) }
         }
-        if step % 160 == 117 || step % 40 == 27 {
+        if step % 80 == 21 {
+            let flagged = Set(review.edits.filter { $0.details == .number }.map(\.id))
+            guard flagged == [0, 1, 2], review.edits.map(\.line) == [1, 2, 3],
+                  review.preview(rejecting: flagged).text.utf8.elementsEqual(before.utf8)
+            else { throw Failure.details(step) }
+        }
+        if step % 160 == 117 || step % 40 == 27 || step % 80 == 21 {
             // Here each edit contains exactly one whole task. Check the warning
             // against occurrences in the actual result for every combination.
             let moves = review.taskMoves
