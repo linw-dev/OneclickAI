@@ -183,11 +183,11 @@ extension ReviewPage {
         .related { grid-column: 2; overflow-wrap: anywhere; }
         #next, .conflict { font-weight: 600; text-decoration: underline; text-underline-offset: .18em; }
         #list, #paper { overflow: auto; }
-        #list { list-style: none; border-top: 1px solid var(--rule); padding: 0; }
+        #list { list-style: none; border-top: 1px solid var(--rule); padding: 0; --choice-width: 3.44rem; }
         li {
           position: relative;
           display: grid;
-          grid-template-columns: 3.44rem minmax(0, 1fr);
+          grid-template-columns: var(--choice-width) minmax(0, 1fr);
           padding-right: .35rem;
         }
         li + li { border-top: 1px solid #cad7e7; }
@@ -338,7 +338,7 @@ extension ReviewPage {
           .filters button { flex: auto; }
           .bulk { padding: .08rem 0 .2rem; font-size: .85rem; }
           #grouped { font-size: .82rem; }
-          li { grid-template-columns: 2.86rem minmax(0, 1fr); }
+          #list { --choice-width: 2.86rem; }
           label { padding-left: .65rem; }
           input { width: 1.18rem; height: 1.18rem; }
           /* Allow for the sticky checkbox and its outline during keyboard scrolling. */
@@ -358,13 +358,14 @@ extension ReviewPage {
           #decisions:has(.related) + #reader { flex-basis: 36%; }
         }
         /* A repeat click can land beside the paired line after the list scrolls.
-           Leave room for touch correction near the text and the next choice. */
+           Use the actual column at every text size. Leave room near the
+           text and the next choice so tapping either won't edit this one. */
         @media (19em < width <= 55em) and (height > 32em) {
           li:has(.related) label::before {
             content: "";
             position: absolute;
             inset: 0 auto 0 0;
-            width: max(0px, 2.86rem - 20px);
+            width: max(0px, var(--choice-width) - 20px);
           }
           li:has(.related):not(:last-child) label::before { bottom: 20px; }
         }
@@ -451,7 +452,7 @@ extension ReviewPage {
         @container review (width <= 18rem) {
           .switch { flex-wrap: wrap; }
           .switch button { flex: auto; }
-          li { grid-template-columns: 2rem minmax(0, 1fr); }
+          #list { --choice-width: 2rem; }
           label { align-items: flex-start; padding: .48rem 0 0 .32rem; }
           .locate {
             grid-template-columns: minmax(0, 1fr) 1.2rem;
@@ -486,7 +487,8 @@ extension ReviewPage {
         @container review (width < 7rem) {
           /* Give the readings room for a time like 15:00. */
           #changes { font-size: 1rem; }
-          li { grid-template-columns: 1.6rem minmax(0, 1fr); padding-right: .1rem; }
+          #list { --choice-width: 1.6rem; }
+          li { padding-right: .1rem; }
           .locate { grid-template-columns: minmax(0, 1fr) 1rem; font-size: .92rem; }
           .locate .flag { width: 1rem; }
         }

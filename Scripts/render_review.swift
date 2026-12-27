@@ -421,6 +421,36 @@ func renderOfflineExample() async throws {
     print("Paired task click targets: \(ownership ?? "unknown")")
     guard ownership == "ok" else { throw RenderError.example }
 
+    // Text zoom reduces the checkbox column without changing the media query.
+    // The extended tap target must never intercept a click on the first letter.
+    let zoomTargets = """
+    (() => {
+      const rows = [...document.querySelectorAll('#list li')];
+      const box = rows[1].querySelector('input');
+      for (const scale of ['200%', '300%']) {
+        document.documentElement.style.fontSize = scale;
+        for (const paired of [true, false]) {
+          const line = paired ? '.related' : '.conflict';
+          for (const selector of ['.line', '.from', '.to', line]) {
+            const part = rows[1].querySelector(selector);
+            part.scrollIntoView({ block: 'center' });
+            const rect = part.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + 4, rect.top + rect.height / 2);
+            const target = part.closest('button') || part;
+            if (!target.contains(hit)) return scale + ' ' + selector;
+          }
+          box.click();
+          if (box.checked === paired) return 'choice';
+        }
+      }
+      document.documentElement.style.removeProperty('font-size');
+      return 'ok';
+    })()
+    """
+    let zoomOwnership = try await page.evaluateJavaScript(zoomTargets) as? String
+    print("Enlarged task click targets: \(zoomOwnership ?? "unknown")")
+    guard zoomOwnership == "ok" else { throw RenderError.example }
+
     // A long grouped review must leave room for both scroll regions when
     // enlarged controls wrap. Use the browser's font preference, not page zoom.
     window.setContentSize(NSSize(width: 320, height: 568))
