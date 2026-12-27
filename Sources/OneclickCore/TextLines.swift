@@ -33,7 +33,7 @@ enum TextLines {
         _ bytes: UnsafeBufferPointer<UInt8>, at i: Int, in text: String
     ) -> Bool {
         guard space(bytes, at: i) == nil, lineBreak(bytes, at: i) == nil else { return false }
-        if !mayAttachToSpace(bytes, at: i) { return true }
+        if !needsGraphemeCheck(bytes, at: i) { return true }
         let index = text.utf8.index(text.startIndex, offsetBy: i)
         return String.Index(index, within: text) != nil
     }
@@ -117,7 +117,7 @@ enum TextLines {
                     if byte != 9 && cursor > 0 && bytes[cursor - 1] >= 128 {
                         var previous = cursor - 1
                         while bytes[previous] & 0xc0 == 0x80 { previous -= 1 }
-                        if mayAttachToSpace(bytes, at: previous) {
+                        if needsGraphemeCheck(bytes, at: previous) {
                             let index = text.utf8.index(text.startIndex, offsetBy: cursor)
                             if String.Index(index, within: text) == nil {
                                 for i in cursor..<next { append(bytes[i]) }
@@ -126,7 +126,7 @@ enum TextLines {
                             }
                         }
                     }
-                    if byte != 9 && next < bytes.count && mayAttachToSpace(bytes, at: next) {
+                    if byte != 9 && next < bytes.count && needsGraphemeCheck(bytes, at: next) {
                         let index = text.utf8.index(text.startIndex, offsetBy: cursor)
                         cursor += text.utf8.distance(from: index, to: text.index(after: index))
                     } else {
@@ -147,7 +147,7 @@ enum TextLines {
     // Skip grapheme lookups around ordinary Latin, punctuation, ideographs and
     // emoji. Leave join controls, skin tones and other scripts to Swift.
     @inline(__always)
-    private static func mayAttachToSpace(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Bool {
+    private static func needsGraphemeCheck(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Bool {
         switch bytes[i] {
         case 0...0xcb, 0xe4...0xe9: return false   // U+0000…02FF and U+4000…9FFF
         case 0xe3:
@@ -245,31 +245,34 @@ enum TextLines {
     }
 
     static func join(_ input: String) throws -> String {
-        var paragraphBreak = false
+        var startsParagraph = true
         var continuingCJK = false
         var wide = WideList()
         return try lines(in: input, trim: true) { line, range, bytes, result in
-            guard let first = line.unicodeScalars.first else {
-                paragraphBreak = true
+            guard !range.isEmpty else {
+                startsParagraph = true
                 wide.restart(at: range.upperBound)
                 return nil
             }
-            let list = isListItem(line, first: first, wide: &wide, range: range, bytes: bytes,
-                                  after: paragraphBreak ? "" : result)
-            if list { wide.restart(at: range.lowerBound) }
-            if !result.isEmpty {
-                if paragraphBreak {
-                    result.append("\n\n")
+            if startsParagraph {
+                if !result.isEmpty { result.append("\n\n") }
+                continuingCJK = false
+            }
+            if !startsParagraph || WideList.mightStart(at: range, in: bytes) {
+                let first = line.unicodeScalars[line.startIndex]
+                if try isListItem(line, first: first, wide: &wide, range: range, bytes: bytes,
+                                  after: startsParagraph ? "" : result) {
+                    wide.restart(at: range.lowerBound)
+                    if !startsParagraph { result.append("\n") }
                     continuingCJK = false
-                } else if list {
-                    result.append("\n")
-                    continuingCJK = false
-                } else if needsSeparator(after: result, before: line, first: first, continuingCJK: &continuingCJK) {
+                } else if !startsParagraph,
+                          try needsSeparator(after: result, before: line, first: first, range: range,
+                                             bytes: bytes, continuingCJK: &continuingCJK) {
                     result.append(" ")
                 }
             }
             result.append(contentsOf: line)
-            paragraphBreak = false
+            startsParagraph = false
             return nil
         }
     }
@@ -428,6 +431,16 @@ enum TextLines {
     // Keep full-width ． and ） only in a run of consecutive, titled
     // rows. Cache its end so overlapping pairs never rescan a paragraph.
     private struct WideList {
+        private static let maxDigits = 3
+
+        // Only a wide run can affect later rows at the start of a paragraph.
+        // Both ． and ） start with EF after at most three four-byte scalars.
+        static func mightStart(at range: Range<Int>, in bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+            let first = bytes[range.lowerBound]
+            guard first >= 128 || (48...57).contains(first) else { return false }
+            return bytes[range].prefix(4 * maxDigits + 1).contains(0xef)
+        }
+
         var through = 0
         var keep = false
         private var scanned = 0
@@ -461,7 +474,7 @@ enum TextLines {
 
             func ordinal(_ i: inout Int) -> Int? {
                 var n = 0
-                for _ in 0..<3 {
+                for _ in 0..<Self.maxDigits {
                     guard i < bytes.count else { return nil }
                     let c = scalar(i)
                     if c == mark { break }
@@ -487,13 +500,13 @@ enum TextLines {
                 let c = scalar(i)
                 // A Han number can begin a word, as in 三脚架. Leave
                 // bare numbers and decimal-looking prefixes in the prose.
-                if c.properties.numericType != nil {
+                if c.properties.numericValue != nil {
                     guard mark == "）", c.properties.generalCategory == .otherLetter,
                           isCJK(c.value) else { return false }
                     let next = i + c.utf8.count
                     guard next < bytes.count else { return false }
                     let value = scalar(next)
-                    return value.properties.numericType == nil && value.properties.generalCategory == .otherLetter
+                    return value.properties.numericValue == nil && value.properties.generalCategory == .otherLetter
                         && isCJK(value.value)
                 }
                 let kind = c.properties.generalCategory
@@ -575,68 +588,112 @@ enum TextLines {
         }
     }
 
+    // For our space and punctuation markers, the next scalar alone tells
+    // whether a mark attaches. Avoid reading an entire run of combining marks.
+    @inline(__always)
+    private static func standalone(
+        _ c: Unicode.Scalar, at i: Int, in line: Substring, range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>
+    ) -> Bool {
+        let next = i + c.utf8.count
+        if next == range.upperBound || !needsGraphemeCheck(bytes, at: next) { return true }
+        let index = line.utf8.index(line.startIndex, offsetBy: next - range.lowerBound)
+        return (String(c) + String(line.unicodeScalars[index])).count == 2
+    }
+
     @inline(__always)
     private static func isListItem(
         _ line: Substring, first: Unicode.Scalar, wide: inout WideList,
         range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>, after prefix: @autoclosure () -> String
-    ) -> Bool {
+    ) throws -> Bool {
         if range.lowerBound < wide.through { return wide.keep }
-        // A plain U+0020 must start a whole grapheme. A mark or selector
-        // attached to the marker or to its space changes list recognition.
-        func standaloneSpace(at i: String.Index) -> Bool {
-            i < line.endIndex && line.utf8[i] == 32 && line[i] == " "
+        func index(_ offset: Int) -> String.Index {
+            line.utf8.index(line.startIndex, offsetBy: offset - range.lowerBound)
         }
-        // A non-ASCII continuation can still be part of the number.
-        // Return nil when a Character scan is needed to decide.
-        func listEnd(at i: String.Index) -> Bool? {
-            switch line.unicodeScalars[i] {
-            case ".", ")": return standaloneSpace(at: line.utf8.index(after: i))
-            case "、": return line[i] == "、"
-            case "．", "）":
-                return wide.contains(line, at: range, bytes: bytes, mark: line.unicodeScalars[i], after: prefix())
-            case let other where other.isASCII: return false
-            default: return nil
+        func standaloneSpace(at i: Int) -> Bool {
+            i < range.upperBound && bytes[i] == 32
+                && standalone(" ", at: i, in: line, range: range, bytes: bytes)
+        }
+        // A non-ASCII continuation may still belong to a digit or keycap.
+        func listEnd(at i: Int) -> Bool? {
+            switch bytes[i] {
+            case 46, 41: return standaloneSpace(at: i + 1)  // . or )
+            case 0...127: return false
+            default:
+                let marker = line.unicodeScalars[index(i)]
+                switch marker {
+                case "、": return standalone(marker, at: i, in: line, range: range, bytes: bytes)
+                case "．", "）":
+                    return wide.contains(line, at: range, bytes: bytes, mark: marker, after: prefix())
+                default: return nil
+                }
             }
         }
-        var number = line
+        var end = line.startIndex
         switch first {
         case "-", "*", "•", "☐", "‣":
-            return standaloneSpace(at: line.unicodeScalars.index(after: line.startIndex))
+            return standaloneSpace(at: range.lowerBound + first.utf8.count)
         case "0"..."9":
-            guard let marker = line.utf8.firstIndex(where: { !(48...57).contains($0) }) else { return false }
-            if let result = listEnd(at: marker) { return result }
+            var i = range.lowerBound + 1
+            while i < range.upperBound, (48...57).contains(bytes[i]) {
+                i += 1
+                if i.isMultiple(of: 16_384) { try Task.checkCancellation() }
+            }
+            guard i < range.upperBound else { return false }
+            if let result = listEnd(at: i) { return result }
             // The last ASCII digit may have marks or a keycap attached.
-            let digit = line.utf8.index(before: marker)
-            if digit > line.startIndex { number = line[digit...] }
+            end = index(i - 1)
         default:
-            guard !first.isASCII && first.properties.numericType != nil else { return false }
+            guard !first.isASCII && first.properties.numericValue != nil else { return false }
         }
-        // Scan mixed-script prefixes as complete Characters so a mark or keycap
-        // stays with its digit. Check the delimiter once.
-        guard let end = number.firstIndex(where: { !$0.isNumber }) else { return false }
-        return listEnd(at: end) ?? false
+        // Poll between batches of complete Characters in long numeric runs.
+        var scanned = 0
+        while end < line.endIndex {
+            if !line[end].isNumber {
+                let i = range.lowerBound + line.utf8.distance(from: line.startIndex, to: end)
+                return listEnd(at: i) ?? false
+            }
+            line.formIndex(after: &end)
+            scanned += 1
+            if scanned.isMultiple(of: 1_024) { try Task.checkCancellation() }
+        }
+        return false
     }
 
     private static func needsSeparator(
-        after result: String, before line: Substring, first: Unicode.Scalar, continuingCJK: inout Bool
-    ) -> Bool {
+        after result: String, before line: Substring, first: Unicode.Scalar,
+        range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>, continuingCJK: inout Bool
+    ) throws -> Bool {
         // If the line only extends the previous CJK grapheme, keep its known
         // base. Reading result.last on every line of marks would be quadratic.
         if !continuingCJK {
             switch first {
             case ".", ",", "!", "?", ";", ":", "\u{037e}": // Greek question mark normalizes to semicolon.
-                if line.first == Character(first) { return false }
+                if standalone(first, at: range.lowerBound, in: line, range: range, bytes: bytes) { return false }
             default:
                 if !first.isASCII && isCJK(first.value) { return false }
             }
+            // A non-ASCII predecessor (e.g. Unicode Prepend) can bind to
+            // a trailing ASCII - or /. Let Swift handle that case below.
+            let tail = result.utf8
+            if let byte = tail.last, byte < 128 {
+                let i = tail.index(before: tail.endIndex)
+                if i == tail.startIndex || tail[tail.index(before: i)] < 128 {
+                    return byte != 45 && byte != 47
+                }
+            }
             guard let last = result.last else { return false }
             if last.isASCII { return last != "-" && last != "/" }
-            guard let scalar = last.unicodeScalars.first, isCJK(scalar.value) else { return last != "—" }
+            guard let scalar = last.unicodeScalars.first else { return true }
+            // Only a plain em dash suppresses the space. A marked dash is prose.
+            if scalar == "—" { return last != "—" }
+            if !isCJK(scalar.value) { return true }
         }
         // Ask Swift's segmenter if every scalar joins an ordinary base. This
         // includes spacing marks and follows platform-specific Unicode tables.
-        continuingCJK = !first.isASCII && line.unicodeScalars.allSatisfy {
-            ("a" + String($0)).count == 1 && !Task.isCancelled
+        // Throw on cancellation instead of losing the base and rescanning the suffix.
+        continuingCJK = try !first.isASCII && line.unicodeScalars.allSatisfy {
+            try Task.checkCancellation()
+            return ("a" + String($0)).count == 1
         }
         return false
     }

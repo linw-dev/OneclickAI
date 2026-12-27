@@ -55,6 +55,29 @@ import Testing
     }
 }
 
+@Test func lineEndConnectorsMustBeWholeGraphemes() throws {
+    // The Unicode Prepend character U+0600 binds to the next character.
+    for (raw, expected) in [
+        ("item-\nname/\nfile", "item-name/file"),
+        ("item\u{0600}-\nname\u{0600}/\nfile", "item\u{0600}- name\u{0600}/ file"),
+        ("起点A-\nname/\nfile", "起点A-name/file"),
+        ("👩🏽‍💻-\nname🌱/\nfile", "👩🏽‍💻-name🌱/file"),
+        ("item—\nname—\nfile", "item—name—file"),
+        ("item—\u{301}\nname—\u{fe0f}\nfile", "item—\u{301} name—\u{fe0f} file"),
+        ("name\u{0600}—\nfile", "name\u{0600}— file")
+    ] {
+        #expect(try TextTool.joinLines.apply(to: raw).utf8.elementsEqual(expected.utf8))
+    }
+}
+
+@Test func longRunsOfMarksStayWithTheListMarkerOrPunctuation() throws {
+    let marks = String(repeating: "\u{301}", count: 16_385)
+    for prefix in ["1. ", "1、", "٣) ", ",", "\u{037e}"] {
+        let text = prefix + marks + "tail"
+        #expect(try TextTool.joinLines.apply(to: "Lead\n" + text).utf8.elementsEqual(("Lead " + text).utf8))
+    }
+}
+
 @Test func listMarkersAndTheirSpacesMustBeWholeGraphemes() throws {
     let lists = ["- todo", "* done", "☐ task", "• 内容", "‣ title", "42. now", "23) next", "1、开会"]
     let prose = [
@@ -88,6 +111,21 @@ import Testing
     #expect(try TextTool.joinLines.apply(to: a) == "安排\n１）灯光\n２）座位")
     let paragraphs = "旧页（图\n\n１）灯光\n２）座位\n\n１．开场\n２．散场"
     #expect(try TextTool.joinLines.apply(to: paragraphs) == paragraphs)
+}
+
+@Test func wideListsAtParagraphStartsAllowThreeFourByteDigits() throws {
+    // The third mathematical digit ends at byte 12, immediately before the delimiter.
+    for rows in ["𝟘𝟘𝟙）开场\n𝟘𝟘𝟚）收尾", "𝟙𝟚𝟛．开场\n𝟙𝟚𝟜．收尾", "0𝟘𝟙）开场\n２）收尾"] {
+        for prefix in ["", "旧页（图\n\n"] {
+            let text = prefix + rows
+            let joined = try TextTool.joinLines.apply(to: text)
+            #expect(joined.utf8.elementsEqual(text.utf8))
+            #expect(try TextTool.joinLines.apply(to: joined).utf8.elementsEqual(text.utf8))
+        }
+    }
+    let marked = "材料\n\n１️⃣）开场\n２）收尾"
+    let expected = "材料\n\n１️⃣）开场２）收尾"
+    #expect(try TextTool.joinLines.apply(to: marked).utf8.elementsEqual(expected.utf8))
 }
 
 @Test func completeWordsBeginningWithANumberCanHeadTasksAfterFullWidthParentheses() throws {
@@ -135,6 +173,10 @@ import Testing
 }
 
 @Test func numericListPrefixesPreserveKeycapsCombiningMarksAndMixedDigits() throws {
+    for n in [1_023, 1_024, 1_025] {
+        let input = "Lead\n" + String(repeating: "𝟙", count: n) + "3️⃣) next"
+        #expect(try TextTool.joinLines.apply(to: input).utf8.elementsEqual(input.utf8))
+    }
     for count in [0, 1, 7, 8, 15, 16, 16_383, 16_384, 16_385] {
         let digits = String(repeating: "8", count: count)
         for suffix in ["1️⃣) item", "1２. first", "1三、next", "1\u{301}. note", "1、"] {
