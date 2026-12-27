@@ -710,6 +710,7 @@ final class AppState: ObservableObject {
         } else {
             tr("准备处理选中文本")
         }
+        if query.duplicateCount == 1 { return tr("\(status) · 已合并 1 个重复配置") }
         return query.duplicateCount > 0 ? tr("\(status) · 已合并 \(query.duplicateCount) 个重复配置") : status + "…"
     }
 

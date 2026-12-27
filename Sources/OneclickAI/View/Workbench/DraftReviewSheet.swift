@@ -55,7 +55,7 @@ struct DraftReviewSheet: View {
                 if let saved = editing.saved {
                     let hint = saved.matches(session)
                         ? tr("已保留你的成稿。此处只复制或保存勾选的预览，不含手动修改。")
-                        : tr("勾选已更改。先前的成稿仍保留，此处只复制或保存当前预览。")
+                        : tr("勾选已更改。按 ⇧⌘E 可继续上次的微调或重新开始。此处只复制或保存当前预览。")
                     Label(hint, systemImage: "pencil.and.list.clipboard")
                         .font(.callout).foregroundStyle(Color.reviewContext)
                         .fixedSize(horizontal: false, vertical: true)
@@ -527,6 +527,13 @@ struct DraftReviewSheet: View {
                 .layoutPriority(1)
             }
             let sameChoices = editing.saved?.matches(state) == true
+            let editHint = if editing.saved == nil {
+                tr("编辑成稿副本，保留审阅选择 (⇧⌘E)")
+            } else if sameChoices {
+                tr("继续编辑保留的成稿 (⇧⌘E)")
+            } else {
+                tr("恢复原勾选并继续微调，或放弃手动修改，从当前预览重新开始 (⇧⌘E)")
+            }
             Button {
                 guard reviewing, let session else { return }
                 openEditor(session)
@@ -534,7 +541,7 @@ struct DraftReviewSheet: View {
                 Label(sameChoices ? tr("继续微调") : tr("微调成稿"), systemImage: "pencil").fixedSize()
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
-            .help(sameChoices ? tr("继续编辑保留的成稿 (⇧⌘E)") : tr("编辑成稿副本，保留审阅选择 (⇧⌘E)"))
+            .help(editHint)
             Spacer(minLength: 14)
             ReviewOutputActions(title: inputActionTitle, hint: inputActionHelp(state),
                                 canUse: canUseAsInput(text), canCopy: !text.isEmpty, copied: copied,

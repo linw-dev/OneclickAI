@@ -398,7 +398,8 @@ struct StatusBarMenu: View {
                 Text(tr("常用操作"))
                     .font(StatusMenuStyle.sectionTitleFont)
                 Spacer()
-                Text(tr("\(trendRange.shortTitle) · \(totals.byAgent.count) 项"))
+                let range = trendRange.shortTitle, count = totals.byAgent.count
+                Text(count == 1 ? tr("\(range) · 1 项") : tr("\(range) · \(count) 项"))
                     .font(StatusMenuStyle.metaFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

@@ -26,6 +26,7 @@
 "组合" = "Combine";
 "无需调整" = "No changes";
 "精简 %lld 字符" = "Removed %lld";
+"%lld 行 → 1 行" = "%lld → 1 line";
 "%lld 行 → %lld 行" = "%lld → %lld lines";
 "请在周五的设计评审之前，把最新原型发给大家。" = "Send the team a link to the latest prototype before Friday’s design review.";
 "用示例替换当前输入？" = "Replace your text with the example?";
@@ -53,6 +54,7 @@
 "粘贴" = "Paste";
 "清空输入" = "Clear input";
 "在这里输入或粘贴文本…" = "Type or paste text here…";
+"1 字符" = "1 character";
 "%lld 字符" = "%lld characters";
 "超过 12,000 字符" = "Over 12,000 characters";
 "实时预览" = "Live preview";
@@ -121,9 +123,10 @@
 "请先在其他应用中选中文本" = "Select text in another app first.";
 "请先在设置中启用至少一个 AI 服务" = "Enable at least one AI provider in Settings.";
 "当前 Agent 未选用任何已启用的供应商，请在 Agent 页检查配置" = "This Agent has no enabled providers. Check its provider list in Agents.";
-"并发查询 %lld/%lld 个供应商，其余排队中" = "Comparing %lld of %lld providers. The rest are queued.";
+"并发查询 %lld/%lld 个供应商，其余排队中" = "Comparing %lld of %lld providers. The rest are queued";
 "并发查询 %lld 个供应商" = "Comparing %lld providers";
 "准备处理选中文本" = "Preparing selection";
+"%@ · 已合并 1 个重复配置" = "%@ · Merged 1 duplicate";
 "%@ · 已合并 %lld 个重复配置" = "%@ · Merged %lld duplicates";
 "%@ 正在返回…" = "%@ is responding…";
 "服务未返回结果" = "The service returned no result.";
@@ -440,6 +443,7 @@
 "自动写回" = "Applied";
 "服务" = "Services";
 "常用操作" = "Most used";
+"%@ · 1 项" = "%@ · 1 item";
 "%@ · %lld 项" = "%@ · %lld items";
 "暂无统计数据" = "No activity yet";
 "开始使用 OneclickAI 后，这里会显示最近 %@ 内最活跃的 Agent。" = "Your most active Agents over the last %@ will appear here.";
@@ -771,6 +775,7 @@
 "正在查询模型…" = "Fetching models…";
 "搜索模型 ID" = "Search model IDs";
 "没有匹配的模型，仍可手动输入。" = "No matches. You can still enter an ID manually.";
+"匹配 0 / %lld · 按 Esc 关闭列表" = "0 of %lld · Esc closes the list";
 "匹配 %lld / %lld · 回车选择第一项" = "%lld of %lld · Return selects the first match";
 "无法连接到模型列表。请检查网络和地址，或手动输入模型 ID。" = "Couldn’t load models. Check the connection and URL, or enter the ID manually.";
 "输入过长。请缩短文本，或选择支持更长上下文的模型。" = "The input is too long. Shorten it or choose a model with a larger context window.";
@@ -972,7 +977,7 @@
 "复制成稿" = "Copy final text";
 "复制完整成稿 (⇧⌘C)" = "Copy the complete final text (⇧⌘C)";
 "已保留你的成稿。此处只复制或保存勾选的预览，不含手动修改。" = "Your edits are still available. Saving or copying here includes only the current preview.";
-"勾选已更改。先前的成稿仍保留，此处只复制或保存当前预览。" = "Your choices changed. You can resume your edits. Saving or copying here uses only this preview.";
+"勾选已更改。按 ⇧⌘E 可继续上次的微调或重新开始。此处只复制或保存当前预览。" = "Your choices changed. Press ⇧⌘E to resume or start over. Saving or copying here uses only this preview.";
 "关闭审阅会清除成稿，不影响已保存的文件。要留下修改，请先回到成稿保存副本、复制或用作原文。" = "Saved files stay on disk. To keep your latest edits, return to the final text and save a copy, copy the text or use it as input.";
 "工作台将使用当前勾选的预览。手动修改不会写入原文，关闭审阅后无法找回。" = "The workbench will use the current preview. Your manual edits will be lost when this review closes.";
 "可以恢复先前的勾选并继续编辑，也可以放弃手动修改，从当前预览重新开始。" = "Restore the choices you edited to continue, or discard your edits and start from this preview.";
@@ -985,6 +990,7 @@
 "放弃修改并使用预览" = "Discard edits and use preview";
 "放弃修改并重新微调" = "Discard edits and start over";
 "继续编辑保留的成稿 (⇧⌘E)" = "Resume editing the final text (⇧⌘E)";
+"恢复原勾选并继续微调，或放弃手动修改，从当前预览重新开始 (⇧⌘E)" = "Restore earlier choices and resume, or discard your edits and start from this preview (⇧⌘E)";
 "复制预览" = "Copy preview";
 "只复制当前勾选的预览 (⇧⌘C)" = "Copy only the current review preview (⇧⌘C)";
 "保存副本…" = "Save a copy…";

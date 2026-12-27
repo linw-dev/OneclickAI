@@ -265,6 +265,10 @@ struct WorkbenchView: View {
         .help(tr("恢复上一次操作前的原文 (⌥⌘Z)"))
     }
 
+    static func characterCountLabel(_ count: Int) -> String {
+        count == 1 ? tr("1 字符") : tr("\(count) 字符")
+    }
+
     private var inputPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -325,7 +329,7 @@ struct WorkbenchView: View {
             Divider()
             HStack {
                 if let count = model.inputCount {
-                    Text(tr("\(count) 字符")).foregroundStyle(.secondary).monospacedDigit()
+                    Text(Self.characterCountLabel(count)).foregroundStyle(.secondary).monospacedDigit()
                 } else if model.exceedsAgentLimit {
                     Text(tr("超过 12,000 字符")).foregroundStyle(.orange)
                 }
@@ -412,7 +416,7 @@ struct WorkbenchView: View {
             HStack {
                 Group {
                     if let count = model.resultCount {
-                        Text(tr("\(count) 字符"))
+                        Text(Self.characterCountLabel(count))
                     } else {
                         Text(model.result.utf8.count.formatted(.byteCount(style: .file)))
                     }

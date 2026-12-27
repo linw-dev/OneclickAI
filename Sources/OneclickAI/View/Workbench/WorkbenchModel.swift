@@ -350,6 +350,7 @@ final class WorkbenchModel: ObservableObject {
         let before = counts.lines ?? WorkbenchText.lineCount(input)
         try Task.checkCancellation()
         let after = result.lines ?? WorkbenchText.lineCount(output)
+        if after == 1 { return (result.characters, tr("\(before) 行 → 1 行")) }
         return (result.characters, tr("\(before) 行 → \(after) 行"))
     }
 

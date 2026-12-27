@@ -270,6 +270,9 @@ final class ReviewHost {
     try #require(try host.send(40, "k", .command))
     let mixed = host.review.preview(rejecting: [0]).text
     _ = try await host.reading(mixed)
+    let actions = (host.host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+    let edit = try #require(actions.first { $0.accessibilityLabel?() == tr("微调成稿") })
+    #expect(edit.accessibilityHelp?() == tr("恢复原勾选并继续微调，或放弃手动修改，从当前预览重新开始 (⇧⌘E)"))
     try #require(try host.send(8, "c", [.command, .shift]))
     try #require(try host.send(6, "z", .command))
     _ = try await host.reading(host.candidate)

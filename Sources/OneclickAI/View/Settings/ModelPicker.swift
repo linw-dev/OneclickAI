@@ -38,6 +38,10 @@ struct ModelPicker: View {
         return key.isEmpty ? models : models.filter { $0.localizedCaseInsensitiveContains(key) }
     }
 
+    static func matchSummary(_ count: Int, total: Int) -> String {
+        count == 0 ? tr("匹配 0 / \(total) · 按 Esc 关闭列表") : tr("匹配 \(count) / \(total) · 回车选择第一项")
+    }
+
     private var catalog: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -94,7 +98,7 @@ struct ModelPicker: View {
                     }
                 }
                 .frame(height: 216)
-                Text(tr("匹配 \(results.count) / \(models.count) · 回车选择第一项"))
+                Text(Self.matchSummary(results.count, total: models.count))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
