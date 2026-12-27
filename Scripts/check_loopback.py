@@ -92,11 +92,19 @@ class Fixture(BaseHTTPRequestHandler):
         action = payload["messages"][-1]["content"]
         if payload["model"] != "example" or "response_format" not in payload:
             return self.unexpected()
-        if payload["stream"] != (action in ("stream", "cancel")):
+        if payload["stream"] != (action in ("stream", "cancel", "padded", "late")):
             return self.unexpected()
         self.server.calls[action] += 1
         if action in ("stream", "cancel"):
             return self.stream(action == "cancel")
+        if action in ("padded", "late"):
+            # Both would form valid JSON if the client ignored the position of the stop.
+            start = event(" \t" * 128 + '{"transformed_text":"First')
+            stop = b'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+            tail = event(' 第二段"}')
+            usage = b'data: {"choices":[],"usage":{"total_tokens":4}}\n\ndata: [DONE]\n\n'
+            body = start + (stop + tail if action == "late" else tail + stop) + usage
+            return self.reply(200, body, {"Content-Type": "text/event-stream"})
         if action == "retry":
             if self.server.calls[action] == 1:
                 return self.reply(429, b"fixture-only", {"Retry-After": "0"})
@@ -125,12 +133,14 @@ def main():
             env = {**os.environ, "ONECLICK_LOOPBACK_PORT": str(server.server_port)}
             subprocess.run(["swift", "test", "--disable-xctest", "--no-parallel", "--filter", "loopbackTransport"],
                            env=env, check=True, timeout=300)
-            expected = Counter(models=1, stream=1, retry=2, redirect=1, denied=1, workflow=1, invalid=1, gzip=1, cancel=1)
+            expected = Counter(models=1, stream=1, padded=1, late=1, retry=2, redirect=1, denied=1,
+                               workflow=1, invalid=1, gzip=1, cancel=1)
             if server.calls != expected:
                 raise SystemExit("Unexpected request, cookie, redirect or retry count")
             if not server.disconnected.wait(3):
                 raise SystemExit("The cancelled stream connection stayed open")
-            print("Verified 10 loopback requests, including multiline SSE, split and invalid UTF-8, gzip limits and socket cancellation.")
+            print(f"Verified {sum(expected.values())} loopback requests, including multiline SSE, completion order, "
+                  "split and invalid UTF-8, gzip limits and socket cancellation.")
         finally:
             server.shutdown()
             worker.join()

@@ -34,6 +34,11 @@ struct StructuredPreview {
                 if character == "{" {
                     let fence = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                     state = fence.isEmpty || fence == "```" || fence == "```json" ? .object : .disabled
+                } else if character.properties.isWhitespace,
+                          token.isEmpty || token.unicodeScalars.last?.properties.isWhitespace == true {
+                    // Padding can span many deltas. Keep one internal separator
+                    // so whitespace cannot turn a malformed fence into a valid one.
+                    continue
                 } else if token.utf8.count < 64 {
                     token.unicodeScalars.append(character)
                 } else {

@@ -127,3 +127,29 @@ import Testing
     #expect(parser.snapshot() == "第一行\n第二行🌱")
     #expect(parser.snapshot() == nil)
 }
+
+@Test func paddedStructuredRepliesShowTextBeforeCompletion() throws {
+    let padding = String(repeating: " \t\r\n", count: 32)
+    let fence = String(repeating: "\u{60}", count: 3)
+    let open = #"{"transformed_text":""#
+    for (prefix, suffix) in [("", ""), (fence + "json\r\n", "\n" + fence)] {
+        var stream = CompletionStream(structured: true)
+        for piece in [padding, prefix, padding, open] {
+            #expect(try stream.receive(sse(piece), elapsed: .zero) == .skip)
+        }
+        #expect(try stream.receive(sse("稿件"), elapsed: .milliseconds(1)) == .preview("稿件"))
+        #expect(try stream.receive(sse(" 🌱"), elapsed: .milliseconds(35)) == .preview("稿件 🌱"))
+        let end = #""}"# + suffix
+        #expect(try stream.receive(sse(end), elapsed: .milliseconds(70)) == .skip)
+        _ = try stream.receive("data: [DONE]")
+        let result = try stream.finish()
+        #expect(result.text == "稿件 🌱")
+        let raw = padding + prefix + padding + open + "稿件 🌱" + end
+        #expect(result.raw.utf8.elementsEqual(raw.utf8))
+    }
+    for prefix in ["Unrelated", fence + "js" + padding + "on\n"] {
+        var preview = StructuredPreview()
+        preview.append(prefix + padding + open + #"hidden"}"#)
+        #expect(preview.snapshot() == nil)
+    }
+}

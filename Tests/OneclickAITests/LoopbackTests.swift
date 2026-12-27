@@ -29,6 +29,20 @@ func loopbackTransport() async throws {
     #expect(!previews.isEmpty && previews.allSatisfy { result.text.hasPrefix($0) })
     #expect(try await provider.transform(text: "retry", agent: agent).text == "ready")
 
+    // A valid JSON envelope does not make text after a stop a completed reply.
+    previews.removeAll()
+    let padded = try await provider.streamTransform(text: "padded", agent: agent) { previews.append($0) }
+    #expect(previews.first == "First")
+    #expect(padded.text == "First 第二段")
+    previews.removeAll()
+    do {
+        _ = try await provider.streamTransform(text: "late", agent: agent) { previews.append($0) }
+        Issue.record("Text after stop must not be eligible for write-back")
+    } catch let error as AIServiceError {
+        #expect(error.localizedDescription == tr("模型未正常结束文本输出，已停止自动写回。"))
+        #expect(previews == ["First"])
+    }
+
     for (input, status) in [("redirect", 307), ("denied", 403)] {
         do {
             _ = try await provider.transform(text: input, agent: agent)
