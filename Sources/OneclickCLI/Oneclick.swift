@@ -17,9 +17,10 @@ struct Oneclick {
     static let usage = """
     Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
            oneclick [--check] review < drafts.json
-           oneclick review --keep-flagged < drafts.json
+           oneclick review --keep-flagged [--output NEW.txt] < drafts.json
            oneclick [--check] review --files ORIGINAL REVISION
            oneclick review --keep-flagged --files ORIGINAL REVISION
+           oneclick review --keep-flagged --output NEW.txt --files ORIGINAL REVISION
            oneclick review --html NEW.html < drafts.json
            oneclick review --html NEW.html --files ORIGINAL REVISION
 
@@ -27,7 +28,7 @@ struct Oneclick {
     Tools run in order, entirely offline. Use format-json on its own to protect
     spaces, line breaks and repeated values inside the document.
 
-      --check         Write nothing. Exit 0 if unchanged or 1 if the result differs.
+      --check         Write nothing. Exit 0 for identical bytes, 1 for changes.
       --version       Print the oneclick version.
       -h, --help      Show this help.
 
@@ -42,8 +43,12 @@ struct Oneclick {
       --files         Read two regular UTF-8 files (128 KiB each), original
                       first. Paths may appear in process lists and shell history.
                       For names starting with a dash, use ./-name.
-      --keep-flagged  With review, output the revision keeping whole flagged
-                      edits from the original. Flags can miss changes. Reread it.
+      --keep-flagged  Write the revision to stdout with whole flagged edits
+                      kept from the original. Flags can miss changes. Reread it.
+      --output NEW.txt
+                      After --keep-flagged, create a new private UTF-8 file.
+                      Existing files are refused. Stdout stays empty.
+                      Do not add >. The shell can erase a draft before startup.
       --html NEW.html Create a new interactive offline review. The private HTML
                       file contains both full drafts in plain form. Do not share
                       it. Use ./-review.html for a dash-prefixed name. Open the
@@ -54,6 +59,7 @@ struct Oneclick {
       printf '%s' '{"n":1}' | oneclick format-json
       printf '%s' '{"n":1}' | oneclick format-json | oneclick --check format-json
       oneclick review --files original.txt revision.txt
+      oneclick review --keep-flagged --output final.txt --files a.txt b.txt
       oneclick review --html review.html --files original.txt revision.txt
       printf '["Send at 15:00","Share at 16:00"]' | oneclick review
     """
@@ -104,7 +110,12 @@ struct Oneclick {
         }
         let tools = args.compactMap(TextTool.init(rawValue:))
         guard !tools.isEmpty, tools.count == args.count else {
-            fail(usage, code: 64)
+            if args.isEmpty && !check { fail(usage, code: 64) }
+            fail("""
+            Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
+                   oneclick [--check] review [--files ORIGINAL REVISION]
+            Run oneclick --help for all tools and review options.
+            """, code: 64)
         }
         guard tools.count == 1 || !tools.contains(.formatJSON) else {
             fail("Run format-json on its own to keep JSON values intact.", code: 64)
@@ -138,10 +149,11 @@ struct Oneclick {
         return left == right || memcmp(left, right, lhs.count) == 0
     }
 
-    static func readInput(limitMiB: Int, guidance: String = "Use a smaller UTF-8 input.") throws -> String {
-        guard isatty(STDIN_FILENO) == 0 else {
-            fail("Pipe UTF-8 text into oneclick, or use < input.txt. Run oneclick --help for examples.", code: 64)
-        }
+    static func readInput(
+        limitMiB: Int, guidance: String = "Use a smaller UTF-8 input.",
+        terminal: String = "Pipe UTF-8 text or use < input.txt. Run oneclick --help for examples."
+    ) throws -> String {
+        guard isatty(STDIN_FILENO) == 0 else { fail(terminal, code: 64) }
         // A write-only regular file at EOF can look empty to FileHandle.
         let flags = fcntl(STDIN_FILENO, F_GETFL)
         guard flags >= 0, flags & O_ACCMODE != O_WRONLY else { throw POSIXError(.EBADF) }

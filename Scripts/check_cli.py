@@ -265,8 +265,8 @@ def check_reviews(binary):
                         b'["private sample", false]', b'["", "",]', b'["",""][]',
                         br'["\ud800",""]', b'["\x00",""]', b"\xff", '["",""]'.encode("utf-16-le")):
             check(binary, tools, invalid, code=65)
-        for a, b in (("x", maximum + "x"), (maximum + "x", "x")):
-            check(binary, tools, pair(a, b), code=65, message=b"128 KiB")
+        for a, b, role in (("x", maximum + "x", "revision"), (maximum + "x", "x", "original")):
+            check(binary, tools, pair(a, b), code=65, message=f"{role} draft exceeds 128 KiB".encode())
     for bad in (["review", "join-lines"], ["--keep-flagged"], ["--check", *keep],
                 ["review", "private sample"], ["format-json", "review"]):
         check(binary, bad, b"private sample", code=64, message=b"Usage")
@@ -439,6 +439,115 @@ def check_review_pages(binary, sample_files):
             raise SystemExit("Unexpected behavior on short review write")
 
 
+def check_review_output(binary):
+    """Save exactly the kept bytes, only after both drafts pass validation."""
+    keep = ["review", "--keep-flagged"]
+    save = [*keep, "--output"]
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as unused:
+        directory = Path(folder) / "private sample"
+        directory.mkdir()
+        left, right = directory / "原稿 1.txt", directory / "修订稿 2.txt"
+        files = ["--files", left, right]
+        unused.write(b"private sample")
+        unused.seek(0)
+        exact = "\ufeff草稿 🍵\x00e\u0301\r\n"
+        maximum = "\0" * (128 * 1024)
+        for i, pair in enumerate([
+            ["", ""], ["Old", ""], ["", "New"], [exact, exact], [maximum, maximum],
+            ["Send at 15:00.\r\n", "Share at 16:00.\r\n"],
+            ["x\n" + "1" * 90_000, "Y" * 90_000 + "\n2"],
+        ]):
+            data = json.dumps(pair).encode()
+            left.write_bytes(pair[0].encode())
+            right.write_bytes(pair[1].encode())
+            final = check(binary, keep, data, expected=None)
+            a, b = directory / f"定稿 {i}.txt", directory / f"final {i}.TXT"
+            check(binary, [*save, a], data)
+            check(binary, [*save, b, *files], unused)
+            if any(path.read_bytes() != final or path.stat().st_mode & 0o077 for path in (a, b)):
+                raise SystemExit("Check saved text bytes and permissions")
+            for source in (left, right):
+                check(binary, [*save, source, *files], unused, code=74, message=b"new .txt")
+            if unused.tell() or [path.read_bytes().decode() for path in (left, right)] != pair:
+                raise SystemExit("Saving the kept draft changed an input or consumed stdin")
+
+        # A restrictive caller umask must not hide an overly permissive creation mode.
+        mode_test = directory / "permissions.txt"
+        result = subprocess.run(
+            [binary, *save, mode_test], input=b'["","abc"]', capture_output=True, timeout=15,
+            preexec_fn=lambda: os.umask(0),
+        )
+        if (result.returncode or result.stdout or result.stderr or mode_test.read_bytes() != b"abc" or
+                mode_test.stat().st_mode & 0o777 != 0o600):
+            raise SystemExit("Expected a private final text file even with umask 000")
+
+        output = directory / "new.txt"
+        page = directory / "new.html"
+        for args in (save, [*save, ""], [*save, "-\u0301name.txt"], [*save, page], [*save, output, *files[:-1]],
+                     [*save, output, "--output", output], ["review", "--output", output],
+                     ["--check", *save, output], [*save, output, "--html", page],
+                     ["review", "--html", page, "--output", output], [*keep, *files, "--output", output]):
+            check(binary, args, unused, code=64, message=b"Usage")
+        check(binary, [*save, output], b'["private sample",]', code=65)
+        check(binary, [*save, output], b" " * (2 * 1024 * 1024 + 1), code=65, message=b"2 MiB")
+        check(binary, [*save, output], json.dumps(["", maximum + "x"]).encode(), code=65, message=b"revision")
+        check(binary, [*save, output, "--files", left, output], unused, code=74, message=b"revision")
+        invalid = directory / "invalid.txt"
+        invalid.write_bytes(b"private sample\xff")
+        check(binary, [*save, output, "--files", invalid, right], unused, code=65, message=b"original")
+        invalid.write_bytes(maximum.encode() + b"x")
+        check(binary, [*save, output, "--files", left, invalid], unused, code=65, message=b"revision draft exceeds")
+        if output.exists() or page.exists() or unused.tell():
+            raise SystemExit("Invalid save created a file or consumed unexpected input")
+
+        fifo, link, dangling, alias = [directory / f"{name}.txt" for name in ("pipe", "link", "dangling", "alias")]
+        os.mkfifo(fifo)
+        link.symlink_to(a)
+        dangling.symlink_to(output)
+        os.link(a, alias)
+        before = a.read_bytes()
+        # Validation comes before checking whether a destination exists.
+        check(binary, [*save, a], b'["private sample",]', code=65)
+        for existing in (a, fifo, link, dangling, alias, directory / "absent" / "file.txt"):
+            check(binary, [*save, existing], b'["private sample","x"]', code=74, message=b"new .txt")
+        if a.read_bytes() != before or not link.is_symlink() or output.exists():
+            raise SystemExit("Existing final text or symbolic link was modified")
+
+        # The child alone gets the file size limit. A failed write leaves no partial draft.
+        result = subprocess.run(
+            [binary, *save, output], input=b'["private sample","private sample"]', capture_output=True,
+            timeout=15, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (8, 8)),
+        )
+        if result.returncode != 74 or result.stdout or b"private sample" in result.stderr or output.stat().st_size:
+            raise SystemExit("Unexpected behavior on short final text write")
+
+
+def check_review_guidance(binary):
+    """Common option mistakes and an interactive stdin need short, actionable diagnostics."""
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / "private sample.txt"
+        reader, terminal = os.openpty()
+        try:
+            for args in (["review"], ["--check", "review"], ["review", "--keep-flagged", "--output", target],
+                         ["review", "--html", target.with_suffix(".html")]):
+                check(binary, args, terminal, code=64, message=b"JSON or use --files ORIGINAL REVISION")
+        finally:
+            os.close(terminal)
+            os.close(reader)
+        if target.exists() or target.with_suffix(".html").exists():
+            raise SystemExit("An interactive review created an output file")
+        for args, hint in [
+            (["review", "--check"], b"--check review"),
+            (["review", "--html", target], b"--html NEW.html"),
+            (["review", "--output", target], b"--keep-flagged --output NEW.txt"),
+            (["review", "--files", target, target, "--keep-flagged"], b"review --keep-flagged"),
+        ]:
+            result = subprocess.run([binary, *args], input=b"private sample", capture_output=True, timeout=15)
+            if (result.returncode != 64 or result.stdout or hint not in result.stderr or
+                    b"private sample" in result.stderr or len(result.stderr.splitlines()) > 3):
+                raise SystemExit("Check the short review usage hints")
+
+
 def check_documented_examples(binary, root):
     # Derive the copyable example without executing commands from Markdown.
     draft = '["Send the draft at 15:00.","Share the draft at 16:00."]'
@@ -514,11 +623,13 @@ def main():
     check_documented_examples(binary, root)
     check_reviews(binary)
     check_review_files(binary)
+    check_review_output(binary)
+    check_review_guidance(binary)
     check(binary, [], b"", code=64, message=b"Usage")
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
     usage = check(binary, ["--help"], b"", expected=None)
-    if b"./-review.html" not in usage or b"> formatted.json" in usage:
+    if b"./-review.html" not in usage or b"--keep-flagged --output" not in usage or b"> formatted.json" in usage:
         raise SystemExit("Check the output examples in --help")
     check(binary, ["unknown"], b"private sample", code=64, message=b"Usage")
     boundary = b"x" * (64 * 1_024 - 1)
@@ -582,7 +693,8 @@ def main():
     check_delayed_reader(binary)
     check_nonblocking_input(binary)
     check_output_limits(binary)
-    print("Verified CLI version, UTF-8, size limits, pipelines, review reports, files and private HTML, --check, diagnostics, pipes and exit statuses.")
+    print("Verified CLI version, UTF-8, size limits, pipelines, review reports, saved text and private HTML, "
+          "--check, diagnostics, pipes and exit statuses.")
 
 
 if __name__ == "__main__":
