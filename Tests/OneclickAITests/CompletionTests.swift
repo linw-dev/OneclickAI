@@ -188,6 +188,22 @@ func failedEventsCannotTurnAPreviewIntoACompletedReply(_ failure: String) throws
     }
 }
 
+@Test func choiceSelectionValidatesTheWholeArrayAndKeepsTheFirstMatch() throws {
+    for body in [
+        #"{"choices":[{"index":0,"text":"first"},{"index":0,"text":"later"}]}"#,
+        #"{"choices":[{"text":"first"},{"text":"later"}]}"#,
+        #"{"choices":[{"text":"unindexed"},{"index":0,"text":"first"}]}"#,
+        #"{"choices":[],"content":"first"}"#,
+    ] {
+        #expect(try CompletionDecoder.complete(in: Data(body.utf8), structured: false).text == "first")
+    }
+    let missing = #"{"choices":[{"text":"unindexed"},{"index":1,"text":"other"}],"content":"fallback"}"#
+    let event = try CompletionDecoder.decode(Data(missing.utf8))
+    #expect(event.content == nil && !event.finished)
+    let broken = #"{"choices":[{"index":0,"text":"first"},false]}"#
+    #expect(throws: AIServiceError.self) { try CompletionDecoder.decode(Data(broken.utf8)) }
+}
+
 @Test func compatibleTextFallbackStillRequiresACompleteResponse() throws {
     for field in ["content", "output_text"] {
         for metadata in [#""object":"chat.completion.chunk""#, #""finish_reason":"length""#] {

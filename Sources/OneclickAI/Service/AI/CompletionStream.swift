@@ -229,17 +229,26 @@ enum CompletionDecoder {
             return ReplyText(text, tagged: tagged).asParsed
         }
         let rawChoices = object["choices"]
-        let choices = rawChoices as? [NSDictionary]
-        guard choices != nil || rawChoices == nil || rawChoices is NSNull else { throw unexpectedFinish }
         let choice: NSDictionary?
-        if let choices, !choices.isEmpty {
-            // A stream can interleave alternatives, even one per event. Only
-            // choice zero can contribute text or finish the selected reply.
-            // Older providers omit indices and put their first choice first.
-            let primary = choices.first { $0["index"] as? Int == 0 }
-            choice = primary ?? (choices.allSatisfy { $0["index"] == nil } ? choices.first : nil)
-            guard choice != nil else { return (nil, false) }
+        if let choices = rawChoices as? NSArray {
+            // Keep Foundation's array. Check every entry even if choice zero
+            // arrives first. Only an entirely unindexed list falls back to
+            // the first item, as older compatible servers expect.
+            var primary: NSDictionary?
+            var first: NSDictionary?
+            var indexed = false
+            for index in 0..<choices.count {
+                guard let candidate = choices[index] as? NSDictionary else { throw unexpectedFinish }
+                if index == 0 { first = candidate }
+                if primary == nil, let number = candidate["index"] {
+                    indexed = true
+                    if number as? Int == 0 { primary = candidate }
+                }
+            }
+            if indexed && primary == nil { return (nil, false) }
+            choice = primary ?? first
         } else {
+            guard rawChoices == nil || rawChoices is NSNull else { throw unexpectedFinish }
             choice = nil
         }
         if let error = choice?["error"], !(error is NSNull) { throw providerError }
@@ -297,8 +306,6 @@ enum CompletionDecoder {
         if data.count >= 16_384 { try Task.checkCancellation() }
         let tagged = recover ? try protectPrefixes(in: data) : nil
         if tagged != nil { try Task.checkCancellation() }
-        // Keep Foundation's containers while reading the reply. Casting the
-        // full choices and content arrays still checks every element.
         guard let object = try? JSONSerialization.jsonObject(with: tagged ?? data) as? NSDictionary else { return nil }
         if data.count >= 16_384 { try Task.checkCancellation() }
         return (object, tagged != nil)
