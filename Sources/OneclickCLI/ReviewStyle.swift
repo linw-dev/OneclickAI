@@ -397,6 +397,37 @@ extension ReviewPage {
           #paper { min-height: 6rem; }
           #reader { flex-shrink: 1; }
         }
+        @media (width > 55em) {
+          header { flex-wrap: wrap; justify-content: flex-end; }
+          header button { flex-shrink: 0; }
+          #app { container: review / inline-size; }
+
+          /* Enlarging just the text can leave less room than the viewport suggests. */
+          @container review (width < 42rem) {
+            header { gap: .5rem; margin-inline: .35rem; }
+            h1 { font-size: 1.32rem; }
+            h1 span, header .wide, .applied.wide { display: none; }
+            header .compact, .applied.compact { display: inline; }
+            .history { gap: .15rem; padding-left: .35rem; }
+            .history button { width: 2.55rem; }
+            #save { padding-inline: .64rem; }
+            main { display: flex; flex-direction: column; }
+            #reader {
+              order: -1;
+              flex: 0 1 40%;
+              padding: .8rem var(--gap);
+              border-left: 0;
+              border-bottom: 1px solid var(--rule);
+            }
+            #decisions { flex: auto; }
+            .head { padding-bottom: .55rem; }
+            .head .switch { width: 100%; }
+            #paper { font-size: 1.2rem; line-height: 1.5; padding-block: .7rem; min-height: 8rem; }
+            #list { min-height: 8rem; min-height: max(8rem, 4.25lh); }
+            .key { padding-top: .4rem; }
+            #go-choice svg { transform: rotate(90deg); }
+          }
+        }
         @media (max-width: 19em), (max-width: 55em) and (max-height: 32em) {
           #app { height: auto; min-height: 100vh; min-height: 100dvh; }
           #reader { flex-basis: auto; }

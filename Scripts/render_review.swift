@@ -472,6 +472,27 @@ func renderOfflineExample() async throws {
     """
     guard try await page.evaluateJavaScript(zoom) as? Bool == true else { throw RenderError.example }
     print("Verified space for revised text next to flags at 200% text size")
+
+    // A wide window can still have too little room for two columns.
+    window.setContentSize(NSSize(width: 881, height: 620))
+    try await load("wide-zoom.html", "Demo/original.txt", "Demo/revision.txt")
+    let wide = """
+    (() => {
+      const root = document.documentElement;
+      root.style.fontSize = '200%';
+      for (const zh of [false, true]) {
+        if (root.lang.startsWith('zh') !== zh) document.getElementById('language').click();
+        const save = document.getElementById('save').getBoundingClientRect();
+        const paper = document.getElementById('paper').getBoundingClientRect();
+        const list = document.getElementById('list').getBoundingClientRect();
+        if (root.scrollWidth > root.clientWidth + 1 || save.right > innerWidth ||
+            paper.width < 400 || Math.min(paper.height, list.height) < 240) return false;
+      }
+      return innerWidth === 881;
+    })()
+    """
+    guard try await page.evaluateJavaScript(wide) as? Bool == true else { throw RenderError.example }
+    print("Verified the Save button and preview width at 200% text size")
 }
 
 let app = NSApplication.shared

@@ -65,6 +65,15 @@
 @media (hover: hover) {
   #save-edit:enabled:hover { background: var(--blue-hover); }
 }
+@media (width > 55em) {
+  #finish { container: review / inline-size; }
+  @container review (width < 42rem) {
+    .privacy > svg { display: none; }
+    .privacy [data-label="privacy"] { order: 1; width: 100%; }
+    #edit { margin-left: auto; }
+    #sources button + button::before { display: none; }
+  }
+}
 @media (max-width: 55em) {
   #finish { --inset: 1rem; padding: .68rem .8rem 1rem; }
   #finish .privacy { margin: .25rem .35rem .55rem; }
