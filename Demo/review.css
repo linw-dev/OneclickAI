@@ -283,6 +283,7 @@ footer a, .privacy a { min-height: 44px; }
 }
 .preview-heading { margin-block: -.35rem; }
 .edit {
+  scroll-margin-block: .4rem;
   font-weight: 590;
   font-size: .97rem;
   padding-inline: .65em;
@@ -394,8 +395,20 @@ html:has(dialog[open]) { overflow: hidden; }
 #restore-choices { border: 1px solid transparent; padding: 0 .8em; background: var(--blue); color: var(--on-blue); }
 #back-to-review svg, #add-sentence.redo svg { transform: scaleX(-1); }
 [data-label="shortReturn"] { display: none; }
-#add-sentence { background: var(--blue); color: var(--on-blue); padding-inline: .72em; width: min(100%, 11em); }
-:lang(zh) #add-sentence { width: min(100%, 8em); }
+#add-sentence {
+  display: inline-grid;
+  background: var(--blue);
+  color: var(--on-blue);
+  padding-inline: .72em;
+  min-width: min(100%, 11em);
+  max-width: 100%;
+  white-space: normal;
+}
+:lang(zh) #add-sentence { min-width: min(100%, 8em); }
+/* Reserve the full label plus the icon and gap when the action becomes Undo or Redo. */
+#add-sentence > span, #add-sentence::after { grid-area: 1 / 1; }
+#add-sentence > span { display: inline-flex; align-items: center; justify-content: center; gap: inherit; }
+#add-sentence::after { content: attr(data-reserve); visibility: hidden; padding-inline-start: 1.6em; }
 .editor-actions svg { width: 1.15em; height: 1.15em; stroke-width: 2.2; }
 
 @media (hover: hover) {
@@ -560,6 +573,7 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 25.5rem) {
   :root { --gutter: .95rem; }
+  #count, .edit, .editor-actions button, .privacy a, footer a { white-space: normal; }
   #editor:not(.changed) #reference-title, [data-label="return"] {
     position: absolute;
     width: 1px;
@@ -621,9 +635,10 @@ html:has(dialog[open]) { overflow: hidden; }
 
 /* A large default font can leave less than 20 em for a phone's entire viewport. */
 @media (max-width: 20rem) {
-  dialog, .edit, .versions button, .editor-actions button { overflow-wrap: anywhere; white-space: normal; }
+  dialog, .edit, .versions button, .editor-actions button { overflow-wrap: anywhere; }
+  dialog, .versions button { white-space: normal; }
   .editor-actions svg, .edit svg { flex-shrink: 0; }
-  .privacy a, footer a { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
+  .privacy a, footer a { overflow-wrap: anywhere; text-wrap: balance; }
   header { padding-top: .8rem; gap: .5rem; }
   .toolbar { padding-block: .2rem; }
   .privacy p, h1, h2, #hint { overflow-wrap: anywhere; }

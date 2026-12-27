@@ -13,6 +13,12 @@ async function checkPage(language, dark, step) {
     expect(box.width && box.left >= -1 && box.right <= innerWidth + 1 &&
       node.scrollWidth <= node.clientWidth + 2, "Clipped " + (node.id || node.className));
   }
+  function fitsSentenceAction() {
+    const button = id("add-sentence");
+    fits(button);
+    fits(button.parentElement);
+    fits(id("editor"));
+  }
   if (document.documentElement.lang !== language) {
     click("language");
     for (let i = 0; i < 100 && document.documentElement.lang !== language; i++) {
@@ -83,6 +89,7 @@ async function checkPage(language, dark, step) {
     click("redo");
     expect(boxes.every(box => box.checked), "Could not redo reset");
     click("finish");
+    fitsSentenceAction();
     click("original");
     expect(id("reference-text").textContent === previews.at(-1).text, "Wrong reference");
     click("revision");
@@ -94,8 +101,10 @@ async function checkPage(language, dark, step) {
       id("reference-text").textContent === previews[1].text &&
       id("final-text").textContent === previews[0].text, "Edits and choices mixed");
     click("restore-choices");
+    fitsSentenceAction();
     expect(visible(id("sentence")) && boxes[0].checked, "Could not restore edited choices");
     click("add-sentence");
+    fitsSentenceAction();
     expect(!visible(id("sentence")), "Could not undo sample sentence");
     click("back-to-review");
   }

@@ -174,7 +174,7 @@
       <button id="back-to-review"><svg aria-hidden="true"><use href="#arrow"/></svg><span data-label="return"></span><span data-label="shortReturn" aria-hidden="true"></span></button>
       <button id="discard-edit" data-label="discard" hidden></button>
       <button id="restore-choices" data-label="restore" hidden></button>
-      <button id="add-sentence"><svg aria-hidden="true"><use href="#plus"/></svg><span></span></button>
+      <button id="add-sentence"><span><svg aria-hidden="true"><use href="#plus"/></svg><span id="sentence-action"></span></span></button>
     </div>
   </dialog>
   <template id="choice">

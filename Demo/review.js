@@ -264,6 +264,7 @@ function localize() {
   toggle.lang = lang === "zh" ? "en" : "zh-Hans";
   byId("guide").href = lang === "zh" ? guide.replace("README.md#mac-app", "README_ZH.md#mac-应用") : guide;
   byId("topics").setAttribute("aria-label", copy.topics);
+  byId("add-sentence").dataset.reserve = copy.add;
   for (const id of ["offline", "checksum", "undo", "redo", "reset"]) {
     byId(id).title = copy[id];
     byId(id).setAttribute("aria-label", copy[id]);
@@ -273,6 +274,11 @@ function localize() {
   preparePhrases("hint", Object.values(copy.cases).flatMap(row => row.slice(1)));
   const match = route && tabs.find(tab => tab.id === route[2]);
   select((match || tabs[0]).id);
+
+  // History restores the page scroll separately from the dialog's return focus.
+  if (document.activeElement === finish && finish.matches(":focus-visible")) {
+    finish.scrollIntoView({ block: "nearest" });
+  }
 }
 
 for (const [index, tab] of tabs.entries()) {
@@ -340,7 +346,7 @@ function showSentence() {
   byId("edited").setAttribute("aria-hidden", !added || differentChoices());
   byId("sentence").setAttribute("aria-hidden", !added);
   const button = byId("add-sentence");
-  button.querySelector("span").textContent = added ? copy.undo : canRedo ? copy.redo : copy.add;
+  byId("sentence-action").textContent = added ? copy.undo : canRedo ? copy.redo : copy.add;
   button.querySelector("use").setAttribute("href", added || canRedo ? "#back" : "#plus");
   button.classList.toggle("redo", canRedo);
   updateFinish();
