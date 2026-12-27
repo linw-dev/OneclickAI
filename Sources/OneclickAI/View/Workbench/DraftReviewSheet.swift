@@ -341,10 +341,6 @@ struct DraftReviewSheet: View {
         }
     }
 
-    private static func spokenMark(_ value: Substring) -> String? {
-        value.isEmpty ? tr("此处没有文本") : whitespaceRun(value)
-    }
-
     /// A checkbox reached on its own should identify the edit without
     /// requiring a second stop on the adjacent navigation button.
     static func choiceLabel(_ edit: DraftReview.Edit, offset: Int? = nil) -> String {
@@ -352,8 +348,8 @@ struct DraftReviewSheet: View {
     }
 
     private static func choiceLabel(_ edit: DraftReview.Edit, labels: Excerpts) -> String {
-        let before = spokenMark(edit.original) ?? labels.original
-        let after = spokenMark(edit.proposed) ?? labels.proposed
+        let before = labels.original.spoken
+        let after = labels.proposed.spoken
         return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
     }
 
@@ -374,22 +370,23 @@ struct DraftReviewSheet: View {
                 }
             }
             .font(.caption.monospacedDigit()).lineLimit(1)
-            fragment(edit.original, visible: labels.original, offset: offset, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
-            fragment(edit.proposed, visible: labels.proposed, offset: offset, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
+            fragment(edit.original, excerpt: labels.original, offset: offset, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
+            fragment(edit.proposed, excerpt: labels.proposed, offset: offset, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private func fragment(_ value: Substring, visible: String, offset: Int, left: Substring, right: Substring,
+    private func fragment(_ value: Substring, excerpt: Excerpt, offset: Int, left: Substring, right: Substring,
                           proposed: Bool, keptOriginal: Bool) -> some View {
+        let visible = excerpt.visible
         let used = proposed != keptOriginal
         let color: Color = keptOriginal ? (used ? .primary : .reviewContext) : (proposed ? .green : .red)
         let icon = keptOriginal ? (used ? "checkmark" : "xmark") : (proposed ? "plus" : "minus")
         let padding = max(0, (32 - visible.count) / 2)
         let prefix = offset > 0 ? "" : Self.snippet(left, length: padding, leading: true)
         let suffix = Self.snippet(right, length: padding, leading: false)
-        let spoken = Self.spokenMark(value).map { mark in
+        let spoken = excerpt.mark.map { mark in
             [prefix, mark, suffix].filter { !$0.isEmpty }.joined(separator: " ")
         } ?? (prefix + visible + suffix)
         return HStack(spacing: 6) {
@@ -655,14 +652,15 @@ struct ReviewDetailView: View {
         .frame(width: 448, height: 306)
     }
 
-    private func part(_ title: String, _ value: Substring, summary: String) -> some View {
+    private func part(_ title: String, _ value: Substring, summary: DraftReviewSheet.Excerpt) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title).font(.headline).accessibilityHeading(.h2)
                 let run = DraftReviewSheet.whitespaceRun(value)
-                if run != nil || offset > 0 || summary.contains("⟨U+") ||
+                if run != nil || offset > 0 || summary.visible.contains("⟨U+") ||
                     (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
-                    Text(verbatim: run ?? summary)
+                    Text(verbatim: run ?? summary.visible)
+                        .accessibilityLabel(Text(verbatim: summary.spoken))
                         .font(.callout.monospacedDigit()).foregroundStyle(Color.reviewContext).lineLimit(1)
                 }
             }

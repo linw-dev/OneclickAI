@@ -86,3 +86,57 @@ private func withReviewControls(
         #expect(label.contains("2016"))
     }
 }
+
+@MainActor
+@Test func reviewControlsNameMixedWhitespaceInOrderNearTheChange() async throws {
+    let space = tr("空格数 \(1)"), tab = tr("制表符数 \(1)"), nbsp = tr("不换行空格数 \(1)")
+    let lf = tr("\("LF") 换行数 \(1)"), crlf = tr("\("CRLF") 换行数 \(1)")
+    let indent = String(repeating: " \t", count: 8_192)
+    let mixed = String(repeating: "\t ", count: 8_192)
+    let cases = [
+        ("A \tB", "A\t B", "\(space), \(tab)", "\(tab), \(space)"),
+        ("A\r\n\nB", "A\n\r\nB", "\(crlf), \(lf)", "\(lf), \(crlf)"),
+        ("A\u{a0}\tB", "A\t\u{a0}B", "\(nbsp), \(tab)", "\(tab), \(nbsp)"),
+        (indent + "\t", indent + " ", tr("制表符数 \(2)"), "\(tab), \(space)"),
+        (indent, mixed, "\(space), \(tab), \(space), \(tab)", "\(tab), \(space), \(tab), \(space)")
+    ]
+    for (input, result, before, after) in cases {
+        let comparison = try await DraftReview.compare(input, result)
+        let review = try #require(comparison)
+        let edit = try #require(review.edits.first)
+        let sheet = DraftReviewSheet(input: input, result: result, monospaced: true) { _ in }
+        try withReviewControls(sheet, DraftReviewSession(review), edit) { button, checkbox in
+            for item in [button, checkbox] {
+                let label = try #require(item.accessibilityLabel?())
+                let first = try #require(label.range(of: before))
+                let second = try #require(label.range(of: after))
+                #expect(first.upperBound <= second.lowerBound)
+                #expect(!label.contains("·⇥·⇥·⇥"))
+                #expect(label.utf8.count < 400)
+            }
+        }
+        #expect(review.preview().text.utf8.elementsEqual(result.utf8))
+        #expect(review.preview(rejecting: [0]).text.utf8.elementsEqual(input.utf8))
+    }
+}
+
+@MainActor
+@Test func reviewControlsDistinguishLiteralTextFromAnIdenticalDescription() async throws {
+    for (word, mark) in [(tr("此处没有文本"), ""), (tr("空格数 \(1)"), " ")] {
+        let literal = tr("文字「\(word)」")
+        #expect(literal == (InterfaceLanguage.current == .english ? "Literal text “\(word)”" : "文字「\(word)」"))
+        for (input, result) in [(word, mark), (mark, word)] {
+            let comparison = try await DraftReview.compare(input, result)
+            let review = try #require(comparison)
+            let edit = try #require(review.edits.first)
+            let sheet = DraftReviewSheet(input: input, result: result, monospaced: false) { _ in }
+            try withReviewControls(sheet, DraftReviewSession(review), edit) { button, checkbox in
+                for item in [button, checkbox] {
+                    let label = try #require(item.accessibilityLabel?())
+                    #expect(label.contains(literal))
+                    #expect(label.replacingOccurrences(of: literal, with: "").contains(word))
+                }
+            }
+        }
+    }
+}

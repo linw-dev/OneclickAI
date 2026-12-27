@@ -4,9 +4,15 @@ import OneclickReview
 // Display-only excerpts. Keep the full draft, selectable detail, pasteboard,
 // saved file and TextKit ranges byte-for-byte independent of these labels.
 extension DraftReviewSheet {
+    struct Excerpt {
+        let visible: String
+        var mark: String?
+        var spoken: String { mark ?? visible }
+    }
+
     struct Excerpts {
-        let original: String
-        let proposed: String
+        let original: Excerpt
+        let proposed: Excerpt
     }
 
     private static func code(_ scalar: Unicode.Scalar) -> String {
@@ -49,6 +55,21 @@ extension DraftReviewSheet {
     }
 
     static func excerpts(_ edit: DraftReview.Edit, offset: Int) -> Excerpts {
+        func labels(_ old: String, _ new: String) -> Excerpts {
+            var before = Excerpt(visible: old, mark: spokenMark(edit.original, offset: offset, visible: old))
+            var after = Excerpt(visible: new, mark: spokenMark(edit.proposed, offset: offset, visible: new))
+            // A draft can literally say “No text here” or “Space count 1”.
+            // Resolve this collision after localization, on both controls.
+            if before.spoken == after.spoken {
+                if before.mark == nil { before.mark = tr("文字「\(old)」") }
+                else if after.mark == nil { after.mark = tr("文字「\(new)」") }
+                else {
+                    before.mark = nil
+                    after.mark = nil
+                }
+            }
+            return Excerpts(original: before, proposed: after)
+        }
         let old = visible(edit.original, offset: offset)
         let new = visible(edit.proposed, offset: offset)
         // A real middle dot can look like a space marker, and Swift equality
@@ -59,7 +80,7 @@ extension DraftReviewSheet {
             guard old.unicodeScalars.contains(where: invisible) || new.unicodeScalars.contains(where: invisible),
                   old.unicodeScalars.lazy.filter({ !invisible($0) })
                     .elementsEqual(new.unicodeScalars.lazy.filter({ !invisible($0) }))
-            else { return Excerpts(original: old, proposed: new) }
+            else { return labels(old, new) }
         }
         let a = edit.original.unicodeScalars, b = edit.proposed.unicodeScalars
         var i = a.startIndex, j = b.startIndex
@@ -71,8 +92,7 @@ extension DraftReviewSheet {
             guard let scalar, collision || invisible(scalar) else { return value }
             return "⟨" + code(scalar) + "⟩ " + value
         }
-        return Excerpts(original: name(old, i == a.endIndex ? nil : a[i]),
-                        proposed: name(new, j == b.endIndex ? nil : b[j]))
+        return labels(name(old, i == a.endIndex ? nil : a[i]), name(new, j == b.endIndex ? nil : b[j]))
     }
 
     /// Trim at word boundaries where possible. Ellipses belong only to the list.
@@ -115,6 +135,34 @@ extension DraftReviewSheet {
             return tr("\(kind) 换行数 \(count)")
         default: return "\(whitespaceMark(first)) × \(count)"
         }
+    }
+
+    private static func spokenMark(_ value: Substring, offset: Int, visible: String) -> String? {
+        if value.isEmpty { return tr("此处没有文本") }
+        guard value.first?.isWhitespace == true else { return nil }
+        if let run = whitespaceRun(value) { return run }
+
+        // Punctuation can be silent. Name short mixed runs in reading order.
+        // A shared indent of four or more characters already has an offset.
+        let change = String.Index(utf16Offset: offset, in: value)
+        let start = value[..<change].suffix(1).startIndex
+        var sample = value[start...].prefix(4)
+        guard sample.allSatisfy(\.isWhitespace) else { return nil }
+        let clipped = sample.endIndex != value.endIndex
+        var parts = [String]()
+        while let first = sample.first {
+            let run = sample.prefix { $0 == first }
+            guard let name = whitespaceRun(run) else { return nil }
+            parts.append(name)
+            sample = sample[run.endIndex...]
+        }
+        let names = parts.joined(separator: ", ")
+        if !clipped && start == value.startIndex { return names }
+        let excerpt = tr("空白片段 \(names)")
+        // Keep a short marked suffix or any actual words. Don't append a
+        // row of punctuation after describing the start of a long run.
+        if clipped, value[start...].prefix(fragmentLimit).allSatisfy(\.isWhitespace) { return excerpt }
+        return excerpt + " " + visible
     }
 
     private static func whitespaceMark(_ character: Character) -> String {
