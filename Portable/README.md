@@ -62,19 +62,25 @@ Use **Back to drafts** and **Resume review** to return to the same choices and h
 
 ## Check the download · 核对下载文件
 
-Keep the HTML and its `.sha256` file in one directory. Use the original names and check for `OK`. A matching checksum detects download errors. Get the file and reference hash from a source you trust.
+Keep the HTML and its `.sha256` file together under their original names. Open a terminal in that directory, run the command for your system and check for `OK`. A matching checksum detects download errors. Get the file and reference hash from a source you trust.
 
-将 HTML 和 `.sha256` 放在同一目录，保留原名。核对结果应为 `OK`。校验值可发现下载损坏，请确认文件和校验值的来源可信。
+将 HTML 和 `.sha256` 放在同一目录，保留原名。在该目录打开终端，按系统选择下方命令，核对结果应为 `OK`。校验值可发现下载损坏，请确认文件和校验值的来源可信。
+
+**macOS**
 
 ```sh
-# macOS
 shasum -a 256 -c OneclickAI-1.6.0-offline.html.sha256
-# Linux
+```
+
+**Linux**
+
+```sh
 sha256sum -c OneclickAI-1.6.0-offline.html.sha256
 ```
 
+**Windows PowerShell**
+
 ```powershell
-# Windows PowerShell
 $name = "OneclickAI-1.6.0-offline.html"
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
 $expected = (Get-Content -Raw -LiteralPath "$name.sha256").Trim()

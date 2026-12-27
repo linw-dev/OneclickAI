@@ -19,7 +19,7 @@ do {
 } catch let issue as JSONIssue {
     precondition(issue.reason == .trailingComma)
     precondition(issue.utf8Offset == 8 && issue.utf16Offset == 6)
-    print(issue)
+    print("Invalid JSON example — \(issue)")
 }
 
 // Check moved tasks with exactly the IDs used for the preview.
