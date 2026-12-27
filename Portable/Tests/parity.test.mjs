@@ -89,22 +89,29 @@ test("fresh views decode both flag bits after linear memory growth", () => {
   assert.equal(validate(pair("😀\r\nA", "😀\r\nB"), output), null);
 });
 
-test("the address itself carries the link and any numeric cue", () => {
+test("only the full address carries the link and any numeric cue", () => {
+  const result = (...edits) => direct(mockWasm([0, edits.length, ...edits.flat()]), empty, empty);
   for (const group of ["link-slice", "long-link"]) {
-    for (const token of ["notes", "%20", "５", "𝟟"]) {
-      const url = "https://例子.test/" + token;
-      const input = { ...pair(url + "a", url + "b"), group };
-      const length = url.length + 1;
-      const report = flags => direct(mockWasm([0, 1, 1, 0, length, 0, length, flags]), empty, empty);
-      const expected = token === "notes" ? 2 : 3;
-      assert.equal(validate(input, report(expected)), null);
-      assert.throws(() => validate(input, report(expected ^ 1)), /link cue/);
-      assert.throws(() => validate(input, report(expected ^ 2)), /link cue/);
-      const phrase = { ...pair("Read " + url + "a", "Open " + url + "b"), group };
-      const wrongWord = direct(mockWasm([
-        0, 2, 1, 0, 4, 0, 4, expected, 1, 5, length, 5, length, 0
-      ]), empty, empty);
-      assert.throws(() => validate(phrase, wrongWord), /link cue/);
+    for (const token of ["notes", "a\u0600 b", "%20", "５", "𝟟"]) {
+      const url = "https://例子.test/" + token + "/";
+      const [a, b] = group === "long-link" ? [" today", " tomorrow"] : ["。说明", "。说明"];
+      const input = { ...pair("Read " + url + "draft" + a, "Open " + url + "final" + b), group };
+      const n = url.length + 5;
+      const action = flags => [1, 0, 4, 0, 4, flags];
+      const address = flags => [1, 5, n, 5, n, flags];
+      const suffix = a === b ? [] : [[1, 6 + n, a.length - 1, 6 + n, b.length - 1, 0]];
+      const expected = ["notes", "a\u0600 b"].includes(token) ? 2 : 3;
+      assert.equal(validate(input, result(action(0), address(expected), ...suffix)), null);
+      for (const flags of [expected ^ 1, expected ^ 2]) {
+        assert.throws(() => validate(input, result(action(0), address(flags), ...suffix)), /link cue/);
+      }
+      const wrongWord = result(action(expected), address(0), ...suffix);
+      assert.throws(() => validate(input, wrongWord), /link cue/);
+      const swallowedTail = result(action(0), [1, 5, n + a.length, 5, n + b.length, expected]);
+      assert.throws(() => validate(input, swallowedTail), /link cue/);
+      const splitAddress = result(action(0), [1, 5, n - 4, 5, n - 4, expected],
+        [1, n + 1, 4, n + 1, 4, 0], ...suffix);
+      assert.throws(() => validate(input, splitAddress), /link cue/);
     }
   }
 });

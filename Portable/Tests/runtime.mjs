@@ -236,9 +236,14 @@ export function validate(sample, result) {
     // that address, including escaped spaces and non-ASCII numerals.
     const expected = /\p{Decimal_Number}/u.test(a) ? ["number", "link"] : ["link"];
     const marked = edits.filter(edit => edit.flags.length);
+    // These fixtures have known tails. Splitting on whitespace would
+    // lose the space joined to a prepending character inside one URL.
+    const [leftTail, rightTail] = sample.group === "link-slice" ? ["。说明", "。说明"] : [" today", " tomorrow"];
+    const entire = (text, range, tail) => range.offset === text.search(/https:\/\//i)
+      && text.slice(range.offset + range.length) === tail;
     requireCheck(marked.length === 1 && isDeepStrictEqual(marked[0].flags, expected)
-      && marked[0].original.offset === a.search(/https:\/\//i)
-      && marked[0].revision.offset === b.search(/https:\/\//i), "Changed address has the wrong link cue");
+      && entire(a, marked[0].original, leftTail) && entire(b, marked[0].revision, rightTail),
+      "Changed address has the wrong link cue");
   } else if (sample.group === "currency-prefix") {
     requireCheck(edits.length === 26 && edits.every((edit, i) => edit.line === i + 1
       && edit.flags.includes("number")), "Currency probe skipped a price");
