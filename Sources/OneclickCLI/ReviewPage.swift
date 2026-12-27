@@ -32,7 +32,7 @@ enum ReviewPage {
         <html lang="en" translate="no">
         <head>
           <meta charset="utf-8">
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-WPRkziu84ULQBD/lVy/NSBuIrEge2jzAwMOnwNAzk4o='; script-src 'sha256-Jj14r1NINat4W3ZcWG83iyZ3PCJHU+tlYU+DA3LPVTo='; base-uri 'none'; form-action 'none'">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-WPRkziu84ULQBD/lVy/NSBuIrEge2jzAwMOnwNAzk4o='; script-src 'sha256-CEix4tgfpp4skmF9Rqy+cupyiLwaRn80+jt6cc+Sark='; base-uri 'none'; form-action 'none'">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="referrer" content="no-referrer">
           <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
@@ -44,6 +44,15 @@ enum ReviewPage {
         <body spellcheck="false">
           <p id="start">This file contains both drafts. Open it privately with JavaScript enabled.<br>
             <span lang="zh-Hans">本文件含两份完整草稿。请使用启用 JavaScript 的浏览器在本地打开，注意保密。</span></p>
+          \#(interface)
+          <template id="drafts">\#(data.base64EncodedString())</template>
+          <script>\#(script)</script>
+        </body>
+        </html>
+        """#
+    }
+
+    static let interface = #"""
           <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
             <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
             <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3c6-4 10 4 16 0l-3 5 3 5c-6 4-10-4-16 0"/></symbol>
@@ -122,10 +131,5 @@ enum ReviewPage {
               <button class="conflict" hidden></button>
             </li>
           </template>
-          <template id="drafts">\#(data.base64EncodedString())</template>
-          <script>\#(script)</script>
-        </body>
-        </html>
         """#
-    }
 }

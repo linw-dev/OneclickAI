@@ -1,9 +1,11 @@
 // Embedded in the standalone executable. Scripts/check_cli.py verifies the CSP hash.
 extension ReviewPage {
-    static let script = #"""
-        (() => {
+    static let controller = #"""
+        function mountReview(data, options) {
           "use strict";
           const byId = id => document.getElementById(id);
+          const app = byId("app");
+          const { signal, back } = options;
           const paper = byId("paper");
           const list = byId("list");
           const english = {
@@ -50,13 +52,11 @@ extension ReviewPage {
             confirm: "仍要按当前勾选下载定稿吗？",
             saved: "已请求下载定稿。", failed: "无法启动下载。"
           };
-          let t = /^zh\b/i.test(navigator.language) ? chinese : english;
+          let t = (options.chinese ?? /^zh\b/i.test(navigator.language)) ? chinese : english;
 
           // Swift NSRange and JavaScript strings both index UTF-16 code units.
           // Check the unchanged gaps as well as the lengths before enabling Save.
           function readReview() {
-            const bytes = Uint8Array.from(atob(byId("drafts").content.textContent), ch => ch.charCodeAt(0));
-            const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
             const { original, revision, report, moves } = data;
             const { edits, grouped, flagged, unit } = report;
             function require(ok) { if (!ok) throw new Error("Invalid review"); }
@@ -230,7 +230,7 @@ extension ReviewPage {
             byId("grouped").hidden = !grouped;
             byId("tools").hidden = list.hidden = !total;
             byId("flagged").disabled = byId("keep").disabled = !flagged;
-            document.querySelector(".key").hidden = !total;
+            app.querySelector(".key").hidden = !total;
 
             // Keep the first decision in place when the warning row appears.
             if (moves.length) {
@@ -249,14 +249,26 @@ extension ReviewPage {
               }
             }
 
+            // The portable edition can revisit the two inputs in the same tab.
+            // A CLI file is already the review of one fixed pair of drafts.
+            if (back) {
+              const button = document.createElement("button");
+              button.id = "back";
+              button.onclick = () => back(t === chinese);
+              app.querySelector(".privacy").prepend(button);
+              english.privacy = "This comparison stays on your device.";
+              chinese.privacy = "本次对比在本机完成。";
+            }
+
             function localize() {
               const zh = t === chinese;
               document.documentElement.lang = zh ? "zh-Hans" : "en";
               document.title = "OneclickAI · " + t.title;
+              if (back) byId("back").textContent = zh ? "← 返回草稿" : "← Back to drafts";
               byId("language").textContent = zh ? "English" : "中文";
               byId("language").lang = zh ? "en" : "zh-Hans";
-              for (const node of document.querySelectorAll("[data-label]")) node.textContent = t[node.dataset.label];
-              for (const node of document.querySelectorAll("[data-name]")) {
+              for (const node of app.querySelectorAll("[data-label]")) node.textContent = t[node.dataset.label];
+              for (const node of app.querySelectorAll("[data-name]")) {
                 node.setAttribute("aria-label", t[node.dataset.name]);
                 if (node.tagName === "BUTTON") node.title = t[node.dataset.name];
               }
@@ -307,12 +319,12 @@ extension ReviewPage {
               byId("receipt").textContent = "";
               byId("undo").setAttribute("aria-disabled", !past.length);
               byId("redo").setAttribute("aria-disabled", !future.length);
-              for (const button of document.querySelectorAll("[data-view]")) {
+              for (const button of app.querySelectorAll("[data-view]")) {
                 button.setAttribute("aria-pressed", button.dataset.view === view);
               }
               paper.setAttribute("aria-label", t[view]);
               const count = t.applied(accepted.filter(Boolean).length, total);
-              for (const node of document.querySelectorAll(".applied")) node.textContent = count;
+              for (const node of app.querySelectorAll(".applied")) node.textContent = count;
               for (const change of changes) {
                 const { id, row, checkbox, mark, from, to } = change;
                 row.classList.toggle("accepted", accepted[id]);
@@ -356,9 +368,9 @@ extension ReviewPage {
               byId("count").textContent = t.conflicts(conflicts.length);
               byId("status").textContent = [t[view], count, conflicts.length ? t.conflicts(conflicts.length) : ""]
                 .filter(Boolean).join(" · ");
-              document.querySelector(".key .proposal").hidden = view === "original";
-              document.querySelector(".key .kept").hidden = view === "revision";
-              document.querySelector(".key .kept").textContent = view === "original" ? t.original : t.kept;
+              app.querySelector(".key .proposal").hidden = view === "original";
+              app.querySelector(".key .kept").hidden = view === "revision";
+              app.querySelector(".key .kept").textContent = view === "original" ? t.original : t.kept;
             }
 
             // Scroll within the two panels. On short displays moving the page to the
@@ -474,7 +486,7 @@ extension ReviewPage {
             byId("accept").onclick = () => choose(changes.map(() => true));
             byId("keep").onclick = () => choose(changes.map(({ flags, id }) => !flags.length && accepted[id]));
             byId("next").onclick = () => jump((conflicts.find(([a]) => a > current) || conflicts[0])[0]);
-            for (const button of document.querySelectorAll("[data-view]")) {
+            for (const button of app.querySelectorAll("[data-view]")) {
               button.onclick = () => {
                 view = button.dataset.view;
                 draw();
@@ -485,18 +497,18 @@ extension ReviewPage {
             // Resume following the keyboard on the next key press.
             let followKeyboard = false;
             const pauseFollowing = () => { followKeyboard = false; };
-            document.addEventListener("wheel", pauseFollowing, { passive: true });
-            document.addEventListener("pointerdown", pauseFollowing, { passive: true });
+            document.addEventListener("wheel", pauseFollowing, { passive: true, signal });
+            document.addEventListener("pointerdown", pauseFollowing, { passive: true, signal });
             // Leave room for the 3px outline and its 2px offset.
             window.addEventListener("resize", () => {
               const box = document.activeElement;
-              if (!followKeyboard || !list.contains(box) || !box.matches("input:focus-visible")) return;
+              if (app.hidden || !followKeyboard || !list.contains(box) || !box.matches("input:focus-visible")) return;
               const rect = box.getBoundingClientRect(), area = list.getBoundingClientRect();
               const top = area.top + list.clientTop;
               if (rect.top < Math.max(top, 0) + 5 || rect.bottom > Math.min(top + list.clientHeight, innerHeight) - 5) {
                 box.scrollIntoView({ block: "center", inline: "nearest" });
               }
-            });
+            }, { signal });
             list.addEventListener("keydown", event => {
               if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey || event.isComposing) return;
               const row = event.target.closest("li");
@@ -515,22 +527,36 @@ extension ReviewPage {
               }
             });
             document.addEventListener("keydown", event => {
+              if (app.hidden) return;
               followKeyboard = true;
               if (!(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing) return;
               const key = event.key.toLowerCase();
               if (key !== "z" && key !== "y") return;
               event.preventDefault();
               byId(key === "y" || event.shiftKey ? "redo" : "undo").click();
-            });
+            }, { signal });
 
+            function show(zh) {
+              t = zh ? chinese : english;
+              localize();
+              byId("start").hidden = true;
+              app.hidden = false;
+            }
             filter(false);
-            localize();
-            byId("start").hidden = true;
-            byId("app").hidden = false;
+            show(t === chinese);
+            return { show, hasChoices: () => past.length !== 0 || future.length !== 0 };
           }
+          return run(readReview());
+        }
+        """#
 
+    static let script = controller + "\n" + #"""
+        (() => {
+          "use strict";
+          const byId = id => document.getElementById(id);
           try {
-            run(readReview());
+            const bytes = Uint8Array.from(atob(byId("drafts").content.textContent), ch => ch.charCodeAt(0));
+            mountReview(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), {});
           } catch {
             byId("start").textContent = "Cannot read this file. Generate a new private review. 文件无法读取，请重新生成本地审阅页。";
           }
