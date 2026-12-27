@@ -40,6 +40,20 @@ import Testing
     #expect(text[link.endIndex...] == " now")
 }
 
+@Test func unicodeHostsAndPathsPreserveWholeCharactersBetweenASCIIRuns() throws {
+    let path = String(repeating: "notes/", count: 128)
+    for middle in ["讲义", "e\u{301}", "😀", "a\"\u{301}b", "a\u{600} b"] {
+        let link = "hTTps://例子.test/" + path + middle + "/" + path + "预览"
+        for stop in [" ", "\t", "\r\n", ">", "\"", "\u{202f}", "。", "，", "（见备注）"] {
+            let text = "See " + link + stop + "说明"
+            let part = text.dropFirst(4)
+            let end = try #require(ReviewDetails.linkEnd(part))
+            #expect(part[..<end].utf8.elementsEqual(link.utf8))
+            #expect(part[end...] == Substring(stop + "说明"))
+        }
+    }
+}
+
 @Test func linkFlagsUseTheSameASCIISchemeAsTheTokenizer() {
     // Only ASCII letters are valid in the scheme. Long s (U+017F) can
     // fold to s in a Unicode search. Combining marks in the path are data.
@@ -71,7 +85,8 @@ import Testing
         for token in ["0", "9", "７", "٠", "°", "±", "÷", "☀️", "😄", " ", "一", "𝟛", "²", "/", ":"] {
             let body = prefix + token + " https://文档.test/°"
             let digit = token.unicodeScalars.contains { $0.properties.numericType == .decimal }
-            for value in [prefix + token, body, body + prefix + token] {
+            let middle = prefix + token + String(repeating: "x", count: 32)
+            for value in [prefix + token, middle, body, body + prefix + token] {
                 let boxed = "7" + value + "8"
                 let part = boxed.dropFirst().dropLast()
                 #expect(ReviewDetails.inChange(part).contains(.number) == digit)
@@ -83,5 +98,17 @@ import Testing
             return ReviewDetails.inChange(text[...]).contains(.number) != ("0"..."9").contains(byte)
         }
         #expect(mismatches.isEmpty)
+    }
+}
+
+@Test func scaleHintsMatchExactScalarsWithinTheChange() {
+    for edge in ["", "ab", String(repeating: "x", count: 512)] {
+        for mark in ["", "%", "％", "‰", "‱", "—", "Ｚ", "﹪", "…％", "‰\u{301}"] {
+            // Keep both real marks and lookalikes outside the active slice.
+            let text = "（％" + edge + mark + edge + "%‰"
+            let part = text.dropFirst(2).dropLast(2)
+            let expected = part.unicodeScalars.contains(where: ReviewDetails.scaleScalar)
+            #expect(ReviewDetails.containsScaleMark(part) == expected)
+        }
     }
 }

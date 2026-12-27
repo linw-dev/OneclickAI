@@ -472,11 +472,7 @@ enum ReviewFields {
     private static func percentageColumns(
         _ a: Substring, _ b: Substring, _ before: [Token], _ after: [Token]
     ) -> [Pair]? {
-        func marked(_ text: Substring) -> Bool {
-            text.utf8.contains(37) || (text.utf8.contains(0xe2) || text.utf8.contains(0xef)) &&
-                text.unicodeScalars.contains(where: ReviewDetails.scaleScalar)
-        }
-        guard marked(a) || marked(b) else { return nil }
+        guard ReviewDetails.containsScaleMark(a) || ReviewDetails.containsScaleMark(b) else { return nil }
         func numbers(_ text: Substring, _ tokens: [Token]) -> [Substring] {
             tokens.compactMap { token in
                 let part = text[token.range]

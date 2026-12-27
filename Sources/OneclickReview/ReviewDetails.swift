@@ -34,7 +34,7 @@ public struct ReviewDetails: OptionSet, Sendable {
         let raw = UnsafeRawBufferPointer(bytes)
         let ones: UInt64 = 0x0101_0101_0101_0101
         let high = 128 * ones
-        var bits: UInt64 = 0
+        var firstMixedBlock = bytes.count, mixedEnd = 0
         var i = 0
         while i + 8 <= bytes.count {
             let word = raw.loadUnaligned(fromByteOffset: i, as: UInt64.self)
@@ -45,15 +45,36 @@ public struct ReviewDetails: OptionSet, Sendable {
             let atLeastZero = low &+ (128 - 48) * ones
             let pastNine = low &+ (128 - 58) * ones
             if atLeastZero & ~pastNine & ~word & high != 0 { return true }
-            bits |= word
+            if word & high != 0 {
+                firstMixedBlock = min(firstMixedBlock, i)
+                mixedEnd = i + 8
+            }
             i += 8
         }
-        var nonASCII = bits & high != 0
         for byte in bytes[i...] {
             if (48...57).contains(byte) { return true }
-            if byte >= 128 { nonASCII = true }
+            if byte >= 128 {
+                firstMixedBlock = min(firstMixedBlock, i)
+                mixedEnd = bytes.count
+            }
         }
-        return nonASCII && (text.unicodeScalars.contains(where: isDigit) || isWrittenClock(text))
+        guard mixedEnd > 0 else { return false }
+        // The surrounding blocks were entirely ASCII and digit-free, so
+        // both edges of this window fall on Unicode scalar boundaries.
+        let start = text.utf8.index(text.startIndex, offsetBy: firstMixedBlock)
+        let end = text.utf8.index(text.endIndex, offsetBy: mixedEnd - bytes.count)
+        return text.unicodeScalars[start..<end].contains(where: isDigit) || isWrittenClock(text)
+    }
+
+    // A single URL token can span a whole draft. Check the UTF-8 lead
+    // bytes for %, ‰ and ％ before decoding any non-ASCII candidates.
+    static func containsScaleMark(_ text: Substring) -> Bool {
+        text.utf8.withContiguousStorageIfAvailable { bytes in
+            guard let base = bytes.baseAddress else { return false }
+            func contains(_ byte: Int32) -> Bool { memchr(base, byte, bytes.count) != nil }
+            return contains(37) || (contains(0xe2) || contains(0xef)) &&
+                text.unicodeScalars.contains(where: scaleScalar)
+        } ?? text.unicodeScalars.contains(where: scaleScalar)
     }
 
     // Match linkEnd's ASCII spelling, including mixed case. Unicode
@@ -139,22 +160,31 @@ public struct ReviewDetails: OptionSet, Sendable {
             default: return true
             }
         }
-        // Most long links consist only of ASCII. Stop at the first
-        // delimiter or non-ASCII byte. A following combining mark can
-        // change how the delimiter is classified, so defer to Character
-        // whenever either part of the boundary needs Unicode handling.
+        // A Unicode host can precede a long ASCII path. Resume the byte
+        // scan after each run of whole non-ASCII characters.
         let bytes = tail.utf8
-        guard let at = bytes.firstIndex(where: { $0 >= 128 || delimiter($0) }) else {
-            return bytes.count > schemeLength ? tail.endIndex : nil
+        func startsASCII(at i: String.Index) -> Bool {
+            guard bytes[i] < 128 else { return false }
+            let next = bytes.index(after: i)
+            return next == bytes.endIndex || bytes[next] < 128
         }
-        let next = bytes.index(after: at)
-        if bytes[at] < 128, next == bytes.endIndex || bytes[next] < 128 {
-            return bytes[..<at].count > schemeLength ? at : nil
+        var cursor = tail.startIndex
+        scan: while true {
+            guard let at = bytes[cursor...].firstIndex(where: { $0 >= 128 || delimiter($0) }) else {
+                return bytes.count > schemeLength ? tail.endIndex : nil
+            }
+            if startsASCII(at: at) {
+                return bytes[..<at].count > schemeLength ? at : nil
+            }
+            // A combining mark can change the previous character, even a
+            // delimiter. Recheck the last ASCII byte in this run if any.
+            if at > cursor { cursor = bytes.index(before: at) }
+            repeat {
+                guard belongs(tail[cursor]) else { break scan }
+                tail.formIndex(after: &cursor)
+            } while cursor < tail.endIndex && !startsASCII(at: cursor)
         }
-        // All prior bytes are ASCII non-delimiters. Resume at the
-        // last one in case it combines with the next Unicode scalar.
-        let resume = bytes.index(before: at)
-        let link = tail[..<tail[resume...].prefix(while: belongs).endIndex]
+        let link = tail[..<cursor]
         guard link.utf8.count > schemeLength else { return nil }
 
         var end = link.endIndex

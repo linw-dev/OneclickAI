@@ -183,6 +183,21 @@ for (const pair of [
   add("clock-action", pair);
   add("clock-action", [pair[1], pair[0]]);
 }
+// Exercise the switch between UTF-8 blocks and whole characters. A digit
+// in the changed address must still be flagged, even near either end.
+for (const token of ["讲义", "a\u0301", "🌿", "𝟟", "x>\u0301y", "a\u0600 b", "‰", "％", "%20"]) {
+  add("link-slice", () => {
+    const run = "notes/".repeat(640);
+    const url = "hTTps://例子.test/" + run + token + "/" + run;
+    return ["Read " + url + "draft。说明", "Open " + url + "final。说明"];
+  });
+}
+for (const [start, end] of [["讲义/", ""], ["", "讲义/"], ["", "５/"]]) {
+  add("long-link", () => {
+    const url = "HTTPS://files.invalid/" + start + "hthx-".repeat(24000) + end;
+    return ["Read " + url + "draft today", "Open " + url + "final tomorrow"];
+  }, true);
+}
 export const fixedCount = fixed.length;
 
 function generator(seed, id) {
