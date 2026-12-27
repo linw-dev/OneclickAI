@@ -103,7 +103,7 @@ function mountFinalEditor(api, draftBuffer, copy) {
     note.textContent = n > limit ? t.size : "";
     note.hidden = !note.textContent;
     area.setAttribute("aria-invalid", String(invalid));
-    area.classList.toggle("lengthy", area.value.length >= 2048);
+    sizeDraftText(area, area.value, composing);
     save.disabled = invalid || composing || area.readOnly;
     reset.disabled = composing || !hasEdit();
   }

@@ -132,6 +132,21 @@
 /* Avoid expensive pair kerning on long pasted runs. Keep wrapping,
    font fallback and the browser's native selection and undo support. */
 .sheets textarea.lengthy { font-kerning: none; letter-spacing: normal; }
+/* Round the monospaced cell width on long tokens. Resolve 1ch in the
+   textarea's font and keep fallback characters, including emoji, full size. */
+@supports (font-size-adjust: ic-width calc(round(1ch, 1px) / 1ch)) {
+  @property --draft-scale {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 1;
+  }
+  .sheets textarea.unbroken {
+    font-family: ui-monospace, Menlo, monospace;
+    font-variant-ligatures: none;
+    --draft-scale: calc(round(nearest, 1ch, var(--draft-step)) / 1ch);
+    font-size-adjust: ic-width var(--draft-scale);
+  }
+}
 .sheets textarea::placeholder { color: #526687; opacity: 1; }
 .sheets textarea:focus-visible { outline-offset: .32rem; outline: 2px solid var(--blue); }
 .bytes { color: var(--dim); font-size: .94rem; flex-wrap: wrap; gap: 0 .6rem; justify-content: space-between; }

@@ -94,6 +94,22 @@ async function checkPage(language, dark, step) {
     click("edit");
     inside("#sources");
     expect(id("manuscript").value === selected, "Lost review after resizing");
+    // A WebKit textarea can report a normal scrollWidth yet clip the last
+    // part of an unbroken word. The final visual line must fit on its own.
+    if (CSS.supports("font-size-adjust", "ic-width calc(round(1ch, 1px) / 1ch)")) {
+      const area = id("manuscript");
+      const value = "A".repeat(131068) + "END!";
+      input("manuscript", value);
+      area.setSelectionRange(value.length - 1, value.length - 1);
+      getSelection().modify("move", "backward", "lineboundary");
+      const last = value.slice(area.selectionStart);
+      area.scrollLeft = 1e6;
+      expect(area.scrollLeft <= 1 && area.value === value, "Unexpected horizontal scroll or changed text");
+      area.value = last;
+      area.setSelectionRange(0, 0);
+      getSelection().modify("move", "forward", "lineboundary");
+      expect(last.endsWith("END!") && area.selectionEnd === last.length, "Clipped final line");
+    }
     return;
   }
 

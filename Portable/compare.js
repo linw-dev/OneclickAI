@@ -1,3 +1,31 @@
+// WebKit can clip the end of a single huge word even when scrollWidth
+// matches clientWidth. Only such runs need a fixed advance. Do not switch
+// fonts while the input method owns the marked text.
+function sizeDraftText(area, value, composing) {
+  area.classList.toggle("lengthy", value.length >= 2048);
+  if (composing) return;
+  const limit = 4096;
+  let run = 0;
+  if (value.length >= limit) {
+    for (let i = 0; i < value.length && run < limit; i++) {
+      const code = value.charCodeAt(i);
+      run = code > 32 && code < 127 ? run + 1 : 0;
+    }
+  }
+  const unbroken = run === limit;
+  if (area.classList.contains("unbroken") === unbroken) return;
+  area.classList.toggle("unbroken", unbroken);
+  if (unbroken) alignDraftText(area);
+  else area.style.removeProperty("--draft-step");
+}
+
+function alignDraftText(area) {
+  // Scale the half-pixel grid with desktop zoom, including fractional ratios.
+  const ratio = window.devicePixelRatio || 1;
+  const step = Math.max(1, Math.round(ratio)) / (2 * ratio);
+  area.style.setProperty("--draft-step", step + "px");
+}
+
 (() => {
   "use strict";
   // Never create an editable field inside a hosted document, embedded preview
@@ -12,6 +40,9 @@
   const desk = id("desk"), mount = id("review"), submit = id("compare"), stop = id("stop");
   const encoder = new TextEncoder();
   const limit = 128 * 1024;
+  window.addEventListener("resize", () => {
+    for (const area of document.querySelectorAll("textarea.unbroken")) alignDraftText(area);
+  });
   const guide = id("guide");
   const example = JSON.parse(id("examples").content.textContent);
 
@@ -137,7 +168,7 @@
       const n = value.length > limit ? limit + 1 :
         /[\uD800-\uDFFF]/u.test(value) ? -1 : encoder.encode(value).length;
       const issue = n < 0 ? "incomplete" : n > limit ? "shorter" : "";
-      area.classList.toggle("lengthy", value.length >= 2048);
+      sizeDraftText(area, value, composing === area);
       count.textContent = n < 0 ? t.incomplete : n > limit ? t.over : t.bytes(n);
       ending.textContent = source ? t[source.notice(area.value)] : "";
       count.parentElement.toggleAttribute("data-error", !!issue);
