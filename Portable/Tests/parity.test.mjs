@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { byteLimit, direct, extract, loadModule, validate } from "./runtime.mjs";
+import { byteLimit, currencyHint, direct, extract, loadModule, validate } from "./runtime.mjs";
 import { fixedCount, sample } from "./samples.mjs";
 
 const bridge = "function offlineEngine() {}";
@@ -103,6 +103,21 @@ test("numbered tasks move in complete cycles with matching cues", () => {
     assert.throws(() => validate(changes, moved(x, y)), /move IDs/);
   }
   assert.throws(() => validate(changes, moved(1, 1, [0, 1])), /move IDs/);
+});
+
+test("only a currency price split suggests checking the build hosts", () => {
+  const input = { ...pair("USD12.50 fee\nZWG12.50 fee", "USD12.80 fee\nZWG12.80 fee"), group: "currency-prefix" };
+  const result = length => ({ report: { edits: [
+    { line: 1, original: { length: 8 } }, { line: 2, original: { length } }
+  ] } });
+  for (const [a, b] of [[2, 8], [8, 2]]) {
+    assert.match(currencyHint(input, result(a), result(b)), /isoCurrencies includes ZWG/);
+  }
+  assert.equal(currencyHint(input, result(8), result(8)), "");
+  assert.equal(currencyHint(input, result(8), result(3)), "");
+  assert.equal(currencyHint(input, result(8), null), "");
+  assert.equal(currencyHint(input, result(8), { report: { edits: [null, null] } }), "");
+  assert.equal(currencyHint({ ...input, group: "flags" }, result(2), result(8)), "");
 });
 
 test("fixtures cover every three-letter uppercase prefix exactly once", () => {

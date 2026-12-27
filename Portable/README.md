@@ -101,9 +101,9 @@ make verify-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.0-offline.htm
 make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.0-offline.html" PORTABLE_CASES=50000
 ```
 
-The second command also needs a recent Node.js with WebAssembly and `DecompressionStream`. It runs the fast tests, checks the same engine hash again before compilation, then compares the embedded module with native Swift. It exercises positions, flags, moved tasks, invalid UTF-8 and size limits. Differences in Swift Unicode tables or the host's currency list can affect results. The default is 20,000 pairs. Run `node Portable/Tests/parity.mjs --help` for the options to replay a single case by ID and seed.
+The second command also needs a recent Node.js with WebAssembly and `DecompressionStream`. It runs the fast tests, checks the same engine hash again before compilation, then compares the embedded module with native Swift. It exercises positions, flags, moved tasks, invalid UTF-8 and size limits. Differences in Swift Unicode tables or the host's currency list can affect results. The default is 20,000 pairs. Run `node Portable/Tests/parity.mjs --help` for the options to replay a single case by ID and seed. If a `currency-prefix` sample differs, check the named code in `Locale.Currency.isoCurrencies` on both hosts. Report the replay ID, seed and toolchain versions. Keep personal drafts private.
 
-在相同标签的可信源码目录运行。首条命令只需 Swift 6、Python 3 与 Make。它核对校验文件、限定解压大小、核对引擎摘要，再从本地源码还原整个页面，期间不运行下载文件。第二条命令还需支持 WebAssembly 和 `DecompressionStream` 的新版 Node.js。它会在编译前复核引擎，再与原生 Swift 对比范围、标记、调序、编码和大小限制。默认对比两万对合成草稿，Unicode 数据或系统货币列表不同可能影响结果。
+在相同标签的可信源码目录运行。首条命令只需 Swift 6、Python 3 与 Make。它核对校验文件、限定解压大小、核对引擎摘要，再从本地源码还原整个页面，期间不运行下载文件。第二条命令还需支持 WebAssembly 和 `DecompressionStream` 的新版 Node.js。它会在编译前复核引擎，再与原生 Swift 对比范围、标记、调序、编码和大小限制。默认对比两万对合成草稿，Unicode 数据或系统货币列表不同可能影响结果。若 `currency-prefix` 样例出现差异，请检查两台主机的 `Locale.Currency.isoCurrencies` 是否包含提示的代码。反馈时请附样例编号、种子和工具链版本，勿附个人文稿。
 
 On macOS with Swift 6 and recent WebKit, you can also run the fictional example in an offscreen window. This command verifies the download before opening a temporary copy. It checks review choices, edited text, undo and download bytes, then leaves light and dark screenshots under `.build/screenshots/{en,zh-Hans}/` (`portable`, `edit`).
 

@@ -238,6 +238,21 @@ export function validate(sample, result) {
   return null;
 }
 
+// These fixtures can group all eight price characters or just the two
+// changed cents, depending on the build host's currency list.
+export function currencyHint(entry, native, embedded) {
+  if (entry?.group !== "currency-prefix") return "";
+  const a = native?.report?.edits, b = embedded?.report?.edits;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return "";
+  const row = a.findIndex((edit, i) => !isDeepStrictEqual(edit, b[i]));
+  if (row < 0 || a[row]?.line !== row + 1 || b[row]?.line !== row + 1) return "";
+  const lengths = [a[row].original?.length, b[row].original?.length];
+  if (!lengths.includes(2) || !lengths.includes(8)) return "";
+  const code = entry.left.toString("utf8").split("\n")[row]?.slice(0, 3);
+  return /^[A-Z]{3}$/.test(code)
+    ? ". Check whether Locale.Currency.isoCurrencies includes " + code + " on both build hosts." : "";
+}
+
 // The small worker sample calls only the trusted project source. The HTML
 // contributes its compressed payload and expected length, never JavaScript.
 export async function workerResult(offlineEngine, payload, left, right, prepare = false) {

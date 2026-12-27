@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { coreCount, fixedCount, sample } from "./samples.mjs";
-import { digest, direct, instantiate, loadModule, rawGuards, requireCheck, validate,
+import { currencyHint, digest, direct, instantiate, loadModule, rawGuards, requireCheck, validate,
   workerResult } from "./runtime.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -79,7 +79,9 @@ function nativeCompiler(build, scratch) {
     SWIFT_MODULE_CACHE_PATH: join(scratch, "swift") };
   mkdirSync(env.XDG_CACHE_HOME);
   const compiler = process.env.SWIFTC || "swiftc";
-  const swiftVersion = execFileSync(compiler, ["--version"], { encoding: "utf8", env })
+  // Some swiftc versions write a second version string without a newline
+  // on stderr. Keep it separate from a failing case's JSON replay record.
+  const swiftVersion = execFileSync(compiler, ["--version"], { encoding: "utf8", env, stdio: "pipe" })
     .trim().split("\n").filter(s => s.includes("Swift version") || s.startsWith("Target:")).join(" ");
   const exe = join(scratch, "native");
   const flags = ["-swift-version", "6", "-O", "-whole-module-optimization", "-num-threads", "1",
@@ -115,9 +117,9 @@ function mismatch(a, b, path = "result") {
   return path + " expected " + short(a) + ", received " + short(b);
 }
 
-function compareOutput(a, b, label) {
+function compareOutput(a, b, label, entry) {
   const diff = mismatch(a, b);
-  if (diff) throw new Error(label + " differs at " + diff);
+  if (diff) throw new Error(label + " differs at " + diff + currencyHint(entry, a, b));
 }
 
 async function transportGuards(worker, payload) {
@@ -213,7 +215,7 @@ async function check(options, scratch) {
         const expected = JSON.parse(refs[i]);
         if (expected?.fault) throw new Error("Native invariant failed " + expected.fault);
         const actual = direct(wasm, entry.left, entry.right);
-        compareOutput(expected, actual, "WebAssembly");
+        compareOutput(expected, actual, "WebAssembly", entry);
         const rejection = validate(entry, actual);
         if (entry.worker || options.single) {
           for (const prepare of [false, true]) {
