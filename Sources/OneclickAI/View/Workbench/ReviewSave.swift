@@ -1,3 +1,4 @@
+import OneclickReview
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -136,6 +137,25 @@ final class ReviewSave: NSObject, ObservableObject {
         writer?.cancel()
         finish()
         stop?()
+    }
+}
+
+/// Two supported drafts can produce a larger text after mixing choices.
+/// The review entry limit never truncates the saved file or disables Save.
+struct ReviewSizeNotice: View {
+    let text: String
+
+    var body: some View {
+        if text.utf8.count > DraftReview.byteLimit {
+            Divider()
+            Text(tr("超过 128 KiB。可完整保存，再次对比时请分段。"))
+                .font(.caption)
+                .foregroundStyle(Color.reviewContext)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+        }
     }
 }
 

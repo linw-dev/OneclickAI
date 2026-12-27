@@ -435,6 +435,7 @@ struct DraftReviewSheet: View {
                            reveal: state.reveal, monospaced: monospaced,
                            focusOffset: state.focus.map { state.focusOffsets[$0] } ?? 0,
                            sessionID: state.id, readingSelection: readingSelection)
+            ReviewSizeNotice(text: state.preview.text)
         }
         .frame(maxWidth: .infinity)
         .reviewPanel()

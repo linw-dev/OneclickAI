@@ -222,6 +222,7 @@ struct ReviewFinalEditor: View {
                     draft.editor.focus(selecting: initial ? draft.insertionPoint : nil)
                 }
             }
+            ReviewSizeNotice(text: draft.text)
         }
         .frame(maxWidth: .infinity)
         .reviewPanel()

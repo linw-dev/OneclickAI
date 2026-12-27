@@ -30,6 +30,20 @@ private extension ReviewHost {
         return collect(host)
     }
 
+    func includesSizeNotice() -> Bool {
+        host.layoutSubtreeIfNeeded()
+        func read(_ item: AnyObject) -> Bool {
+            let text = tr("超过 128 KiB。可完整保存，再次对比时请分段。")
+            if item.accessibilityLabel?() == text { return true }
+            if item.accessibilityRole?() == .staticText {
+                let value: String? = item.accessibilityValue?()
+                if value == text { return true }
+            }
+            return (item.accessibilityChildren?() ?? []).contains { read($0 as AnyObject) }
+        }
+        return read(host)
+    }
+
     func checkSave(_ title: String) throws {
         let items = buttons()
         let matches = items.filter { $0.accessibilityLabel?() == title }
@@ -87,6 +101,44 @@ struct ReviewSaveTests {
             _ = try await host.reading(host.candidate)
             try host.checkSave(english ? "Save a copy of the preview…" : "保存预览副本…")
         }
+    }
+
+    @Test func mixedOutputCanExceedBothInputsAndStillSavesEveryByte() async throws {
+        let left = String(repeating: "a", count: 70_000)
+        let right = String(repeating: "b", count: 70_000)
+        let separator = "\r\nKeep this line.\r\n"
+        let mixed = left + separator + right
+        let chooser = CopyChooser(), folder = try ReviewCopyFolder()
+        let host = try await ReviewHost(input: left + separator + "blue",
+                                        candidate: "red" + separator + right,
+                                        chooseSaveLocation: chooser.present)
+        defer { host.close(); folder.remove() }
+        _ = try await host.reading(host.candidate)
+        #expect(!host.includesSizeNotice())
+        try #require(try host.send(40, "k", .command))
+        _ = try await host.reading(mixed)
+        #expect(host.includesSizeNotice())
+        try host.checkSave(tr("保存预览副本…"))
+        try #require(try host.send(1, "s", .command))
+        let file = folder.item("mixed.txt")
+        let reply = try #require(chooser.replies.first)
+        reply(.file(file))
+        try await host.saved(file, text: mixed, label: tr("保存预览副本…"))
+        let field = try await host.openFinal()
+        #expect(host.includesSizeNotice())
+        let exact = String(repeating: "abc ", count: 32_767) + "🖼"
+        field.insertText(exact, replacementRange: NSRange(location: 0, length: mixed.utf16.count))
+        field.breakUndoCoalescing()
+        try await waitForAppState { field.string == exact && !host.includesSizeNotice() }
+        field.insertText("!", replacementRange: NSRange(location: exact.utf16.count, length: 0))
+        field.breakUndoCoalescing()
+        try await waitForAppState { host.includesSizeNotice() }
+        try host.checkSave(tr("保存成稿副本…"))
+        try #require(try host.send(1, "s", .command))
+        try #require(chooser.replies.count == 2)
+        let last = folder.item("final.txt")
+        chooser.replies[1](.file(last))
+        try await host.saved(last, text: exact + "!", label: tr("保存成稿副本…"))
     }
 
     @Test func shortcutSavesTheFullVisibleVersionAndKeepsHandEditsIndependent() async throws {

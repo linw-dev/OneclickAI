@@ -866,6 +866,7 @@
 "在这里输入修订稿…" = "Type your revision here…";
 "%lld 字节" = "%lld bytes";
 "超出 128 KiB" = "Over 128 KiB";
+"超过 128 KiB。可完整保存，再次对比时请分段。" = "Over 128 KiB. Save the full text, then split it before comparing again.";
 "用示例替换两份草稿？" = "Replace both drafts with the sample?";
 "审阅改动  ⇧⌘D" = "Review edits  ⇧⌘D";
 "在两侧输入或粘贴文本，再逐处审阅改动。" = "Type or paste text on both sides to review edits.";
