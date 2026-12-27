@@ -91,6 +91,11 @@ final class WorkbenchModel: ObservableObject {
         guard mode != next, readyForAction() else { return }
         statusCheck += 1
         if next == .compare {
+            // A last redraw of stale text during removal can erase the current
+            // selection. Flush the host even if it is still waiting for a window.
+            var root = inputEditor.view?.window?.contentView ?? inputEditor.view
+            while root?.window == nil, let parent = root?.superview { root = parent }
+            root?.layoutSubtreeIfNeeded()
             comparison.prepare(original: showingExample ? "" : input,
                                revision: !showingExample && hasCompletedResult ? result : "")
             stop()

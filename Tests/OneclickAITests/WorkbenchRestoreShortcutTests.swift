@@ -5,6 +5,39 @@ import Testing
 
 private enum RestoreTarget: CaseIterable { case input, original, revision }
 
+@MainActor
+@Test(arguments: [false, true], [false, true])
+private func returningFromCompareKeepsAJustEditedSelection(caret: Bool, attached: Bool) throws {
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    let initial = "Café\r\n🌱"
+    model.replaceInput(with: initial)
+    let area = NSRect(x: 0, y: 0, width: 980, height: 480)
+    let host = NSHostingView(rootView: RestoreSurface(model: model).environment(\.controlActiveState, .key))
+    host.frame = area
+    let window = attached ? NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: true) : nil
+    window?.isRestorable = false
+    window?.isReleasedWhenClosed = false
+    window?.contentView = host
+    defer { window?.contentView = nil; window?.close() }
+    host.layoutSubtreeIfNeeded()
+    let field = try #require(model.inputEditor.view)
+    if let window { try #require(!window.isVisible && window.makeFirstResponder(field)) }
+    field.setSelectedRange(NSRange(location: initial.utf16.count, length: 0))
+    field.insertText("甲", replacementRange: NSRange(location: NSNotFound, length: 0))
+    if !caret { field.setSelectedRange((initial as NSString).range(of: "🌱")) }
+    let saved = field.selectedRange()
+    try #require(saved != NSRange())
+
+    model.select(.compare)
+    host.layoutSubtreeIfNeeded()
+    model.select(.local)
+    host.layoutSubtreeIfNeeded()
+    let restored = try #require(model.inputEditor.view)
+    #expect(restored.string.utf8.elementsEqual((initial + "甲").utf8))
+    #expect(restored.selectedRange() == saved)
+}
+
 /// Install the actual shortcut buttons and native editors without starting
 /// providers, loading app preferences or checking system permissions.
 private struct RestoreSurface: View {
