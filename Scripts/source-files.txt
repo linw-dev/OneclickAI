@@ -36,6 +36,8 @@ Portable/Tests/test_release.py
 Portable/build.py
 Portable/compare.css
 Portable/compare.js
+Portable/edit.css
+Portable/edit.js
 Portable/engine.js
 Portable/engine.sha256
 Portable/index.html.in

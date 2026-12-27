@@ -115,8 +115,10 @@ def page(temp, data, version):
 def render(temp, packed, length, version):
     if len(encode(packed)) >= 6 * 1024 * 1024:
         raise SystemExit("Compressed module exceeds the worker limit.")
-    css = read(temp / "review.css") + "\n" + read(HERE / "compare.css")
-    js = "\n".join(read(path) for path in [temp / "review.js", HERE / "engine.js", HERE / "compare.js"])
+    css = "\n".join(read(path) for path in [temp / "review.css", HERE / "compare.css", HERE / "edit.css"])
+    js = "\n".join(read(path) for path in [
+        temp / "review.js", HERE / "engine.js", HERE / "edit.js", HERE / "compare.js",
+    ])
     if "</script" in js.lower() or "</style" in css.lower():
         raise SystemExit("Check the bundled script or stylesheet for closing tags.")
     examples = [read(ROOT / "Demo" / f"{key}.txt") for key in ("original", "revision")]

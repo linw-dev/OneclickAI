@@ -44,6 +44,7 @@ test-portable:
 	python3 -IB Portable/Tests/test_release.py
 	node --check Portable/compare.js
 	node --check Portable/engine.js
+	node --check Portable/edit.js
 	node --test Portable/Tests/parity.test.mjs
 
 check-portable: verify-portable test-portable

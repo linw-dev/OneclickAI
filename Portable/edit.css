@@ -1,0 +1,110 @@
+/* Both views share the same type sizes for reading and editing text. */
+#edit, #return-review, #edit-language, #start-again, #resolve button {
+  color: var(--blue);
+  padding: 0 .38rem;
+  font-weight: 600;
+}
+#edit, #return-review { font-size: 1em; min-height: 1.8em; }
+#edit { border: 1px solid var(--rule); padding-inline: .85em; }
+#edit-language { min-width: 3.1rem; }
+#save-edit {
+  padding: .55rem 1rem;
+  color: var(--on-blue, white);
+  background: var(--blue);
+  font-weight: 600;
+}
+#finish {
+  --inset: 1.4rem;
+  --edge: var(--rule);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 84rem;
+  margin: auto;
+  padding: .65rem 1rem 1.45rem;
+}
+#finish .privacy { margin-block: .68rem; }
+#finish .caption { min-height: 2.6rem; }
+#edit-receipt { margin-left: auto; color: var(--ink); }
+#edit-receipt[data-error] { color: var(--error, #a6311a); }
+#start-again { font-size: .94rem; font-weight: 500; }
+#resolve {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  margin: 0 .15rem .8rem;
+  border-left: 3px solid var(--amber);
+  padding-left: .78rem;
+  font-size: .95rem;
+}
+#different { flex: 1 1 20rem; }
+#resolve button { text-decoration: underline; text-underline-offset: .18em; }
+#edit-note { margin-top: .35rem; font-size: .94rem; color: var(--amber); }
+#manuscript:read-only { color: var(--dim); }
+#sources { width: min(100%, 20em); }
+#reference {
+  margin: 1.36rem 0 .8rem;
+  flex: 1 1 0;
+  min-height: 5.5rem;
+  contain: size;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  tab-size: 4;
+  scrollbar-width: thin;
+  font: 410 1.31rem/1.51 system-ui, Arial, sans-serif;
+  letter-spacing: .016em;
+}
+#reference:focus-visible { outline-offset: .32rem; }
+#reference.lengthy { font-kerning: none; letter-spacing: normal; }
+#reference [data-lines] { font-size: 0; letter-spacing: 0; line-height: 0; }
+#reference [data-lines]::after { content: attr(data-lines); white-space: pre; }
+@media (hover: hover) {
+  #save-edit:enabled:hover { background: var(--blue-hover, #034fb8); }
+}
+@media (max-width: 55em) {
+  #finish { --inset: 1rem; padding: .68rem .8rem 1rem; }
+  #finish .privacy { margin: .25rem .35rem .55rem; }
+  #edit, #return-review { min-height: 2.15rem; }
+  #edit { padding-inline: .52em; }
+  #edit .compact { width: auto; white-space: nowrap; }
+  #reference { font-size: 1.14rem; margin-top: 1rem; }
+  #resolve { font-size: .9rem; }
+  #sources button { padding-inline: .4em; }
+}
+@media (max-width: 43em) {
+  #finish { --inset: 1.18rem; padding: .22rem .62rem 1rem; }
+  #reference { font-size: 1.12rem; margin: 1rem 0 .65rem; }
+  #sources { width: 100%; }
+  #edit-receipt:not(:empty), #receipt:not(:empty) { width: 100%; order: 2; }
+  #edit-receipt:empty, #receipt:empty { display: none; }
+  #resolve { gap: .15rem .75rem; }
+  #resolve button { padding: 0; }
+}
+@media (max-width: 25em) {
+  #app .privacy > svg, #finish .privacy > svg { display: none; }
+  #sources, #start-again { font-size: .88rem; }
+  #save-edit { padding-inline: .7rem; }
+  #edit-language { min-width: auto; font-size: .94rem; }
+}
+@media (max-width: 22.5em) {
+  #finish { --inset: .78rem; }
+  #sources { flex-wrap: wrap; }
+  #sources button { padding-inline: .28em; }
+}
+@media (forced-colors: active) {
+  #edit, #finish button { border: 1px solid ButtonText; }
+  #resolve { border-color: CanvasText; }
+}
+
+/* Firefox discards textarea undo if an ancestor switches to display: none.
+   Keep inactive editors mounted, noninteractive and out of the printed page. */
+#desk[inert], #finish[inert] {
+  visibility: hidden;
+  height: 0;
+  padding-block: 0;
+  overflow: clip;
+}

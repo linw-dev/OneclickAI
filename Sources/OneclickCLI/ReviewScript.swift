@@ -320,6 +320,14 @@ extension ReviewPage {
               chinese.privacy = "本次对比在本机完成。";
             }
 
+            // A fixed CLI report has no editor. The local comparison page
+            // edits a copy and can restore the choices it came from in one step.
+            const editor = options.makeEditor?.({
+              app, signal, original: data.original, revision: data.revision, draftText,
+              choices: () => accepted.slice(), preview: finalText, restore: choose, show,
+              hasWarnings: () => conflicts.length > 0, download, bytes, limit
+            });
+
             function localize() {
               const zh = t === chinese;
               document.documentElement.lang = zh ? "zh-Hans" : "en";
@@ -452,6 +460,7 @@ extension ReviewPage {
               byId("count").textContent = t.conflicts(conflicts.length);
               byId("status").textContent = [t[view], count, conflicts.length ? t.conflicts(conflicts.length) : "", split ? t.split : ""]
                 .filter(Boolean).join(" · ");
+              editor?.update(t === chinese, view);
               app.querySelector(".key .proposal").hidden = view === "original";
               app.querySelector(".key .kept").hidden = view === "revision";
               app.querySelector(".key .kept").textContent = view === "original" ? t.original : t.kept;
@@ -534,26 +543,33 @@ extension ReviewPage {
               apply(previous.accepted, previous.target, inList);
             }
 
+            // Keep literal CRLF, NUL, initial BOM and the terminal newline.
+            // Never serialize a preview or use a reference as the final text.
+            function finalText() {
+              const parts = changes.map(({ gap, from, to, id }) => gap + (accepted[id] ? to : from));
+              parts.push(tail);
+              return parts.join("");
+            }
+            function download(text, name) {
+              try {
+                const file = new Blob([encoder.encode(text)], { type: "text/plain;charset=utf-8" });
+                const link = document.createElement("a");
+                link.download = name;
+                link.href = URL.createObjectURL(file);
+                setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+                link.click();
+                return true;
+              } catch {
+                return false;
+              }
+            }
             function save() {
               const notes = [];
               if (view !== "final") notes.push(t.reference);
               if (conflicts.length) notes.push(t.caution);
+              if (editor?.hasEdit()) notes.push(editor.exclusion());
               if (notes.length && !confirm([...notes, t.confirm].join("\n\n"))) return;
-              // Never serialize the DOM. Download UTF-8 bytes including any initial BOM,
-              // literal CRLF, NUL, or terminal newline from the selected slices.
-              const parts = changes.map(({ gap, from, to, id }) => gap + (accepted[id] ? to : from));
-              parts.push(tail);
-              try {
-                const file = new Blob([new TextEncoder().encode(parts.join(""))], { type: "text/plain;charset=utf-8" });
-                const link = document.createElement("a");
-                link.download = "oneclick-final.txt";
-                link.href = URL.createObjectURL(file);
-                setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-                link.click();
-                byId("receipt").textContent = t.saved;
-              } catch {
-                byId("receipt").textContent = t.failed;
-              }
+              byId("receipt").textContent = download(finalText(), "oneclick-final.txt") ? t.saved : t.failed;
             }
             byId("language").onclick = () => {
               t = t === chinese ? english : chinese;
@@ -633,7 +649,7 @@ extension ReviewPage {
             }
             filter(false);
             show(t === chinese);
-            return { show, hasChoices: () => past.length !== 0 || future.length !== 0 };
+            return { show, hasChoices: () => past.length !== 0 || future.length !== 0 || !!editor?.hasEdit() };
           }
           return run(review);
         }

@@ -10,13 +10,15 @@ Save the HTML file and [verify it](#check-the-download--核对下载文件). Ope
 
 1. Choose **Load example** and **Review changes**. The invitation appears in English and Chinese. The revision changes the wording, moves the meeting to 16:00 and switches the gallery temperature from Celsius to Fahrenheit.
 2. Choose **Keep flagged originals**. Look for **share**, **分享**, **15:00** and **20°C** in the final text. Undo that step and try choosing edits one by one.
-3. Choose **Save final text**. Check for `oneclick-final.txt` in your downloads. Your browser controls the destination and may ask for permission or rename the file.
+3. Choose **Edit final text** and add “Please bring your latest sketches.” Choose **Revision** on the left to check the original suggestion against your copy.
+4. Choose **Save edited copy**. Look for `oneclick-edited.txt` in your downloads. Your browser may ask for permission or rename the file.
 
 **中文操作**
 
 1. 点**载入示例**和**审阅改动**。中英两段通知都换了措辞，还把会议改到 16:00，把展厅温度从摄氏换成了华氏。
 2. 点**提醒处保留原文**。定稿应采用 **share** 和**分享**，两段都保留 **15:00** 和 **20°C**。试试撤销，再逐项勾选。
-3. 点**保存定稿**。在下载记录中查找 `oneclick-final.txt`。浏览器决定保存位置，可能提示确认或调整文件名。
+3. 点**微调定稿**，补一句“请带上最新的草图。”在左边切换到**修订稿**，核对时间和温度。
+4. 点**保存微调稿**。在下载记录中查找 `oneclick-edited.txt`。浏览器可能提示确认或调整文件名。
 
 | Action · 操作 | Mac | Windows / Linux |
 | --- | --- | --- |
@@ -24,22 +26,31 @@ Save the HTML file and [verify it](#check-the-download--核对下载文件). Ope
 | Move between checkboxes · 在勾选框间移动 | ↑ ↓ Home End | ↑ ↓ Home End |
 | Toggle the focused edit · 切换当前选择 | Space / Return | Space / Enter |
 | Undo / redo a choice · 撤销 / 重做勾选 | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
-| Download from review · 在审阅页下载定稿 | ⌘S | Ctrl+S |
+| Download the selections or edited copy · 保存当前勾选结果或微调稿 | ⌘S | Ctrl+S |
+| Return from the editor · 微调后返回审阅 | Esc | Esc |
 | Cancel the current read or comparison · 取消读取或对比 | Esc | Esc |
 
 ## Use your own files · 换成自己的文件
 
 Paste text, open a UTF-8 plain text file or drop one file on each side. Each draft can hold **128 KiB** of UTF-8. One side can be empty. Open a file to preserve its line endings. Edits keep uniform CRLF or CR endings. In a mixed file, edits convert CRLF and CR to LF. Paste can also normalize line breaks. Undoing back to the original display restores the file's original bytes, including any UTF-8 BOM or trailing newline.
 
-Checked changes take the revision. Clear a checkbox to keep the original for the **whole edit**. Up to 256 edits can be selected separately. Some changes are grouped. The flags cover some values, times and web links, and the reviewer can point out some missing or repeated tasks. Check the full result. Save downloads the current combination, even when you're looking at a reference. A result over 128 KiB downloads in full. Split it before comparing again.
+Checked changes take the revision. Clear a checkbox to keep the original for the **whole edit**. Up to 256 edits can be selected separately. Some changes are grouped. The flags cover some values, times and web links, and the reviewer can point out some missing or repeated tasks. Check the full result. A result over 128 KiB downloads in full. Split it before comparing again.
 
-Use **Back to drafts** and **Resume review** to return to the same choices. If you've changed the input, **Restore previous drafts** brings the last reviewed pair back. A new comparison replaces that review. Save anything you need before **Clear both**, closing or reloading. To write a final sentence yourself, open the download in a text editor or try the [Mac app](../README.md#start-here).
+**Which copy will I save?** In review, Save downloads `oneclick-final.txt` from the checked edits, even when a reference is on screen. In the editor, Save downloads `oneclick-edited.txt` from the editable field, including your own changes. The editor starts with the checked text. Its task warnings refer to that starting point. Check your additions yourself.
+
+Press **Esc** to return to review. **Resume editing** brings back your copy. If you change a checkbox in between, **Check edits** puts the current preview beside your earlier copy. Restore the earlier choices to keep writing, or confirm that you want to discard your edits. You can undo the choice restoration in review. Discarded typing cannot be recovered.
+
+Use **Back to drafts** and **Resume review** to return to the same choices and hand edits. If you change an input, **Restore previous drafts** brings the last pair back. A new comparison replaces that review. Save anything you need before clearing, closing or reloading.
 
 每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。直接打开文件可保留原换行。统一使用 CRLF 或 CR 的文件在编辑后仍沿用原格式。若换行混用，编辑后 CRLF 和 CR 会变成 LF。粘贴也可能改变换行。撤销回最初的显示内容，可恢复原始字节，包括开头的 UTF-8 BOM 和末尾换行。
 
-勾选表示采用修订稿，取消则整处保留原文。最多可独立选择 256 处改动，有些改动会合并。数值、时间、网址以及任务重复或遗漏的提醒可能不全，保存前请通读定稿。即使正在看参考稿，下载的也是当前勾选生成的定稿。超过 128 KiB 仍可完整保存，再次对比时请分段。
+勾选表示采用修订稿，取消则整处保留原文。最多可独立选择 256 处改动，有些改动会合并。数值、时间、网址以及任务重复或遗漏的提醒可能不全，保存前请通读定稿。超过 128 KiB 仍可完整保存，再次对比时请分段。
 
-**返回草稿**后，点**继续审阅**即可恢复勾选。输入已改变时，可以**恢复上次审阅的草稿**。新的对比会替换上次审阅。清空、关闭或刷新前请先保存。需要再写几句时，用文本编辑器打开定稿，或试试 [Mac 应用](../README_ZH.md#快速开始)。
+**保存的是哪一份？** 在审阅页，即使查看的是参考稿，下载的 `oneclick-final.txt` 也是当前勾选结果。在微调页，下载的 `oneclick-edited.txt` 含手动修改。微调从勾选结果开始，调序提醒仍以微调前的文字为准，请自行核对补写的内容。
+
+按 **Esc** 返回审阅，点**继续微调**可接着写。中途改过勾选，点**核对手动修改**即可对照当前预览和之前的微调稿。可以恢复之前的勾选继续写，也可确认放弃手动修改，从当前预览重新开始。恢复勾选可在审阅页撤销。已放弃的手动修改无法找回。
+
+**返回草稿**后，点**继续审阅**可找回勾选和手动修改。输入已改变时，可以**恢复上次审阅的草稿**。新的对比会替换上次审阅。清空、关闭或刷新前请先保存。
 
 ## Check the download · 核对下载文件
 

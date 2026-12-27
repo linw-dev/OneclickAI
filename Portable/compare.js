@@ -4,7 +4,8 @@
   // or remote file URL. The public demo is a separate, example-only page.
   if (location.protocol !== "file:" || location.hostname || window.top !== window) return;
   if (!window.Worker || !window.WebAssembly || !window.DecompressionStream ||
-      !window.TextEncoder || !window.TextDecoder || !window.AbortController) return;
+      !window.TextEncoder || !window.TextDecoder || !window.AbortController ||
+      !("inert" in HTMLElement.prototype)) return;
 
   const id = key => document.getElementById(key);
   id("input").append(id("entry").content.cloneNode(true));
@@ -22,7 +23,7 @@
     choose: "Decide what to keep",
     how: "Uncheck an edit to keep the original. Use ↑ and ↓ to move between checkboxes and Space to toggle. Flags can miss changes. Read the final text before saving.",
     keep: "Save before closing",
-    save: "⌘S or Ctrl+S downloads the final text as an unencrypted UTF-8 file. Return to the same drafts in this tab to resume. Reloading or closing the tab clears your work.",
+    save: "Choose Edit final text to write in a copy. Escape returns to review. ⌘S or Ctrl+S in the editor saves the copy. In review it saves the checked text. Downloads are unencrypted UTF-8 files. Reloading or closing this tab clears your work.",
     privacy: "Working offline",
     safety: "This file uses local rules. It makes no network requests and stores no draft history. Browser extensions, cloud folders and input tools may still have access to your text.",
     example: "Load example", original: "Original", revision: "Revision", open: "Open file",
@@ -40,9 +41,9 @@
     saveHint: "Review the changes first. Then press ⌘S or Ctrl+S to save the final text.",
     replace: "Replace both drafts with the example?",
     replaceFile: ["Replace the original with this file?", "Replace the revision with this file?"],
-    erase: "Clear both drafts and all review choices from this tab?",
+    erase: "Clear both drafts, review choices and hand edits from this tab?",
     returnToPair: "Replace these drafts with the pair from your previous review?",
-    newPair: "Start a new review? This will clear your previous review choices.",
+    newPair: "Start a new review? This will clear your previous choices and hand edits.",
     reading: "Reading file…", running: "Comparing on this device…", stopped: "Cancelled. Your drafts are unchanged.",
     tooBig: "File exceeds 128 KiB. Choose a smaller file.",
     utf8: "This file is not valid UTF-8. Export it as UTF-8 plain text and try again.",
@@ -50,7 +51,7 @@
     drop: "Drop one text file onto Original or Revision.",
     timeout: "Comparison took too long. Try shorter drafts.",
     failure: "Couldn’t compare here. Try a fresh copy of this file in a current desktop browser.",
-    cleared: "Both drafts and review choices cleared.", swapped: "Drafts swapped.",
+    cleared: "Drafts, choices and hand edits cleared.", swapped: "Drafts swapped.",
     loaded: "File opened.", ready: "Example loaded."
   };
   const chinese = {
@@ -61,7 +62,7 @@
     choose: "挑选要采用的改动",
     how: "取消勾选可保留原文。用 ↑ 和 ↓ 在复选框之间移动，按空格键切换。提醒可能有遗漏，请在保存前通读定稿。",
     keep: "关闭前保存",
-    save: "按 ⌘S 或 Ctrl+S 将定稿下载为未加密的 UTF-8 纯文本。在同一标签页返回相同的两稿可继续审阅。重新载入或关闭标签页会清空进度。",
+    save: "点“微调定稿”可在副本中改写，按 Esc 返回审阅。在微调时按 ⌘S 或 Ctrl+S 保存副本，在审阅时保存勾选结果。下载的是未加密的 UTF-8 纯文本。重新载入或关闭标签页会清空进度。",
     privacy: "离线使用",
     safety: "这个文件用本机规则对比文字，不请求网络，也不保存草稿历史。浏览器扩展、云端文件夹和输入工具仍可能接触文字。",
     example: "载入示例", original: "原稿", revision: "修订稿", open: "打开文件",
@@ -78,9 +79,9 @@
     empty: "请先输入文字或载入示例。",
     saveHint: "请先审阅改动，再按 ⌘S 或 Ctrl+S 保存定稿。",
     replace: "用示例替换两份草稿？", replaceFile: ["用此文件替换原稿？", "用此文件替换修订稿？"],
-    erase: "清空此标签页中的两份草稿和所有审阅选择？",
+    erase: "清空此标签页中的两份草稿、审阅选择和手动修改？",
     returnToPair: "用上次审阅的两份草稿替换当前内容？",
-    newPair: "开始新的审阅？上次的审阅选择将被清除。",
+    newPair: "开始新的审阅？上次的审阅选择和手动修改将被清除。",
     reading: "正在读取文件…", running: "正在本机对比…", stopped: "已取消，两份草稿保持不变。",
     tooBig: "文件超过 128 KiB，请选择较小的文件。",
     utf8: "文件编码不是有效的 UTF-8。请另存为 UTF-8 纯文本后重试。",
@@ -88,11 +89,11 @@
     drop: "请将单个文本文件拖入原稿或修订稿区域。",
     timeout: "对比耗时过长，请缩短草稿后重试。",
     failure: "无法在此对比。请重新下载文件并使用新版桌面浏览器打开。",
-    cleared: "已清空两份草稿和审阅选择。", swapped: "已交换两稿。",
+    cleared: "已清空草稿、审阅选择和手动修改。", swapped: "已交换两稿。",
     loaded: "已打开文件。", ready: "已载入示例。"
   };
   let t = /^zh\b/i.test(navigator.language) ? chinese : english;
-  let review = null, pending = null, picker = null;
+  let review = null, pending = null, picker = null, composing = null;
   let message = "", error = false;
   let idle = null, timer;
 
@@ -145,6 +146,19 @@
       open.setAttribute("aria-label", index ? t.to : t.from);
       return issue;
     }
+    // The key that commits an input method can arrive with isComposing
+    // already false. Keep provisional text in this field until compositionend.
+    area.addEventListener("compositionstart", () => {
+      invalidatePicker();
+      composing = area;
+      show();
+    });
+    area.addEventListener("compositionend", () => {
+      if (composing !== area) return;
+      composing = null;
+      show();
+      prepare();
+    });
     area.oninput = () => {
       invalidatePicker();
       if (pending) finish(pending);
@@ -170,10 +184,12 @@
     id("restore").hidden = !review || !!unchanged;
     submit.querySelector("span").textContent = unchanged ? t.resume : t.compare;
     submit.title = t.compareKey;
-    submit.disabled = !valid;
+    submit.disabled = !valid || !!composing;
     submit.hidden = !!pending;
     stop.hidden = !pending;
-    for (const button of desk.querySelectorAll("button:not(#stop, #compare)")) button.disabled = !!pending;
+    for (const button of desk.querySelectorAll("button:not(#stop, #compare)")) {
+      button.disabled = !!pending || !!composing;
+    }
     for (const { area } of fields) area.readOnly = !!pending;
     desk.setAttribute("aria-busy", String(!!pending));
   }
@@ -197,14 +213,14 @@
 
   function wipe() {
     if (guide.open) guide.close();
+    composing = null;
     forget();
     if (pending) finish(pending);
     if (review) review.controller.abort();
     review = null;
     mount.replaceChildren();
-    mount.hidden = true;
     replace(["", ""], "");
-    desk.hidden = false;
+    desk.inert = false;
   }
 
   function invalidatePicker() {
@@ -252,7 +268,7 @@
   }
 
   async function read(index, file) {
-    if (pending || desk.hidden) return;
+    if (pending || composing || desk.inert) return;
     if (file.size > limit) return show("tooBig", true);
     const job = begin("reading");
     try {
@@ -282,9 +298,8 @@
   }
 
   function home(zh) {
-    mount.hidden = true;
     id("app").hidden = true;
-    desk.hidden = false;
+    desk.inert = false;
     localize(zh);
     submit.focus();
   }
@@ -294,18 +309,19 @@
     // shared CLI span and task checks. A failed comparison remains retryable.
     const previous = Array.from(mount.childNodes);
     const controller = new AbortController();
-    mount.hidden = false;
     mount.replaceChildren(id("interface").content.cloneNode(true));
     try {
       const data = { original: pair[0], revision: pair[1], report: result.report, moves: result.moves };
-      const ui = mountReview(data, { signal: controller.signal, chinese: t === chinese, back: home });
+      const ui = mountReview(data, {
+        signal: controller.signal, chinese: t === chinese, back: home,
+        makeEditor: api => mountFinalEditor(api, draftBuffer, zh => zh ? chinese : english)
+      });
       if (review) review.controller.abort();
       review = { ui, controller, pair };
-      desk.hidden = true;
+      desk.inert = true;
       id("back").focus();
     } catch {
       controller.abort();
-      mount.hidden = true;
       mount.replaceChildren(...previous);
       localize(t === chinese);
       show("failure", true);
@@ -344,7 +360,7 @@
     if (timer || idle || document.hidden) return;
     timer = setTimeout(() => {
       timer = null;
-      if (pending || desk.hidden || document.hidden) return;
+      if (pending || desk.inert || document.hidden) return;
       try {
         const job = idle = {};
         connect(job);
@@ -361,7 +377,7 @@
   }
 
   function compare() {
-    if (pending || desk.hidden) return;
+    if (pending || composing || desk.inert) return;
     invalidatePicker();
     const issues = fields.map(field => field.measure());
     const invalid = issues.findIndex(Boolean);
@@ -371,8 +387,7 @@
       return;
     }
     if (same()) {
-      desk.hidden = true;
-      mount.hidden = false;
+      desk.inert = true;
       review.ui.show(t === chinese);
       id("back").focus();
       return;
@@ -440,13 +455,13 @@
     }
   };
   document.addEventListener("keydown", event => {
-    if (desk.hidden || event.isComposing || event.altKey || event.shiftKey) return;
+    if (desk.inert || event.altKey || event.shiftKey) return;
     if (event.key.toLowerCase() === "s" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      if (!pending && !event.repeat && !guide.open) show("saveHint");
+      if (!pending && !event.repeat && !guide.open && !composing && !event.isComposing) show("saveHint");
       return;
     }
-    if (event.repeat || guide.open) return;
+    if (event.repeat || guide.open || composing || event.isComposing) return;
     if (event.key === "Escape" && pending) {
       event.preventDefault();
       stop.click();
@@ -464,7 +479,7 @@
       const data = event.dataTransfer;
       if (!data || !data.types.includes("Files")) return;
       event.preventDefault();
-      if (desk.hidden || pending || guide.open) return;
+      if (desk.inert || pending || guide.open || composing) return;
       const index = fields.findIndex(field => field.section.contains(event.target));
       if (event.type === "dragover") {
         data.dropEffect = index < 0 ? "none" : "copy";

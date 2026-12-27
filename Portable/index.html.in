@@ -91,6 +91,55 @@
       </div>
     </div>
   </template>
+  <template id="editing">
+    <button id="edit" aria-controls="finish">
+      <span class="wide"></span><span class="compact"></span>
+    </button>
+    <div id="finish" inert>
+      <header>
+        <h1>OneclickAI<span data-edit="heading"></span></h1>
+        <button id="edit-language"></button>
+        <button id="save-edit" aria-keyshortcuts="Meta+S Control+S">
+          <svg aria-hidden="true"><use href="#download"/></svg>
+          <span class="wide" data-edit="save"></span><span class="compact" data-edit="shortSave"></span>
+        </button>
+      </header>
+      <div class="privacy">
+        <button id="return-review" data-edit="back" aria-keyshortcuts="Escape"></button>
+        <svg aria-hidden="true"><use href="#lock"/></svg>
+        <span data-edit="local"></span>
+        <span id="edit-receipt" role="status"></span>
+      </div>
+      <div id="resolve" hidden>
+        <p id="different" data-edit="different"></p>
+        <button id="restore-decisions" data-edit="restore"></button>
+        <button id="discard-edit" data-edit="discard"></button>
+      </div>
+      <div class="sheets" role="main" aria-labelledby="edit-heading">
+        <section aria-labelledby="reference-label">
+          <div class="caption">
+            <h2 class="sr" id="reference-label" data-edit="reference"></h2>
+            <div id="sources" role="group" aria-labelledby="reference-label" class="switch">
+              <button data-source="original" data-edit="original"></button>
+              <button data-source="revision" data-edit="revision"></button>
+              <button data-source="preview" data-edit="preview"></button>
+            </div>
+          </div>
+          <div id="reference" tabindex="0" role="region"></div>
+          <p class="bytes"><span id="ref-bytes"></span><span data-edit="readOnly"></span></p>
+        </section>
+        <section aria-labelledby="edit-heading">
+          <div class="caption">
+            <h2 id="edit-heading" data-edit="label"></h2>
+            <button id="start-again" data-edit="reset"></button>
+          </div>
+          <textarea id="manuscript" aria-labelledby="edit-heading" aria-describedby="edit-bytes edit-ending edit-note" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" dir="auto"></textarea>
+          <p class="bytes"><span id="edit-bytes"></span><span id="edit-ending"></span></p>
+          <p id="edit-note" role="status" hidden></p>
+        </section>
+      </div>
+    </div>
+  </template>
   <div id="input"></div>
   <div id="review"></div>
   <template id="interface">@@INTERFACE@@</template>
