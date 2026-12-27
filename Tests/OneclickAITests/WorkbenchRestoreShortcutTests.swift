@@ -198,7 +198,7 @@ private func incomingDraftPrecedesQueuedInputAndItsNativeUndo(_ target: RestoreT
     switch target {
     case .original:
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("unused")
-        try await drafts.openFile(file, side: .original, at: drafts.version) { _ in incoming }
+        try await drafts.openFile(file, side: .original, at: drafts.fileVersion) { _ in incoming }
         editor.focus()
     case .revision:
         try #require(model.openOffline(.drafts(original: "Another draft", revision: incoming)))

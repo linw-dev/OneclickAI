@@ -205,7 +205,7 @@ private struct DraftFileButton: View {
     let side: DraftComparison.Side
     let ready: () -> Bool
     @ViewState private var choosing = false
-    @ViewState private var version = 0
+    @ViewState private var version: DraftComparison.FileVersion?
     @ViewState private var task: Task<Void, Never>?
     @ViewState private var failure: DraftFile.Failure?
 
@@ -213,7 +213,7 @@ private struct DraftFileButton: View {
         let title = side == .original ? tr("打开原稿 (⌘O)") : tr("打开修订稿 (⇧⌘O)")
         Button {
             guard model.readingFile == nil, ready() else { return }
-            version = model.version
+            version = model.fileVersion
             choosing = true
         } label: {
             if model.readingFile == side {
@@ -231,12 +231,13 @@ private struct DraftFileButton: View {
             .plainText, .sourceCode, .json, .xml, .commaSeparatedText, .tabSeparatedText, .yaml
         ]) { result in
             task = Task { @MainActor [version] in
+                guard let version else { return }
                 do {
                     try await model.openFile(try result.get(), side: side, at: version)
                     let editor = side == .original ? model.originalEditor : model.revisionEditor
                     editor.focus()
                 } catch {
-                    guard !Task.isCancelled, !(error is CancellationError),
+                    guard !Task.isCancelled, !model.hasReviewed(since: version), !(error is CancellationError),
                           (error as? CocoaError)?.code != .userCancelled else { return }
                     failure = error as? DraftFile.Failure ?? .unreadable
                 }

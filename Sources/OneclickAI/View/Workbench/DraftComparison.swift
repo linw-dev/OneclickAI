@@ -56,6 +56,18 @@ final class DraftComparison: ObservableObject {
     }
     @Published private(set) var readingFile: Side?
     @Published private(set) var version = 0
+
+    // A review can begin after a picker closes but before its read task runs.
+    // Retain only the latest presentation ID. Finishing a review must neither
+    // revive an older picker nor block the next one.
+    struct FileVersion: Equatable, Sendable {
+        fileprivate let pair: Int
+        fileprivate let review: UUID?
+    }
+    private var latestReview: UUID?
+    var fileVersion: FileVersion { FileVersion(pair: version, review: latestReview) }
+    func hasReviewed(since picked: FileVersion) -> Bool { picked.review != latestReview }
+
     private var previous: (before: Pair, after: Pair)?
     private var started = false
     var canUndo: Bool {
@@ -73,7 +85,9 @@ final class DraftComparison: ObservableObject {
 
     func reviewDrafts() -> ReviewProgress.Request? {
         guard pair.status == .ready, readingFile == nil else { return nil }
-        return reviewProgress.begin(version: version, input: pair.original, result: pair.revision)
+        let request = reviewProgress.begin(version: version, input: pair.original, result: pair.revision)
+        latestReview = request.id
+        return request
     }
 
     /// Seed the first visit only. Returning to Compare never discards edits.
@@ -122,17 +136,19 @@ final class DraftComparison: ObservableObject {
     /// A picker or a file provider may take time. Even a swap followed by
     /// undo must invalidate the operation that started on the older pair.
     func openFile(
-        _ url: URL, side: Side, at expectedVersion: Int,
+        _ url: URL, side: Side, at picked: FileVersion,
         read: (URL) async throws -> String = DraftFile.read
     ) async throws {
         try Task.checkCancellation()
+        // The newer review owns the UI even if the text also changed.
+        guard !hasReviewed(since: picked) else { throw CancellationError() }
         guard readingFile == nil else { throw DraftFile.Failure.changed }
-        try checkImport(at: expectedVersion)
+        try checkImport(at: picked.pair)
         readingFile = side
         defer { readingFile = nil }
         let text = try await read(url)
         try Task.checkCancellation()
-        try importText(text, side: side, at: expectedVersion)
+        try importText(text, side: side, at: picked.pair)
     }
 
     private func checkImport(at expectedVersion: Int) throws {

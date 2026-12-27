@@ -38,7 +38,7 @@ private func repeatedEditRejectsAnOlderFileWithoutLosingNativeUndo(_ edit: Repea
     render()
     replace(current, length: earlier.utf16.count)
     try #require(drafts.pair.original.utf8.elementsEqual(current.utf8) && undo.canUndo)
-    let version = drafts.version
+    let version = drafts.version, picked = drafts.fileVersion
     if edit == .beforeRead {
         // The picker has captured the version but its read task has not started yet.
         try #require(drafts.readingFile == nil)
@@ -46,7 +46,7 @@ private func repeatedEditRejectsAnOlderFileWithoutLosingNativeUndo(_ edit: Repea
     }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("unused")
     await #expect(throws: DraftFile.Failure.changed) {
-        try await drafts.openFile(url, side: .original, at: version) { _ in
+        try await drafts.openFile(url, side: .original, at: picked) { _ in
             switch edit {
             case .beforeRead: Issue.record("A stale picker must not start a read")
             case .selection: replace("C", length: 1)
