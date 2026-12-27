@@ -195,6 +195,7 @@ extension ReviewPage {
 
           function run({ changes, tail, grouped, flagged, moves }) {
             const total = changes.length;
+            paper.classList.toggle("lengthy", Math.max(data.original.length, data.revision.length) >= 8192);
             const past = [], future = [];
             const flaggedChanges = changes.filter(change => change.flags.length);
             let accepted = changes.map(() => true);

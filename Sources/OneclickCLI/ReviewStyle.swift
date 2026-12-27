@@ -218,6 +218,7 @@ extension ReviewPage {
           tab-size: 4;
           scroll-padding-block: 1.5em;
         }
+        #paper.lengthy { font-kerning: none; letter-spacing: normal; }
         mark {
           color: inherit;
           border-radius: .14em;
