@@ -115,6 +115,22 @@ func renderOfflineExample() async throws {
         return document.activeElement === boxes[i] && document.querySelector('li.current input') === boxes[i] &&
           document.querySelector('mark.current') === marks[i];
       }
+      // Locate the later of two identical times from the preview. A drag
+      // selection still belongs to the reader and never changes a decision.
+      const paper = document.querySelector('#paper');
+      const selection = getSelection();
+      selection.selectAllChildren(marks[3]);
+      marks[3].click();
+      if (!marks[1].classList.contains('current') || selection.toString() !== '15:00') return false;
+      selection.removeAllRanges();
+      marks[3].click();
+      paper.focus();
+      press('Enter');
+      press('Enter', { repeat: true });
+      if (!onRow(3) || boxes[3].checked) return false;
+      marks[5].click();
+      document.querySelector('#go-choice').click();
+      if (!onRow(5) || boxes[5].checked) return false;
       boxes[4].focus();
       boxes[4].click();
       press('Home');

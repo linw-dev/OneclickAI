@@ -250,6 +250,7 @@ extension ReviewPage {
         #paper [data-lines] { font-size: 0; letter-spacing: 0; line-height: 0; }
         #paper [data-lines]::after { content: attr(data-lines); white-space: pre; }
         mark {
+          cursor: pointer;
           color: inherit;
           border-radius: .14em;
           box-shadow: 0 0 0 .07em var(--fill);
@@ -259,12 +260,23 @@ extension ReviewPage {
           box-decoration-break: clone;
           -webkit-box-decoration-break: clone;
         }
+        @media (hover: hover) {
+          mark:not(.long, .current):hover { outline: 1px dotted var(--blue); outline-offset: .06em; }
+        }
         mark.proposal, .proposal::before { --fill: var(--mint); }
         mark.kept, .kept::before { --fill: var(--sky); }
         mark.boundary::before { content: ""; display: inline-block; height: 1em; vertical-align: text-bottom; width: .15em; }
         mark.current { box-shadow: 0 0 0 .07em var(--fill), inset 0 -.13em var(--blue); }
         #paper:empty::before { content: attr(data-empty); color: var(--dim); font-style: italic; }
         .key { justify-content: flex-end; flex-wrap: wrap; gap: .3em 1.55em; font-size: .9rem; }
+        #go-choice {
+          color: var(--blue);
+          font-weight: 600;
+          gap: .28em;
+          margin-right: auto;
+          min-height: max(1.9em, 28px);
+        }
+        #go-choice svg { width: 1.12em; transform: rotate(180deg); }
         .key span { gap: .55em; }
         .key span::before {
           content: "";
@@ -311,12 +323,14 @@ extension ReviewPage {
             font-size: .76rem;
             padding: .35rem 0 .75rem;
           }
+          #go-choice { margin-right: 0; margin-left: auto; order: 1; }
+          #go-choice svg { transform: rotate(90deg); }
           #decisions { padding: .58rem .52rem .2rem; flex: auto; }
           .heading, #tools, #grouped, #same { margin: 0 .16rem; }
           h2 { font-size: 1.18rem; }
           .applied { font-size: .84rem; }
           #tools { margin-top: .64rem; }
-          .filters { width: min(14.5rem, 100%); font-size: .85rem; }
+          .filters { width: fit-content; min-width: min(14.5rem, 100%); max-width: 100%; font-size: .85rem; }
           .filters button { flex: auto; }
           .bulk { padding: .08rem 0 .2rem; font-size: .85rem; }
           #grouped { font-size: .82rem; }

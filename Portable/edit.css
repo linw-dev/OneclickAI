@@ -83,9 +83,14 @@
   #edit-receipt:empty, #receipt:empty { display: none; }
   #resolve { gap: .15rem .75rem; }
   #resolve button { padding: 0; }
+  /* Let the note use a full line instead of a few glyphs between actions. */
+  #app .privacy { row-gap: .15rem; }
+  #app .privacy > svg { display: none; }
+  #app .privacy [data-label="privacy"] { order: 1; width: 100%; }
+  #edit { margin-left: auto; }
 }
 @media (max-width: 25em) {
-  #app .privacy > svg, #finish .privacy > svg { display: none; }
+  #finish .privacy > svg { display: none; }
   #sources, #start-again { font-size: .88rem; }
   #save-edit { padding-inline: .7rem; }
   #edit-language { min-width: auto; font-size: .94rem; }

@@ -22,6 +22,7 @@ extension ReviewPage {
             points: n => n + " code points",
             proposal: "From revision", kept: "Kept original", use: "Use revision",
             number: "Number", link: "Link", locate: "Locate in preview",
+            find: "Show in list", focus: "Press Enter to focus the current change.",
             same: "The two drafts are identical.",
             split: "Over 128 KiB. Save the full text, then split it before comparing again.",
             grouped: "Some changes are grouped. Check the full text before saving.",
@@ -47,6 +48,7 @@ extension ReviewPage {
             points: n => n + " 个码位",
             proposal: "采用修订", kept: "保留原文", use: "采用修订",
             number: "数字", link: "链接", locate: "在预览中定位",
+            find: "定位改动", focus: "按回车键聚焦当前改动。",
             same: "两份草稿完全相同。", grouped: "部分改动已合并，保存前请核对全文。",
             split: "超过 128 KiB。可完整保存，再次对比时请分段。",
             clear: "暂无调序提醒", related: n => "关联第 " + n + " 行",
@@ -250,6 +252,7 @@ extension ReviewPage {
             const total = changes.length;
             paper.classList.toggle("lengthy", Math.max(data.original.length, data.revision.length) >= 8192);
             const past = [], future = [];
+            const go = byId("go-choice");
             const flaggedChanges = changes.filter(change => change.flags.length);
             let accepted = changes.map(() => true);
             let view = "final", current = 0, filtered = false, conflicts = [];
@@ -346,6 +349,10 @@ extension ReviewPage {
               byId("all").textContent = t.all + " " + total;
               byId("flagged").querySelector("span").textContent = t.flagged + " " + flagged;
               paper.dataset.empty = t.blank;
+              if (total) {
+                paper.setAttribute("aria-keyshortcuts", "Enter");
+                paper.setAttribute("aria-description", t.focus);
+              }
               // Two edits on one line can have identical excerpts. Number that
               // line's edits in draft order so filters never renumber a choice.
               const seen = new Set(), numbered = new Set();
@@ -356,9 +363,10 @@ extension ReviewPage {
                 seen.add(key);
                 return pair;
               });
-              for (const { id, line, row, locate, flags } of changes) {
+              for (const { id, line, row, locate, flags, mark } of changes) {
                 const [oldText, newText] = labels[id];
                 const title = t.line(line) + (numbered.has(line) ? " · " + t.change(id + 1) : "");
+                mark.title = t.find + " · " + title;
                 row.querySelector(".line").textContent = title;
                 row.querySelector(".from").textContent = oldText;
                 row.querySelector(".to").textContent = newText;
@@ -367,6 +375,7 @@ extension ReviewPage {
                 locate.title = [t.locate, ...flags.map(key => t[key])].join(" · ");
                 row.querySelector(".sr").textContent = [t.use, ...words].join(", ");
               }
+              if (total) go.title = changes[current].mark.title;
               for (const [a, b] of moves) {
                 changes[a].related.textContent = t.related(changes[b].line);
               }
@@ -492,15 +501,19 @@ extension ReviewPage {
             }
             // Moving between edits changes only two rows. Keep the preview and its
             // live status intact so arrow keys never re-announce every decision.
-            function reveal(id, focus = false, before = null) {
+            function locateRow(id) {
               if (filtered && !changes[id].flags.length) filter(false);
               if (id !== current) {
                 indicate(changes[current], false);
                 current = id;
                 indicate(changes[current], true);
+                go.title = changes[current].mark.title;
               }
+              showItem(changes[id].row, list);
+            }
+            function reveal(id, focus = false, before = null) {
+              locateRow(id);
               const { row, mark, checkbox } = changes[id];
-              showItem(row, list);
               showItem(mark, paper);
               if (focus) checkbox.focus();
               // A new warning can move the decision off screen. Some browsers
@@ -596,6 +609,7 @@ extension ReviewPage {
               localize();
             };
             byId("save").onclick = save;
+            if (total) go.onclick = () => jump(current);
             byId("undo").onclick = () => historyStep(past, future);
             byId("redo").onclick = () => historyStep(future, past);
             byId("all").onclick = () => { filter(false); reveal(current); };
@@ -631,13 +645,31 @@ extension ReviewPage {
                 box.scrollIntoView({ block: "center", inline: "nearest" });
               }
             }, { signal });
+            // A reader can point to either occurrence of the same words.
+            // Keep the preview still for double-clicks and text selection.
+            paper.addEventListener("click", event => {
+              if (event.button || event.detail > 1 || event.altKey || event.ctrlKey || event.metaKey ||
+                  event.shiftKey || !getSelection()?.isCollapsed) return;
+              const mark = event.target.closest("mark");
+              if (!mark) return;
+              const change = changes.find(item => item.mark === mark);
+              if (change) locateRow(change.id);
+            });
+            paper.addEventListener("keydown", event => {
+              if (!total || event.key !== "Enter" || event.repeat || event.isComposing || event.altKey ||
+                  event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
+              jump(current);
+            });
             list.addEventListener("keydown", event => {
               if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey || event.isComposing) return;
               const row = event.target.closest("li");
               if (!row) return;
               if (event.key === "Enter" && event.target.matches("input")) {
+                // Holding Enter while jumping here from the preview must
+                // not toggle the newly focused checkbox.
                 event.preventDefault();
-                event.target.click();
+                if (!event.repeat) event.target.click();
                 return;
               }
               const visible = filtered ? flaggedChanges : changes;

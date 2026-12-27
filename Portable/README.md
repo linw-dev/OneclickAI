@@ -23,6 +23,7 @@ Save the HTML file and [verify it](#check-the-download--核对下载文件). Ope
 | Action · 操作 | Mac | Windows / Linux |
 | --- | --- | --- |
 | Review the drafts · 审阅两稿 | ⌘ Return | Ctrl+Enter |
+| From the preview, focus the current checkbox · 从预览跳到当前勾选框 | Return | Enter |
 | Move between checkboxes · 在勾选框间移动 | ↑ ↓ Home End | ↑ ↓ Home End |
 | Toggle the focused edit · 切换当前选择 | Space / Return | Space / Enter |
 | Undo / redo a choice · 撤销 / 重做勾选 | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
@@ -35,6 +36,8 @@ Save the HTML file and [verify it](#check-the-download--核对下载文件). Ope
 Paste text, open a UTF-8 plain text file or drop one file on each side. Each draft can hold **128 KiB** of UTF-8. One side can be empty. Open a file to preserve its line endings. Edits keep uniform CRLF or CR endings. In a mixed file, edits convert CRLF and CR to LF. Paste can also normalize line breaks. Undoing back to the original display restores the file's original bytes, including any UTF-8 BOM or trailing newline.
 
 Checked changes take the revision. Clear a checkbox to keep the original for the **whole edit**. Up to 256 edits can be selected separately. Some changes are grouped. The flags cover some values, times and web links, and the reviewer can point out some missing or repeated tasks. Check the full result. A result over 128 KiB downloads in full. Split it before comparing again.
+
+**Which 15:00?** Click the second highlighted **15:00** in the example. The matching row lights up without changing the text. **Show in list** moves focus to its checkbox. If a filter hides that row, the list switches to **All**.
 
 **Want only a few edits?** Under **All**, choose **Reject all**. The final text is now the original. Check the few changes you want. **Accept all** takes the full revision. In **Flagged**, the two actions affect only flagged edits. Undo reverses one batch at a time.
 
@@ -49,6 +52,8 @@ Use **Back to drafts** and **Resume review** to return to the same choices and h
 每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。直接打开文件可保留原换行。统一使用 CRLF 或 CR 的文件在编辑后仍沿用原格式。若换行混用，编辑后 CRLF 和 CR 会变成 LF。粘贴也可能改变换行。撤销回最初的显示内容，可恢复原始字节，包括开头的 UTF-8 BOM 和末尾换行。
 
 勾选表示采用修订稿，取消则整处保留原文。最多可独立选择 256 处改动，有些改动会合并。数值、时间、网址以及任务重复或遗漏的提醒可能不全，保存前请通读定稿。超过 128 KiB 仍可完整保存，再次对比时请分段。
+
+**想找第二处 15:00？** 点示例预览中第二处高亮的 **15:00**，对应行随即亮起，勾选保持原样。点**定位改动**跳到勾选框。若该行被筛选条件隐藏，列表会切回**全部**。
 
 **只想采纳几处改动？** 在**全部**下点**保留全部原文**，定稿就回到原稿。勾选想采用的几处即可。点**采用全部**可换成完整修订稿。筛选到**提醒**时，两个批量操作都只影响有提醒的改动。每次批量操作都能一步撤销。
 

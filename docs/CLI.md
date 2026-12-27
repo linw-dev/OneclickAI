@@ -293,6 +293,10 @@ In 1.6.0, the page follows your light or dark appearance. **⌘S** or **Ctrl+S**
 
 从 1.6.0 起，页面跟随系统的浅色或深色外观。按 **⌘S** 或 **Ctrl+S** 可下载勾选结果。定稿超过 128 KiB 时仍可完整保存，再次对比前请分段。
 
+In either HTML reviewer, click a highlight to find the matching row. A hidden row brings the list back to **All**. To focus its checkbox, choose **Show in list** or press **Enter** with the preview focused. Your choices stay the same.
+
+两种 HTML 审阅页都可以点击预览中的高亮处找到对应行。如果这行被隐藏，列表会切回**全部**。点**定位改动**或在预览区按回车键，焦点就会移到勾选框。定位不会改变勾选。
+
 When two edits on one line show the same before and after text, the list numbers all changes on that line. For example, **Line 2 · Change 4** is the fourth change in the whole draft. Filtering to **Flagged** keeps the same numbers. For moved tasks, the checkbox description includes any current warning and the other line to check. If undoing or redoing removes a focused **Next task** button, focus returns to the changed checkbox.
 
 同一行中有两处改动的前后摘要相同时，列表会给这一行的每处改动加上全稿序号。例如，**第 2 行 · 改动 4** 指全文第 4 处改动。筛选到**提醒**后序号不变。调序任务出现重复或缺失时，复选框的辅助说明会带上提醒和对应行号。如果撤销或重做使当前聚焦的**下一项**按钮消失，焦点会回到刚改动的复选框。

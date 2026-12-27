@@ -77,7 +77,25 @@ async function checkPage(language, dark, step) {
     expect(id("paper").textContent === pair[0] && count() === 0, "Undo lost the original");
     click("redo");
     expect(id("paper").textContent === flagged && count() === 4, "Redo changed hidden rows");
-    click("all");
+    // A highlight can point to wording hidden by the filter. Show the
+    // matching row without accepting it, and leave Undo for actual edits.
+    const marks = id("paper").querySelectorAll("mark");
+    marks[4].click();
+    const row = id("list").children[4];
+    expect(!row.hidden && row.classList.contains("current") && marks[4].classList.contains("current") &&
+      id("all").getAttribute("aria-pressed") === "true", "Could not find a hidden change from the preview");
+    id("paper").focus();
+    id("paper").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true }));
+    expect(document.activeElement === row.querySelector("input") && id("paper").textContent === flagged,
+      "Preview shortcut missed the choice or changed it");
+    marks[3].click();
+    click("go-choice");
+    expect(document.activeElement === id("list").children[3].querySelector("input") &&
+      id("paper").textContent === flagged, "Show in list missed the later time");
+    click("undo");
+    expect(id("paper").textContent === pair[0], "Locating a change added an undo step");
+    click("redo");
     click("accept");
     expect(id("paper").textContent === pair[1], "Could not accept all six");
     click("keep");
