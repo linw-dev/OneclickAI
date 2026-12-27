@@ -210,6 +210,31 @@ def check_rebuild(library, archive):
     print("Rebuilt the same ZIP and checksum with an unlisted Swift file present.")
 
 
+def check_make_paths(library, version):
+    # Skip compilation and install a placeholder inside a disposable directory.
+    with tempfile.TemporaryDirectory() as folder:
+        # Nested make calls must not inherit an installation path or make
+        # options from the developer's shell or the outer invocation.
+        env = {"HOME": folder, "TMPDIR": folder, "PATH": os.environ.get("PATH", os.defpath)}
+        prefix = 'tools "$5"'
+        staged = Path(folder) / "Build/bin/oneclick"
+        staged.parent.mkdir(parents=True)
+        staged.write_bytes(b"sample")
+        subprocess.run(["make", "-f", library / "Makefile", "-o", "cli", "install-cli", f"PREFIX={prefix}"],
+                       cwd=folder, env=env, check=True, stdout=subprocess.PIPE, timeout=15)
+        installed = Path(folder) / prefix / "bin/oneclick"
+        if not installed.is_file() or installed.read_bytes() != staged.read_bytes():
+            raise SystemExit("Check install-cli with a literal PREFIX")
+
+        # Reaching the missing checksum proves the verifier found the right file.
+        html = Path(folder) / prefix / f"OneclickAI-{version}-offline.html"
+        html.write_bytes(b"sample")
+        result = subprocess.run(["make", "verify-portable", f"PORTABLE_HTML={html}"],
+                                cwd=library, env=env, capture_output=True, timeout=15)
+        if not result.returncode or b"Check the HTML checksum file." not in result.stderr:
+            raise SystemExit("Check verify-portable with a literal PORTABLE_HTML")
+
+
 def main():
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     archive = ROOT / "Build" / f"OneclickAI-{version}-source.zip"
@@ -219,6 +244,7 @@ def main():
             source.extractall(workspace)
         library = workspace / "OneclickAI"
         check_rebuild(library, archive)
+        check_make_paths(library, version)
         check_demo(library, version)
         check_benchmark_reports(library)
         # Keep the generated repository, dummy identity and tag in the temp dir.

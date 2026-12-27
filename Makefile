@@ -1,7 +1,11 @@
 APP_NAME := OneclickAI
 APP_BUNDLE := Build/$(APP_NAME).app
 CLI := Build/bin/oneclick
-PREFIX ?= $(HOME)/.local
+PREFIX ?= $(value HOME)/.local
+
+# Expand defaults in this file, but keep dollar signs in paths supplied
+# by callers. Pass the paths through the environment to preserve quotes.
+path_value = $(if $(filter file,$(origin $(1))),$($(1)),$(value $(1)))
 
 ifneq ($(shell uname -s),Darwin)
 .DEFAULT_GOAL := cli
@@ -40,11 +44,13 @@ PORTABLE_CASES ?= 20000
 portable:
 	python3 -IB Portable/build.py
 
+verify-portable screenshots-portable check-portable: export REVIEW_HTML = $(call path_value,PORTABLE_HTML)
+
 verify-portable: | $(if $(filter portable,$(MAKECMDGOALS)),portable)
-	python3 -IB Portable/build.py --verify "$(PORTABLE_HTML)"
+	python3 -IB Portable/build.py --verify "$$REVIEW_HTML"
 
 screenshots-portable: | $(if $(filter portable,$(MAKECMDGOALS)),portable)
-	python3 -IB Portable/build.py --screenshots "$(PORTABLE_HTML)"
+	python3 -IB Portable/build.py --screenshots "$$REVIEW_HTML"
 
 test-portable:
 	python3 -IB Portable/Tests/test_release.py
@@ -55,7 +61,7 @@ test-portable:
 	node --test Portable/Tests/parity.test.mjs
 
 check-portable: verify-portable test-portable
-	node --max-old-space-size=192 Portable/Tests/parity.mjs --source . --html "$(PORTABLE_HTML)" \
+	node --max-old-space-size=192 Portable/Tests/parity.mjs --source . --html "$$REVIEW_HTML" \
 		--pin Portable/engine.sha256 --cases "$(PORTABLE_CASES)"
 
 check-package: source-archive demo
@@ -153,10 +159,11 @@ install: build
 	@test ! -e /Applications/$(APP_NAME).app || { echo "Move the existing app out of /Applications before installing."; exit 1; }
 	ditto $(APP_BUNDLE) /Applications/$(APP_NAME).app
 
+install-cli: export INSTALL_PREFIX = $(call path_value,PREFIX)
 install-cli: cli
-	@test ! -e "$(PREFIX)/bin/oneclick" && test ! -L "$(PREFIX)/bin/oneclick" || { echo "An existing oneclick is already in $(PREFIX)/bin."; exit 1; }
-	mkdir -p "$(PREFIX)/bin"
-	install -m 755 "$(CLI)" "$(PREFIX)/bin/oneclick"
+	@test ! -e "$$INSTALL_PREFIX/bin/oneclick" && test ! -L "$$INSTALL_PREFIX/bin/oneclick" || { echo "An existing oneclick is already in $$INSTALL_PREFIX/bin."; exit 1; }
+	mkdir -p "$$INSTALL_PREFIX/bin"
+	install -m 755 "$(CLI)" "$$INSTALL_PREFIX/bin/oneclick"
 
 # Keep release archives and other user files under Build intact.
 clean:

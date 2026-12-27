@@ -31,9 +31,9 @@ printf '{"n":1e9000,"n":-0}' | Build/bin/oneclick format-json
 }
 ```
 
-You can keep using `Build/bin/oneclick` from the source directory. To run `oneclick` from anywhere, install it and add its directory to this shell’s `PATH`. The installer stops if a file or link already exists. It leaves your shell settings alone.
+You can keep using `Build/bin/oneclick` from the source directory. To run `oneclick` from anywhere, install it and add its directory to this shell’s `PATH`. The installer stops if a file or link already exists. It leaves your shell settings alone. Pass `PREFIX` as a path expanded by the shell. Make takes it literally, including any dollar signs or quotes in the directory name.
 
-在源码目录执行 `make cli` 后，可以直接用 `Build/bin/oneclick`。想在任意目录使用 `oneclick`，可按下面的步骤安装，并为当前终端添加搜索路径。安装命令不会改动 Shell 配置，遇到已有文件或符号链接时会停止。
+在源码目录执行 `make cli` 后，可以直接用 `Build/bin/oneclick`。想在任意目录使用 `oneclick`，可按下面的步骤安装，并为当前终端添加搜索路径。安装命令不会改动 Shell 配置，遇到已有文件或符号链接时会停止。请在 Shell 中展开 `PREFIX` 路径，Make 会保留目录名里的美元符号和引号。
 
 ```sh
 make install-cli PREFIX="$HOME/.local"
