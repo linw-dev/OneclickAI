@@ -272,6 +272,7 @@ extension ReviewPage {
                 node.setAttribute("aria-label", t[node.dataset.name]);
                 if (node.tagName === "BUTTON") node.title = t[node.dataset.name];
               }
+              byId("save").title = t.save + " (⌘S / Ctrl+S)";
               byId("all").textContent = t.all + " " + total;
               byId("flagged").querySelector("span").textContent = t.flagged + " " + flagged;
               paper.dataset.empty = t.blank;
@@ -531,6 +532,11 @@ extension ReviewPage {
               followKeyboard = true;
               if (!(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing) return;
               const key = event.key.toLowerCase();
+              if (key === "s" && !event.shiftKey) {
+                event.preventDefault();
+                if (!event.repeat) save();
+                return;
+              }
               if (key !== "z" && key !== "y") return;
               event.preventDefault();
               byId(key === "y" || event.shiftKey ? "redo" : "undo").click();

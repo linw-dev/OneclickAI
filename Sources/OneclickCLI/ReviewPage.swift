@@ -32,7 +32,7 @@ enum ReviewPage {
         <html lang="en" translate="no">
         <head>
           <meta charset="utf-8">
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-WPRkziu84ULQBD/lVy/NSBuIrEge2jzAwMOnwNAzk4o='; script-src 'sha256-CEix4tgfpp4skmF9Rqy+cupyiLwaRn80+jt6cc+Sark='; base-uri 'none'; form-action 'none'">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-WPRkziu84ULQBD/lVy/NSBuIrEge2jzAwMOnwNAzk4o='; script-src 'sha256-ADsgWBQTCJCLeoC9T5VURIF+t/UgenXxsaTb1NEl8cM='; base-uri 'none'; form-action 'none'">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="referrer" content="no-referrer">
           <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
@@ -68,7 +68,7 @@ enum ReviewPage {
                 <button id="undo" data-name="undo"><svg aria-hidden="true"><use href="#turn"/></svg></button>
                 <button id="redo" data-name="redo"><svg aria-hidden="true"><use href="#turn"/></svg></button>
               </div>
-              <button id="save" data-name="save">
+              <button id="save" data-name="save" aria-keyshortcuts="Meta+S Control+S">
                 <svg aria-hidden="true"><use href="#download"/></svg>
                 <span class="wide" data-label="save"></span><span class="compact" data-label="shortSave"></span>
               </button>
