@@ -8,14 +8,14 @@ Save the HTML file and [verify it](#check-the-download--核对下载文件). Ope
 
 ## One minute with the sample · 一分钟试用
 
-1. Choose **Load example** and **Review changes**. The invitation appears in English and Chinese. The revision changes the wording, moves the meeting to 16:00 and switches the gallery temperature from Celsius to Fahrenheit.
+1. Choose **Load example** and **Review changes**. All six edits start checked. The English and Chinese notices use new wording, move the meeting to **16:00** and set the gallery temperature to **20°F**.
 2. Choose **Keep flagged originals**. Look for **share**, **分享**, **15:00** and **20°C** in the final text. Undo that step and try choosing edits one by one.
 3. Choose **Edit final text** and add “Please bring your latest sketches.” Choose **Revision** on the left to check the original suggestion against your copy.
 4. Choose **Save edited copy**. Look for `oneclick-edited.txt` in your downloads. Your browser may ask for permission or rename the file.
 
 **中文操作**
 
-1. 点**载入示例**和**审阅改动**。中英两段通知都换了措辞，还把会议改到 16:00，把展厅温度从摄氏换成了华氏。
+1. 点**载入示例**和**审阅改动**。六处改动默认全选。中英两段通知都换了措辞，还把会议改到 **16:00**，把展厅温度改为 **20°F**。
 2. 点**提醒处保留原文**。定稿应采用 **share** 和**分享**，两段都保留 **15:00** 和 **20°C**。试试撤销，再逐项勾选。
 3. 点**微调定稿**，补一句“请带上最新的草图。”在左边切换到**修订稿**，核对时间和温度。
 4. 点**保存微调稿**。在下载记录中查找 `oneclick-edited.txt`。浏览器可能提示确认或调整文件名。

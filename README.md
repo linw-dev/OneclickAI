@@ -29,8 +29,10 @@ The live demo uses fictional text. To compare **your own drafts**, open the down
 
 1. [Verify the download](Portable/README.md#check-the-download--核对下载文件). Open the HTML file from disk in a current desktop browser. You can disconnect first.
 2. Choose **Load example** or paste, open or drop a UTF-8 text file on each side. Choose **Review changes**.
-3. In the bilingual example, choose **Keep flagged originals**. Check that the new wording appears alongside **15:00** and **20°C** in both languages. Flags can miss changes, so read the full result.
+3. **All edits start checked**, including the four flags in the bilingual example. Choose **Keep flagged originals**. Check both languages for the new wording, **15:00** and **20°C**. Flags can miss changes, so read the full result.
 4. Choose **Edit final text**, add a sentence and press **⌘S** or **Ctrl+S**. Check your downloads for `oneclick-edited.txt` before closing.
+
+**Back in review?** Saving here gives you `oneclick-final.txt` with the checkbox choices alone. Choose **Resume editing** to save the sentence you added.
 
 <details>
 <summary><strong>See the two drafts and the edited copy</strong></summary>
@@ -45,7 +47,7 @@ The live demo uses fictional text. To compare **your own drafts**, open the down
   <img src="docs/images/edit.png" width="100%" alt="The reference on the left says 16:00 and 20°F. The edited copy keeps 15:00 and 20°C and adds a reminder about sketches.">
 </picture>
 
-Press **Esc** to check your choices. Saving in review downloads `oneclick-final.txt` from the checkboxes alone. Choose **Resume editing** to save your own additions. If your choices have changed, you can restore the earlier choices or discard your typing and start again.
+Press **Esc** to check your choices. If you change a checkbox and resume editing, you can restore the earlier choices or discard your typing and start again.
 
 </details>
 

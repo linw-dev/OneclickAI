@@ -251,11 +251,11 @@ make cli
 Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt
 ```
 
-1. Open `Build/review.html` locally with JavaScript enabled. No server, model or account is required. The example has six choices. Four concern the time or temperature.
+1. Open `Build/review.html` locally with JavaScript enabled. No server, model or account is required. All six changes start checked, including four flagged changes to the time or temperature.
 2. Choose **Keep flagged originals**. The two notices now use **share** and **分享** while keeping **15:00** and **20°C**. Click a line to locate it. Tab to a checkbox, use ↑ or ↓ to move, and press Space to change a decision. Use ⌘Z or Ctrl+Z to undo and add Shift to redo. With focus in the list, both commands return you to the changed row.
 3. Switch between **Original**, **Revision** and **Final text**. **Save final text** requests a UTF-8 download named `oneclick-final.txt` using the current choices. A reference view or a detected task conflict prompts for confirmation. Check the downloaded file in your browser. Reloading the page resets your choices.
 
-用启用 JavaScript 的浏览器在本地打开 `Build/review.html`，无需服务器、模型或账号。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留，另两处采用 **share** 和**分享**。点击改动可定位，聚焦复选框后用 ↑ 和 ↓ 移动，空格切换勾选。用 ⌘Z 或 Ctrl+Z 撤销，加 Shift 重做。焦点在列表里时，撤销和重做都会回到刚修改的那一行。
+用启用 JavaScript 的浏览器在本地打开 `Build/review.html`，无需服务器、模型或账号。六处改动默认全选，包括时间和温度的四处提醒。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留，另两处采用 **share** 和**分享**。点击改动可定位，聚焦复选框后用 ↑ 和 ↓ 移动，空格切换勾选。用 ⌘Z 或 Ctrl+Z 撤销，加 Shift 重做。焦点在列表里时，撤销和重做都会回到刚修改的那一行。
 
 在**原文**、**修订稿**和**定稿**之间切换，点**保存定稿**会请求下载 `oneclick-final.txt`。即使正在对照原文，下载的仍是按当前勾选生成的 UTF-8 定稿。查看参考稿或有调序冲突时会先请你确认。请确认浏览器已完成下载，刷新页面会重置勾选。
 
