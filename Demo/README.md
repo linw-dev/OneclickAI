@@ -24,9 +24,9 @@ If you change a checkbox after adding the sentence, choose **Review edit**. Comp
 
 如果加句子后改了勾选，点**查看微调**即可对照当前勾选和微调稿。点**恢复勾选**回到微调时的版本，或点**放弃微调**按当前勾选重新开始。直接返回可暂时保留两版。
 
-The public demo offers one preset sentence per sample. To work with your own drafts, choose **Download offline reviewer**. [Verify the HTML file](../Portable/README.md#check-the-download--核对下载文件) with the **SHA-256** link, then open the file from disk in a desktop browser. You can also use **⇧⌘E** in the [Mac app](../README.md#start-here).
+The public demo offers one preset sentence per sample. To work with your own drafts, choose **Download offline reviewer**. [Verify the HTML file](../Portable/README.md#check-the-download--核对下载文件) with the **SHA-256** link, then open the file from disk in a desktop browser. You can also use **⇧⌘E** in the [Mac app](../README.md#mac-app).
 
-公开演示的每组示例都只有一句预设文字。想对比自己的两份草稿，请点**下载离线版**，用 **SHA-256** 链接[核对下载文件](../Portable/README.md#check-the-download--核对下载文件)，再用桌面浏览器打开本机的 HTML。也可以在 [Mac 应用](../README_ZH.md#快速开始)中按 **⇧⌘E** 微调。
+公开演示的每组示例都只有一句预设文字。想对比自己的两份草稿，请点**下载离线版**，用 **SHA-256** 链接[核对下载文件](../Portable/README.md#check-the-download--核对下载文件)，再用桌面浏览器打开本机的 HTML。也可以在 [Mac 应用](../README_ZH.md#mac-应用)中按 **⇧⌘E** 微调。
 
 ## Build the demo · 构建演示页
 

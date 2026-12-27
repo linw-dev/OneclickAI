@@ -12,7 +12,7 @@ import sys
 import tempfile
 import zipfile
 
-from source_archive import REFERENCE, ROOT
+from source_archive import REFERENCE, ROOT, heading_ids
 
 
 class DemoControls(HTMLParser):
@@ -71,8 +71,8 @@ def check_demo(library, version):
     if controls.checkboxes != 1 or controls.downloads != {"offline": reviewer, "checksum": reviewer + ".sha256"}:
         raise SystemExit("Check the demo checkbox and versioned reviewer downloads")
     routes = {
-        "README.md": ("en", "start-here"),
-        "README_ZH.md": ("zh", "快速开始"),
+        "README.md": ("en", "mac-app"),
+        "README_ZH.md": ("zh", "mac-应用"),
         "docs/CLI.md": (None, "offline-review--离线审阅"),
         "Portable/README.md": (None, None),
     }
@@ -93,8 +93,7 @@ def check_demo(library, version):
 
     for file, (language, anchor) in routes.items():
         guide = (library / file).read_text(encoding="utf-8")
-        headings = re.findall(r"^## (.+)$", guide, re.M)
-        if anchor and anchor not in {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}:
+        if anchor and anchor not in heading_ids(guide):
             raise SystemExit(f"Missing demo destination in {file} at #{anchor}")
         urls = set(REFERENCE.findall(guide))
         downloads = set()

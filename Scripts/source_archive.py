@@ -17,6 +17,12 @@ SENSITIVE = re.compile(
 REFERENCE = re.compile(r'(?:\]\(|(?:href|src|srcset)=")([^")\s]+)')
 
 
+def heading_ids(guide):
+    """Fragment names for the simple ATX headings used as guide destinations."""
+    headings = re.findall(r"^#{1,6} +(.+)$", guide, re.M)
+    return {re.sub(r"[^\w -]", "", heading.strip().lower()).replace(" ", "-") for heading in headings}
+
+
 def check_image(name, data):
     """Only public sRGB exports. Reject comments, display profiles and unknown metadata."""
     def require(condition):
@@ -89,15 +95,18 @@ def collect():
                 raise SystemExit(f"Possible private key, token or local path in {name}")
         files[name] = payload
 
-    for name, data in files.items():
-        if not name.endswith(".md"):
-            continue
-        for reference in REFERENCE.findall(data.decode("utf-8")):
-            if reference.startswith(("https://", "http://", "#", "mailto:")):
+    guides = {name: data.decode("utf-8") for name, data in files.items() if name.endswith(".md")}
+    sections = {name: heading_ids(text) for name, text in guides.items()}
+    for name, text in guides.items():
+        for reference in REFERENCE.findall(text):
+            if reference.startswith(("https://", "http://", "mailto:")):
                 continue
-            target = os.path.normpath(os.path.join(os.path.dirname(name), reference.split("#")[0]))
+            path, _, fragment = reference.partition("#")
+            target = os.path.normpath(os.path.join(os.path.dirname(name), path)) if path else name
             if target not in files and not any(p.startswith(target + "/") for p in files):
                 raise SystemExit(f"Broken relative link in {name} to {target}")
+            if fragment and target in sections and fragment not in sections[target]:
+                raise SystemExit(f"Missing section in {name} link to {reference}")
     return files
 
 

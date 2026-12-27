@@ -26,7 +26,7 @@ async function checkPage(language, dark, step) {
       "Compact layout and large text not active");
   }
   const zh = language === "zh-Hans";
-  const guide = zh ? "README_ZH.md#快速开始" : "README.md#start-here";
+  const guide = zh ? "README_ZH.md#mac-应用" : "README.md#mac-app";
   expect(decodeURIComponent(id("guide").href).endsWith(guide), "Wrong start link");
   expect(id("offline").href.endsWith("-offline.html") &&
     id("checksum").href === id("offline").href + ".sha256", "Mismatched downloads");

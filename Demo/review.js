@@ -262,7 +262,7 @@ function localize() {
   const toggle = byId("language");
   toggle.textContent = copy.language;
   toggle.lang = lang === "zh" ? "en" : "zh-Hans";
-  byId("guide").href = lang === "zh" ? guide.replace("README.md#start-here", "README_ZH.md#快速开始") : guide;
+  byId("guide").href = lang === "zh" ? guide.replace("README.md#mac-app", "README_ZH.md#mac-应用") : guide;
   byId("topics").setAttribute("aria-label", copy.topics);
   for (const id of ["offline", "checksum", "undo", "redo", "reset"]) {
     byId(id).title = copy[id];
