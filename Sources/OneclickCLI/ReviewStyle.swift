@@ -340,10 +340,13 @@ extension ReviewPage {
           li { grid-template-columns: 2.86rem minmax(0, 1fr); }
           label { padding-left: .65rem; }
           input { width: 1.18rem; height: 1.18rem; }
+          /* Allow for the sticky checkbox and its outline during keyboard scrolling. */
+          input:focus-visible { scroll-margin-block: 2rem; }
           .locate {
             font-size: .98rem;
             min-height: 3.25rem;
-            grid-template-columns: minmax(0, 6.5rem) 1.56rem minmax(0, 1fr) 1.2rem;
+            /* Text zoom can enlarge both icon tracks and leave the revision at zero width. */
+            grid-template-columns: minmax(0, min(6.5rem, 50% - 2rem)) 1.56rem minmax(0, 1fr) 1.2rem;
             gap: .14rem .45rem;
             padding: .42rem 0;
           }
@@ -379,7 +382,11 @@ extension ReviewPage {
           .history button { width: 2.25rem; }
           .switch button { padding: .22em .4em; }
           .key { gap: .2em .9em; }
-          .locate { grid-template-columns: minmax(0, 1fr) 1.15rem minmax(0, 1fr) 1.18rem; }
+          .locate {
+            grid-template-columns: minmax(0, 1fr) min(1.15rem, 20%) minmax(0, 1fr) min(1.18rem, 20%);
+            column-gap: min(.45rem, 4%);
+          }
+          .locate svg { max-width: 100%; }
         }
         /* In the fixed-height layout, let larger controls grow the page.
            The two scroll panes contribute a floor, independent of draft length. */

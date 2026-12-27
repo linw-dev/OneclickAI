@@ -453,6 +453,25 @@ func renderOfflineExample() async throws {
     let layout = try await page.evaluateJavaScript(compact) as? String
     print("Compact bilingual review with enlarged text: \(layout ?? "unknown")")
     guard layout == "ok" else { throw RenderError.example }
+
+    // Text-only zoom can leave a phone above the narrow viewport breakpoint.
+    window.setContentSize(NSSize(width: 390, height: 844))
+    page.configuration.preferences.minimumFontSize = 0
+    try await load("zoom.html", "Demo/original.txt", "Demo/revision.txt")
+    let zoom = """
+    (() => {
+      document.documentElement.style.fontSize = '200%';
+      const flags = [...document.querySelectorAll('#list .flag:not([hidden])')];
+      return innerWidth === 390 && flags.length > 0 && flags.every(flag => {
+        const revised = flag.closest('li').querySelector('.to');
+        const text = document.createRange();
+        text.selectNodeContents(revised);
+        return revised.clientWidth > 0 && text.getBoundingClientRect().right <= flag.getBoundingClientRect().left + 1;
+      });
+    })()
+    """
+    guard try await page.evaluateJavaScript(zoom) as? Bool == true else { throw RenderError.example }
+    print("Verified space for revised text next to flags at 200% text size")
 }
 
 let app = NSApplication.shared
