@@ -34,13 +34,18 @@ func loopbackTransport() async throws {
     let padded = try await provider.streamTransform(text: "padded", agent: agent) { previews.append($0) }
     #expect(previews.first == "First")
     #expect(padded.text == "First 第二段")
-    previews.removeAll()
-    do {
-        _ = try await provider.streamTransform(text: "late", agent: agent) { previews.append($0) }
-        Issue.record("Text after stop must not be eligible for write-back")
-    } catch let error as AIServiceError {
-        #expect(error.localizedDescription == tr("模型未正常结束文本输出，已停止自动写回。"))
-        #expect(previews == ["First"])
+    let stopped = tr("模型未正常结束文本输出，已停止自动写回。")
+    for (input, expected) in [
+        ("late", stopped), ("malformed", stopped), ("refused", tr("供应商拒绝了本次请求。"))
+    ] {
+        previews.removeAll()
+        do {
+            _ = try await provider.streamTransform(text: input, agent: agent) { previews.append($0) }
+            Issue.record("An interrupted or refused reply must not be eligible for write-back")
+        } catch let error as AIServiceError {
+            #expect(error.localizedDescription == expected)
+            #expect(previews == ["First"])
+        }
     }
 
     for (input, status) in [("redirect", 307), ("denied", 403)] {

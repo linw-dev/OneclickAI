@@ -215,6 +215,54 @@ func failedEventsCannotTurnAPreviewIntoACompletedReply(_ failure: String) throws
     }
 }
 
+@Test(arguments: [
+    #"{"delta":{"content":42}}"#,
+    #"{"message":{"content":{"text":"private sample"}},"text":"fallback"}"#,
+    #"{"delta":{"content":[{"text":"A"},false]}}"#,
+    #"{"delta":{"content":[{"text":"A"},{"type":"text","text":9},{"text":"B"}]}}"#,
+    #"{"delta":{"content":[null,{"content":false}]}}"#,
+    #"{"message":{"content":[{"text":"A"},{"type":"refusal","refusal":"private sample"}]}}"#,
+    #"{"delta":{"content":[{"type":"refusal","refusal":"private sample","text":"ignored"}]}}"#,
+    #"{"message":true,"delta":{"content":"fallback"}}"#,
+    #"{"delta":"private sample"}"#,
+    #"{"text":false,"finish_reason":"stop"}"#,
+    #"{"index":1,"text":"other"},{"index":0,"delta":{"content":false}}"#,
+])
+func malformedSelectedTextFailsBeforePublishingAnotherPreview(_ choices: String) throws {
+    var stream = CompletionEvents(structured: false, maximumEvent: 1024)
+    #expect(try stream.receive(sse("partial"), elapsed: .zero) == .preview("partial"))
+    let line = #"data: {"choices":[\#(choices)]}"#
+    do {
+        _ = try stream.receive(line, elapsed: .milliseconds(40))
+        Issue.record("Malformed content must fail before [DONE]")
+    } catch let error as AIServiceError {
+        #expect(!error.localizedDescription.contains("private sample"))
+    }
+}
+
+@Test func invalidMessagePartCannotLeaveAPartialJSONReply() {
+    let body = #"{"choices":[{"message":{"content":[{"text":"start"},{"type":"text","text":[]}]}}]}"#
+    #expect(throws: AIServiceError.self) {
+        try CompletionDecoder.complete(in: Data(body.utf8), structured: false)
+    }
+}
+
+@Test func selectedContentStillAllowsNullsMetadataAndOpaqueParts() throws {
+    var stream = CompletionEvents(structured: false, maximumEvent: 1024)
+    let parts = #"[{"text":"A"},{"type":"audio","content":{}},{"text":null,"content":"ignored"},{"content":"B"}]"#
+    for choices in [
+        #"{"message":null,"delta":{"role":"assistant","content":null},"text":null}"#,
+        #"{"delta":{"content":[{"text":"ignored"},null]},"text":"1"}"#,
+        #"{"delta":{"content":{"type":"future","payload":true}}}"#,
+        #"{"index":1,"message":false},{"index":0,"delta":{"content":\#(parts)}}"#,
+        #"{"message":{"content":"2"},"delta":false},{"text":false}"#,
+    ] {
+        _ = try stream.receive(#"data: {"choices":[\#(choices)]}"#)
+    }
+    #expect(try stream.receive("data: [DONE]") == .done)
+    #expect(try stream.finish().text == "1AB2")
+}
+
 @Test func endpointsAndRequestIdentity() throws {
     var first = AIServiceConfig.preset(kind: .openAI, priority: 0)
     first.baseURL = "https://api.example.test/Deployment?version=1"

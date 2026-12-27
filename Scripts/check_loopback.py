@@ -92,7 +92,7 @@ class Fixture(BaseHTTPRequestHandler):
         action = payload["messages"][-1]["content"]
         if payload["model"] != "example" or "response_format" not in payload:
             return self.unexpected()
-        if payload["stream"] != (action in ("stream", "cancel", "padded", "late")):
+        if payload["stream"] != (action in ("stream", "cancel", "padded", "late", "malformed", "refused")):
             return self.unexpected()
         self.server.calls[action] += 1
         if action in ("stream", "cancel"):
@@ -104,6 +104,14 @@ class Fixture(BaseHTTPRequestHandler):
             tail = event(' 第二段"}')
             usage = b'data: {"choices":[],"usage":{"total_tokens":4}}\n\ndata: [DONE]\n\n'
             body = start + (stop + tail if action == "late" else tail + stop) + usage
+            return self.reply(200, body, {"Content-Type": "text/event-stream"})
+        if action in ("malformed", "refused"):
+            # Ignoring a bad part would turn the other two parts into a valid envelope.
+            invalid = ({"type": "text", "text": 42} if action == "malformed" else
+                       {"type": "refusal", "refusal": "fixture-only"})
+            parts = [{"text": " is "}, invalid, {"text": 'ready"}'}]
+            packet = encoded({"choices": [{"index": 0, "delta": {"content": parts}, "finish_reason": "stop"}]})
+            body = event('{"transformed_text":"First') + b"data: " + packet + b"\n\ndata: [DONE]\n\n"
             return self.reply(200, body, {"Content-Type": "text/event-stream"})
         if action == "retry":
             if self.server.calls[action] == 1:
@@ -133,14 +141,14 @@ def main():
             env = {**os.environ, "ONECLICK_LOOPBACK_PORT": str(server.server_port)}
             subprocess.run(["swift", "test", "--disable-xctest", "--no-parallel", "--filter", "loopbackTransport"],
                            env=env, check=True, timeout=300)
-            expected = Counter(models=1, stream=1, padded=1, late=1, retry=2, redirect=1, denied=1,
-                               workflow=1, invalid=1, gzip=1, cancel=1)
+            expected = Counter(models=1, stream=1, padded=1, late=1, malformed=1, refused=1,
+                               retry=2, redirect=1, denied=1, workflow=1, invalid=1, gzip=1, cancel=1)
             if server.calls != expected:
                 raise SystemExit("Unexpected request, cookie, redirect or retry count")
             if not server.disconnected.wait(3):
                 raise SystemExit("The cancelled stream connection stayed open")
             print(f"Verified {sum(expected.values())} loopback requests, including multiline SSE, completion order, "
-                  "split and invalid UTF-8, gzip limits and socket cancellation.")
+                  "malformed and refused parts, split and invalid UTF-8, gzip limits and socket cancellation.")
         finally:
             server.shutdown()
             worker.join()

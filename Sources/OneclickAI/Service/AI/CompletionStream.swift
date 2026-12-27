@@ -223,11 +223,6 @@ enum CompletionDecoder {
         if let error = object["error"], !(error is NSNull) {
             throw CompletionDecoder.providerError
         }
-        // Keep the original parser's interpretation of all protocol metadata.
-        func metadata(_ field: Any?) -> String? {
-            guard let text = field as? String else { return nil }
-            return ReplyText(text, tagged: tagged).asParsed
-        }
         let rawChoices = object["choices"]
         let choice: NSDictionary?
         if let choices = rawChoices as? NSArray {
@@ -254,7 +249,7 @@ enum CompletionDecoder {
         if let error = choice?["error"], !(error is NSNull) { throw providerError }
         var finished = false
         if let field = (choice ?? object)["finish_reason"], !(field is NSNull) {
-            guard let reason = metadata(field) else { throw unexpectedFinish }
+            guard let reason = metadata(field, tagged: tagged) else { throw unexpectedFinish }
             switch reason {
             case "": break
             // Reject explicit failures on top-level text too, but only a
@@ -269,37 +264,80 @@ enum CompletionDecoder {
         // Complete messages may omit finish_reason. A lone, unfinished
         // streaming chunk cannot stand in for a whole JSON response.
         if standalone, !finished,
-           choice?["delta"] is NSDictionary || metadata(object["object"]) == "chat.completion.chunk" {
+           choice?["delta"] is NSDictionary || metadata(object["object"], tagged: tagged) == "chat.completion.chunk" {
             throw incompleteStream
         }
         if let choice {
             for key in ["message", "delta"] {
-                if let message = choice[key] as? NSDictionary {
-                    if let refusal = metadata(message["refusal"]), !refusal.isEmpty {
-                        throw AIServiceError.message(tr("供应商拒绝了本次请求。"))
-                    }
-                    if let text = string(from: message["content"], tagged: tagged) {
-                        return (text, finished)
-                    }
+                guard let field = choice[key] else { continue }
+                guard let message = field as? NSDictionary else {
+                    if field is NSNull { continue }
+                    throw unexpectedFinish
+                }
+                if let refusal = metadata(message["refusal"], tagged: tagged), !refusal.isEmpty { throw declined }
+                if let text = try string(from: message["content"], tagged: tagged, inChoice: true) {
+                    return (text, finished)
                 }
             }
-            if let text = choice["text"] as? String { return (ReplyText(text, tagged: tagged), finished) }
+            if let field = choice["text"], !(field is NSNull) {
+                guard let text = field as? String else { throw unexpectedFinish }
+                return (ReplyText(text, tagged: tagged), finished)
+            }
         }
         if let text = object["output_text"] as? String { return (ReplyText(text, tagged: tagged), finished) }
-        return (string(from: object["content"], tagged: tagged), finished)
+        return (try string(from: object["content"], tagged: tagged, inChoice: false), finished)
     }
 
-    private static func string(from content: Any?, tagged: Bool) -> ReplyText? {
+    // Keep the original parser's interpretation of all protocol metadata.
+    private static func metadata(_ field: Any?, tagged: Bool) -> String? {
+        guard let text = field as? String else { return nil }
+        return ReplyText(text, tagged: tagged).asParsed
+    }
+
+    private static var declined: AIServiceError {
+        .message(tr("供应商拒绝了本次请求。"))
+    }
+
+    private static func string(from content: Any?, tagged: Bool, inChoice: Bool) throws -> ReplyText? {
         if let text = content as? String { return ReplyText(text, tagged: tagged) }
-        guard let parts = content as? [NSDictionary] else { return nil }
+        guard let parts = content as? NSArray else {
+            guard inChoice, let content, !(content is NSNull) else { return nil }
+            if let block = content as? NSDictionary, let type = metadata(block["type"], tagged: tagged),
+               type != "text", type != "refusal" { return nil }
+            throw unexpectedFinish
+        }
         var result: ReplyText?
-        for part in parts {
-            guard let text = (part["text"] ?? part["content"]) as? String else { continue }
+        var hasNull = false
+        for index in 0..<parts.count {
+            let item = parts[index]
+            guard let part = item as? NSDictionary else {
+                guard inChoice else { return nil }
+                guard item is NSNull else { throw unexpectedFinish }
+                // A null placeholder previously hid this entire array. Keep that
+                // fallback while checking the remaining entries for errors.
+                hasNull = true
+                continue
+            }
+            let field = part["text"] ?? part["content"]
+            let text = field as? String
+            // A string only needs more checks if both "type" and "refusal"
+            // could appear alongside its own field.
+            if inChoice, text == nil || part.count > 2 {
+                let type = part["type"]
+                let kind = metadata(type, tagged: tagged)
+                if kind == "refusal", let refusal = metadata(part["refusal"], tagged: tagged),
+                   !refusal.isEmpty { throw declined }
+                // Other part types may carry arbitrary metadata in these fields.
+                if text == nil, let field, !(field is NSNull), type == nil || kind == "text" {
+                    throw unexpectedFinish
+                }
+            }
+            guard let text, !hasNull else { continue }
             let fragment = ReplyText(text, tagged: tagged)
             if result == nil { result = fragment }
             else { result?.append(fragment) }
         }
-        return result
+        return hasNull ? nil : result
     }
 
     private static func parse(_ data: Data, recover: Bool = true) throws -> (NSDictionary, Bool)? {
