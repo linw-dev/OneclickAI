@@ -27,7 +27,12 @@ struct NativeTextPane: NSViewRepresentable {
 
     @MainActor
     final class Editor {
-        weak var view: NSTextView?
+        weak var view: NSTextView? {
+            willSet {
+                // A replacement can mount before the old pane is dismantled.
+                if let view, let newValue, view !== newValue { prepareForRemoval() }
+            }
+        }
         fileprivate var position: ReadingPosition?
         private var navigationRevision: UInt64 = 0
 
@@ -47,11 +52,14 @@ struct NativeTextPane: NSViewRepresentable {
         // A quick switch back can keep the same native pane and undo stack.
         // Never let its old selection override the reader's next move.
         func cancelRemoval() {
-            guard let coordinator = view?.delegate as? Coordinator,
+            guard let view, let coordinator = view.delegate as? Coordinator,
                   coordinator.editor === self, coordinator.leaving else { return }
             coordinator.leaving = false
-            if let position, let current = coordinator.rendered, WorkbenchText.equal(position.text, current) {
-                self.position = nil
+            guard let position, let current = coordinator.rendered,
+                  position.matches(current, in: view) else { return }
+            self.position = nil
+            if view.selectedRanges != position.ranges || view.selectionAffinity != position.affinity {
+                position.restore(in: view, coordinator: coordinator)
             }
         }
 
@@ -112,6 +120,11 @@ struct NativeTextPane: NSViewRepresentable {
                 ranges = projected
                 affinity = old.affinity
                 self.anchor = anchor
+            }
+
+            func matches(_ draft: String, in view: NSTextView) -> Bool {
+                guard WorkbenchText.equal(text, draft), let length = view.textStorage?.length else { return false }
+                return ranges.allSatisfy { NSMaxRange($0.rangeValue) <= length }
             }
 
             func restore(in view: NSTextView, coordinator: Coordinator) {
@@ -266,6 +279,7 @@ struct NativeTextPane: NSViewRepresentable {
         }
 
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            guard !leaving else { return false }
             // An IME can commit a selection by removing all marked text,
             // then inserting the confirmed string into the now-empty view.
             replacingAll = range.location == 0 && range.length == view.textStorage?.length
@@ -303,9 +317,11 @@ struct NativeTextPane: NSViewRepresentable {
 
         private func publish(_ draft: String) {
             pendingPosition = nil
-            updateUndoDepth()
+            // A late storage notification describes this view only. Remember
+            // what to replace if SwiftUI reuses it, without editing the model.
+            if !leaving { updateUndoDepth() }
             rendered = draft
-            onEdit?(draft)
+            if !leaving { onEdit?(draft) }
         }
     }
 
@@ -551,8 +567,7 @@ struct NativeTextPane: NSViewRepresentable {
             typing[.font] = font
             view.typingAttributes = typing
         }
-        if let coordinator, let position, WorkbenchText.equal(position.text, text),
-           let length = view.textStorage?.length, position.ranges.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) {
+        if let coordinator, let position, position.matches(text, in: view) {
             position.restore(in: view, coordinator: coordinator)
         } else {
             resetPosition()

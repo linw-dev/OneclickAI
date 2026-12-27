@@ -134,6 +134,72 @@ func anOutgoingEditorKeepsItsLastSelectionThroughAStaleRedraw(side: DraftCompari
 }
 
 @MainActor
+@Test(arguments: [false, true])
+func replacingAnEditorAfterAQuickRoundTripPreservesSelection(overlap: Bool) throws {
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    let text = "Cafe\u{301}\r\n🌱"
+    let selected = (text as NSString).range(of: "🌱")
+    model.replaceInput(with: text)
+    let (scroll, coordinator, view) = try preload(text, in: model.inputEditor)
+    try #require(view.window == nil)
+    view.setSelectedRange(selected)
+    model.select(.compare)
+    if !overlap { view.setSelectedRange(NSRange()) }
+    model.select(.local)
+    if !overlap { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    let next = try DraftPane(model.input, editor: model.inputEditor)
+    defer { next.close() }
+    if overlap { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+    #expect(model.inputEditor.view === next.view)
+    #expect(next.view.selectedRange() == selected)
+}
+
+private enum LateEdit: CaseIterable { case insert, undo, notification }
+
+@MainActor
+@Test(arguments: LateEdit.allCases)
+private func outgoingEditorCannotPublishALateEditOrUndo(_ edit: LateEdit) throws {
+    let model = WorkbenchModel()
+    defer { model.stop() }
+    let text = "Cafe\u{301}\r\n🌱"
+    model.replaceInput(with: text)
+    let pane = try DraftPane(text, editor: model.inputEditor)
+    defer { pane.close() }
+    let workbench = WorkbenchView(model: model)
+    workbench.inputEditorPane.apply(to: pane.scroll, coordinator: pane.coordinator)
+    let manager = pane.coordinator.undo
+    manager.groupsByEvent = false
+    manager.beginUndoGrouping()
+    pane.view.insertText("甲", replacementRange: NSRange())
+    pane.view.breakUndoCoalescing()
+    manager.endUndoGrouping()
+    let expected = "甲" + text
+    try #require(WorkbenchText.equal(model.input, expected))
+    try #require(manager.canUndo)
+    model.select(.compare)
+    switch edit {
+    case .notification:
+        // A direct storage update can report completion without another
+        // request to the delegate for permission to change this range.
+        pane.view.textStorage?.replaceCharacters(in: NSRange(), with: "迟")
+        pane.view.didChangeText()
+    case .undo:
+        manager.undo()
+    case .insert:
+        manager.beginUndoGrouping()
+        pane.view.insertText("迟", replacementRange: NSRange())
+        pane.view.breakUndoCoalescing()
+        manager.endUndoGrouping()
+    }
+    #expect(WorkbenchText.equal(model.input, expected))
+    model.select(.local)
+    workbench.inputEditorPane.apply(to: pane.scroll, coordinator: pane.coordinator)
+    #expect(WorkbenchText.equal(pane.view.string, expected))
+    #expect(WorkbenchText.equal(model.input, expected))
+}
+
+@MainActor
 @Test func returningToCompareRestoresEachSelectionAndReadingPosition() async throws {
     let text = "First\r\n" + String(repeating: "漢字 👩🏽‍💻 e\u{301}\r\n", count: 900) + "Last"
     let start = (text as NSString).range(of: "First")
