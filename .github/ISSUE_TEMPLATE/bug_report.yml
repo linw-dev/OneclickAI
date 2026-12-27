@@ -38,7 +38,7 @@ body:
     id: version
     attributes:
       label: Version or commit · 版本或提交号
-      description: In the downloaded reviewer, open Help. For the CLI, run oneclick --version. 离线版可打开帮助查看，命令行请运行 oneclick --version。
+      description: Open Help in the offline reviewer. Run oneclick --version for an installed CLI or Build/bin/oneclick --version for a local build. 离线版请看帮助。命令行请在实际使用的程序路径后加 --version。
       placeholder: "v1.6.0"
     validations:
       required: true

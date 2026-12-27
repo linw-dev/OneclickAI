@@ -28,8 +28,8 @@ The live demo uses fictional text. To compare **your own drafts**, open the down
 ### Offline reviewer
 
 1. [Verify the download](Portable/README.md#check-the-download--核对下载文件). Open the HTML file from disk in a current desktop browser. You can disconnect first.
-2. Choose **Load example** or paste, open or drop a UTF-8 text file on each side. Choose **Review changes**.
-3. **All edits start checked**, including the four flags in the bilingual example. Choose **Keep flagged originals**. Check both languages for the new wording, **15:00** and **20°C**. Flags can miss changes, so read the full result.
+2. Choose **Load example**, then **Review changes**. To use your own drafts, paste text into each side or use the file buttons. You can also drop one UTF-8 text file on each side.
+3. **All edits start checked.** In the sample, choose **Keep flagged originals** for the four flags. Look for the new wording, **15:00** and **20°C** in both languages. Flags can miss changes. With your own text, check each edit even if there are no flags.
 4. Choose **Edit final text**, add a sentence and press **⌘S** or **Ctrl+S**. Check your downloads for `oneclick-edited.txt` before closing.
 
 **Back in review?** Saving here gives you `oneclick-final.txt` with the checkbox choices alone. Choose **Resume editing** to save the sentence you added.
@@ -156,11 +156,15 @@ Run `./script/build_and_run.sh --preview` for a separate app identity and prefer
 You'll need Swift 6 and Make on macOS or Linux. Download the [v1.6.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
 
 ```sh
-make cli
-Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt
+make cli &&
+review_page='Build/review.html' &&
+Build/bin/oneclick review --html "$review_page" --files Demo/original.txt Demo/revision.txt &&
+printf 'Created %s\n' "$review_page"
 ```
 
-Open `Build/review.html` in a browser. Choose **Keep flagged originals** to keep **15:00** and **20°C** in both languages. Inspect the other two edits and choose **Save final text** to download `oneclick-final.txt`. No server is needed.
+Open `Build/review.html` in a browser only after you see `Created Build/review.html`. The command leaves an existing file in place. For another run, set `review_page` to a new path.
+
+Choose **Keep flagged originals** to keep **15:00** and **20°C** in both languages. Inspect the other two edits and choose **Save final text** to download `oneclick-final.txt`. No server is needed.
 
 **For your own drafts**, replace the two paths after `--files` with the original and revision, each in quotes. Pick a new `.html` path in a private folder. The page contains both complete drafts, including rejected text, without encryption. Reloading resets the choices. [Offline controls and file safety](docs/CLI.md#offline-review--离线审阅)
 

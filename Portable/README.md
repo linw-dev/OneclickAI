@@ -97,9 +97,9 @@ if ($expected -ne "$hash  $name") { throw "Checksum mismatch" }
 "OK"
 ```
 
-**Can't see the editors?** Open a local copy directly in a desktop browser. A hosted page, embedded preview or network host won't activate the inputs. JavaScript, WebAssembly, workers and gzip decompression must be available. A managed browser may restrict these features. Leave security protections in place. The [CLI](../docs/CLI.md#read-two-text-files--读取两份文本文件) also works without a browser.
+**Can't see the editors?** Open a local copy directly in a desktop browser. A hosted page, embedded preview or network host won't activate the inputs. JavaScript, WebAssembly, workers and gzip decompression must be available. A managed browser may restrict these features. Leave security protections in place. On macOS or Linux, [get the source](../docs/CLI.md#get-the-source--获取源码), run `make cli`, then [compare two files in a terminal](../docs/CLI.md#read-two-text-files--读取两份文本文件).
 
-**看不到输入框？** 请把文件保存在本机，直接用新版桌面浏览器打开。在线页面、嵌入式预览或带远程主机名的文件地址不会启用输入框。需要 JavaScript、WebAssembly、后台线程和 gzip 解压支持。若浏览器策略有限制，请保留安全防护，也可用[命令行](../docs/CLI.md#read-two-text-files--读取两份文本文件)。
+**看不到输入框？** 请把文件保存在本机，直接用新版桌面浏览器打开。在线页面、嵌入式预览或带远程主机名的文件地址不会启用输入框。需要 JavaScript、WebAssembly、后台线程和 gzip 解压支持。若浏览器策略有限制，请保留安全防护。在 macOS 或 Linux 上也可[获取源码](../docs/CLI.md#get-the-source--获取源码)，执行 `make cli` 后通过[命令行对比两份文件](../docs/CLI.md#read-two-text-files--读取两份文本文件)。
 
 ## What's private · 隐私边界
 

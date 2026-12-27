@@ -24,6 +24,10 @@ English and Chinese are both welcome. A small reproducible example often makes a
 
 Use Swift 6, Python 3, Git and Make. Both libraries and the CLI support macOS and Linux. The GUI targets macOS 13+. Use macOS 14+ with Swift Testing to run the app tests. The bundled [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) sources are used only by the Mac app.
 
+For a change, start a branch in a Git checkout of `main` with `git switch -c my-change`. Already editing at a release tag? Run that command **where you are** to keep the current work on a branch. Use an unused branch name. If you started from the ZIP, keep your edits and copy the changed files into a clone before committing.
+
+准备贡献时，请在 Git 仓库的 `main` 上用 `git switch -c my-change` 新建分支。若已经在发布标签上改过代码，请**直接在当前位置**运行这条命令，把当前工作留在分支上。分支名选一个未使用的名字。若使用的是源码 ZIP，请保留修改，另行克隆仓库并将改过的文件复制进新分支再提交。
+
 **macOS and Linux · 两个平台通用**
 
 ```sh

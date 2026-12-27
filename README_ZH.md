@@ -28,8 +28,8 @@
 ### 离线审阅页
 
 1. [核对下载文件](Portable/README.md#check-the-download--核对下载文件)，再用新版桌面浏览器直接打开本机的 HTML 文件。可以先断网。
-2. 点**载入示例**，或在两侧粘贴文字、打开或拖入 UTF-8 纯文本文件，然后点**审阅改动**。
-3. **所有改动默认勾选**，包括双语示例中带提醒的四处。点**提醒处保留原文**，两段都应采用新措辞，保留 **15:00** 和 **20°C**。提醒可能遗漏，保存前请通读定稿。
+2. 点**载入示例**，再点**审阅改动**。也可在两侧粘贴自己的草稿，或在每一栏打开或拖入一份 UTF-8 纯文本。
+3. **所有改动默认勾选**。示例里有四处提醒。点**提醒处保留原文**，两段都应采用新措辞，保留 **15:00** 和 **20°C**。换成自己的稿件后，即使没有提醒，也请逐项核对。
 4. 点**微调定稿**，补上一句“请带上最新的草图。”按 **⌘S** 或 **Ctrl+S**，关掉标签页前请确认下载记录中有 `oneclick-edited.txt`。
 
 **已返回审阅页？** 此时保存的 `oneclick-final.txt` 只含勾选结果。想保留自己补写的句子，请点**继续微调**后再保存。
@@ -156,11 +156,15 @@ make run
 在 macOS 或 Linux 上准备好 Swift 6 和 Make。还没有源码时，可下载 [v1.6.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256)。[确认校验通过](docs/CLI.md#get-the-source--获取源码)后解压，在终端进入含 `Makefile` 的目录，先对比随附的[原稿](Demo/original.txt)和[修订稿](Demo/revision.txt)。
 
 ```sh
-make cli
-Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt
+make cli &&
+review_page='Build/review.html' &&
+Build/bin/oneclick review --html "$review_page" --files Demo/original.txt Demo/revision.txt &&
+printf '已创建 %s\n' "$review_page"
 ```
 
-用浏览器打开 `Build/review.html`，无需服务器。点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留。检查另外两处措辞，点**保存定稿**下载 `oneclick-final.txt`。
+看到 `已创建 Build/review.html` 后，再用浏览器打开 `Build/review.html`，无需服务器。若路径已存在，旧文件会原样保留。再次导出时，请为 `review_page` 换一个新路径。
+
+点**提醒处保留原文**，两种语言中的 **15:00** 和 **20°C** 都会保留。检查另外两处措辞，点**保存定稿**下载 `oneclick-final.txt`。
 
 **审阅自己的文件时**，把 `--files` 后的两个路径依次换成原稿和修订稿路径，分别加上引号。在私有目录中为 `.html` 选择新文件名。里面有两份未经加密的完整草稿，也能看到你舍弃的内容。刷新会重置勾选。[离线操作和文件安全](docs/CLI.md#offline-review--离线审阅)
 

@@ -17,10 +17,10 @@ Download the [v1.6.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases
 From the source directory, run the following commands. The first pipe produces two lines, `green tea` and `茶`. The second exits with 0 and prints nothing.
 
 ```sh
-make cli
-Build/bin/oneclick --version
-printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
-printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
+make cli &&
+Build/bin/oneclick --version &&
+printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines &&
+printf 'green tea\n' | Build/bin/oneclick --check clean-spacing &&
 printf '{"n":1e9000,"n":-0}' | Build/bin/oneclick format-json
 ```
 
@@ -247,9 +247,15 @@ On success, stdout stays empty. The second file contains `Share at 15:00` with n
 从演示页来到这里，可以先[下载并校验源码 ZIP](#get-the-source--获取源码)。在 macOS 或 Linux 上准备好 Swift 6 和 Make，进入含 `Makefile` 的目录。生成私用审阅页需要 **oneclick 1.5.0** 或更高版本。页面未经加密，还会保留后来舍弃的内容。请存放在私有本地目录中。
 
 ```sh
-make cli
-Build/bin/oneclick review --html Build/review.html --files Demo/original.txt Demo/revision.txt
+make cli &&
+review_page='Build/review.html' &&
+Build/bin/oneclick review --html "$review_page" --files Demo/original.txt Demo/revision.txt &&
+printf 'Created %s\n' "$review_page"
 ```
+
+Wait for the final `Created` message from the shell. The CLI itself is silent on success. If the path is taken, the old page is still there. Set `review_page` to a new path before repeating.
+
+看到最后一行 `Created` 再打开文件。提示由终端里的最后一条命令输出。若路径已存在，旧页面仍在原处。重试时请为 `review_page` 换一个新路径。
 
 1. Open `Build/review.html` locally with JavaScript enabled. No server, model or account is required. All six changes start checked, including four flagged changes to the time or temperature.
 2. Choose **Keep flagged originals**. The two notices now use **share** and **分享** while keeping **15:00** and **20°C**. Click a line to locate it. Tab to a checkbox, use ↑ or ↓ to move, and press Space to change a decision. Use ⌘Z or Ctrl+Z to undo and add Shift to redo. With focus in the list, both commands return you to the changed row.
