@@ -293,11 +293,21 @@ final class ReviewHost {
     try #require(copies.count == 2)
     #expect(copies[0].utf8.elementsEqual(mixed.utf8))
     #expect(copies[1].utf8.elementsEqual(draft.utf8))
+    // Editing at the start of a resumed draft must not compress the first paragraph.
+    let storage = try #require(resumed.textStorage)
+    func firstLineSpacing() -> CGFloat? {
+        let paragraph = storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        return paragraph?.lineSpacing
+    }
+    let spacing = try #require(resumed.defaultParagraphStyle?.lineSpacing)
+    #expect(firstLineSpacing() == spacing)
     // A new keystroke stays separate from the entire saved copy.
     resumed.insertText("Now ", replacementRange: NSRange())
     resumed.breakUndoCoalescing()
+    #expect(firstLineSpacing() == spacing)
     history.undo()
     #expect(resumed.string.utf8.elementsEqual(draft.utf8))
+    #expect(firstLineSpacing() == spacing)
     history.undo()
     #expect(resumed.string.utf8.elementsEqual(host.candidate.utf8) && !history.canUndo)
     history.redo()

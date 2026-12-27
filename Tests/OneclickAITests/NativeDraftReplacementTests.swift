@@ -125,8 +125,10 @@ private let outgoingDraft = String(repeating: "计划 review 👋 ", count: 1_20
     let marked = pane.view.markedRange()
     try #require(pane.view.hasMarkedText())
     #expect(!model.openOffline(.input("blocked")))
+    let markedStyle = pane.view.typingAttributes[.paragraphStyle] as? NSParagraphStyle
     pane.apply(NativeTextPane(text: model.input, monospaced: false, editor: editor) { model.edit($0) })
     #expect(pane.view.hasMarkedText() && pane.view.markedRange() == marked)
+    #expect((pane.view.typingAttributes[.paragraphStyle] as? NSParagraphStyle) == markedStyle)
     #expect(model.input == outgoingDraft)
     pane.view.insertText("拼", replacementRange: marked)
     pane.view.breakUndoCoalescing()
@@ -142,6 +144,51 @@ private let outgoingDraft = String(repeating: "计划 review 👋 ", count: 1_20
     pane.view.insertText("text", replacementRange: NSRange())
     undo.endUndoGrouping()
     #expect(pane.storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == font)
+}
+
+@MainActor
+@Test(arguments: [0, 2])
+func nativeDraftReplacementKeepsFirstParagraphSpacing(selectionLength: Int) throws {
+    let editor = NativeTextPane.Editor()
+    let pane = try ReplacementPane(editor: editor)
+    defer { pane.close() }
+    let spacing = try #require(pane.view.defaultParagraphStyle?.lineSpacing)
+    let undo = pane.coordinator.undo
+
+    func check(_ text: String) throws {
+        try #require(pane.view.string.utf8.elementsEqual(text.utf8))
+        let style = try #require(pane.storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        #expect(style.lineSpacing == spacing)
+    }
+    func typeAtSelection() {
+        undo.beginUndoGrouping()
+        pane.view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        pane.view.breakUndoCoalescing()
+        undo.endUndoGrouping()
+    }
+
+    pane.apply(NativeTextPane(text: "", monospaced: false, editor: editor))
+    typeAtSelection()
+    try check("x")
+
+    let draft = "Alpha\nSecond line"
+    let input = NativeTextPane(text: draft, monospaced: true, editor: editor)
+    pane.apply(input)
+    try check(draft)
+    let selection = NSRange(location: 0, length: selectionLength)
+    editor.focus(selecting: selection)
+    pane.apply(input)
+    #expect(pane.view.selectedRange() == selection)
+    typeAtSelection()
+    let edited = (draft as NSString).replacingCharacters(in: selection, with: "x")
+    try check(edited)
+    try #require(undo.canUndo)
+    undo.undo()
+    try check(draft)
+    #expect(pane.view.selectedRange() == selection)
+    try #require(undo.canRedo)
+    undo.redo()
+    try check(edited)
 }
 
 @MainActor

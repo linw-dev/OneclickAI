@@ -454,6 +454,11 @@ struct NativeTextPane: NSViewRepresentable {
         let deferFont = needsFont && changed && editable && !composing
             && previous.utf8.count >= Self.largeResultThreshold
         if needsFont && !deferFont { view.font = font }
+        // At offset zero TextKit can apply the typed character's style to
+        // the whole first paragraph. Seed the typing style even on an empty mount.
+        if editable, !composing, coordinator?.rendered == nil, view.typingAttributes[.paragraphStyle] == nil {
+            view.typingAttributes[.paragraphStyle] = view.defaultParagraphStyle
+        }
         let position = editor?.view === view ? editor?.position : nil
         // Consume the bookmark on a new mount (even for an empty draft).
         // A refresh of the old text in an existing view can still precede

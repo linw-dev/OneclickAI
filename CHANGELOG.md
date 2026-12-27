@@ -20,6 +20,7 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 ### Mac and CLI · Mac 与命令行
 
 - **[Mac](README.md#mac-app).** Save the current preview or hand edits as a new UTF-8 file with **⌘S**. Reopen the review with **⇧⌘D** to resume choices and undo for the same drafts. Save hand edits before closing the review. [Mac 应用](README_ZH.md#mac-应用)可保存当前勾选或手动微调后的成稿。关闭审阅后，原来两稿可继续勾选和撤销，手动微调不会保留。恢复草稿后可以立即输入，选区避开组合字符内部。
+- **Typing.** Starting at the very first character of a Mac draft or a resumed hand edit now keeps the paragraph spacing, including after Undo. 在稿件开头输入、替换或撤销时，首段不再突然变紧。
 - **Drafts and history.** A delayed file picker can no longer overwrite a newer review. Pasting the same workbench text again clears the old review choices. 修复了两段文字看起来相同但 UTF-8 字节不同时，JSON 结果或审阅大小提示未更新的问题。历史图表现在标出今天，遇到当地零点跳过或重复时也能按日统计。
 - **JSON.** Large, read-only previews use fixed character spacing. Some Chinese and Japanese punctuation takes more room and lines may wrap differently. 大 JSON 结果栏采用固定字距，改善了长段落换字后的排版。中日韩标点可能恢复全宽。输入框和保存内容保持原样。
 - **Streams.** More incomplete, malformed or refused replies stop before write-back. Previously displayed text stays selectable in the workbench. 改善流式预览，遇到部分缺失、乱序或拒答的响应时阻止整段写回。
