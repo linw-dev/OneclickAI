@@ -5,7 +5,19 @@ import SwiftUI
 /// editing, native Find, undo and selections in large results.
 struct NativeTextPane: NSViewRepresentable {
     static let largeResultThreshold = 32_768
-    let text: String
+
+    // Swift String equality can hide a change of Unicode representation
+    // from SwiftUI even though the editor needs the new UTF-16 positions.
+    @propertyWrapper
+    struct ExactText: Equatable {
+        let wrappedValue: String
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            WorkbenchText.equal(lhs.wrappedValue, rhs.wrappedValue)
+        }
+    }
+
+    @ExactText var text: String
     let monospaced: Bool
     var label: String = tr("结果")
     var pointSize: CGFloat = 15

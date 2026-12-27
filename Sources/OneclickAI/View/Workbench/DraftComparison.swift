@@ -162,8 +162,9 @@ final class DraftComparison: ObservableObject {
     }
 
     func replace(with value: Pair) {
-        guard pair.samples != value.samples || !WorkbenchText.equal(pair.original, value.original) ||
-                !WorkbenchText.equal(pair.revision, value.revision) else {
+        let changed = !WorkbenchText.equal(pair.original, value.original)
+            || !WorkbenchText.equal(pair.revision, value.revision)
+        guard changed || pair.samples != value.samples else {
             // Reimporting one or both drafts supersedes a pending review
             // or file read without spending the previous undo point.
             invalidateReview()
@@ -172,5 +173,11 @@ final class DraftComparison: ObservableObject {
         started = true
         previous = (pair, value)
         pair = value
+        // A queued keystroke or IME commit must edit the incoming pair, even
+        // when the file callback returns before SwiftUI updates the editors.
+        if changed {
+            let window = originalEditor.view?.window ?? revisionEditor.view?.window
+            window?.contentView?.layoutSubtreeIfNeeded()
+        }
     }
 }

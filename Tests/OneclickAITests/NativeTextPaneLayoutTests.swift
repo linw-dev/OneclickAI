@@ -1,6 +1,27 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import OneclickAI
+
+@MainActor
+@Test func aMountedTextPaneKeepsTheExactUnicodeRepresentation() throws {
+    let editor = NativeTextPane.Editor()
+    func pane(_ value: String) -> NativeTextPane {
+        NativeTextPane(text: value, monospaced: false, editor: editor)
+    }
+    let host = NSHostingView(rootView: pane("Café"))
+    host.frame = NSRect(x: 0, y: 0, width: 460, height: 230)
+    host.layoutSubtreeIfNeeded()
+    let view = try #require(editor.view)
+
+    // Canonically equivalent strings can even have the same byte count.
+    for value in ["Cafe\u{301}", "Café", "a\u{301}\u{327}", "a\u{327}\u{301}"] {
+        host.rootView = pane(value)
+        host.layoutSubtreeIfNeeded()
+        #expect(editor.view === view)
+        #expect(view.string.utf8.elementsEqual(value.utf8))
+    }
+}
 
 @MainActor
 @Test func mountingAnOutputBeforeItHasWidthKeepsTheTopInset() throws {

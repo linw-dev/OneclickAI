@@ -12,7 +12,19 @@ final class WorkbenchModel: ObservableObject {
     let inputEditor = NativeTextPane.Editor()
     @Published private(set) var waitingForComposition = false
 
-    @Published private(set) var mode = Mode.local
+    @Published private(set) var mode = Mode.local {
+        willSet {
+            guard mode != newValue, mode == .compare || newValue == .compare else { return }
+            // SwiftUI can remove this editor a turn later. Until then a queued
+            // key must not modify the draft we are leaving.
+            let outgoing = mode == .compare ? [comparison.originalEditor, comparison.revisionEditor] : [inputEditor]
+            for editor in outgoing {
+                if let view = editor.view, let window = view.window, window.firstResponder === view {
+                    window.makeFirstResponder(nil)
+                }
+            }
+        }
+    }
     @Published private(set) var steps: [TextTool] = [.joinLines]
     @Published private(set) var input = TextTool.joinLines.example
     @Published private(set) var inputCount: Int? = TextTool.joinLines.example.count
@@ -219,7 +231,8 @@ final class WorkbenchModel: ObservableObject {
         let text = WorkbenchText.snapshot(text)
         // A repeated import must invalidate pending work without spending
         // the only undo point on another copy of the same document.
-        if !WorkbenchText.equal(input, text) || (isExample && !showingExample) {
+        let changed = !WorkbenchText.equal(input, text)
+        if changed || (isExample && !showingExample) {
             let remember = source == .formattedJSON || source == .review
             let position = inputEditor.prepareReplacement(remembering: remember ? input : nil,
                                                           formattingAs: source == .formattedJSON ? text : nil)
@@ -231,6 +244,9 @@ final class WorkbenchModel: ObservableObject {
         input = text
         showingExample = isExample
         refresh()
+        // Install the accepted draft and its undo boundary before the next
+        // native edit can publish the previous text back into the model.
+        if changed { inputEditor.view?.window?.contentView?.layoutSubtreeIfNeeded() }
     }
 
     /// A macOS Service is an explicit import, never an instruction to submit or write back.
