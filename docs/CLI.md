@@ -103,11 +103,14 @@ The first command returns a single line of JSON. It describes two edits and flag
 
 - **`review`** reports one-based original line numbers. Each `offset` is zero-based and each `length` counts UTF-16 code units in the corresponding decoded draft. A zero length marks a gap. The offsets can differ between drafts and do not index the JSON envelope. Up to 256 edits are reported. `grouped` is true if the work or edit limit required coarser decisions. A single edit can span several words even when it is false. `flagged` counts edits marked with `number`, `link` or both. The report omits excerpts, but ranges and flags still reveal information.
 - **`--check review`** writes nothing. It exits with 1 for *any* byte difference between the decoded drafts, even an unflagged change. Different JSON escapes that decode to the same bytes compare equal.
+- **`--check review --flagged`** (1.6.0) also writes nothing. It exits with 1 exactly when the normal JSON report would have `flagged > 0`. [See what can be missed](#check-for-flags--只检查标记).
 - **`review --keep-flagged`** writes a full draft. It keeps the original at every **whole flagged edit** and accepts all other edits. A flag may cover neighboring words. Some important changes will have no flag. Read the result before using it. This option cannot be combined with `--check`.
 
 默认报告中的 `line` 是原稿行号，从 1 开始。`offset` 从 0 开始，和 `length` 一样，单位是对应稿件解码后的 UTF-16 码元。长度为 0 表示插入位置。最多显示 256 处改动。`grouped` 为真表示对比触及计算量或改动数上限。即便为假，一处改动也可能包含多个词。`flagged` 统计数字、链接或两类都标记的改动处数。报告省略正文，但仍会暴露位置、长度和标记类型。
 
-`--check review` 只比较解码后的 UTF-8 字节，任何差异都会返回 1，包括未标记的改动。仅 JSON 转义写法不同时可返回 0。`review --keep-flagged` 会输出完整成稿，所有带标记的**整处改动**保留原文，其余采用修订。标记可能包含相邻词，也可能遗漏重要变化，请通读后再使用。两种选项不能同时使用。
+`--check review` 只比较解码后的 UTF-8 字节，任何差异都会返回 1，包括未标记的改动。仅 JSON 转义写法不同时可返回 0。1.6.0 增加 [`--check review --flagged`](#check-for-flags--只检查标记)，同样不输出报告，仅在有标记时返回 1。
+
+`review --keep-flagged` 会输出完整成稿，所有带标记的**整处改动**保留原文，其余采用修订。标记可能包含相邻词，也可能遗漏重要变化，请通读后再使用。`--keep-flagged` 不能与 `--check` 同用。
 
 **Check a price with its billing unit.** A change from 25.5 yuan per kilogram to 40.7 yuan per jin also changes the unit. Here the filter keeps the original rate and accepts delivery in place of pickup.
 
@@ -191,6 +194,21 @@ The report contains **six edits**. Four are flagged because the time moved to 16
 将 `--files 原稿路径 修订稿路径` 放在最后。要求两份可读的 UTF-8 普通文件，每份最多 128 KiB。支持空稿，保留 BOM、CRLF 和末尾换行。文件名以短横线开头时加上 `./`。文件无法读取或路径指向目录时返回 74，编码错误或超限返回 65。
 
 文件模式只读两份文件，不读取标准输入。系统可能解析符号链接或下载云端文件。文件路径可能出现在命令历史和进程列表中，请仅使用可信路径。**重定向时另存到新文件**，避免 Shell 在命令启动前清空原稿。
+
+### Check for flags · 只检查标记
+
+For a script that needs a signal without text or offsets, use `--check review --flagged`. With the sample files it exits with **1**. The wording-only example exits with **0**. Both use the same comparison as the JSON report.
+
+```sh
+Build/bin/oneclick --check review --flagged --files Demo/original.txt Demo/revision.txt
+printf '%s' '["Send the draft at 15:00.","Share the draft at 15:00."]' | Build/bin/oneclick --check review --flagged
+```
+
+Treat **0** as “no number or link flag detected.” For instance, `Do not send.` → `Do send.` can still return **0**. A grouped edit can include an unchanged number. Use plain `--check review` for any byte difference and inspect the text before acting on it. Keep error statuses separate from the two comparison outcomes.
+
+脚本只需知道有没有数字或链接标记时，用 `--check review --flagged`。它不输出正文或位置，使用与 JSON 报告相同的对比规则。示例文件中的时间和温度有标记，第一条返回 **1**。第二条只改了措辞，返回 **0**。
+
+**0 只表示没有检测到标记。** 例如把 `Do not send.` 改成 `Do send.` 也可能返回 **0**。多处改动被合并时，没变的数字也可能落入标记。要检查任何字节差异，用普通的 `--check review`。请核对全文，脚本应另外处理错误码。
 
 ### Save the final text · 保存成稿
 
@@ -283,14 +301,14 @@ Build/bin/oneclick --check clean-spacing < Demo/original.txt
 printf '%s' '{"n":1}' | Build/bin/oneclick --check format-json
 ```
 
-Both checks are silent. The bundled notice with LF line endings returns **0**. The JSON is valid but needs indentation, so the second command returns **1**. Run `echo $?` immediately after either command to see its exit code. `--check` compares every UTF-8 byte, including line endings and any final newline.
+Both checks are silent. The bundled notice with LF line endings returns **0**. The JSON is valid but needs indentation, so the second command returns **1**. Run `echo $?` immediately after either command to see its exit code. By default, `--check` compares every UTF-8 byte, including line endings and any final newline. `--check review --flagged` only checks for flags.
 
-两条命令都不会输出正文或改写文件。示例通知使用 LF 换行时，第一条返回 **0**。第二条的 JSON 合法，但需要缩进，返回 **1**。在任一命令后立即执行 `echo $?` 可查看退出码。`--check` 逐字节比较 UTF-8，包括换行形式和末尾换行。
+两条命令都不会输出正文或改写文件。示例通知使用 LF 换行时，第一条返回 **0**。第二条的 JSON 合法，但需要缩进，返回 **1**。在任一命令后立即执行 `echo $?` 可查看退出码。`--check` 默认逐字节比较 UTF-8，包括换行形式和末尾换行。`--check review --flagged` 只检查标记。
 
 | Exit | Meaning · 含义 |
 | ---: | --- |
-| 0 | Success or already formatted · 处理成功或无需调整 |
-| 1 | `--check` found changes · 格式或草稿有差异 |
+| 0 | Success, no change or no flag with `--flagged` · 处理成功、没有差异或指定 `--flagged` 后未检出标记 |
+| 1 | A change, or a flag with `--flagged` · 检出差异，指定 `--flagged` 时表示有标记 |
 | 64 | Usage error or interactive stdin · 用法错误或缺少管道输入 |
 | 65 | Invalid UTF-8, invalid JSON or size limit · 输入编码、JSON 或大小限制错误 |
 | 74 | I/O error, including a closed pipe or a file size limit · 读写失败、下游管道关闭或超过文件大小限制 |

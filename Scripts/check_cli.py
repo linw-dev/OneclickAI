@@ -177,6 +177,7 @@ def check_reviews(binary):
     report = ["review"]
     keep = ["review", "--keep-flagged"]
     verify = ["--check", "review"]
+    flagged = [*verify, "--flagged"]
 
     def pair(a, b, escape=False):
         return json.dumps([a, b], ensure_ascii=escape, separators=(",", ":")).encode()
@@ -227,7 +228,10 @@ def check_reviews(binary):
             raise SystemExit("Mixed preview disagrees with the reported ranges")
         check(binary, keep, data, expected=expected.encode())
         check(binary, verify, data, code=int(a != b))
+        check(binary, flagged, data, code=int(obj["flagged"] > 0))
 
+    inspect("Send the draft at 15:00.", "Share the draft at 15:00.",
+            "Share the draft at 15:00.", [[]])
     inspect("Send the draft at 15:00.", "Share the draft at 16:00.",
             "Share the draft at 15:00.", [[], ["number"]], [1, 1])
     inspect("private sample 🍵\r\n20°C", "private sample 🍵\r\n20°F",
@@ -253,6 +257,7 @@ def check_reviews(binary):
     inspect("", "", "", [])
     inspect("draft", "", "")
     inspect("", "👩🏽‍💻\x00\n", "👩🏽‍💻\x00\n")
+    inspect("Tea\n" * 1000, "Juice\n" * 1000, "Juice\n" * 1000, grouped=True)
     inspect("20°C\n" * 1000, "68°F\n" * 1000, "20°C\n" * 1000, grouped=True)
     # Each input fits exactly. Combining longer edits can exceed the input limit.
     prefix = "z" * (128 * 1024 - 7)
@@ -265,7 +270,7 @@ def check_reviews(binary):
     exact = "\ufeff新稿🍵\x00e\u0301\r\n"
     check(binary, keep, b"\xef\xbb\xbf" + pair(exact, exact, True), expected=exact.encode())
     check(binary, verify, b'["\\u0061", "a"]')
-    for tools in (report, keep, verify):
+    for tools in (report, keep, verify, flagged):
         for invalid in (b"", b"null", b"{}", b"[]", b'["private sample"]', b'["","",0]',
                         b'["private sample", false]', b'["", "",]', b'["",""][]',
                         br'["\ud800",""]', b'["\x00",""]', b"\xff", '["",""]'.encode("utf-16-le")):
@@ -291,6 +296,7 @@ def check_review_files(binary):
     report = ["review"]
     keep = ["review", "--keep-flagged"]
     verify = ["--check", "review"]
+    flagged = [*verify, "--flagged"]
     with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as unused:
         path = Path(folder) / "private sample"
         path.mkdir()
@@ -317,13 +323,15 @@ def check_review_files(binary):
                 status = int(mode == verify and a != b)
                 expected = check(binary, mode, data, code=status, expected=None)
                 check(binary, mode + names, unused, code=status, expected=expected)
+                if mode == report:
+                    check(binary, flagged + names, unused, code=int(json.loads(expected)["flagged"] > 0))
             if snapshot() != before or unused.tell():
                 raise SystemExit("Modified a source draft or consumed stdin in --files mode")
 
         # A FIFO with no writer must fail immediately. Paths and excerpts stay private.
         fifo = path / "fifo"
         os.mkfifo(fifo)
-        for mode in (report, keep, verify):
+        for mode in (report, keep, verify, flagged):
             for bad in (path, fifo, path / "missing"):
                 check(binary, mode + ["--files", bad, right], unused, code=74, message=b"original")
                 check(binary, mode + ["--files", left, bad], unused, code=74, message=b"revision")
@@ -333,7 +341,9 @@ def check_review_files(binary):
                 check(binary, mode + ["--files", invalid, right], unused, code=65, message=message)
                 check(binary, mode + ["--files", left, invalid], unused, code=65, message=message)
         for args in (names, report + [left, right], report + names[:-1], report + names + [right],
-                     ["--check", *keep, *names], ["review", "--files", "--check", right]):
+                     ["--check", *keep, *names], ["review", "--files", "--check", right],
+                     flagged + names[:-1], flagged + ["--flagged"], flagged + ["--keep-flagged"],
+                     flagged + ["--html", path / "new.html"], flagged + ["--output", path / "new.txt"]):
             check(binary, args, unused, code=64, message=b"Usage")
         # A combining mark can join the first dash into one grapheme.
         # Prefix every such path with ./ to distinguish it from an option.
@@ -533,7 +543,8 @@ def check_review_guidance(binary):
         target = Path(folder) / "private sample.txt"
         reader, terminal = os.openpty()
         try:
-            for args in (["review"], ["--check", "review"], ["review", "--keep-flagged", "--output", target],
+            for args in (["review"], ["--check", "review"], ["--check", "review", "--flagged"],
+                         ["review", "--keep-flagged", "--output", target],
                          ["review", "--html", target.with_suffix(".html")]):
                 check(binary, args, terminal, code=64, message=b"JSON or use --files ORIGINAL REVISION")
         finally:
@@ -543,6 +554,9 @@ def check_review_guidance(binary):
             raise SystemExit("An interactive review created an output file")
         for args, hint in [
             (["review", "--check"], b"--check review"),
+            (["review", "--flagged"], b"--check review --flagged"),
+            (["--check", "--flagged", "review"], b"--check review --flagged"),
+            (["--check", "review", "--files", target, target, "--flagged"], b"--check review --flagged"),
             (["review", "--html", target], b"--html NEW.html"),
             (["review", "--output", target], b"--keep-flagged --output NEW.txt"),
             (["review", "--files", target, target, "--keep-flagged"], b"review --keep-flagged"),
@@ -573,6 +587,9 @@ def check_documented_examples(binary, root):
     for name, pair, result in [
         ("rate", '["价格为２５．５元/公斤，自提。","价格为４０．７元/斤，送货。"]', "价格为２５．５元/公斤，送货。"),
         ("unit", r'["Pack ice\n12 kg\n","Bring ice\n12\n"]', "Bring ice\n12 kg\n"),
+        ("weight", '["前件净重 2 kg。","新件净重 2。"]', "新件净重 2 kg。"),
+        ("percentage", '["Save 10 % today","Earn 10 ‰ tomorrow"]', "Earn 10 % tomorrow"),
+        ("order", '["Ship PO-123-A today","Send SO-123-B tomorrow"]', "Send PO-123-A tomorrow"),
     ]:
         command = f"printf '%s' '{pair}' | Build/bin/oneclick review --keep-flagged"
         output = f"```text\n{result}```" if "\n" in result else f"`{result}`"
@@ -582,7 +599,7 @@ def check_documented_examples(binary, root):
 
     # The bilingual example is also safe to open in the Mac comparison window.
     paths = ["Demo/original.txt", "Demo/revision.txt"]
-    for option in ("--keep-flagged", "--html Build/review.html"):
+    for option in ("--keep-flagged --output Build/final.txt", "--html Build/review.html"):
         command = f"Build/bin/oneclick review {option} --files " + " ".join(paths)
         for guide, body in guides.items():
             if command not in body.splitlines():
@@ -591,7 +608,11 @@ def check_documented_examples(binary, root):
     expected = source.replace("send", "share").replace("发送", "分享")
     if expected.count("15:00") != 2 or expected.count("20°C") != 2:
         raise SystemExit("Check the original invitation")
-    examples = ("Build/bin/oneclick --check clean-spacing < Demo/original.txt",
+    wording = '["Send the draft at 15:00.","Share the draft at 15:00."]'
+    examples = ("Build/bin/oneclick review --keep-flagged --files " + " ".join(paths),
+                "Build/bin/oneclick --check review --flagged --files " + " ".join(paths),
+                f"printf '%s' '{wording}' | Build/bin/oneclick --check review --flagged",
+                "Build/bin/oneclick --check clean-spacing < Demo/original.txt",
                 """printf '%s' '{"n":1}' | Build/bin/oneclick --check format-json""")
     if not all(command in guides["docs/CLI.md"].splitlines() for command in examples):
         raise SystemExit("Check the non-writing examples in docs/CLI.md")
@@ -605,6 +626,16 @@ def check_documented_examples(binary, root):
         raise SystemExit("Check the flagged times and units in the sample files")
     check(binary, ["review", "--keep-flagged", *files], b"", expected=expected.encode())
     check(binary, ["--check", "review", *files], b"", code=1)
+    check(binary, ["--check", "review", "--flagged", *files], b"", code=1)
+    check(binary, ["--check", "review", "--flagged"], wording.encode())
+    check(binary, ["--check", "review", "--flagged"], b'["Do not send.","Do send."]')
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / "final.txt"
+        args = ["review", "--keep-flagged", "--output", target, *files]
+        check(binary, args, b"")
+        check(binary, args, b"", code=74, message=b"exists")
+        if target.read_bytes() != expected.encode():
+            raise SystemExit("Check the saved example in both languages")
     check_review_pages(binary, sample_files)
 
     examples = [
@@ -634,6 +665,8 @@ def main():
     check(binary, ["--check"], b"private sample", code=64, message=b"Usage")
     check(binary, ["--check", "--check", "clean-spacing"], b"private sample", code=64, message=b"Usage")
     usage = check(binary, ["--help"], b"", expected=None)
+    if b"--check review --flagged" not in usage:
+        raise SystemExit("Check the flagged review example in --help")
     if b"./-review.html" not in usage or b"--keep-flagged --output" not in usage or b"> formatted.json" in usage:
         raise SystemExit("Check the output examples in --help")
     check(binary, ["unknown"], b"private sample", code=64, message=b"Usage")

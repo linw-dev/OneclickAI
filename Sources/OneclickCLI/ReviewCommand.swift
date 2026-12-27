@@ -9,20 +9,23 @@ import Glibc
 #endif
 
 extension Oneclick {
+    private enum ReviewMode { case report, keep, checkBytes, checkFlags }
     private enum Export: String { case text = ".txt", page = ".html" }
 
     // Parse the complete request before reading stdin or opening either input.
     // Keep argv indices so an output need not round-trip through a Swift String.
     private static func reviewArguments(
         check: Bool, options: ArraySlice<String>
-    ) -> (keep: Bool, output: Int?, firstFile: Int?) {
+    ) -> (mode: ReviewMode, output: Int?, firstFile: Int?) {
+        let flagged = options.contains("--flagged")
         let keep = options.contains("--keep-flagged")
         let page = options.contains("--html")
         let text = options.contains("--output")
         let lateCheck = options.contains("--check")
         func invalid(_ hint: String, files: Bool = false) -> Never {
             let command: String
-            if check || lateCheck { command = "--check review" }
+            if flagged { command = "--check review --flagged" }
+            else if check || lateCheck { command = "--check review" }
             else if page { command = "review --html NEW.html" }
             else if text { command = "review --keep-flagged --output NEW.txt" }
             else if keep { command = "review --keep-flagged" }
@@ -32,13 +35,21 @@ extension Oneclick {
         }
 
         if lateCheck { invalid("Use --check once, before review.") }
+        if flagged && !check { invalid("Use --flagged only with --check review.") }
         if check && (keep || page || text) { invalid("Leave out --keep-flagged, --html and --output with --check.") }
         if page && (keep || text) { invalid("Do not combine --html with --keep-flagged or --output.") }
         if text && !keep { invalid("Use --output only after --keep-flagged.") }
 
         var source = options
-        if keep {
+        let mode: ReviewMode
+        if flagged {
+            guard source.popFirst() == "--flagged" else { invalid("Put --flagged immediately after review.") }
+            mode = .checkFlags
+        } else if keep {
             guard source.popFirst() == "--keep-flagged" else { invalid("Put --keep-flagged immediately after review.") }
+            mode = .keep
+        } else {
+            mode = check ? .checkBytes : .report
         }
         var output: Int?
         if page || text {
@@ -52,7 +63,7 @@ extension Oneclick {
             else { invalid("Use a new \(suffix) file. For a leading dash, use ./-name\(suffix).") }
         }
 
-        if source.isEmpty { return (keep, output, nil) }
+        if source.isEmpty { return (mode, output, nil) }
         if let flag = source.first, flag != "--files", flag.hasPrefix("--") {
             invalid("Unknown or repeated review option. Run oneclick --help.")
         }
@@ -62,7 +73,7 @@ extension Oneclick {
         guard source.allSatisfy({ !$0.isEmpty && $0.utf8.first != 0x2d }) else {
             invalid("Supply both paths. For a name starting with a dash, use ./-name.")
         }
-        return (keep, output, source.startIndex)
+        return (mode, output, source.startIndex)
     }
 
     private static func oversizedDraft(_ role: String) -> String {
@@ -93,14 +104,18 @@ extension Oneclick {
             let role = drafts.original.utf8.count > DraftReview.byteLimit ? "original" : "revision"
             fail(oversizedDraft(role), code: 65)
         }
-        if check {
+        if args.mode == .checkBytes {
             guard DraftReview.supported(drafts.original, drafts.revision) else { tooLarge() }
             if !drafts.original.utf8.elementsEqual(drafts.revision.utf8) { exit(1) }
             return
         }
         guard let result = try await DraftReview.compare(drafts.original, drafts.revision) else { tooLarge() }
-        if args.keep {
-            let flagged = result.edits.filter { !$0.details.isEmpty }.map(\.id)
+        if args.mode == .checkFlags {
+            if result.edits.contains(where: \.isFlagged) { exit(1) }
+            return
+        }
+        if args.mode == .keep {
+            let flagged = result.edits.filter(\.isFlagged).map(\.id)
             let final = result.preview(rejecting: Set(flagged)).text
             if let index = args.output { save(final, at: index, as: .text) }
             else { try write(final) }
@@ -195,6 +210,10 @@ private struct DraftPair: Decodable {
     }
 }
 
+private extension DraftReview.Edit {
+    var isFlagged: Bool { !details.isEmpty }
+}
+
 /// Only --html can encode the two drafts. No file names or absolute paths.
 private struct LocalReview: Encodable {
     let original: String
@@ -232,7 +251,7 @@ private struct ReviewReport: Encodable {
         let revision = result.preview()
         let original = result.preview(rejecting: Set(result.edits.indices))
         grouped = result.grouped
-        flagged = result.edits.count { !$0.details.isEmpty }
+        flagged = result.edits.count(where: \.isFlagged)
         edits = result.edits.map { edit in
             var flags = [String]()
             if edit.details.contains(.number) { flags.append("number") }

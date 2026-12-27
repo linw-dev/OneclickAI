@@ -176,7 +176,7 @@ printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`review` 默认输出含改动范围和标记的 JSON 报告，省略正文。用 `--files` 指定两份文件，也可从管道传入两个字符串组成的数组。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。使用 `--output` 时，如果写入中断，请检查文件是否完整。`--check` 不输出正文，示例空格已规范，退出码为 0。[文件注意事项和退出码](docs/CLI.md#read-two-text-files--读取两份文本文件)
+`review` 默认输出含改动范围和标记的 JSON 报告，省略正文。用 `--files` 指定两份文件，也可从管道传入两个字符串组成的数组。加 `--keep-flagged` 会输出完整成稿，所有标记处整组保留原文。请核对是否有漏标或带上相邻词语。使用 `--output` 时，如果写入中断，请检查文件是否完整。`--check` 不输出正文，示例空格已规范，退出码为 0。脚本也可用 [`--check review --flagged`](docs/CLI.md#check-for-flags--只检查标记) 单独检查有没有数字或链接标记。[文件注意事项和退出码](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
 Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` 获取改动分组、标记和预览范围。用 [`taskMoves`](docs/CLI.md#check-moved-tasks--核对调序任务) 检查任务缺失与重复。[SwiftPM 接入](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [示例源码](Examples/OfflineDemo.swift)
 

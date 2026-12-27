@@ -16,9 +16,11 @@ struct Oneclick {
     static let version = "1.6.0"
     static let usage = """
     Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
-           oneclick [--check] review < drafts.json
+           oneclick review < drafts.json
+           oneclick --check review [--flagged] < drafts.json
            oneclick review --keep-flagged [--output NEW.txt] < drafts.json
-           oneclick [--check] review --files ORIGINAL REVISION
+           oneclick review --files ORIGINAL REVISION
+           oneclick --check review [--flagged] --files ORIGINAL REVISION
            oneclick review --keep-flagged --files ORIGINAL REVISION
            oneclick review --keep-flagged --output NEW.txt --files ORIGINAL REVISION
            oneclick review --html NEW.html < drafts.json
@@ -28,7 +30,9 @@ struct Oneclick {
     Tools run in order, entirely offline. Use format-json on its own to protect
     spaces, line breaks and repeated values inside the document.
 
-      --check         Write nothing. Exit 0 for identical bytes, 1 for changes.
+      --check         No stdout. By default, exit 0 for identical bytes and
+                      1 for changes. Errors exit 64 (usage), 65 (invalid input
+                      or size limit) or 74 (I/O).
       --version       Print the oneclick version.
       -h, --help      Show this help.
 
@@ -43,6 +47,9 @@ struct Oneclick {
       --files         Read two regular UTF-8 files (128 KiB each), original
                       first. Paths may appear in process lists and shell history.
                       For names starting with a dash, use ./-name.
+      --flagged       Only with --check review. Exit 1 for any number or
+                      HTTP(S) link flag, 0 if none were detected. Flags can
+                      miss changes. Grouped edits can include unchanged text.
       --keep-flagged  Write the revision to stdout with whole flagged edits
                       kept from the original. Flags can miss changes. Reread it.
       --output NEW.txt
@@ -59,6 +66,7 @@ struct Oneclick {
       printf '%s' '{"n":1}' | oneclick format-json
       printf '%s' '{"n":1}' | oneclick format-json | oneclick --check format-json
       oneclick review --files original.txt revision.txt
+      oneclick --check review --flagged --files original.txt revision.txt
       oneclick review --keep-flagged --output final.txt --files a.txt b.txt
       oneclick review --html review.html --files original.txt revision.txt
       printf '["Send at 15:00","Share at 16:00"]' | oneclick review
@@ -111,6 +119,9 @@ struct Oneclick {
         let tools = args.compactMap(TextTool.init(rawValue:))
         guard !tools.isEmpty, tools.count == args.count else {
             if args.isEmpty && !check { fail(usage, code: 64) }
+            if args.contains("--flagged") {
+                fail("Usage: oneclick --check review --flagged [--files ORIGINAL REVISION]", code: 64)
+            }
             fail("""
             Usage: oneclick [--check] TOOL [TOOL ...] < input.txt
                    oneclick [--check] review [--files ORIGINAL REVISION]

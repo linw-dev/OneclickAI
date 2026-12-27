@@ -176,7 +176,7 @@ printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
 swift run --package-path Examples OfflineDemo
 ```
 
-`review` reports ranges and flags in JSON without excerpts. Supply two files explicitly with `--files`, or pipe in a pair of strings. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. With `--output`, inspect the file after an interruption. It may be incomplete. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample. [File safety and exit codes](docs/CLI.md#read-two-text-files--读取两份文本文件)
+`review` reports ranges and flags in JSON without excerpts. Supply two files explicitly with `--files`, or pipe in a pair of strings. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. With `--output`, inspect the file after an interruption. It may be incomplete. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample. [`--check review --flagged`](docs/CLI.md#check-for-flags--只检查标记) can tell a script whether the comparison found any number or link flags. [File safety and exit codes](docs/CLI.md#read-two-text-files--读取两份文本文件)
 
 In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. Check for dropped and repeated tasks with [`taskMoves`](docs/CLI.md#check-moved-tasks--核对调序任务). [SwiftPM setup](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [Example source](Examples/OfflineDemo.swift)
 
