@@ -12,7 +12,7 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 
 - **Browser.** Open, paste or drop two UTF-8 drafts, up to 128 KiB each. The Swift engine runs locally through WebAssembly. Undo a choice, compare your edits with a changed selection or return to your drafts. The page makes no network requests and keeps no history. 离线页无需安装、账号或模型。可逐项取舍最多 256 处改动。点**返回草稿**可继续审阅，清空、关闭或重新载入后无法恢复。
 - **Bulk decisions.** In either HTML reviewer, choose **All → Reject all** to start from the original. Check just the edits you want. Undo a batch in one step. 两种 HTML 审阅页均可在**全部**下点**保留全部原文**，再逐项勾选。筛选到**提醒**后，批量操作只影响有提醒的行。
-- **Details.** Check a change from `10 %` to `10 ‰` or from `PO-123-A` to `SO-123-B` even though the digits stay the same. Keep a missing unit in more cases such as `前件净重 2 kg。` → `新件净重 2。`. 可保留原单位并得到「新件净重 2 kg。」。数字、编号和网址可能漏标，保留整处原文也可能带回相邻措辞。[Examples · 示例](docs/CLI.md#review-from-a-pipe--在命令行对比两稿)
+- **Details.** Check a change from `10 %` to `10 ‰` or from `PO-123-A` to `SO-123-B` even though the digits stay the same. Keep a missing unit in more cases such as `前件净重 2 kg。` → `新件净重 2。`. 可保留原单位并得到「新件净重 2 kg。」。在「明天 15:00 发稿」改为「明天 16:00 交稿」时，能单独保留 `15:00` 并采用「交稿」。数字、编号和网址可能漏标，保留整处原文也可能带回相邻措辞。[Examples · 示例](docs/CLI.md#review-from-a-pipe--在命令行对比两稿)
 - **Lists.** Track more moved tasks in short numbered lists and see which choices leave a gap or duplicate. Repeated edits on a line have separate numbers. 改善调序核对、不可见字符提示和大字号下的键盘定位。修复断行时尽量保留「１）三脚架」「２）灯光」等连续条目。请核对清单是否完整。
 
 ### Mac and CLI · Mac 与命令行

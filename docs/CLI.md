@@ -155,6 +155,17 @@ Look over the mixed draft. A word such as `weight` can also refer to a field nam
 
 请核对混合后的完整草稿。「重量」也可能是字段名，工具无法判断文字的真实含义。缺少提示词、改写了标签或单位紧连其他词时，可能没有标记。
 
+**Keep the time, change the action · 保留时间，采用新动作**
+
+```sh
+printf '%s' '["At 9:00 send the draft.","At 10:00 share the draft."]' | Build/bin/oneclick review --keep-flagged
+printf '%s' '["明天 15:00 发稿。","明天 16:00 交稿。"]' | Build/bin/oneclick review --keep-flagged
+```
+
+The results are `At 9:00 share the draft.` and `明天 15:00 交稿。`. This works for a small set of verbs after a short clock time when the surrounding text matches. A time and its label can stay together.
+
+这两例保留了原时间，同时采用 `share` 和「交稿」。只有部分句式、动作词和简短时刻可以拆开取舍。若把「发送时间」改成「提交时间」，它可能仍与时刻合并成一处，请核对成稿。
+
 **Percentages and order codes · 百分比和订单号**
 
 A change from `10 %` to `10 ‰` changes the scale. A changed suffix can point to a different order even if the digits match. Try these two proposals. The first prints `Earn 10 % tomorrow` and the second prints `Send PO-123-A tomorrow`.

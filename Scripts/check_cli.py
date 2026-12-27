@@ -591,6 +591,8 @@ def check_documented_examples(binary, root):
         ("rate", '["价格为２５．５元/公斤，自提。","价格为４０．７元/斤，送货。"]', "价格为２５．５元/公斤，送货。"),
         ("unit", r'["Pack ice\n12 kg\n","Bring ice\n12\n"]', "Bring ice\n12 kg\n"),
         ("weight", '["前件净重 2 kg。","新件净重 2。"]', "新件净重 2 kg。"),
+        ("time", '["At 9:00 send the draft.","At 10:00 share the draft."]', "At 9:00 share the draft."),
+        ("action", '["明天 15:00 发稿。","明天 16:00 交稿。"]', "明天 15:00 交稿。"),
         ("percentage", '["Save 10 % today","Earn 10 ‰ tomorrow"]', "Earn 10 % tomorrow"),
         ("order", '["Ship PO-123-A today","Send SO-123-B tomorrow"]', "Send PO-123-A tomorrow"),
     ]:
