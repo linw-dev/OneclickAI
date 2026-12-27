@@ -59,6 +59,63 @@ function alignDraftText(area) {
   const guide = id("guide");
   const example = JSON.parse(id("examples").content.textContent);
 
+  // A browser can send Undo to a different panel from the one with focus.
+  // WebKit moves the native history cursor before beforeinput. Cancelling
+  // the edit alone leaves a Redo that would repeat the unchanged text.
+  let freshEdit = false, movesHistoryFirst = true;
+  function bindDraftInput(parent, rebind, changed) {
+    // Keep only the current display value. A browser can report a history
+    // action as input alone, after it has already changed the DOM.
+    let display = "";
+    function replace(area, fresh) {
+      display = fresh.value;
+      area.replaceWith(fresh);
+      rebind(fresh);
+    }
+    function listen(event) {
+      const area = event.target;
+      if (!(area instanceof HTMLTextAreaElement)) return;
+      const before = event.type === "beforeinput";
+      const undo = event.inputType === "historyUndo";
+      const history = undo || event.inputType === "historyRedo";
+      if (event.isTrusted) {
+        // After typing, Redo is empty until the first Undo advances.
+        // With two populated stacks a query cannot tell us the order.
+        if (before && undo && freshEdit) {
+          movesHistoryFirst = document.queryCommandEnabled?.("redo") !== false;
+        }
+        if (history) freshEdit = false;
+        else if (!before) freshEdit = true;
+      }
+      if (!history || (!guide.open && !area.readOnly && !area.closest("[inert]"))) {
+        if (!before) {
+          display = area.value;
+          changed();
+        }
+        return;
+      }
+      if (before) {
+        event.preventDefault();
+        if (!event.isTrusted || !movesHistoryFirst) return;
+      }
+
+      // Retire just the affected native history if it already advanced,
+      // including commands reported only as input. Never replay an edit.
+      const { selectionStart, selectionEnd, selectionDirection, scrollLeft, scrollTop } = area;
+      const focused = document.activeElement === area;
+      const fresh = area.cloneNode(false);
+      fresh.value = before ? area.value : display;
+      replace(area, fresh);
+      if (focused) fresh.focus({ preventScroll: true });
+      fresh.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+      fresh.scrollLeft = scrollLeft;
+      fresh.scrollTop = scrollTop;
+    }
+    parent.addEventListener("beforeinput", listen, true);
+    parent.addEventListener("input", listen, true);
+    return replace;
+  }
+
   const english = {
     title: "Compare drafts", local: "This file compares text on your device. Nothing is uploaded.",
     help: "Help", done: "Done", licenses: "Licenses and acknowledgments",
@@ -166,14 +223,19 @@ function alignDraftText(area) {
     let area = id(key), source = null;
     const count = id("bytes-" + key), ending = id("ending-" + key);
     const open = id("open-" + key), section = area.closest("section");
+    const replaceArea = bindDraftInput(section, fresh => { area = fresh; }, () => {
+      invalidatePicker();
+      if (pending) finish(pending);
+      show();
+      prepare();
+    });
     function set(value) {
       // Assigning .value can leave native Undo or Redo pointing at the
       // previous draft, even after clearing an already empty field.
       source = value.includes("\r") ? draftBuffer(value) : null;
       const fresh = id("entry").content.querySelector("#" + key).cloneNode(false);
       fresh.value = source ? source.display : value;
-      area.replaceWith(fresh);
-      area = fresh;
+      replaceArea(area, fresh);
       area.setSelectionRange(0, 0);
     }
     function text() {
@@ -210,12 +272,6 @@ function alignDraftText(area) {
     on("compositionend", () => {
       if (composing !== area) return;
       composing = null;
-      show();
-      prepare();
-    });
-    on("input", () => {
-      invalidatePicker();
-      if (pending) finish(pending);
       show();
       prepare();
     });
@@ -374,7 +430,7 @@ function alignDraftText(area) {
       const data = { original: pair[0], revision: pair[1], report: result.report, moves: result.moves };
       const ui = mountReview(data, {
         signal: controller.signal, chinese: t === chinese, back: home,
-        makeEditor: api => mountFinalEditor(api, draftBuffer, zh => zh ? chinese : english)
+        makeEditor: api => mountFinalEditor(api, draftBuffer, zh => zh ? chinese : english, bindDraftInput)
       });
       if (review) review.controller.abort();
       review = { ui, controller, pair };
@@ -555,16 +611,6 @@ function alignDraftText(area) {
       submit.focus();
     }
   };
-  // Chromium can advance Undo in an inactive textarea without changing
-  // its text. Redo then repeats the edit. Check the actual history target,
-  // since it may be in a different panel from the focused control.
-  document.addEventListener("beforeinput", event => {
-    if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return;
-    const area = event.target;
-    if (area instanceof HTMLTextAreaElement && (guide.open || area.readOnly || area.closest("[inert]"))) {
-      event.preventDefault();
-    }
-  });
   document.addEventListener("keydown", event => {
     if (desk.inert || event.altKey || event.shiftKey) return;
     if (event.key.toLowerCase() === "s" && (event.metaKey || event.ctrlKey)) {

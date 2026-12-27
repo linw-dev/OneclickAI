@@ -1,6 +1,6 @@
 // The copy belongs to one in-memory comparison. Keep the same textarea on
 // Back so the browser owns its undo stack, selection and input method.
-function mountFinalEditor(api, draftBuffer, copy) {
+function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
   "use strict";
   const { app, signal, limit, bytes } = api;
   const id = key => document.getElementById(key);
@@ -73,22 +73,21 @@ function mountFinalEditor(api, draftBuffer, copy) {
     buffer = draftBuffer(api.preview());
     const fresh = area.cloneNode(false);
     fresh.value = buffer.display;
-    area.replaceWith(fresh);
-    area = fresh;
+    replaceArea(area, fresh);
     area.setSelectionRange(0, 0);
     composing = false;
-    area.oninput = () => {
+  }
+  const replaceArea = bindDraftInput(panel, fresh => { area = fresh; }, () => {
+    measure();
+    setCloseWarning(hasEdit());
+  });
+  // Keep listening when a reset replaces this textarea.
+  for (const type of ["compositionstart", "compositionend"]) {
+    panel.addEventListener(type, event => {
+      if (event.target !== area) return;
+      composing = type === "compositionstart";
       measure();
-      setCloseWarning(hasEdit());
-    };
-    // Composition events need listeners. An oncompositionstart property
-    // set on the element is not an event handler in every engine.
-    for (const type of ["compositionstart", "compositionend"]) {
-      area.addEventListener(type, () => {
-        composing = type === "compositionstart";
-        measure();
-      });
-    }
+    }, true);
   }
 
   function measure() {

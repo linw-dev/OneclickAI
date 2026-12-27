@@ -17,6 +17,12 @@ async function checkPage(language, dark, step) {
   function allowsHistory(area, inputType) {
     return area.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true }));
   }
+  // Simulate a browser that reports Undo only after changing the field.
+  function lateUndo(key) {
+    const area = id(key);
+    area.value = "Unexpected older text";
+    area.dispatchEvent(new InputEvent("input", { inputType: "historyUndo", bubbles: true }));
+  }
   function fits(...keys) {
     for (const key of keys) {
       const el = id(key);
@@ -244,6 +250,19 @@ async function checkPage(language, dark, step) {
   await checkFile("oneclick-edited.txt", large);
   click("start-again");
   expect(id("manuscript") !== editor && id("manuscript").value === selected, "Reset failed");
+  const original = id("a");
+  lateUndo("b");
+  expect(id("b").value === pair[1] && id("a") === original, "Undo reached an inactive draft");
+  input("manuscript", edited);
+  click("save-edit");
+  await checkFile("oneclick-edited.txt", edited);
+  press("Escape");
+  lateUndo("manuscript");
+  expect(id("manuscript").value === edited && !wouldWarn(), "Undo reached the saved copy");
+  click("edit");
+  click("save-edit");
+  await checkFile("oneclick-edited.txt", edited);
+  click("start-again");
   press("Escape");
   click("save");
   await checkFile("oneclick-final.txt", selected);
