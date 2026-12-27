@@ -208,18 +208,24 @@ The report contains **six edits**. Four are flagged because the time moved to 16
 
 ### Check for flags · 只检查标记
 
-For a script that needs a signal without text or offsets, use `--check review --flagged`. With the sample files it exits with **1**. The wording-only example exits with **0**. Both use the same comparison as the JSON report.
+[Get the source](#get-the-source--获取源码) and run this from the folder with `Makefile`. Each check stays silent. The shell captures both exit codes even with `set -e` and prints `meeting 1` for the changed times and units, then `wording 0` for the change from “Send” to “Share”.
+
+先[下载并校验源码](#get-the-source--获取源码)，在含 `Makefile` 的目录运行下面的示例。两次检查都不输出正文或位置。最后由 Shell 显示两个退出码。会议时间和温标有变，得到 `meeting 1`。第二组只改了措辞，得到 `wording 0`。
 
 ```sh
-Build/bin/oneclick --check review --flagged --files Demo/original.txt Demo/revision.txt
-printf '%s' '["Send the draft at 15:00.","Share the draft at 15:00."]' | Build/bin/oneclick --check review --flagged
+make cli && (
+  meeting=0
+  Build/bin/oneclick --check review --flagged --files Demo/original.txt Demo/revision.txt || meeting=$?
+  wording=0
+  printf '%s' '["Send the draft at 15:00.","Share the draft at 15:00."]' |
+    Build/bin/oneclick --check review --flagged || wording=$?
+  printf 'meeting %s\nwording %s\n' "$meeting" "$wording"
+)
 ```
 
-Treat **0** as “no number or link flag detected.” For instance, `Do not send.` → `Do send.` can still return **0**. A grouped edit can include an unchanged number. Use plain `--check review` for any byte difference and inspect the text before acting on it. Keep error statuses separate from the two comparison outcomes.
+Use the check directly in scripts and handle its status before running another command. It uses the same comparison as the JSON report. Treat **0** as “no number or link flag detected.” For instance, `Do not send.` → `Do send.` can still return **0**. A grouped edit can include an unchanged number. Use plain `--check review` for any byte difference and inspect the text before acting on it. Keep error statuses separate from the two comparison outcomes.
 
-脚本只需知道有没有数字或链接标记时，用 `--check review --flagged`。它不输出正文或位置，使用与 JSON 报告相同的对比规则。示例文件中的时间和温度有标记，第一条返回 **1**。第二条只改了措辞，返回 **0**。
-
-**0 只表示没有检测到标记。** 例如把 `Do not send.` 改成 `Do send.` 也可能返回 **0**。多处改动被合并时，没变的数字也可能落入标记。要检查任何字节差异，用普通的 `--check review`。请核对全文，脚本应另外处理错误码。
+在自己的脚本里直接调用 `--check review --flagged`，请在执行下一条命令之前处理退出码。它与 JSON 报告使用同一套对比规则。**0 只表示没有检测到标记。** 例如把 `Do not send.` 改成 `Do send.` 也可能返回 **0**。多处改动被合并时，没变的数字也可能落入标记。要检查任何字节差异，用普通的 `--check review`。请核对全文，脚本应另外处理错误码。
 
 ### Save the final text · 保存成稿
 

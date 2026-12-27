@@ -92,4 +92,19 @@ The first command needs Python 3 and a recent Node.js. It tests the release veri
 
 请尽量让每个 PR 解决一个明确的问题，说明复现步骤、修复效果和测试结果。性能改动请附可复现数据。涉及接口、命令行退出码、存储、网络接收方及权限时请说明影响。界面改动同步维护中英文，检查窄窗、深浅色和键盘操作。截图只用虚构数据。请注明未能运行的检查，保留第三方授权和署名。
 
+## Open a pull request · 创建拉取请求
+
+If you cloned this repository and cannot push to it, [fork OneclickAI](https://github.com/linw-dev/OneclickAI/fork) under your GitHub account. Keep your existing clone. After committing, run `git status --short --branch` and `git remote -v` locally to check the branch and remotes. Remote URLs can contain private information.
+
+如果你克隆了本仓库但没有推送权限，请先在 GitHub 上[创建自己的 Fork](https://github.com/linw-dev/OneclickAI/fork)。可以继续用当前目录。提交后在本机用 `git status --short --branch` 和 `git remote -v` 确认分支和远端地址，地址可能含私密信息，请勿公开。
+
+Replace `YOUR-ACCOUNT` and `my-change` below. Add the remote only once. If your fork is already a remote, use its name in the push command. 将下方账号和分支名换成你自己的。只需添加一次远端，若已添加，请直接用已有名称推送。
+
+```sh
+git remote add my-fork https://github.com/YOUR-ACCOUNT/OneclickAI.git &&
+git push -u my-fork my-change
+```
+
+On GitHub, compare your fork’s branch with `linw-dev/OneclickAI` → `main`. Check **Files changed** and open the pull request. 在 GitHub 将自己 Fork 的分支与上游 `linw-dev/OneclickAI` 的 `main` 分支比较，核对文件变更后创建拉取请求。
+
 [Open an issue · 提交反馈](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [Release checklist · 发布检查](docs/RELEASE_CHECKLIST.md)
