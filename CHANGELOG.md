@@ -11,6 +11,7 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 ### Review changes · 核对改动
 
 - **Browser.** Open, paste or drop two UTF-8 drafts, up to 128 KiB each. The Swift engine runs locally through WebAssembly. Undo a choice, compare your edits with a changed selection or return to your drafts. The page makes no network requests and keeps no history. 离线页无需安装、账号或模型。可逐项取舍最多 256 处改动。点**返回草稿**可继续审阅，清空、关闭或重新载入后无法恢复。
+- **Find an edit.** After keeping the flagged originals in the sample, click the second highlighted **15:00** in either HTML reviewer. Choose **Show in list** to focus the matching checkbox. If a filter hides it, the list switches to **All**. 示例中选择**提醒处保留原文**后，点击预览中的第二处 **15:00**，再点**定位改动**就能跳到对应行，勾选保持不变。
 - **Bulk decisions.** In either HTML reviewer, choose **All → Reject all** to start from the original. Check just the edits you want. Undo a batch in one step. 两种 HTML 审阅页均可在**全部**下点**保留全部原文**，再逐项勾选。筛选到**提醒**后，批量操作只影响有提醒的行。
 - **Details.** Check a change from `10 %` to `10 ‰` or from `PO-123-A` to `SO-123-B` even though the digits stay the same. Keep a missing unit in more cases such as `前件净重 2 kg。` → `新件净重 2。`. 可保留原单位并得到「新件净重 2 kg。」。在「明天 15:00 发稿」改为「明天 16:00 交稿」时，能单独保留 `15:00` 并采用「交稿」。数字、编号和网址可能漏标，保留整处原文也可能带回相邻措辞。[Examples · 示例](docs/CLI.md#review-from-a-pipe--在命令行对比两稿)
 - **Lists.** Track more moved tasks in short numbered lists and see which choices leave a gap or duplicate. Repeated edits on a line have separate numbers. 改善调序核对、不可见字符提示和大字号下的键盘定位。修复断行时尽量保留「１）三脚架」「２）灯光」等连续条目。请核对清单是否完整。
@@ -18,9 +19,15 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 ### Mac and CLI · Mac 与命令行
 
 - **[Mac](README.md#mac-app).** Save the current preview or hand edits as a new UTF-8 file with **⌘S**. Reopen the review with **⇧⌘D** to resume choices and undo for the same drafts. Save hand edits before closing the review. [Mac 应用](README_ZH.md#mac-应用)可保存当前勾选或手动微调后的成稿。关闭审阅后，原来两稿可继续勾选和撤销，手动微调不会保留。恢复草稿后可以立即输入，选区避开组合字符内部。
+- **Drafts and history.** A delayed file picker can no longer overwrite a newer review. Pasting the same workbench text again clears the old review choices. 修复了两段文字看起来相同但 UTF-8 字节不同时，JSON 结果或审阅大小提示未更新的问题。历史图表现在标出今天，遇到当地零点跳过或重复时也能按日统计。
 - **JSON.** Large, read-only previews use fixed character spacing. Some Chinese and Japanese punctuation takes more room and lines may wrap differently. 大 JSON 结果栏采用固定字距，改善了长段落换字后的排版。中日韩标点可能恢复全宽。输入框和保存内容保持原样。
 - **Streams.** More incomplete, malformed or refused replies stop before write-back. Previously displayed text stays selectable in the workbench. 改善流式预览，遇到部分缺失、乱序或拒答的响应时阻止整段写回。
 - **[CLI](docs/CLI.md#check-for-flags--只检查标记).** `oneclick --check review --flagged` exits silently with 1 if any edit has a flag. A zero result can still include important changes. `review --keep-flagged --output NEW.txt` writes a new file and refuses to overwrite one. 只检查标记时不输出正文或位置。保存成稿请使用新文件名。非阻塞管道暂时无数据时会等待输入。
+
+### Local measurements · 本机实测
+
+- A stress test with Chinese characters at the start of a long URL path took **15.97 → 2.20 ms** in Swift and **20.67 → 6.48 ms** through a CLI pipe. Both short-link commands took about **2.8 ms**. 超长网址只代表这一组输入。金额与百分比同时变化的短稿可分开勾选，对比多用约 5 微秒。
+- Keeping two previous previews during local replay of 16,384 structured events took **100.17 → 36.24 ms**. The test process peaked at **16.4 → 17.1 MiB**. 保留两份旧预览时，本地处理更快，进程峰值内存略有增加。结果来自一台 Apple M6 Mac 和合成输入，不含网络与模型耗时。[Six reports and reproduction steps · 实测与复现](docs/PERFORMANCE.md)
 
 **Keep your files private.** The standalone HTML ships with fictional samples. [CLI-generated HTML](docs/CLI.md#offline-review--离线审阅) contains both full drafts. Text downloads are unencrypted. 本版提供单文件审阅页和源码及各自的校验文件。命令行生成的审阅页含两份完整明文草稿。没有经 Apple 公证的安装包。
 

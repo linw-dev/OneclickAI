@@ -1,10 +1,216 @@
 # Performance · 性能实测
 
+**How much time does the command save?** On a 120,045-byte test draft with Chinese text at the start of a long URL path, Swift comparison took **15.97 → 2.20 ms**. Including a fresh process, both drafts piped in and the result written to stdout, the same job took **20.67 → 6.48 ms**. On a 44-byte draft with a short link, both commands took about **2.8 ms**.
+
+**新版本在什么情况下更快？** 这组长链接把「讲义」放在路径开头。单测对比函数，五轮耗时比的中位数为 **7.27 倍**。算上启动命令行、读入两稿和输出成稿则为 **3.17 倍**。短链接的整条命令几乎没有变化。下文还列出更慢的样例和内存开销。
+
+[Review · 审阅](#draft-comparison--草稿对比) · [CLI · 命令行](#command-line--命令行) · [Filters · 本地工具](#text-and-json--文字与-json) · [Streaming · 流式回复](#stream-decoding--流式解码) · [Mac · 原生编辑器](#native-editor--原生编辑器) · [Reproduce · 复现](#reproduce--复现) · [History · 历史数据](#earlier-versions--跨版本对照)
+
+### How to read the tables · 如何读表
+
+Times are **milliseconds** on one Apple M6 Mac. We compared v1.5.0 with [the v1.6.0 candidate](https://github.com/linw-dev/OneclickAI/commit/e79b7f90d6366487c27c79fe13e9e94c050f2511) on synthetic inputs. The six reports cover **208 measurements**, including several views of the same inputs. None measures model speed, network time or a complete browser session.
+
+- **Old / new** above 1 means v1.6.0 took less time. Each timing and ratio is a separate median. For the libraries, CLI and decoder, each of five rounds has 21 timed trials per version. We divide each pair of p50s and take the median of the five ratios. That can differ from dividing the two displayed p50s, even in direction when the difference is small.
+- For Mac editor tasks we divide the medians of 18 samples per version. The timers stop before drawing. Small differences and occasional pauses can vary between runs.
+
+表中单位为毫秒。耗时比大于 1 代表新版用时更短。五轮测试分别统计每列的中位数，耗时比也先逐轮相除再取中位数。Mac 编辑器直接比较两组各 18 次的中位数。测试使用合成输入，部分指标来自同一批稿件，无法合并成全应用提速倍数。
+
+## Draft comparison · 草稿对比
+
+[95 library measurements × 5 rounds](benchmarks-v1.6.0.csv) · [Timed code](../Scripts/BenchmarkWorkbench.swift) · [Paired inputs and expected text](../Scripts/benchmark_workbench.py)
+
+| Compare only | Original bytes | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new | Choices |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short link | 44 | 0.00638 | 0.00354 | 0.00467 | 1.80× | 3 → 3 |
+| Chinese hostname | 72 | 0.01283 | 0.00579 | 0.00688 | 2.22× | 3 → 3 |
+| Long ASCII path | 120,038 | 2.481 | 2.376 | 2.408 | 1.04× | 3 → 3 |
+| Chinese at end of long path | 120,045 | 5.909 | 2.348 | 2.428 | 2.50× | 3 → 3 |
+| Chinese at start of long path | 120,045 | 15.970 | 2.196 | 2.219 | 7.27× | 3 → 3 |
+| 20,000 `%20` escapes | 120,038 | 2.480 | 2.361 | 2.403 | 1.04× | 3 → 3 |
+| Price + order ID | 26 | 0.00717 | 0.00671 | 0.00842 | 1.07× | 3 → 4 |
+| Price + percentage | 18 | 0.00792 | 0.01271 | 0.01467 | 0.62× | 3 → 4 |
+| Verb and temperature 1,500 paragraphs apart | 105,028 | 0.03800 | 0.03875 | 0.04183 | 0.98× | 2 → 2 |
+| Two changes around 1,200 notes | 57,223 | 0.02525 | 0.02563 | 0.03025 | 0.99× | 2 → 2 |
+
+In the six link examples, the first word changes from `Read` to `Open`, the last part of the address from `draft` to `final` and the last word from `today` to `tomorrow`. Choosing the flagged original keeps the old link and accepts the two new words in both versions. The long path deliberately repeats `hthx-` 24,000 times. Swift can now resume scanning plain bytes after Chinese characters. Moving those characters to the far end reduces the gain to **2.50×**. Rows with a `_preview` suffix in the CSV also include the proposed text and UTF-16 ranges.
+
+The two price examples offer a fourth choice. For `$10 5%` → `$20 6 %`, you can accept the new price and keep the old percentage. Comparison took about **5 µs more** in all five rounds. We check the bytes of both complete drafts and the corresponding edit spans after the timer. We also check the mixed output that keeps all flagged originals against an independently written answer for each link and price case.
+
+六组网址都可以只保留原链接，采用前后的新措辞。超长路径用来检验扫描过程，日常短链接可参考首行。金额和百分比从一处拆为两处，可以单独选择。CSV 中的 `_preview` 包括生成预览文字和改动范围，不含界面排版。
+
+## Command line · 命令行
+
+[43 pipe measurements](benchmarks-v1.6.0-cli.csv) · [44 file measurements](benchmarks-v1.6.0-cli-file.csv) · [CLI runner](../Scripts/benchmark_workbench.py)
+
+| Input and operation | Bytes on stdin | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pipe, short link | 98 | 2.796 | 2.793 | 2.976 | 1.00× |
+| Pipe, Chinese at start of long path | 240,100 | 20.670 | 6.476 | 7.640 | 3.17× |
+| File, Chinese at start of long path | 240,100 | 19.722 | 5.598 | 6.612 | 3.54× |
+| Pipe, Chinese at end of long path | 240,100 | 10.104 | 6.560 | 6.767 | 1.54× |
+| File, Chinese at end of long path | 240,100 | 9.244 | 5.694 | 5.927 | 1.62× |
+| Pipe, price + percentage | 54 | 2.787 | 2.813 | 2.989 | 1.01× |
+| Pipe, bilingual paragraphs | 2,120,000 | 19.640 | 17.967 | 18.799 | 1.10× |
+| Pipe, mixed digits | 585,000 | 13.147 | 10.694 | 11.041 | 1.22× |
+| File, mixed digits | 585,000 | 10.873 | 8.467 | 9.363 | 1.28× |
+| File, `--check` only | 67,108,864 | 23.957 | 23.958 | 24.839 | 1.00× |
+
+Each trial starts one CLI process, feeds it stdin and collects stdout and stderr. The review command uses `review --keep-flagged` with a JSON pair. The byte count includes both drafts and JSON syntax. Tests alternate which binary runs first. Both must give the expected exit status and exact output, with empty stderr. The runner checks `--check` separately, except in the final row which times the check itself.
+
+“文件”指把普通文件重定向到标准输入。这里没有测量 `review --files` 分别打开两个文件或生成 HTML 的耗时。长链接的两个版本都逐字节核对过成稿，首行的短网址和金额样例在不同轮次互有快慢。最后一行的 64 MiB 输入只返回退出状态。
+
+## Text and JSON · 文字与 JSON
+
+| Library operation | Bytes | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Join 50,000 Chinese paragraphs | 1,500,000 | 3.830 | 3.367 | 3.484 | 1.14× |
+| Join 40,000 bilingual paragraphs | 2,120,000 | 6.687 | 5.295 | 5.360 | 1.26× |
+| Join 12,000 varied Chinese paragraphs | 615,894 | 1.144 | 1.043 | 1.078 | 1.09× |
+| Join notes to 40,000 numbered items | 1,188,894 | 3.901 | 2.846 | 2.910 | 1.35× |
+| Keep 60,000 Chinese list items | 840,000 | 2.897 | 2.228 | 2.271 | 1.29× |
+| Keep 45,000 items with mixed digits | 585,000 | 7.618 | 5.424 | 5.553 | 1.40× |
+| Find the JSON error and select it, ASCII | 1,600,005 | 2.792 | 2.322 | 2.406 | 1.18× |
+| Find the JSON error and select it, Chinese | 1,600,008 | 1.776 | 1.605 | 1.644 | 1.11× |
+| Deduplicate 500,000 distinct lines | 4,000,000 | 21.635 | 21.771 | 21.923 | 0.99× |
+| Repeat 1,000 lines in shuffled batches | 4,000,000 | 12.642 | 12.614 | 13.155 | 0.99× |
+
+All six `joinLines` cases improved in each of the five rounds. The varied Chinese sample has indentation, different instructions and eight types of line break. The mixed list alternates `1２.`, `2三、` and `3️⃣)`. Each item must keep its own line. Deduplication of 500,000 distinct lines took **0.14 ms longer** at the median, with a process peak of **24.3 → 24.2 MiB**.
+
+JSON rows use `_total`, from diagnosis through finding the selection. `_locate` in the CSV starts with an existing diagnostic. Both exclude scrolling and drawing. The target range and error reason are checked every time.
+
+六组断行修复都保留预期的段落和列表边界。50 万条不同的行去重略慢，按不同顺序反复输入相同的 1,000 行则接近持平。JSON 表格计入诊断和定位，单独的定位指标从已知错误开始。输入框刷新与结果排版见下方原生测试。
+
+## Stream decoding · 流式解码
+
+[11 replay measurements × 5 rounds](benchmarks-v1.6.0-stream.csv) · [Test harness](../Scripts/BenchmarkStream.swift) · [Decoder](../Sources/OneclickAI/Service/AI/CompletionStream.swift)
+
+| Local replay | v1.5.0 p50 | v1.6.0 p50 | New p95 | Old / new | Process peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 128 structured events | 0.203 | 0.191 | 0.196 | 1.06× | 4.5 → 4.4 |
+| 2,048 structured events | 4.863 | 4.649 | 4.751 | 1.05× | 6.5 → 6.6 |
+| 16,384 structured, keep none | 37.659 | 35.785 | 36.777 | 1.05× | 16.0 → 16.7 |
+| 16,384 structured, keep one | 38.074 | 35.817 | 36.192 | 1.06× | 16.3 → 17.1 |
+| 16,384 structured, keep two | 100.175 | 36.242 | 36.634 | 2.76× | 16.4 → 17.1 |
+| 16,384 plain, keep one | 31.116 | 29.222 | 29.821 | 1.07× | 13.5 → 13.9 |
+| 16,384 structured at 5 ms, keep one | 37.207 | 35.847 | 36.264 | 1.04× | 16.1 → 17.2 |
+| 256 plain, 8 KiB each | 6.036 | 6.032 | 6.473 | 1.00× | 21.9 → 22.0 |
+
+Each structured run with 16,384 events feeds the same 1,261,607 bytes to the decoder. At a simulated 40 ms per event, it publishes 16,384 previews. Holding two previous previews used to make a full string copy more likely with each small update. While the buffers fit in 1 MiB each, the decoder can now wait one more frame before reusing one. That costs some memory. With zero or one previous preview the speedup was much smaller.
+
+The clock advances without waiting. Bursts at 5 ms are coalesced at a minimum interval of 33 ms. An untimed pass checks every preview. Timed runs check frame counts, total preview bytes, final text and the raw response after timing. The last column is the median of five **process** peaks, including setup, validation, warmups and all replays.
+
+同一份 16,384 段的结构化输入，保留两份旧预览时，每轮 p50 从 **97.81–104.28 毫秒**降至 **35.92–36.38 毫秒**。进程峰值中位数从 **16.4 增至 17.1 MiB**。只保留一份或不保留时变化较小。除标明 5 毫秒的一行外，事件间隔均模拟为 40 毫秒。这里只测本地解码和生成预览。
+
+## Native editor · 原生编辑器
+
+[432 JSON timings](draft-preview-v1.6.0.csv) · [Preview test](../Tests/OneclickAITests/NativePreviewBenchmarkTests.swift) · [Result pane](../Sources/OneclickAI/View/Workbench/JSONPreviewPane.swift)
+
+| One letter changed | Bytes | v1.5.0 p50 | v1.6.0 p50 | Old / new | Layout reused / 18 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Near the start | 65,536 | 133.31 | 127.09 | 1.05× | 0 → 0 |
+| A quarter in | 65,536 | 122.69 | 120.31 | 1.02× | 18 → 18 |
+| Middle | 65,536 | 120.43 | 117.41 | 1.03× | 18 → 18 |
+| Near the end | 65,536 | 107.12 | 107.31 | 1.00× | 18 → 18 |
+| Middle, selection in old result | 65,536 | 121.00 | 118.14 | 1.02× | 18 → 18 |
+| Near the end, selection in old result | 65,536 | 113.80 | 114.06 | 1.00× | 18 → 18 |
+| Near the start | 262,144 | 429.82 | 363.51 | 1.18× | 0 → 0 |
+| A quarter in | 262,144 | 318.77 | 279.68 | 1.14× | 18 → 18 |
+| Middle | 262,144 | 229.37 | 205.43 | 1.12× | 18 → 18 |
+| Near the end | 262,144 | 116.92 | 118.41 | 0.99× | 18 → 18 |
+| Middle, selection in old result | 262,144 | 247.96 | 225.00 | 1.10× | 18 → 18 |
+| Near the end, selection in old result | 262,144 | 135.66 | 137.64 | 0.99× | 18 → 18 |
+
+A single letter changes inside a long JSON string mixing Chinese, Latin, emoji and combining marks. Each sample includes the normal **80 ms** wait, formatting, SwiftUI delivery and TextKit layout of the visible result in a hidden 566 × 320 point pane. We check the formatted bytes against an independent answer. The previous text must be hidden while waiting. If the old result had a selection, we check that it stays on its own copy.
+
+At 32 KiB and up the read-only JSON pane uses fixed spacing. Turning off pair kerning avoids work in long runs of fallback fonts. Some punctuation takes more space, which can change line breaks. The input editor and file contents are unaffected. The last column counts samples reusing the previous layout manager, even if the view itself changed.
+
+修改 256 KiB JSON 开头附近的字母，结果首屏排版从 **429.82 降至 363.51 毫秒**。修改末尾时从 **116.92 增至 118.41 毫秒**。最后一列是每版 18 次中复用排版管理器的次数。这里的固定字距只用于较大的只读预览。中文、日文标点可能恢复全宽，换行位置也可能跟着变化。
+
+### Replacing the input · 更换输入稿
+
+[108 import timings](draft-import-v1.6.0.csv) · [Import test](../Tests/OneclickAITests/NativeDraftBenchmarkTests.swift)
+
+| Replace 66,012 UTF-16 units | New units | v1.5.0 p50 | v1.6.0 p50 | Old / new |
+| --- | ---: | ---: | ---: | ---: |
+| Switch font, short JSON | 14 | 0.5275 | 0.5361 | 0.98× |
+| Keep font, short JSON | 14 | 0.5032 | 0.4962 | 1.01× |
+| Switch font, equal length | 66,012 | 105.3415 | 105.4380 | 1.00× |
+
+With a word selected halfway down the input, the test times `openOffline` through layout of the first character of the replacement. The font switch goes from the default system face to monospaced JSON. It checks the new text, caret, view position and font. Tool completion and drawing happen outside the timer.
+
+原文中段已选中一个词。更换输入稿计到新稿首字符排版完成。两版换成短稿都约需 0.5 毫秒，换成等长的混排稿件仍需约 105 毫秒。
+
+## Reproduce · 复现
+
+The test machine on 27 December 2026 was a 12-core Apple M6 Mac with 16 GiB of memory, macOS 27.3.1, Apple Swift 6.4.4 (arm64) and Python 3.9.6. We measured [v1.5.0](https://github.com/linw-dev/OneclickAI/tree/v1.5.0) and [e79b7f9](https://github.com/linw-dev/OneclickAI/commit/e79b7f90d6366487c27c79fe13e9e94c050f2511) one suite at a time. Paced synthetic stability tests continued in the background. The other processes and the OS can affect timing.
+
+**Read the results.** Run these in the project root, including an unpacked source ZIP. Python 3 is enough. 六份 CSV 共 2,470 行记录，不含表头。其中 1,930 行为每轮的统计量，另有 540 次原生界面计时。复算已有数据无需 Mac、Swift 或 Git。
+
+```sh
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.6.0.csv
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.6.0-cli.csv
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.6.0-cli-file.csv
+python3 Scripts/benchmark_workbench.py --summary docs/benchmarks-v1.6.0-stream.csv
+python3 Scripts/benchmark_draft.py --summary docs/draft-import-v1.6.0.csv
+python3 Scripts/benchmark_draft.py --summary docs/draft-preview-v1.6.0.csv
+```
+
+**Run both versions.** Use a full clone with Git, Swift 6, Python 3 and Make. A source ZIP lacks the history for a paired run. The same [harness](../Scripts/benchmark_workbench.py) verifies the pinned baseline sources and compiles both versions with `swiftc -swift-version 6 -O -whole-module-optimization`. The CLI needs the two Release binaries as well.
+
+```sh
+git clone https://github.com/linw-dev/OneclickAI.git
+cd OneclickAI
+git switch --detach e79b7f90d6366487c27c79fe13e9e94c050f2511
+mkdir -p .build
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --extended --rounds 5 > .build/libraries.csv
+python3 Scripts/benchmark_workbench.py --summary .build/libraries.csv
+
+old="$(mktemp -d)"
+git archive v1.5.0 | tar -x -C "$old"
+make -C "$old" cli
+make cli
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --cli "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > .build/pipes.csv
+python3 Scripts/benchmark_workbench.py --summary .build/pipes.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > .build/files.csv
+python3 Scripts/benchmark_workbench.py --summary .build/files.csv
+```
+
+**Continue on macOS** for local streaming and native editors. The editor tests need Swift Testing and a desktop session. The [native runner](../Scripts/benchmark_draft.py) reads committed revisions and builds each with the same test code. Use the explicit baseline in every command.
+
+```sh
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --stream --rounds 5 > .build/stream.csv
+python3 Scripts/benchmark_workbench.py --summary .build/stream.csv
+python3 Scripts/benchmark_draft.py --baseline v1.5.0 > .build/import.csv
+python3 Scripts/benchmark_draft.py --summary .build/import.csv
+python3 Scripts/benchmark_draft.py --baseline v1.5.0 --preview > .build/preview.csv
+python3 Scripts/benchmark_draft.py --summary .build/preview.csv
+```
+
+- Library and decoder runs start with v1.5.0 in rounds 1, 3 and 5, then reverse order in rounds 2 and 4. CLI trials alternate within each round. After three warmups we sort 21 timings. p50 and p95 are the 11th and 20th values. Each `clean_short` and `json_object_short` library sample averages 1,024 calls.
+- The native tests use Release builds in old, new, new, old order after warming up both builds. Each batch discards a warmup per case, then keeps nine samples per case.
+
+测试使用一台 12 核 Apple M6 Mac，内存 16 GiB，系统与工具链版本见本节开头。六组对照串行运行，后台有定速合成回放。复测请用完整克隆和两个版本的 Release 命令行，显式指定 `--baseline v1.5.0`。原生编辑器按旧、新、新、旧四批计时，每批每项先预热一次，再记录九次。
+
+## Stability checks · 持续回放
+
+```sh
+make check-replays
+make exercise-text EXERCISE_SECONDS=3600
+make exercise-review EXERCISE_SECONDS=3600
+```
+
+Start with the quick check, 210 cases per library. The optional hour-long [text](../Scripts/ExerciseText.swift) and [review](../Scripts/ExerciseReview.swift) commands run in one process per library. They cover output bytes, mixed decisions, cancellation and size boundaries. A final `PASS` reports elapsed seconds and counts.
+
+快速回放每个库各 210 组。可选的两条长测命令各运行一小时。使用合成输入，无需打开文档、访问模型或读取系统剪贴板。
+
+## Earlier versions · 跨版本对照
+
+<details>
+<summary><strong>v1.5.0 measurements · 2026-12-26 历史数据</strong></summary>
+
 **How much time does the command save?** In a 105,028-byte test draft, the opening changes from “Send” to “Ship” and the last line changes from **25°C** to **25 °F**. Both releases let you keep the temperature and accept the new verb. On one Apple M6 Mac the comparison took **6.944 → 0.038 ms**. Starting a new process, reading the JSON pair through a pipe and writing the chosen draft took **11.419 → 4.452 ms**.
 
 **改写首句，保留末尾的温度。** 两处改动之间有 1,500 段重复的中英双语送货说明。v1.5.0 可以跳过大段相同内容。与 v1.4.0 相比，单独计时的对比函数快 **183.15 倍**，加入命令行启动、管道读写和生成定稿后快 **2.56 倍**。短稿和打乱顺序的清单可能更慢。下表中的倍率都只适用于相应输入和操作。
-
-[Native editor · 原生编辑器](#native-editor--原生编辑器) · [Review · 审阅](#draft-comparison--草稿对比) · [CLI · 命令行](#command-line--命令行) · [Filters · 本地工具](#text-and-json--文字与-json) · [Streaming · 流式回复](#stream-decoding--流式解码) · [Reproduce · 复现](#reproduce--复现) · [History · 历史数据](#earlier-versions--跨版本对照)
 
 ### How to read the tables · 如何读表
 
@@ -12,7 +218,7 @@ All times are in milliseconds. **Old / new** above 1 means v1.5.0 took less time
 
 耗时单位为毫秒。库、命令行和解码器每轮预热三次，再测 21 次。p50 和 p95 分别取排序后的第 11 和第 20 个值。表中每列单独取五轮中位数，包括每轮用旧版 p50 除以新版 p50 的比值。小于 1 表示新版更慢。原生界面按每版 18 次的中位数相除。样例之间会共用输入或计时区间，请勿将各行相加或用单一倍率概括整款应用。
 
-## Native editor · 原生编辑器
+### v1.5.0 Native editor · 原生编辑器
 
 [432 individual timings](draft-preview-v1.5.0.csv) · [Test and expected output](../Tests/OneclickAITests/NativePreviewBenchmarkTests.swift) · [Preview pane](../Sources/OneclickAI/View/Workbench/JSONPreviewPane.swift)
 
@@ -51,7 +257,7 @@ We start with a word selected halfway down the input. We time `openOffline` thro
 
 旧稿有 66,012 个 UTF-16 码元，中段已选中一个单词。换稿从调用 `openOffline` 开始，计时到新稿首字符排版完成，不需要等待结果区的 80 毫秒。换成短稿约需 0.5 毫秒，换成等长稿件约需 105 毫秒。两版差别很小。
 
-## Draft comparison · 草稿对比
+### v1.5.0 Draft comparison · 草稿对比
 
 [78 library metrics × 5 rounds](benchmarks-v1.5.0.csv) · [Fixtures and output checks](../Scripts/BenchmarkWorkbench.swift)
 
@@ -84,7 +290,7 @@ These 10,001-line inputs have a single time change from 07:35 to 06:00 between 7
 
 每份清单只改第 7,001 行的时刻。前五行数据只改变换行符，后两行对比含编号和中文仓位的清单。常用的 LF 和 CRLF 原本已经很快。数百倍的差异出现在特定 Unicode 换行符上。表中含预览文本和高亮范围的生成，不含显示与绘制。
 
-## Command line · 命令行
+### v1.5.0 Command line · 命令行
 
 [32 metrics with a pipe](benchmarks-v1.5.0-cli.csv) · [33 with stdin redirected from a file](benchmarks-v1.5.0-cli-file.csv) · [Runner](../Scripts/benchmark_workbench.py)
 
@@ -106,7 +312,7 @@ Running `join-lines` on the list with mixed digits took longer in all five round
 
 表中“文件”指从普通文件重定向标准输入。两种输入方式都包含启动进程和收集输出，未测 `review --files` 打开两份文本文件或生成 HTML 的耗时。两版交替先后运行。每组还会单独检查 `--check` 的退出状态。64 MiB 用例读一行后检查是否会改变，只返回状态码。用 `join-lines` 处理混合数字编号列表时，保留条目间的换行，只去掉末尾的换行。两种输入方式都连续五轮稍慢。管道中位数从 12.63 增至 12.93 毫秒，文件重定向从 10.31 增至 10.57 毫秒。
 
-## Text and JSON · 文字与 JSON
+### v1.5.0 Text and JSON · 文字与 JSON
 
 | Library operation | Input bytes | v1.4.0 p50 | v1.5.0 p50 | New p95 | Old / new |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -132,7 +338,7 @@ Running `join-lines` on the list with mixed digits took longer in all five round
 
 50 万行去重的差异来自排列顺序。大幅提速的样本将同样的 1,000 个不同编号按原顺序整块重复了 500 次。后续批次逐批打乱后耗时略增。标题相同、每行只共享一段前缀时也可能变慢。混合数字列表包含 `1２.`、`2三、` 和 `3️⃣)`，需要完整的 Unicode 判断。JSON 的定位单项从已有的错误信息开始，含任务调度。`_total` 从开始诊断一直计到确定选区，未计入编辑后的等待、滚动或绘制。
 
-## Stream decoding · 流式解码
+### v1.5.0 Stream decoding · 流式解码
 
 [11 replay metrics × 5 rounds](benchmarks-v1.5.0-stream.csv) · [Harness](../Scripts/BenchmarkStream.swift) · [Decoder](../Sources/OneclickAI/Service/AI/CompletionStream.swift)
 
@@ -151,7 +357,7 @@ Small updates can reuse a buffer after the previous preview is released. Holding
 
 表中各项模拟的事件间隔为 40 毫秒。CSV 还收录了两组间隔 5 毫秒的突发输入。解码器按至少 33 毫秒的间隔合并预览，回放时无需实际等待。计时包含本地解码与生成预览。长回复保留一份旧预览时可复用另一块空间，同时保留两份时仍可能触发复制。大块回复用例的进程峰值内存从 120.8 降至 22.0 MiB，包括准备样例、逐帧校验和整轮回放。应用整体内存、服务端生成、传输和界面绘制需另测。
 
-## Reproduce · 复现
+### v1.5.0 Reproduce · 复现
 
 We compared [v1.4.0](https://github.com/linw-dev/OneclickAI/tree/v1.4.0) with [93541dc](https://github.com/linw-dev/OneclickAI/commit/93541dcc8e2ef685c31e16ff81b767cbb8658871) on 26 December 2026. The test machine was one 12-core Apple M6 Mac with 16 GiB of memory running macOS 27.3.1 and Apple Swift 6.4.4 (arm64). The six suites ran one at a time, with paced synthetic stability replays in the background. The 154 non-UI metrics include multiple measurements of the same inputs. The native tests record individual samples. Other CSVs contain each round’s p50, p95 and selected process peaks.
 
@@ -201,7 +407,7 @@ python3 Scripts/benchmark_draft.py --summary .build/import.csv
 
 对照环境为一台 12 核 Apple M6、16 GiB 内存的 Mac。六组测试串行执行，后台有合成草稿持续回放。请使用完整 Git 历史和两个版本的命令行程序复测。前四份非界面测试数据合计 154 项指标，部分来自同一批输入。两项极短操作每次取连续调用 1,024 次的平均值。解码与原生界面需在 Mac 上测量，原生测试按旧、新、新、旧四批执行。每批每项先预热一次，再记九次。
 
-## Stability checks · 持续回放
+### v1.5.0 Stability checks · 持续回放
 
 ```sh
 make check-replays
@@ -213,7 +419,7 @@ The quick check runs 210 cases per library. Each optional long command runs for 
 
 快速回放每个库各 210 组。两条可选长测各运行 12 小时 1 分钟，可在两个终端同时执行。脚本只使用合成文字，不接触用户文档、模型或系统剪贴板。
 
-## Earlier versions · 跨版本对照
+</details>
 
 <details>
 <summary><strong>v1.4.0 measurements · 2026-12-25 历史数据</strong></summary>

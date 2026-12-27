@@ -116,22 +116,29 @@ def check_demo(library, version):
 
 # Publishing requires complete paired runs. The standalone summary tools
 # also accept short exploratory runs and source copies without Git history.
-REPORTS_150 = {
-    "benchmarks-v1.5.0.csv": (78, 780),
-    "benchmarks-v1.5.0-cli.csv": (32, 320),
-    "benchmarks-v1.5.0-cli-file.csv": (33, 330),
-    "benchmarks-v1.5.0-stream.csv": (11, 110),
-    "draft-import-v1.5.0.csv": (3, 108),
-    "draft-preview-v1.5.0.csv": (12, 432),
+RELEASE_REPORTS = {
+    "benchmarks-v1.5.0.csv": ("v1.4.0", 78, 780),
+    "benchmarks-v1.5.0-cli.csv": ("v1.4.0", 32, 320),
+    "benchmarks-v1.5.0-cli-file.csv": ("v1.4.0", 33, 330),
+    "benchmarks-v1.5.0-stream.csv": ("v1.4.0", 11, 110),
+    "draft-import-v1.5.0.csv": ("v1.4.0", 3, 108),
+    "draft-preview-v1.5.0.csv": ("v1.4.0", 12, 432),
+    "benchmarks-v1.6.0.csv": ("v1.5.0", 95, 950),
+    "benchmarks-v1.6.0-cli.csv": ("v1.5.0", 43, 430),
+    "benchmarks-v1.6.0-cli-file.csv": ("v1.5.0", 44, 440),
+    "benchmarks-v1.6.0-stream.csv": ("v1.5.0", 11, 110),
+    "draft-import-v1.6.0.csv": ("v1.5.0", 3, 108),
+    "draft-preview-v1.6.0.csv": ("v1.5.0", 12, 432),
 }
 
 
 def check_release_data(path, summaries, guide):
     with path.open(encoding="utf-8", newline="") as stream:
         records = list(csv.DictReader(stream))
-    if ((len(summaries), len(records)) != REPORTS_150[path.name]
-            or not all(r.get("v1.4.0_p50_ms") and r.get("current_p50_ms") for r in summaries)):
-        raise SystemExit(f"Expected a complete v1.4.0 comparison in {path.name}")
+    baseline, metrics, samples = RELEASE_REPORTS[path.name]
+    if (len(summaries) != metrics or len(records) != samples
+            or not all(r.get(f"{baseline}_p50_ms") and r.get("current_p50_ms") for r in summaries)):
+        raise SystemExit(f"Expected a complete {baseline} comparison in {path.name}")
     if path.name.startswith("draft-"):
         # The native runner already checks every batch, revision and case.
         measured = {r["commit"] for r in records if r["batch"] in {"2", "3"}}
@@ -143,15 +150,15 @@ def check_release_data(path, summaries, guide):
         peaks = fixtures
         if not all(name.startswith("stream_") for name in fixtures):
             raise SystemExit(f"Expected stream measurements in {path.name}")
-    elif path.name == "benchmarks-v1.5.0.csv":
-        peaks = {"unique_500k", "unique_repeated_500k"}
-        if not peaks <= fixtures:
-            raise SystemExit(f"Missing deduplication measurements in {path.name}")
-    else:
+    elif path.name.endswith(("-cli.csv", "-cli-file.csv")):
         peaks = set()
         regular = path.name.endswith("-cli-file.csv")
         if not all(name.startswith("cli_") and name.startswith("cli_file_") == regular for name in fixtures):
             raise SystemExit(f"Wrong CLI input method in {path.name}")
+    else:
+        peaks = {"unique_500k", "unique_repeated_500k"}
+        if not peaks <= fixtures:
+            raise SystemExit(f"Missing deduplication measurements in {path.name}")
     for row in records:
         name = row["fixture"]
         if bool(row["peak_KiB"]) != (name in peaks):
@@ -185,12 +192,12 @@ def check_benchmark_reports(library):
             rows = list(csv.DictReader(result.stdout.splitlines()))
             if result.returncode or not rows or not all(row.get("median_ratio") for row in rows):
                 raise SystemExit(f"Expected paired benchmark results for {path.name}")
-            if path.name in REPORTS_150:
+            if path.name in RELEASE_REPORTS:
                 check_release_data(path, rows, guide)
             seen.add(path.name)
-    missing = REPORTS_150.keys() - seen
+    missing = RELEASE_REPORTS.keys() - seen
     if missing:
-        raise SystemExit("Missing v1.5.0 reports for " + ", ".join(sorted(missing)))
+        raise SystemExit("Missing release reports for " + ", ".join(sorted(missing)))
     if documented:
         raise SystemExit("Missing benchmark inputs for " + ", ".join(sorted(documented)))
     print(f"Verified {len(seen)} benchmark reports from the source archive.")
