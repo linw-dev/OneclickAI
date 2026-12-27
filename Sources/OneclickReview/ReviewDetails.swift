@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
 
 /// Local cues for edits worth double-checking. The scanner never opens a
 /// link. Matching whole tokens prevents a new host from being combined with
@@ -13,38 +16,56 @@ public struct ReviewDetails: OptionSet, Sendable {
     public static let link = Self(rawValue: 2)
 
     static func inChange(_ value: Substring) -> Self {
-        // Avoid constructing string indices or running a Unicode search
-        // across a long ASCII URL, script or single-line paste.
-        if value.utf8.count >= 64, let plain = value.utf8.withContiguousStorageIfAvailable(asciiDetails),
-           let plain { return plain }
-        var result = Self()
-        if value.unicodeScalars.contains(where: isDigit) || isWrittenClock(value) {
-            result.insert(.number)
+        func scan(_ bytes: UnsafeBufferPointer<UInt8>) -> Self {
+            var result = Self()
+            if hasNumber(bytes, in: value) { result.insert(.number) }
+            if containsScheme(bytes) { result.insert(.link) }
+            return result
         }
-        if value.utf8.contains(58), value.utf8.contains(47),
-           value.range(of: "https://", options: .caseInsensitive) != nil ||
-           value.range(of: "http://", options: .caseInsensitive) != nil {
-            result.insert(.link)
-        }
-        return result
+        return value.utf8.withContiguousStorageIfAvailable(scan) ?? Array(value.utf8).withUnsafeBufferPointer(scan)
     }
 
-    private static func asciiDetails(_ bytes: UnsafeBufferPointer<UInt8>) -> Self? {
-        var found = Self()
-        for i in bytes.indices {
-            let b = bytes[i]
-            if b >= 128 { return nil }
-            if (48...57).contains(b) { found.insert(.number) }
-            if b == 58, i >= 4, i + 2 < bytes.count, bytes[i + 1] == 47, bytes[i + 2] == 47 {
-                // Fold just A–Z in the possible http(s) prefix.
-                let n = (bytes[i - 1] | 32) == 115 ? i - 1 : i
-                if n >= 4, bytes[n - 4] | 32 == 104, bytes[n - 3] | 32 == 116,
-                   bytes[n - 2] | 32 == 116, bytes[n - 1] | 32 == 112 {
-                    found.insert(.link)
-                }
-            }
+    private static func hasNumber(_ bytes: UnsafeBufferPointer<UInt8>, in text: Substring) -> Bool {
+        let raw = UnsafeRawBufferPointer(bytes)
+        let ones: UInt64 = 0x0101_0101_0101_0101
+        let high = 128 * ones
+        var bits: UInt64 = 0
+        var i = 0
+        while i + 8 <= bytes.count {
+            let word = raw.loadUnaligned(fromByteOffset: i, as: UInt64.self)
+            // Clear each high bit so addition cannot carry into its neighbor.
+            // The two sums set that bit at 48 and 58 respectively. Discard
+            // non-ASCII bytes, including continuations like B0 in the ° sign.
+            let low = word & ~high
+            let atLeastZero = low &+ (128 - 48) * ones
+            let pastNine = low &+ (128 - 58) * ones
+            if atLeastZero & ~pastNine & ~word & high != 0 { return true }
+            bits |= word
+            i += 8
         }
-        return found
+        var nonASCII = bits & high != 0
+        for byte in bytes[i...] {
+            if (48...57).contains(byte) { return true }
+            if byte >= 128 { nonASCII = true }
+        }
+        return nonASCII && (text.unicodeScalars.contains(where: isDigit) || isWrittenClock(text))
+    }
+
+    // Match linkEnd's ASCII spelling, including mixed case. Unicode
+    // case folding would also accept U+017F in place of ASCII s.
+    private static func containsScheme(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard bytes.count >= 7, let base = bytes.baseAddress else { return false }
+        var start = 4
+        let end = bytes.count - 2
+        while start < end, let colon = memchr(base + start, 58, end - start) {
+            let i = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(colon))
+            start = i + 1
+            guard bytes[i + 1] == 47, bytes[i + 2] == 47 else { continue }
+            let n = (bytes[i - 1] | 32) == 115 ? i - 1 : i
+            if n >= 4, bytes[n - 4] | 32 == 104, bytes[n - 3] | 32 == 116,
+               bytes[n - 2] | 32 == 116, bytes[n - 1] | 32 == 112 { return true }
+        }
+        return false
     }
 
     static let currencyCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))

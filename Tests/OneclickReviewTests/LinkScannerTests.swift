@@ -39,3 +39,49 @@ import Testing
     #expect(text.distance(from: text.startIndex, to: link.startIndex) == 5)
     #expect(text[link.endIndex...] == " now")
 }
+
+@Test func linkFlagsUseTheSameASCIISchemeAsTheTokenizer() {
+    // Only ASCII letters are valid in the scheme. Long s (U+017F) can
+    // fold to s in a Unicode search. Combining marks in the path are data.
+    for stem in ["", "请看 ", "👩🏾‍💻 ", String(repeating: "a", count: 128)] {
+        for scheme in ["http://", "hTtPs://", "HTTP://"] {
+            let linked = stem + scheme + "\u{301}example.test"
+            #expect(ReviewDetails.inChange(linked[...]) == .link)
+        }
+        for scheme in ["httpſ://", "hＴtps://", "https:/", "foo://", "h\u{301}ttp://", "https:／／"] {
+            let label = stem + scheme + "example.test"
+            #expect(ReviewDetails.inChange(label[...]).isEmpty)
+        }
+    }
+    for code in ["０", "7", "٧"] {
+        let mixed = "备忘 🧑🏽‍💻 " + code + " -> HTTPS://文档.test"
+        #expect(ReviewDetails.inChange(mixed[...]) == [.number, .link])
+    }
+    for size in 0...12 {
+        for text in ["", ":", "//", "://", "x://", "s://", "htt://", "ttps://x", "http:", "https:/"] {
+            let value = String(repeating: " ", count: size) + text
+            #expect(!ReviewDetails.inChange(value[...]).contains(.link))
+        }
+    }
+}
+
+@Test func numberFlagsMatchDecimalScalarsAcrossByteBoundaries() {
+    for padding in 0...15 {
+        let prefix = String(repeating: ".", count: padding)
+        for token in ["0", "9", "７", "٠", "°", "±", "÷", "☀️", "😄", " ", "一", "𝟛", "²", "/", ":"] {
+            let body = prefix + token + " https://文档.test/°"
+            let digit = token.unicodeScalars.contains { $0.properties.numericType == .decimal }
+            for value in [prefix + token, body, body + prefix + token] {
+                let boxed = "7" + value + "8"
+                let part = boxed.dropFirst().dropLast()
+                #expect(ReviewDetails.inChange(part).contains(.number) == digit)
+            }
+        }
+        let allASCII = (0...127).map { String(UnicodeScalar($0)!) }
+        let mismatches = allASCII.filter { byte in
+            let text = prefix + byte + String(repeating: ".", count: 16)
+            return ReviewDetails.inChange(text[...]).contains(.number) != ("0"..."9").contains(byte)
+        }
+        #expect(mismatches.isEmpty)
+    }
+}
