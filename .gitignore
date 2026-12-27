@@ -30,6 +30,11 @@ __pycache__/
 *.[hH][tT][mM][lL]
 oneclick-final*.txt
 oneclick-edited*.txt
+# Default Mac review and final editor exports in both interface languages.
+OneclickAI Preview.txt
+OneclickAI Final.txt
+OneclickAI 预览.txt
+OneclickAI 成稿.txt
 
 # Keep local captures out of public commits. Only the reviewed demo renders ship.
 docs/images/*
