@@ -1,20 +1,26 @@
 # Changelog
 
-## Unreleased · 本地候选版
+## [1.6.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0) · Offline reviewer preview · 离线审阅预览版 · 2026-12-27
 
-These changes are available in this branch. The [v1.5.0 source preview](https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0) predates them. 以下改动可在本分支构建试用，已发布的 v1.5.0 仍保留原有行为。
+[Try the meeting](https://linw-dev.github.io/OneclickAI/#en) · [中文演示](https://linw-dev.github.io/OneclickAI/#zh) · **[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256))
 
-- **Offline review.** Tell identical edits on one line apart by change number. Spot some invisible insertions in clipped excerpts. See where a task moved and keep the current choice in reach when a warning appears. Keep keyboard focus in view when resizing the window. [Try the examples](docs/CLI.md#offline-review--离线审阅)
-- **Measurements.** Keep the new wording and the original unit in cases such as `Old parcel weight 2 kg.` → `New parcel weight 2.` Check the result when a label or number also changes.
-- **Line breaks.** Keep more consecutively numbered items such as `１）Tripod` and `２）Lights` separate during `join-lines`. Keep the original line breaks when order matters.
-- **Mac.** Restore selections at whole-character boundaries. Resume typing right after restoring a draft. A late file selection can no longer overwrite a repeated edit and take its undo history with it.
-- **Large inputs.** Reduce the cost of displaying long multiline changes and scanning long JSON strings with occasional escapes. The formatter preserves the original spelling of escapes.
+Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. Choose **Load example → Review changes → Keep flagged originals**. Both notices now say **15:00** and **20°C**, with the new wording. Choose **Edit final text** to add a sentence. Save with **⌘S** or **Ctrl+S** and check for `oneclick-edited.txt` before closing.
 
-- **离线审阅**　同一行中相同的替换会显示改动序号。部分被截断的摘要会标出不可见字符。调序时可查看关联行，窄屏出现提醒后更容易继续勾选。用键盘逐项审阅时，调整窗口大小后也能找到当前勾选框。[试用示例](docs/CLI.md#offline-review--离线审阅)
-- **数字与单位**　把「前件净重 2 kg」改成「新件净重 2」时，选择**提醒处保留原文**可得到「新件净重 2 kg」。标签或数字也改动时请仔细核对。
-- **修复断行**　改善「１）三脚架」「２）灯光」等连续编号清单的换行识别。需要严格保留行序时，请跳过合行。
-- **Mac 应用**　恢复选区时避开组合字符内部。恢复草稿后可以接着输入。选取或读取文件期间，即使用相同文字替换了选区，也会保留编辑和撤销记录。
-- **长文本**　减少离线页面显示长段跨行高亮的开销。加快含少量转义的 JSON 长字符串扫描，保留转义写法。
+用桌面浏览器打开下载到本机的 HTML，点**载入示例 → 审阅改动 → 提醒处保留原文**。两段通知都采用新措辞，同时保留 **15:00** 和 **20°C**。点**微调定稿**补上一句话，按 **⌘S** 或 **Ctrl+S** 下载。关闭前确认 `oneclick-edited.txt` 已保存。
+
+### Review changes · 核对改动
+
+- **Browser.** Open, paste or drop two UTF-8 drafts, up to 128 KiB each. The Swift engine runs locally through WebAssembly. Undo a choice, compare your edits with a changed selection or return to your drafts. The page makes no network requests and keeps no history. 离线页无需安装、账号或模型。可逐项取舍最多 256 处改动。点**返回草稿**可继续审阅，清空、关闭或重新载入后无法恢复。
+- **Details.** Check a change from `10 %` to `10 ‰` or from `PO-123-A` to `SO-123-B` even though the digits stay the same. Keep a missing unit in more cases such as `前件净重 2 kg。` → `新件净重 2。`. 可保留原单位并得到「新件净重 2 kg。」。数字、编号和网址可能漏标，保留整处原文也可能带回相邻措辞。[Examples · 示例](docs/CLI.md#review-from-a-pipe--在命令行对比两稿)
+- **Lists.** Track more moved tasks in short numbered lists and see which choices leave a gap or duplicate. Repeated edits on a line have separate numbers. 改善调序核对、不可见字符提示和大字号下的键盘定位。修复断行时尽量保留「１）三脚架」「２）灯光」等连续条目。请核对清单是否完整。
+
+### Mac and CLI · Mac 与命令行
+
+- **[Mac](README.md#mac-app).** Save the current preview or hand edits as a new UTF-8 file with **⌘S**. Reopen the review with **⇧⌘D** to resume choices and undo for the same drafts. Save hand edits before closing the review. [Mac 应用](README_ZH.md#mac-应用)可保存当前勾选或手动微调后的成稿。关闭审阅后，原来两稿可继续勾选和撤销，手动微调不会保留。恢复草稿后可以立即输入，选区避开组合字符内部。
+- **Streams.** More incomplete, malformed or refused replies stop before write-back. Previously displayed text stays selectable in the workbench. 改善流式预览，遇到部分缺失、乱序或拒答的响应时阻止整段写回。
+- **[CLI](docs/CLI.md#check-for-flags--只检查标记).** `oneclick --check review --flagged` exits silently with 1 if any edit has a flag. A zero result can still include important changes. `review --keep-flagged --output NEW.txt` writes a new file and refuses to overwrite one. 只检查标记时不输出正文或位置。保存成稿请使用新文件名。非阻塞管道暂时无数据时会等待输入。
+
+**Keep your files private.** The standalone HTML ships with fictional samples. [CLI-generated HTML](docs/CLI.md#offline-review--离线审阅) contains both full drafts. Text downloads are unencrypted. 本版提供单文件审阅页和源码及各自的校验文件。命令行生成的审阅页含两份完整明文草稿。没有经 Apple 公证的安装包。
 
 ## [1.5.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0) · Source preview · 源码预览版 · 2026-12-26
 
