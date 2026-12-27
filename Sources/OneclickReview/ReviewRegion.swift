@@ -1,6 +1,9 @@
-import Foundation
-#if canImport(Glibc)
+#if canImport(WASILibc)
+import WASILibc
+#elseif canImport(Glibc)
 import Glibc
+#else
+import Foundation
 #endif
 
 /// Skip byte-identical edges before tokenizing a long draft. Leave whole

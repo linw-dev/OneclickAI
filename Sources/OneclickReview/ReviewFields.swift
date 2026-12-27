@@ -1,5 +1,3 @@
-import Foundation
-
 /// Resolve row and column boundaries around the token alignment. Every
 /// additional anchor must name the same bytes in both input strings.
 enum ReviewFields {

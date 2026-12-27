@@ -1,6 +1,9 @@
-import Foundation
-#if canImport(Glibc)
+#if canImport(WASILibc)
+import WASILibc
+#elseif canImport(Glibc)
 import Glibc
+#else
+import Foundation
 #endif
 
 extension DraftReview {

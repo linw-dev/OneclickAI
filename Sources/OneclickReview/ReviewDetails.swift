@@ -1,6 +1,10 @@
+#if ONECLICK_PORTABLE
+import WASILibc
+#else
 import Foundation
 #if canImport(Glibc)
 import Glibc
+#endif
 #endif
 
 /// Local cues for edits worth double-checking. The scanner never opens a
@@ -68,7 +72,10 @@ public struct ReviewDetails: OptionSet, Sendable {
         return false
     }
 
+    #if !ONECLICK_PORTABLE
+    // The portable build snapshots these identifiers from its build host.
     static let currencyCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))
+    #endif
 
     // Only spaces used inside a value. A tab or a line break can introduce a new field.
     static func space(_ c: Character?) -> Bool {

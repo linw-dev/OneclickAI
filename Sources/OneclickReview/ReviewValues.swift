@@ -1,5 +1,3 @@
-import Foundation
-
 /// Find where a date, clock or price begins when an unchanged
 /// label separates edits within a single value.
 extension ReviewDetails {

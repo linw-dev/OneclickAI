@@ -1,5 +1,3 @@
-import Foundation
-
 /// Require a complete time before treating a Han numeral as a clock.
 /// The standalone recognizer receives a window with the adjacent words.
 extension ReviewDetails {

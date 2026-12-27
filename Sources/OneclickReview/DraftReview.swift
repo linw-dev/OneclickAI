@@ -1,4 +1,6 @@
+#if !ONECLICK_PORTABLE
 import Foundation
+#endif
 
 /// An in-memory review of a completed draft. Shared text stays byte-for-byte
 /// intact. Every edit can independently keep the input or take the proposal.
@@ -96,7 +98,7 @@ public struct DraftReview: Sendable {
             offset += edit.prefixUnits
             let range = NSRange(location: offset, length: keep ? edit.originalUnits : edit.proposedUnits)
             ranges.append(range)
-            offset = NSMaxRange(range)
+            offset = range.location + range.length
         }
         if intact == nil, let tail = unchanged.last { value.append(contentsOf: tail) }
         return Preview(text: intact ?? value, ranges: ranges)
@@ -111,6 +113,12 @@ public struct DraftReview: Sendable {
     /// Compare two complete drafts locally. Returns nil if either exceeds
     /// `byteLimit`. Cancellation throws `CancellationError`.
     public static func compare(_ input: String, _ result: String) async throws -> DraftReview? {
+        try compareContents(input, result)
+    }
+
+    // The asynchronous API keeps the native cancellation points. The browser
+    // calls the same algorithm synchronously inside a disposable Web Worker.
+    static func compareContents(_ input: String, _ result: String) throws -> DraftReview? {
         guard supported(input, result) else { return nil }
         try Task.checkCancellation()
         guard var (old, new) = try ReviewRegion.changed(input, result) else {

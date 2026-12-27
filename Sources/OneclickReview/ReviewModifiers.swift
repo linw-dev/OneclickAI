@@ -1,5 +1,3 @@
-import Foundation
-
 /// A change such as “9:00 AM” to “9:00 PM” can leave the digits
 /// untouched. Look for a complete, explicitly labeled value around
 /// a short replacement before deciding it is ordinary prose.

@@ -1,5 +1,3 @@
-import Foundation
-
 /// Match the labels, signs and units that belong to a changed number.
 extension ReviewDetails {
     private static func currency(_ name: Substring) -> Bool {
