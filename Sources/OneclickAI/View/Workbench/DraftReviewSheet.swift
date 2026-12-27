@@ -280,8 +280,9 @@ struct DraftReviewSheet: View {
         let keptOriginal = state.excluded.contains(edit.id)
         let offset = state.focusOffsets[edit.id]
         let warning = state.taskWarnings[edit.id]
+        let labels = Self.excerpts(edit, offset: offset)
         return HStack(alignment: .top, spacing: 6) {
-            Toggle(Self.choiceLabel(edit, offset: offset), isOn: Binding(
+            Toggle(Self.choiceLabel(edit, labels: labels), isOn: Binding(
                 get: { !keptOriginal },
                 set: { use in updateReview { $0.choose(use, at: edit.id) } }
             ))
@@ -290,7 +291,7 @@ struct DraftReviewSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Button { updateReview { $0.select(edit.id) } } label: {
                     if let context = state.review.context(for: edit.id) {
-                        change(edit, context: context, offset: offset, keptOriginal: keptOriginal)
+                        change(edit, labels: labels, context: context, offset: offset, keptOriginal: keptOriginal)
                     }
                 }
                 .buttonStyle(.plain)
@@ -322,23 +323,6 @@ struct DraftReviewSheet: View {
         }
     }
 
-    private static let fragmentLimit = 48
-
-    /// The full count matters when two different runs would both truncate to
-    /// the same row of dots. Keep this description out of the selectable text.
-    static func whitespaceRun(_ value: Substring) -> String? {
-        guard let (first, count) = DraftReviewSession.uniformSpacing(value) else { return nil }
-        switch first {
-        case " ": return tr("空格数 \(count)")
-        case "\t": return tr("制表符数 \(count)")
-        case "\u{a0}": return tr("不换行空格数 \(count)")
-        case "\r\n", "\n", "\r":
-            let kind = first == "\r\n" ? "CRLF" : (first == "\n" ? "LF" : "CR")
-            return tr("\(kind) 换行数 \(count)")
-        default: return "\(whitespaceMark(first)) × \(count)"
-        }
-    }
-
     private static func spokenMark(_ value: Substring) -> String? {
         value.isEmpty ? tr("此处没有文本") : whitespaceRun(value)
     }
@@ -346,15 +330,16 @@ struct DraftReviewSheet: View {
     /// A checkbox reached on its own should identify the edit without
     /// requiring a second stop on the adjacent navigation button.
     static func choiceLabel(_ edit: DraftReview.Edit, offset: Int? = nil) -> String {
-        let offset = offset ?? DraftReviewSession.focusOffset(edit)
-        func phrase(_ value: Substring) -> String {
-            spokenMark(value) ?? visible(value, offset: offset)
-        }
-        let before = phrase(edit.original), after = phrase(edit.proposed)
+        choiceLabel(edit, labels: excerpts(edit, offset: offset ?? DraftReviewSession.focusOffset(edit)))
+    }
+
+    private static func choiceLabel(_ edit: DraftReview.Edit, labels: Excerpts) -> String {
+        let before = spokenMark(edit.original) ?? labels.original
+        let after = spokenMark(edit.proposed) ?? labels.proposed
         return tr("采用第 \(edit.id + 1) 处改动，修改前 \(before)，修改后 \(after)")
     }
 
-    private func change(_ edit: DraftReview.Edit, context: (left: Substring, right: Substring),
+    private func change(_ edit: DraftReview.Edit, labels: Excerpts, context: (left: Substring, right: Substring),
                         offset: Int, keptOriginal: Bool) -> some View {
         let left = context.left.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? ""
         let right = context.right.prefix(while: { !$0.isNewline })
@@ -371,19 +356,18 @@ struct DraftReviewSheet: View {
                 }
             }
             .font(.caption.monospacedDigit()).lineLimit(1)
-            fragment(edit.original, offset: offset, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
-            fragment(edit.proposed, offset: offset, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
+            fragment(edit.original, visible: labels.original, offset: offset, left: left, right: right, proposed: false, keptOriginal: keptOriginal)
+            fragment(edit.proposed, visible: labels.proposed, offset: offset, left: left, right: right, proposed: true, keptOriginal: keptOriginal)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private func fragment(_ value: Substring, offset: Int, left: Substring, right: Substring,
+    private func fragment(_ value: Substring, visible: String, offset: Int, left: Substring, right: Substring,
                           proposed: Bool, keptOriginal: Bool) -> some View {
         let used = proposed != keptOriginal
         let color: Color = keptOriginal ? (used ? .primary : .reviewContext) : (proposed ? .green : .red)
         let icon = keptOriginal ? (used ? "checkmark" : "xmark") : (proposed ? "plus" : "minus")
-        let visible = Self.visible(value, offset: offset)
         let padding = max(0, (32 - visible.count) / 2)
         let prefix = offset > 0 ? "" : Self.snippet(left, length: padding, leading: true)
         let suffix = Self.snippet(right, length: padding, leading: false)
@@ -406,58 +390,6 @@ struct DraftReviewSheet: View {
             .lineLimit(1)
             .accessibilityLabel(Text(verbatim: spoken))
         }
-    }
-
-    /// Trim at word boundaries where possible. Ellipses belong only to the list.
-    static func snippet(_ context: Substring, length: Int, leading: Bool) -> String {
-        guard length > 0 else { return "" }
-        guard context.count > length else { return String(context) }
-        var part = leading ? context.suffix(length) : context.prefix(length)
-        let edge = leading ? part.first : part.last
-        if let edge, edge.isASCII && (edge.isLetter || edge.isNumber) {
-            if leading, let start = part.firstIndex(where: \.isWhitespace) {
-                part = part[start...]
-            } else if !leading, let end = part.lastIndex(where: \.isWhitespace) {
-                part = part[..<end]
-            }
-        }
-        return leading ? "…" + part : part + "…"
-    }
-
-    private static func whitespaceMark(_ character: Character) -> String {
-        switch character {
-        case " ": return "·"
-        case "\t": return "⇥"
-        case "\r\n": return "␍↵"
-        case "\r": return "⟨CR⟩"
-        case "\n": return "↵"
-        case "\u{a0}": return "⟨NBSP⟩"
-        default: return character.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
-        }
-    }
-
-    /// Whitespace markers are presentation only. Saving and copying use the
-    /// exact accepted slices, including tabs and original line endings.
-    static func visible(_ value: Substring, offset: Int = 0) -> String {
-        if value.isEmpty { return "∅" }
-        var text = ""
-        var fragment = value
-        if offset > 0 {
-            if let run = whitespaceRun(value) { return run }
-            let change = String.Index(utf16Offset: offset, in: value)
-            let context = value.first?.isWhitespace == true ? 1 : 4
-            fragment = value[value[..<change].suffix(context).startIndex...]
-            text = "…"
-        }
-        let sample = fragment.prefix(fragmentLimit)
-        let spaces = sample.allSatisfy(\.isWhitespace)
-        if offset == 0, spaces, sample.count > 8, let summary = whitespaceRun(value) { return summary }
-        for character in sample {
-            if character.isWhitespace && (spaces || character != " ") { text += whitespaceMark(character) }
-            else { text.append(character) }
-        }
-        if sample.endIndex != value.endIndex { text += "…" }
-        return text
     }
 
     private func reviewedOutput(_ state: DraftReviewSession) -> some View {
@@ -693,20 +625,22 @@ struct ReviewDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            part(tr("修改前"), edit.original)
-            part(tr("修改后"), edit.proposed)
+            let labels = DraftReviewSheet.excerpts(edit, offset: offset)
+            part(tr("修改前"), edit.original, summary: labels.original)
+            part(tr("修改后"), edit.proposed, summary: labels.proposed)
         }
         .padding(16)
         .frame(width: 448, height: 306)
     }
 
-    private func part(_ title: String, _ value: Substring) -> some View {
+    private func part(_ title: String, _ value: Substring, summary: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title).font(.headline).accessibilityHeading(.h2)
                 let run = DraftReviewSheet.whitespaceRun(value)
-                if run != nil || offset > 0 || (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
-                    Text(verbatim: run ?? DraftReviewSheet.visible(value, offset: offset))
+                if run != nil || offset > 0 || summary.contains("⟨U+") ||
+                    (!value.isEmpty && value.allSatisfy(\.isWhitespace)) {
+                    Text(verbatim: run ?? summary)
                         .font(.callout.monospacedDigit()).foregroundStyle(Color.reviewContext).lineLimit(1)
                 }
             }

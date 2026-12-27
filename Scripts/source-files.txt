@@ -145,6 +145,7 @@ Sources/OneclickAI/View/Workbench/ResultCopyFeedback.swift
 Sources/OneclickAI/View/Workbench/ReviewCopyFile.swift
 Sources/OneclickAI/View/Workbench/ReviewEditingSession.swift
 Sources/OneclickAI/View/Workbench/ReviewFinalEditor.swift
+Sources/OneclickAI/View/Workbench/ReviewNotation.swift
 Sources/OneclickAI/View/Workbench/ReviewSave.swift
 Sources/OneclickAI/View/Workbench/ReviewTextPane.swift
 Sources/OneclickAI/View/Workbench/TextPipelineBar.swift
@@ -214,6 +215,7 @@ Tests/OneclickAITests/ReviewFinalCopyTests.swift
 Tests/OneclickAITests/ReviewInteractionTests.swift
 Tests/OneclickAITests/ReviewLegibilityTests.swift
 Tests/OneclickAITests/ReviewNavigationTests.swift
+Tests/OneclickAITests/ReviewNotationTests.swift
 Tests/OneclickAITests/ReviewSaveTests.swift
 Tests/OneclickAITests/ReviewScopeTests.swift
 Tests/OneclickAITests/ReviewTaskWarningTests.swift
