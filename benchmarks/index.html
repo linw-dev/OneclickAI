@@ -1,0 +1,767 @@
+<!doctype html>
+<!--
+MIT License
+
+Copyright (c) 2026 OneclickAI contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-DQCBFVmQt2LTIVD8VvNRyhm/mVa101Q7xFO5UaIyRNc='; script-src 'sha256-vRgZc10L2d+0MNYS0Zc94zPKm05XZCKZJDSXieHK640='; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="color-scheme" content="light dark">
+<title>OneclickAI · Compare benchmark results · 性能实测</title>
+<meta name="description" content="Compare 208 OneclickAI timings on one Mac. Explore faster and slower results, see peak memory where measured and open the six original CSV files.">
+<link rel="canonical" href="https://linw-dev.github.io/OneclickAI/benchmarks/">
+<link rel="icon" href="data:,">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://linw-dev.github.io/OneclickAI/benchmarks/">
+<meta property="og:title" content="OneclickAI · v1.5.0 and v1.6.0 on Apple M6">
+<meta property="og:description" content="Explore 208 measurements with per-round timings and raw data. 查看每轮读数与原始 CSV。">
+<style>*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{
+ color-scheme:light dark;
+ --ink:#101f35;--paper:#f8faff;--card:#fff;--muted:#435673;--line:#d4dfed;--stroke:#8697b0;
+ --blue:#0057c9;--focus:#054bb0;--select:#e9f2ff;--old:#697e9c;--new:#125ec8;--up:#a63f0e;--down:#006447;--soft:#eaf0f8;
+ font:100%/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+@media(prefers-color-scheme:dark){:root{
+ --ink:#eff5ff;--paper:#0f1929;--card:#142238;--muted:#b4c4de;--line:#344761;--stroke:#8299b8;
+ --blue:#99c4ff;--focus:#a1caff;--select:#1c385f;--old:#96a6be;--new:#71afff;--up:#ffb597;--down:#6bdabc;--soft:#273c59
+}}
+body{background:var(--paper);color:var(--ink);margin:0}
+main,header nav{width:min(85rem,93%);margin:auto}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:.19em}
+a:hover{color:var(--focus)}
+nav,.row,.refs,.toolbar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
+nav,.spread,.toolbar{justify-content:space-between}
+header nav{padding:.75rem 0}
+header a,.refs a,.sources a,#related a,#samples-link{display:inline-flex;align-items:center;min-height:2.5rem;max-width:100%}
+.brand{font-weight:650;color:var(--ink);text-decoration:none}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--stroke);padding:.55em .75em;border-radius:.55rem;min-height:2.8rem;max-width:100%;min-width:0}
+button,select{cursor:pointer}
+button:disabled{opacity:.52;cursor:default}
+button:enabled:hover{background:var(--soft)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,h2:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+input::placeholder{color:var(--muted);opacity:.9}
+button{font-weight:550}
+#lang{color:var(--blue);min-height:2.4rem}
+h1,h2,p,figure{margin:0}
+h1,h2{line-height:1.24;text-wrap:balance}
+#kicker,.meta{color:var(--blue);font-size:.89rem;font-weight:660;letter-spacing:.045em;font-variant-numeric:tabular-nums}
+#kicker{margin:clamp(1.2rem,3.4vw,3rem) 0 .55rem}
+h1{font-size:clamp(1.85rem,3.4vw,3rem);letter-spacing:-.04em}
+.brief{font-size:1.08rem;color:var(--muted);margin:.7rem 0 1.55rem}
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) auto;align-items:end;gap:1rem;margin:0 0 1.8rem}
+.filters label{display:flex;flex-direction:column;gap:.32rem;font-weight:620;min-width:0}
+.filters span{font-size:.91rem}
+.filters input,.filters select{font-weight:470;width:100%;height:3rem}
+.filters button{height:3rem;border-color:var(--line);color:var(--blue)}
+.grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start;gap:clamp(1.1rem,2.45vw,2.25rem)}
+h2{font-size:1.32rem;font-weight:680;letter-spacing:-.02em;overflow-wrap:anywhere}
+#case-title{font-size:1.6rem;margin:.45rem 0 .35rem}
+#detail,#readings{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,2.2vw,2rem);scroll-margin-block:1.2rem}
+@media(min-width:64rem) and (min-height:51rem){#detail{position:sticky;top:1rem}}
+#to-list{color:var(--blue);font-size:.92rem;border-color:var(--line)}
+.quiet,#scale,#status,figcaption,.code{color:var(--muted);font-size:.92rem}
+.toolbar{margin-bottom:.9rem}
+.code{font-family:ui-monospace,monospace;font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+#size{margin-top:.7rem}
+.cols,.choice{display:grid;grid-template-columns:minmax(0,2.7fr) minmax(5.25rem,1fr) minmax(5.25rem,1fr) minmax(5.8rem,1.08fr);gap:.5rem;align-items:center;width:100%;
+ text-align:right;font-variant-numeric:tabular-nums;background:none;padding:.85rem .7rem}
+.cols{font-size:.86rem;font-weight:600;color:var(--muted);padding-block:.55rem}
+.cols span:first-child,.choice span:first-child{text-align:left;overflow-wrap:anywhere}
+.choice span:first-child{font-weight:600}
+.choice small{display:block;color:var(--muted);font-weight:450;font-size:.8rem;padding:.1rem 0}
+.choice{border:0;border-radius:0;border-top:1px solid var(--line);font-weight:490;font-size:.96rem;line-height:1.36}
+.choice[aria-pressed=true],.choice[aria-pressed=true]:hover{background:var(--select);box-shadow:inset .2rem 0 var(--blue)}
+.choice[aria-pressed=true] span:first-child{color:var(--blue)}
+.choice:focus-visible{position:relative;outline-offset:-2px}
+.choice .amount{overflow-wrap:anywhere}
+.slower,.faster{font-weight:610}
+.slower{color:var(--up)}
+.faster{color:var(--down)}
+#pagination{padding:1.1rem 0 .75rem;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;color:var(--muted)}
+#pagination button{color:var(--ink)}
+#empty{padding:1rem;border:1px dashed var(--line);background:var(--card)}
+#bars{margin:1.2rem 0 .68rem}
+#bars .labels{display:flex;justify-content:space-between;align-items:baseline;gap:.25rem 1rem;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#bars .clock{letter-spacing:-.015em;font-weight:650;font-size:1.16rem}
+#bars svg{display:block;width:100%;height:.88rem;overflow:visible;margin:.42rem 0 1.1rem;background:var(--soft)}
+.old{fill:var(--old)}
+.new{fill:var(--new)}
+#scale{margin-top:-.4rem;font-size:.86rem}
+.finding{font-size:1.13rem;font-weight:620;margin-top:1.4rem}
+#secondary{margin:.5rem 0 1rem}
+#secondary p{margin:.3rem 0}
+.sources{margin-top:.45rem;padding-top:.45rem;border-top:1px solid var(--line)}
+.sources,#related{gap:.15rem 1.05rem}
+#related{margin-top:.4rem;line-height:1.45}
+#related a{font-size:.94rem}
+#related .quiet{font-weight:600}
+@media(pointer:coarse){
+ header a,.refs a,.sources a,#related a,#samples-link,#lang{min-height:44px}
+}
+#readings{margin-top:2rem}
+#records{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;margin:1rem 0}
+#records-case{margin-top:.6rem}
+table{border-spacing:0;width:100%;line-height:1.55;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid var(--line);padding:.5rem .42rem;overflow-wrap:anywhere;font-weight:470}
+th{color:var(--muted);font-size:.86rem;font-weight:600}
+td:first-child,th:first-child{text-align:left}
+caption{text-align:left;font-size:1.05rem;font-weight:650;padding-block:.4rem}
+#method{margin:2.2rem 0 3rem;border-top:1px solid var(--line);padding-top:1.85rem}
+.method-copy{max-width:58rem}
+.method-copy p{color:var(--muted);margin-top:1rem}
+.method-copy b{color:var(--ink)}
+.refs{padding-top:1.35rem;gap:.7rem 1.25rem}
+main *{overflow-wrap:anywhere}
+@media(max-width:63.999rem){
+ .grid{grid-template-columns:minmax(0,1fr);gap:1.6rem}
+ .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+ .filters label:nth-child(2){grid-column:2/span 2}
+ .filters .wide{grid-column:1/span 2}
+}
+@media(max-width:44rem){
+ #records{grid-template-columns:minmax(0,1fr)}
+ .choice,.cols{font-size:.88rem;padding-inline:.55rem}
+ .filters{gap:.72rem}
+ .refs{font-size:.92rem}
+}
+@media(max-width:36rem){
+ .filters{grid-template-columns:minmax(0,1fr) auto}
+ .filters label,.filters label:nth-child(2){grid-column:1/-1}
+ .filters .wide{grid-column:1}
+ .cols,.choice{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+ .choice span:first-child{grid-column:1/-1}
+ .choice small{display:inline;margin-inline-start:.48rem}
+ .cols span:first-child{display:none}
+ .choice .amount,.cols span:nth-child(n+2){text-align:left}
+ .choice{padding:.72rem}
+ .cols{padding:.25rem .72rem}
+ #pagination button{padding-inline:.56rem}
+ #readings{padding-inline:.68rem}
+ td,th{padding-inline:.15rem;font-size:.83rem}
+}
+/* Match the available text width when readers enlarge fonts without
+   zooming the viewport. Keep each time and its sign on the same line. */
+main{container:sheet / inline-size}
+.results{container:results / inline-size}
+#readings{container:readings / inline-size}
+@container sheet (max-width:60em){
+ .grid{grid-template-columns:minmax(0,1fr)}
+ .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+ .filters label:nth-child(2){grid-column:2/span 2}
+ .filters .wide{grid-column:1/span 2}
+}
+@container sheet (max-width:36em){
+ .filters{grid-template-columns:minmax(0,1fr) auto}
+ .filters label,.filters label:nth-child(2){grid-column:1/-1}
+ .filters .wide{grid-column:1}
+}
+@container sheet (max-width:18em){
+ .filters{grid-template-columns:minmax(0,1fr)}
+ .filters button{justify-self:start}
+ .filters select{padding-inline:.35em}
+}
+@container results (max-width:32em){
+ .cols,.choice{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+ .choice span:first-child{grid-column:1/-1}
+ .choice small{display:inline;margin-inline-start:.48rem}
+ .cols span:first-child{display:none}
+ .choice .amount,.cols span:nth-child(n+2){text-align:left}
+}
+@container results (max-width:19em){
+ .cols{display:none}
+ .choice{grid-template-columns:minmax(0,1fr)}
+ .amount{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem;font-variant-numeric:tabular-nums}
+ .amount::before{content:attr(data-label);color:var(--muted);font-weight:540}
+}
+@container readings (max-width:56em){
+ #records{grid-template-columns:minmax(0,1fr)}
+}
+@container readings (max-width:23em){
+ table,caption,tbody,tr{display:block}
+ thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+ thead th{display:block;width:max-content;padding:0}
+ tbody tr{padding-block:.5em;border-top:1px solid var(--line)}
+ td{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25em;border:0;padding:.15em 0}
+ td::before{content:attr(data-label);content:attr(data-label) / "";color:var(--muted);font-weight:520}
+ td:first-child{font-weight:650}
+}
+@media(forced-colors:active){
+ .choice[aria-pressed=true]{border-inline-start:.3rem solid Highlight}
+ #bars svg{border:1px solid CanvasText}
+ #bars .old{fill:GrayText}
+ #bars .new{fill:Highlight}
+}
+@media print{
+ header,.filters,#pagination,.refs,.sources,#related,button:not(.choice),#samples-link{display:none}
+ .grid{display:block}
+ #detail{position:static;break-inside:avoid;margin-top:1rem}
+ .choice{break-inside:avoid}
+ #method{break-before:page}
+}
+</style>
+</head>
+<body>
+<header>
+<nav aria-label="OneclickAI">
+<a class="brand" href="../index.html#en" id="back">← Try OneclickAI</a>
+<div class="row"><a href="https://github.com/linw-dev/OneclickAI">GitHub</a><a href="#method" id="about">Method</a><button type="button" id="lang" lang="zh-Hans" hidden>简体中文</button></div>
+</nav>
+</header>
+<main id="top">
+<p id="kicker">2026.12.27　/　Apple M6　/　macOS 27.3.1</p>
+<h1 id="title">How long did each task take?</h1>
+<p id="intro" class="brief">Compare v1.5.0 with the v1.6.0 candidate on one Mac. Choose a task to see the round medians or individual Mac timings.</p>
+<noscript><p><a href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md">Read the report and download the raw data</a> · <a lang="zh-Hans" href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md">查看双语实测报告和原始数据</a></p></noscript>
+<div id="app" hidden>
+<div class="filters">
+<label><span id="section-label">测量范围</span><select id="section"></select></label>
+<label><span id="order-label">显示顺序</span><select id="order"></select></label>
+<label class="wide"><span id="query-label">搜索名称或编号</span><input type="search" inputmode="search" id="query" maxlength="120" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="JSON、编号、stream…"></label>
+<button id="reset" type="button">重置</button>
+</div>
+<div class="grid">
+<section class="results" aria-labelledby="results-label">
+<div class="toolbar"><h2 id="results-label">结果</h2><span role="status" id="status" aria-atomic="true"></span></div>
+<div class="cols" aria-hidden="true" id="columns"><span id="case-label">操作</span><span>1.5.0</span><span>1.6.0</span><span id="change-label">变化</span></div>
+<div id="list"></div>
+<p id="empty" hidden>未匹配到测试。请换个关键词，或重置筛选。</p>
+<nav id="pagination" aria-label="分页">
+<button id="prev" type="button">上一页</button><span id="page"></span><button id="next" type="button">下一页</button>
+</nav>
+<p class="quiet" id="legend">两列数字均为耗时中位数，单位为毫秒。变化等于新版减旧版。负数表示用时减少。</p>
+</section>
+<section id="detail" aria-labelledby="case-title">
+<div class="row spread"><p class="meta" id="case-kind"></p><button type="button" id="to-list">返回列表</button></div>
+<h2 id="case-title" tabindex="-1"></h2>
+<p class="code" id="case-key"></p>
+<p class="quiet" id="size"></p>
+<figure><div id="bars"></div><figcaption id="scale"></figcaption></figure>
+<p class="finding" id="finding" aria-live="polite"></p>
+<div id="secondary"></div>
+<a id="samples-link" href="#readings" aria-controls="readings">展开本项读数</a>
+<div class="row" id="related" hidden></div>
+<div class="row sources"><a id="metric-link">本项链接</a><a id="raw">原始 CSV</a><a id="summary" href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md#reproduce--复现">复现方法</a></div>
+</section>
+</div>
+<section id="readings" hidden aria-labelledby="records-title">
+<div class="row spread"><h2 id="records-title" tabindex="-1">计时读数</h2><button id="close" type="button">收起</button></div>
+<p id="records-case"></p>
+<div id="records"></div>
+<p class="quiet" id="record-note"></p>
+</section>
+</div>
+<section id="method">
+<h2 id="method-title">How to read the measurements</h2>
+<div class="method-copy" lang="zh-Hans" hidden>
+<p><b>指标独立阅读。</b> 比较 v1.5.0 与 v1.6.0 候选提交 5795e85。所有测试都用合成输入。不同指标可能使用同一组草稿或重叠的计时区间。不可加总为应用提速。一次机器测量中细小差别可能来自调度和负载，五轮一致也不能推出其他机器上的表现。</p>
+<p><b>库、CLI 和解码。</b> 每项每版五轮，每轮预热三次后记 21 次。表里是五个 p50 的中位数，p95 同理。耗时比先在每轮用旧版 p50 除以新版 p50，再取五轮中位数。显示的两列相除可能得到不同结果。≈1.00× 表示舍入后接近 1，实际读数仍有差异。CLI 计入进程启动、读入和捕获输出。文件组把普通文件重定向到标准输入。流式测试按合成时钟在本地回放，排除模型、网络和画面显示。</p>
+<p><b>Mac 窗口。</b> 旧、新、新、旧四批。每批每项预热一次后记九次。两端各取 18 个样本的中位数，耗时比直接相除。分组显示两批读数，不能把不同时刻的两次采样视为一对。预览含通常的 80 毫秒等待、格式化和可见区排版。没有测量打字速度或屏幕绘制。</p>
+<p><b>环境。</b> Apple M6，12 核，16 GiB，macOS 27.3.1，Apple Swift 6.4.4。六组依次执行，同时有合成草稿持续回放。峰值内存是五个进程常驻集峰值的中位数，包含运行时与测试开销，空白项目没有采样。原始 2,470 行包括分轮统计和原生窗口的单次读数。</p>
+</div>
+<div class="method-copy" lang="en">
+<p><b>Read one task at a time.</b> We compared v1.5.0 with v1.6.0 candidate 5795e85 on synthetic inputs. Cases can reuse drafts and overlap in time. There is no app-wide total. System load can change small differences. Even five consistent rounds cannot predict performance on other machines.</p>
+<p><b>Library, CLI and local decoder.</b> For each revision, we ran five rounds of three warmups and 21 timed trials. Each column takes the median of the five p50s or p95s. The ratio takes the median of the five paired old / new p50s. It can differ from dividing the displayed columns. The symbol ≈ before 1.00× marks a difference that rounds away. CLI timings include process launch, input and captured output. File runs redirect a regular file to standard input. Stream replays use a synthetic clock. They exclude network, model and display time.</p>
+<p><b>Native Mac views.</b> Four batches ran in old, new, new, old order. Each batch discarded one warmup and retained nine observations per case. We divide the two 18-sample medians. Each batch ran at a different time. Individual samples are unpaired. JSON previews include the usual 80 ms wait, formatting and visible layout. They exclude typing and drawing.</p>
+<p><b>Environment.</b> Apple M6, 12 cores, 16 GiB, macOS 27.3.1, Apple Swift 6.4.4. Six consecutive suites ran alongside synthetic endurance tests. Peak RSS is the median of five process peaks and includes runtime and harness memory. Missing measurements are omitted. The 2,470 records combine round summaries and individual Mac observations.</p>
+</div>
+<div class="refs">
+<a href="https://github.com/linw-dev/OneclickAI/commit/5839e6214f97e5cb113988daa4187e50039bfd89" id="baseline">v1.5.0</a>
+<a href="https://github.com/linw-dev/OneclickAI/commit/5795e857f08f7c2330fb32e28aaea32463de269a" id="candidate">v1.6.0 candidate</a>
+<a href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md" id="details">Full report</a>
+<a href="https://github.com/linw-dev/OneclickAI/tree/v1.6.0/Scripts" id="verify">Benchmark scripts</a>
+<a href="#top" id="up">Back to top ↑</a>
+</div>
+</section>
+</main>
+<script id="bench" type="application/json">{"base":"5839e6214f97e5cb113988daa4187e50039bfd89","head":"5795e857f08f7c2330fb32e28aaea32463de269a","files":{"core":"benchmarks-v1.6.0.csv","pipe":"benchmarks-v1.6.0-cli.csv","file":"benchmarks-v1.6.0-cli-file.csv","stream":"benchmarks-v1.6.0-stream.csv","replace":"draft-import-v1.6.0.csv","preview":"draft-preview-v1.6.0.csv"},"records":2470,"rows":[{"id":"core-json_short_diagnose-6","group":"core","key":"json_short_diagnose","input":6,"a":0.005542,"b":0.004458,"times":[[0.010875,0.004,0.004709,0.005542,0.005708],[0.014792,0.004458,0.003833,0.004709,0.003792]],"ratio":1.1768953068592058,"wins":3,"losses":2,"tails":[0.006333,0.006291]},{"id":"core-json_short_locate-6","group":"core","key":"json_short_locate","input":6,"a":0.004334,"b":0.004375,"times":[[0.010875,0.004334,0.004167,0.004292,0.005292],[0.014125,0.004375,0.006917,0.004333,0.004375]],"ratio":0.990537733671821,"wins":1,"losses":4,"tails":[0.00625,0.00575]},{"id":"core-json_short_total-6","group":"core","key":"json_short_total","input":6,"a":0.009541,"b":0.008834,"times":[[0.021875,0.008875,0.008834,0.009541,0.010208],[0.029083,0.008834,0.011125,0.008667,0.008167]],"ratio":1.0046411591577995,"wins":3,"losses":2,"tails":[0.0125,0.01225]},{"id":"core-json_ascii_diagnose-1600005","group":"core","key":"json_ascii_diagnose","input":1600005,"a":2.817958,"b":2.312625,"times":[[3.200375,2.817958,2.682125,2.767625,2.828667],[2.643834,2.312625,2.286791,2.255958,2.313375]],"ratio":1.2185105669963785,"wins":5,"losses":0,"tails":[2.891458,2.477916]},{"id":"core-json_ascii_locate-1600005","group":"core","key":"json_ascii_locate","input":1600005,"a":0.006666,"b":0.007,"times":[[0.006666,0.007667,0.004125,0.007042,0.0055],[0.007584,0.004,0.0085,0.007,0.004125]],"ratio":1.006,"wins":3,"losses":2,"tails":[0.008791,0.009]},{"id":"core-json_ascii_total-1600005","group":"core","key":"json_ascii_total","input":1600005,"a":2.824666,"b":2.316625,"times":[[3.208583,2.824666,2.686,2.771375,2.836584],[2.649625,2.316625,2.297375,2.262916,2.317084]],"ratio":1.2193022176657853,"wins":5,"losses":0,"tails":[2.897959,2.482916]},{"id":"core-json_cjk_diagnose-1600008","group":"core","key":"json_cjk_diagnose","input":1600008,"a":1.799667,"b":1.614541,"times":[[1.799667,1.830541,1.758125,1.799167,1.820292],[1.578375,1.624625,1.614541,1.651875,1.614292]],"ratio":1.126746787720243,"wins":5,"losses":0,"tails":[1.851167,1.649209]},{"id":"core-json_cjk_locate-1600008","group":"core","key":"json_cjk_locate","input":1600008,"a":0.004166,"b":0.003875,"times":[[0.003625,0.007667,0.004166,0.004041,0.006833],[0.003792,0.005667,0.003916,0.003875,0.003625]],"ratio":1.0638406537282943,"wins":4,"losses":1,"tails":[0.009,0.008416]},{"id":"core-json_cjk_total-1600008","group":"core","key":"json_cjk_total","input":1600008,"a":1.803333,"b":1.618333,"times":[[1.803333,1.838708,1.766042,1.802958,1.827417],[1.583709,1.630708,1.618333,1.655916,1.618125]],"ratio":1.127551959026386,"wins":5,"losses":0,"tails":[1.856917,1.652834]},{"id":"core-json_mixed_diagnose-990006","group":"core","key":"json_mixed_diagnose","input":990006,"a":0.749083,"b":0.660667,"times":[[0.747417,0.766667,0.729833,0.749083,0.761375],[0.654583,0.659083,0.664083,0.680958,0.660667]],"ratio":1.141821587178402,"wins":5,"losses":0,"tails":[0.779625,0.689333]},{"id":"core-json_mixed_locate-990006","group":"core","key":"json_mixed_locate","input":990006,"a":0.00375,"b":0.003833,"times":[[0.00375,0.003667,0.003791,0.003708,0.007667],[0.003792,0.003875,0.003917,0.003833,0.003709]],"ratio":0.9678325248914986,"wins":1,"losses":4,"tails":[0.009167,0.008584]},{"id":"core-json_mixed_total-990006","group":"core","key":"json_mixed_total","input":990006,"a":0.752875,"b":0.666208,"times":[[0.7515,0.772791,0.733583,0.752875,0.767916],[0.659,0.664375,0.667666,0.684625,0.666208]],"ratio":1.1403641881638846,"wins":5,"losses":0,"tails":[0.784792,0.693]},{"id":"core-sentence-25","group":"core","key":"sentence","input":25,"a":0.003792,"b":0.003208,"times":[[0.003792,0.003958,0.003709,0.003709,0.004],[0.003208,0.003084,0.00325,0.003208,0.003209]],"ratio":1.1820448877805487,"wins":5,"losses":0,"tails":[0.005458,0.004708],"choices":[3,3]},{"id":"core-review_sparse-129280","group":"core","key":"review_sparse","input":129280,"a":2.389375,"b":2.351833,"times":[[2.383125,2.435292,2.366958,2.389375,2.420209],[2.351833,2.346541,2.377666,2.395834,2.342666]],"ratio":1.013305366494985,"wins":3,"losses":2,"tails":[2.41775,2.405375],"choices":[256,256]},{"id":"core-review_cjk-120006","group":"core","key":"review_cjk","input":120006,"a":0.041166,"b":0.041166,"times":[[0.040292,0.042542,0.041166,0.040667,0.041291],[0.041625,0.040666,0.04275,0.041166,0.040917]],"ratio":0.9878783462080357,"wins":2,"losses":3,"tails":[0.043958,0.044458],"choices":[2,2]},{"id":"core-review_equal_copy-117515","group":"core","key":"review_equal_copy","input":117515,"a":0.002,"b":0.002,"times":[[0.002,0.002042,0.001958,0.002,0.001959],[0.001917,0.001958,0.002,0.002,0.002]],"ratio":1.0,"wins":2,"losses":2,"tails":[0.002042,0.002083],"choices":[0,0]},{"id":"core-review_changed_tail-117515","group":"core","key":"review_changed_tail","input":117515,"a":0.0315,"b":0.031833,"times":[[0.0315,0.033333,0.031417,0.031458,0.031583],[0.031792,0.031875,0.033625,0.031584,0.031833]],"ratio":0.9921465146231898,"wins":1,"losses":4,"tails":[0.035292,0.034959],"choices":[1,1]},{"id":"core-review_changed_tail_preview-117515","group":"core","key":"review_changed_tail_preview","input":117515,"a":0.031542,"b":0.031875,"times":[[0.031542,0.033375,0.0315,0.0315,0.031625],[0.031792,0.031917,0.033666,0.031625,0.031875]],"ratio":0.9921568627450981,"wins":1,"losses":4,"tails":[0.035334,0.035],"choices":[1,1]},{"id":"core-notes_head-57196","group":"core","key":"notes_head","input":57196,"a":0.004167,"b":0.004459,"times":[[0.004125,0.004375,0.004125,0.004167,0.004167],[0.004459,0.004458,0.004666,0.004458,0.0045]],"ratio":0.926,"wins":0,"losses":5,"tails":[0.004791,0.004666],"choices":[1,1]},{"id":"core-notes_head_preview-57196","group":"core","key":"notes_head_preview","input":57196,"a":0.004208,"b":0.0045,"times":[[0.004167,0.004417,0.004125,0.004208,0.004208],[0.0045,0.0045,0.004708,0.004459,0.004542]],"ratio":0.9264641127256715,"wins":0,"losses":5,"tails":[0.004833,0.004709],"choices":[1,1]},{"id":"core-notes_middle-57196","group":"core","key":"notes_middle","input":57196,"a":0.010041,"b":0.010208,"times":[[0.009958,0.010083,0.01,0.010042,0.010041],[0.010208,0.010208,0.010792,0.010208,0.010208]],"ratio":0.9836402821316614,"wins":0,"losses":5,"tails":[0.010667,0.010708],"choices":[1,1]},{"id":"core-notes_middle_preview-57196","group":"core","key":"notes_middle_preview","input":57196,"a":0.010042,"b":0.01025,"times":[[0.01,0.010125,0.010042,0.010084,0.010042],[0.01025,0.01025,0.010833,0.010209,0.01025]],"ratio":0.9797073170731707,"wins":0,"losses":5,"tails":[0.010708,0.010791],"choices":[1,1]},{"id":"core-notes_tail-57196","group":"core","key":"notes_tail","input":57196,"a":0.016459,"b":0.016625,"times":[[0.016417,0.0165,0.0165,0.016458,0.016459],[0.016625,0.016625,0.0175,0.016541,0.016583]],"ratio":0.9924812030075187,"wins":0,"losses":5,"tails":[0.017083,0.017958],"choices":[1,1]},{"id":"core-notes_tail_preview-57196","group":"core","key":"notes_tail_preview","input":57196,"a":0.0165,"b":0.016667,"times":[[0.016417,0.016542,0.0165,0.0165,0.0165],[0.016667,0.016667,0.017542,0.016542,0.016625]],"ratio":0.9924812030075187,"wins":0,"losses":5,"tails":[0.017125,0.018],"choices":[1,1]},{"id":"core-notes_both_ends-57223","group":"core","key":"notes_both_ends","input":57223,"a":0.025291,"b":0.025709,"times":[[0.025,0.025167,0.025375,0.025291,0.025458],[0.025584,0.025709,0.026125,0.025958,0.025625]],"ratio":0.9771732332707942,"wins":0,"losses":5,"tails":[0.027083,0.026333],"choices":[2,2]},{"id":"core-notes_both_ends_preview-57223","group":"core","key":"notes_both_ends_preview","input":57223,"a":0.025333,"b":0.025792,"times":[[0.025042,0.025209,0.025417,0.025333,0.025458],[0.025625,0.025792,0.026166,0.026,0.025667]],"ratio":0.9772487804878048,"wins":0,"losses":5,"tails":[0.027167,0.026375],"choices":[2,2]},{"id":"core-join_cjk-1500000","group":"core","key":"join_cjk","input":1500000,"a":3.901334,"b":3.428167,"times":[[3.811291,3.89025,3.947625,3.901334,3.915958],[3.459417,3.39725,3.421917,3.459041,3.428167]],"ratio":1.1422891591920696,"wins":5,"losses":0,"tails":[4.029958,3.529292]},{"id":"core-join_mixed-2120000","group":"core","key":"join_mixed","input":2120000,"a":6.757708,"b":5.304792,"times":[[6.73525,6.755792,6.757708,6.839459,6.772834],[5.388458,5.329125,5.243292,5.217875,5.304792]],"ratio":1.276738842917875,"wins":5,"losses":0,"tails":[6.974083,5.448458]},{"id":"core-clean_unique-1360000","group":"core","key":"clean_unique","input":1360000,"a":1.742667,"b":1.671667,"times":[[1.693333,1.742667,1.752209,1.769958,1.671791],[1.6625,1.678583,1.73325,1.645834,1.671667]],"ratio":1.018546165413534,"wins":5,"losses":0,"tails":[1.786583,1.7355]},{"id":"core-stress_marks_800-2408","group":"core","key":"stress_marks_800","input":2408,"a":0.056583,"b":0.044125,"times":[[0.057834,0.055041,0.058375,0.05575,0.056583],[0.044125,0.047542,0.043,0.043459,0.047291]],"ratio":1.2828182885018062,"wins":5,"losses":0,"tails":[0.06025,0.047709]},{"id":"core-stress_marks_3200-9608","group":"core","key":"stress_marks_3200","input":9608,"a":0.222791,"b":0.187083,"times":[[0.21575,0.219375,0.232292,0.232292,0.222791],[0.187833,0.188291,0.179417,0.180292,0.187083]],"ratio":1.1908671552198757,"wins":5,"losses":0,"tails":[0.232917,0.190291]},{"id":"core-unique_500k-4000000","group":"core","key":"unique_500k","input":4000000,"a":21.872,"b":21.875833,"times":[[21.986833,21.797625,21.835417,21.879042,21.872],[21.839458,21.875833,21.992125,21.919375,21.807125]],"ratio":0.9981599384106526,"wins":2,"losses":3,"tails":[22.028334,22.10175],"peak":[24.25,24.21875]},{"id":"core-review_fields-142","group":"core","key":"review_fields","input":142,"a":0.013916,"b":0.014292,"times":[[0.013959,0.013916,0.013708,0.013917,0.013583],[0.014375,0.014792,0.014042,0.014292,0.014292]],"ratio":0.9710608695652174,"wins":0,"losses":5,"tails":[0.016708,0.015833],"choices":[3,3]},{"id":"core-review_distant_fields-62035","group":"core","key":"review_distant_fields","input":62035,"a":0.028875,"b":0.028833,"times":[[0.028959,0.028875,0.028834,0.029125,0.028709],[0.028833,0.028875,0.028625,0.02875,0.029166]],"ratio":1.0043699927166787,"wins":3,"losses":1,"tails":[0.035916,0.033292],"choices":[3,3]},{"id":"core-review_repeated_words-61978","group":"core","key":"review_repeated_words","input":61978,"a":0.024167,"b":0.024209,"times":[[0.024084,0.024167,0.024292,0.024125,0.024209],[0.024209,0.024333,0.02425,0.024166,0.024208]],"ratio":0.9983034014731441,"wins":2,"losses":3,"tails":[0.027959,0.027458],"choices":[2,2]},{"id":"core-review_distant_temperature-105028","group":"core","key":"review_distant_temperature","input":105028,"a":0.038,"b":0.038666,"times":[[0.038,0.038,0.038041,0.037791,0.037791],[0.039083,0.039042,0.038042,0.038125,0.038666]],"ratio":0.9773702994879222,"wins":0,"losses":5,"tails":[0.041209,0.041958],"choices":[2,2]},{"id":"core-review_distant_weight-105028","group":"core","key":"review_distant_weight","input":105028,"a":0.036875,"b":0.036875,"times":[[0.036875,0.036792,0.037,0.036917,0.036833],[0.036875,0.037208,0.036792,0.036875,0.037333]],"ratio":1.0,"wins":2,"losses":2,"tails":[0.040042,0.039833],"choices":[2,2]},{"id":"core-review_distant_phrase-105039","group":"core","key":"review_distant_phrase","input":105039,"a":0.04325,"b":0.042958,"times":[[0.043083,0.043292,0.043333,0.04325,0.04325],[0.042958,0.04325,0.043042,0.042792,0.042916]],"ratio":1.0067608382510107,"wins":5,"losses":0,"tails":[0.044292,0.04675],"choices":[2,2]},{"id":"core-review_distant_word-105026","group":"core","key":"review_distant_word","input":105026,"a":0.031458,"b":0.031291,"times":[[0.031292,0.031458,0.031459,0.0315,0.031375],[0.031334,0.031333,0.031291,0.031209,0.031167]],"ratio":1.00536895592982,"wins":4,"losses":1,"tails":[0.031958,0.034166],"choices":[2,2]},{"id":"core-review_distant_dimensions-105031","group":"core","key":"review_distant_dimensions","input":105031,"a":0.040708,"b":0.040958,"times":[[0.040625,0.040708,0.040917,0.040792,0.040584],[0.041,0.041292,0.040917,0.040875,0.040958]],"ratio":0.9908686947604863,"wins":0,"losses":4,"tails":[0.044583,0.044833],"choices":[2,2]},{"id":"core-review_break_lf-57005","group":"core","key":"review_break_lf","input":57005,"a":0.012459,"b":0.012583,"times":[[0.013084,0.012458,0.012417,0.013,0.012459],[0.012541,0.012583,0.013083,0.012583,0.013125]],"ratio":0.9900659620122387,"wins":2,"losses":3,"tails":[0.013167,0.013125],"choices":[1,1]},{"id":"core-review_break_lf_preview-57005","group":"core","key":"review_break_lf_preview","input":57005,"a":0.0125,"b":0.012625,"times":[[0.013084,0.012459,0.012459,0.013042,0.0125],[0.012583,0.012625,0.013125,0.012625,0.013167]],"ratio":0.9868514851485148,"wins":2,"losses":3,"tails":[0.013208,0.013167],"choices":[1,1]},{"id":"core-review_inventory_lf-96005","group":"core","key":"review_inventory_lf","input":96005,"a":0.018125,"b":0.018292,"times":[[0.018167,0.01825,0.018125,0.018083,0.018125],[0.018292,0.018333,0.018292,0.018292,0.018292]],"ratio":0.9908703258254975,"wins":0,"losses":5,"tails":[0.0185,0.019916],"choices":[1,1]},{"id":"core-review_inventory_lf_preview-96005","group":"core","key":"review_inventory_lf_preview","input":96005,"a":0.018167,"b":0.018334,"times":[[0.018209,0.018292,0.018167,0.018125,0.018167],[0.018292,0.018375,0.018334,0.018333,0.018334]],"ratio":0.9908912403185338,"wins":0,"losses":5,"tails":[0.018542,0.019958],"choices":[1,1]},{"id":"core-review_break_crlf-67005","group":"core","key":"review_break_crlf","input":67005,"a":0.0145,"b":0.014625,"times":[[0.014417,0.015,0.014417,0.0145,0.014583],[0.014542,0.01475,0.014625,0.015125,0.014542]],"ratio":0.9914042084995186,"wins":2,"losses":3,"tails":[0.015166,0.01525],"choices":[1,1]},{"id":"core-review_break_crlf_preview-67005","group":"core","key":"review_break_crlf_preview","input":67005,"a":0.014542,"b":0.014666,"times":[[0.014459,0.015042,0.014458,0.014542,0.014584],[0.014584,0.01475,0.014666,0.015167,0.014583]],"ratio":0.9914289632473944,"wins":2,"losses":3,"tails":[0.015208,0.015292],"choices":[1,1]},{"id":"core-review_break_nel-67005","group":"core","key":"review_break_nel","input":67005,"a":0.017542,"b":0.017708,"times":[[0.017666,0.017584,0.017542,0.017542,0.017459],[0.017667,0.017708,0.01775,0.017709,0.017667]],"ratio":0.9905697667852504,"wins":0,"losses":5,"tails":[0.018291,0.018167],"choices":[1,1]},{"id":"core-review_break_nel_preview-67005","group":"core","key":"review_break_nel_preview","input":67005,"a":0.017584,"b":0.01775,"times":[[0.017708,0.017625,0.017584,0.017584,0.0175],[0.017708,0.01775,0.017791,0.01775,0.017708]],"ratio":0.9906478873239437,"wins":0,"losses":4,"tails":[0.018333,0.018209],"choices":[1,1]},{"id":"core-review_break_ls-77005","group":"core","key":"review_break_ls","input":77005,"a":0.01975,"b":0.019917,"times":[[0.019833,0.01975,0.01975,0.01975,0.019834],[0.019917,0.019959,0.019917,0.019916,0.019917]],"ratio":0.991664992970476,"wins":0,"losses":5,"tails":[0.021666,0.020292],"choices":[1,1]},{"id":"core-review_break_ls_preview-77005","group":"core","key":"review_break_ls_preview","input":77005,"a":0.019792,"b":0.019959,"times":[[0.019875,0.019792,0.019792,0.019791,0.019875],[0.019958,0.02,0.019959,0.019958,0.019959]],"ratio":0.9916328473370409,"wins":0,"losses":5,"tails":[0.021708,0.020334],"choices":[1,1]},{"id":"core-review_inventory_ls-116005","group":"core","key":"review_inventory_ls","input":116005,"a":0.026334,"b":0.026625,"times":[[0.026417,0.026334,0.026333,0.026375,0.026292],[0.026583,0.026666,0.026541,0.026625,0.026625]],"ratio":0.9906103286384976,"wins":0,"losses":5,"tails":[0.027666,0.028375],"choices":[1,1]},{"id":"core-review_inventory_ls_preview-116005","group":"core","key":"review_inventory_ls_preview","input":116005,"a":0.026375,"b":0.026666,"times":[[0.026458,0.026375,0.026375,0.026417,0.026333],[0.026625,0.026708,0.026583,0.026666,0.026667]],"ratio":0.9906622665566639,"wins":0,"losses":5,"tails":[0.027708,0.028417],"choices":[1,1]},{"id":"core-review_break_ps-77005","group":"core","key":"review_break_ps","input":77005,"a":0.01975,"b":0.019917,"times":[[0.01975,0.01975,0.019708,0.019792,0.019791],[0.019916,0.02,0.019917,0.02025,0.019875]],"ratio":0.9895064517748657,"wins":0,"losses":5,"tails":[0.020625,0.020875],"choices":[1,1]},{"id":"core-review_break_ps_preview-77005","group":"core","key":"review_break_ps_preview","input":77005,"a":0.019792,"b":0.019958,"times":[[0.019792,0.019791,0.01975,0.019833,0.019833],[0.019958,0.020042,0.019958,0.020291,0.019917]],"ratio":0.9895781140394829,"wins":0,"losses":5,"tails":[0.020666,0.020917],"choices":[1,1]},{"id":"core-json_late_diagnose-1054725","group":"core","key":"json_late_diagnose","input":1054725,"a":0.189125,"b":0.179917,"times":[[0.189875,0.191458,0.18575,0.189125,0.186916],[0.179958,0.179917,0.18,0.179166,0.179666]],"ratio":1.0551073028151012,"wins":5,"losses":0,"tails":[0.194333,0.187]},{"id":"core-json_late_locate-1054725","group":"core","key":"json_late_locate","input":1054725,"a":0.004083,"b":0.003958,"times":[[0.0035,0.0045,0.00375,0.004083,0.004459],[0.003791,0.004167,0.004667,0.003667,0.003958]],"ratio":1.079913606911447,"wins":3,"losses":2,"tails":[0.006459,0.006958]},{"id":"core-json_late_total-1054725","group":"core","key":"json_late_total","input":1054725,"a":0.193292,"b":0.18475,"times":[[0.193292,0.196625,0.189375,0.193417,0.190708],[0.184416,0.185208,0.185042,0.183458,0.18475]],"ratio":1.0481303140725318,"wins":5,"losses":0,"tails":[0.20025,0.191833]},{"id":"core-clean_cjk_ready-1480000","group":"core","key":"clean_cjk_ready","input":1480000,"a":0.806583,"b":0.80875,"times":[[0.806583,0.808834,0.804958,0.804167,0.806958],[0.802667,0.809584,0.80875,0.825083,0.805291]],"ratio":0.9990735982924563,"wins":2,"losses":3,"tails":[0.822,0.822292]},{"id":"core-unique_repeated_500k-4000000","group":"core","key":"unique_repeated_500k","input":4000000,"a":0.093708,"b":0.094083,"times":[[0.093708,0.094708,0.093791,0.093458,0.093625],[0.094083,0.094,0.0935,0.098625,0.094334]],"ratio":0.9960141577118077,"wins":2,"losses":3,"tails":[0.097917,0.09775],"peak":[7.796875,7.765625]},{"id":"core-unique_shuffled_500k-4000000","group":"core","key":"unique_shuffled_500k","input":4000000,"a":12.913708,"b":12.785417,"times":[[12.913708,12.750708,12.755584,13.056125,13.134375],[12.785417,12.826834,12.865958,12.626,12.545125]],"ratio":1.0100341662692738,"wins":3,"losses":2,"tails":[13.148666,13.045208]},{"id":"core-unique_prefix_128-3999888","group":"core","key":"unique_prefix_128","input":3999888,"a":5.448959,"b":5.443958,"times":[[5.515959,5.448959,5.416542,5.424416,5.45375],[5.427209,5.463375,5.454541,5.443958,5.412542]],"ratio":0.9973613380007779,"wins":2,"losses":3,"tails":[5.472916,5.487833]},{"id":"core-unique_prefix_2048-3998340","group":"core","key":"unique_prefix_2048","input":3998340,"a":3.632625,"b":3.690959,"times":[[3.632625,3.633542,3.58925,3.617334,3.639916],[3.601208,3.774875,3.6225,3.72875,3.690959]],"ratio":0.986170802764268,"wins":1,"losses":4,"tails":[3.659792,3.769125]},{"id":"core-unique_prefix_65536-3998489","group":"core","key":"unique_prefix_65536","input":3998489,"a":2.559792,"b":2.551792,"times":[[2.569917,2.5535,2.559792,2.548209,2.57],[2.544916,2.551792,2.613667,2.563916,2.539417]],"ratio":1.0006693335506969,"wins":3,"losses":2,"tails":[2.603875,2.595167]},{"id":"core-clean_mixed_ready-2080000","group":"core","key":"clean_mixed_ready","input":2080000,"a":1.432666,"b":1.433083,"times":[[1.51425,1.432666,1.427208,1.431375,1.438458],[1.506625,1.428666,1.441708,1.433083,1.42125]],"ratio":1.00279981465227,"wins":3,"losses":2,"tails":[1.458292,1.460375]},{"id":"core-clean_wide-1600000","group":"core","key":"clean_wide","input":1600000,"a":1.78325,"b":1.775583,"times":[[1.792958,1.76325,1.78325,1.811667,1.741833],[1.812917,1.770375,1.73675,1.806334,1.775583]],"ratio":0.9959754289345477,"wins":2,"losses":3,"tails":[1.81075,1.831375]},{"id":"core-clean_paste-1280000","group":"core","key":"clean_paste","input":1280000,"a":1.513458,"b":1.513958,"times":[[1.497208,1.494709,1.601792,1.513458,1.607833],[1.513958,1.484209,1.490417,1.551708,1.536291]],"ratio":1.007074475360276,"wins":3,"losses":2,"tails":[1.566625,1.575375]},{"id":"core-clean_short-24","group":"core","key":"clean_short","input":24,"a":9.2e-05,"b":9.2e-05,"times":[[9.2e-05,9.2e-05,9.1e-05,9.1e-05,0.000102],[9.3e-05,8.7e-05,9.2e-05,8.9e-05,9.2e-05]],"ratio":1.0224719101123596,"wins":3,"losses":2,"tails":[9.3e-05,9.3e-05]},{"id":"core-join_varied_zh-615894","group":"core","key":"join_varied_zh","input":615894,"a":1.174875,"b":1.059292,"times":[[1.174833,1.1895,1.174375,1.174875,1.230542],[1.059292,1.035709,1.053458,1.070833,1.081375]],"ratio":1.1147810354091003,"wins":5,"losses":0,"tails":[1.241084,1.106209]},{"id":"core-join_numbered-1188894","group":"core","key":"join_numbered","input":1188894,"a":3.948625,"b":2.871375,"times":[[3.902916,3.978375,3.948625,3.873375,3.960125],[2.885541,2.806334,2.903916,2.856209,2.871375]],"ratio":1.3597586844798542,"wins":5,"losses":0,"tails":[4.007166,2.94975]},{"id":"core-join_chinese_list-840000","group":"core","key":"join_chinese_list","input":840000,"a":2.919708,"b":2.253958,"times":[[2.9165,2.954291,2.919708,2.897167,2.93925],[2.288083,2.205875,2.279417,2.23025,2.253958]],"ratio":1.2990323954713596,"wins":5,"losses":0,"tails":[2.997375,2.329666]},{"id":"core-join_mixed_digits-585000","group":"core","key":"join_mixed_digits","input":585000,"a":7.780666,"b":5.4805,"times":[[7.795209,7.703166,7.942083,7.697417,7.780666],[5.523791,5.394416,5.4805,5.475917,5.566958]],"ratio":1.4112063617178854,"wins":5,"losses":0,"tails":[7.866042,5.570625]},{"id":"core-json_object_short-41","group":"core","key":"json_object_short","input":41,"a":0.000244,"b":0.000239,"times":[[0.000243,0.000245,0.000244,0.00024,0.000244],[0.000239,0.000234,0.000239,0.000234,0.000244]],"ratio":1.0209205020920502,"wins":4,"losses":0,"tails":[0.000249,0.000243]},{"id":"core-json_numbers-655363","group":"core","key":"json_numbers","input":655363,"a":1.564792,"b":1.576583,"times":[[1.567459,1.562125,1.544333,1.575292,1.564792],[1.566833,1.557166,1.6315,1.576583,1.635416]],"ratio":0.9991811404791248,"wins":2,"losses":3,"tails":[1.613208,1.631167]},{"id":"core-json_escaped-1200002","group":"core","key":"json_escaped","input":1200002,"a":0.528375,"b":0.504291,"times":[[0.53,0.518,0.528375,0.529333,0.515958],[0.48025,0.504291,0.516083,0.487459,0.505834]],"ratio":1.0271847008969028,"wins":5,"losses":0,"tails":[0.542959,0.541375]},{"id":"core-json_long_ascii-2097154","group":"core","key":"json_long_ascii","input":2097154,"a":0.132583,"b":0.134834,"times":[[0.132125,0.134958,0.132583,0.13225,0.133292],[0.13425,0.134834,0.13475,0.134875,0.136958]],"ratio":0.9839183673469388,"wins":1,"losses":4,"tails":[0.140042,0.138167]},{"id":"core-json_long_mixed-2162690","group":"core","key":"json_long_mixed","input":2162690,"a":0.138,"b":0.139208,"times":[[0.138,0.138208,0.136375,0.138333,0.136334],[0.135334,0.138917,0.13975,0.13925,0.139208]],"ratio":0.9934147217235189,"wins":1,"losses":4,"tails":[0.140167,0.141916]},{"id":"core-json_field-2064398","group":"core","key":"json_field","input":2064398,"a":1.1075,"b":1.092375,"times":[[1.15175,1.005958,0.988458,1.125167,1.1075],[1.092375,1.114958,1.091959,1.091834,1.153042]],"ratio":0.9605027397093948,"wins":2,"losses":3,"tails":[1.166084,1.139583]},{"id":"core-json_field_ready-2064403","group":"core","key":"json_field_ready","input":2064403,"a":0.182958,"b":0.185625,"times":[[0.183083,0.183417,0.182958,0.182667,0.182958],[0.179417,0.186459,0.185208,0.185625,0.191375]],"ratio":0.9840646464646464,"wins":1,"losses":4,"tails":[0.187208,0.1905]},{"id":"core-json_duplicate_keys-147466","group":"core","key":"json_duplicate_keys","input":147466,"a":0.202416,"b":0.199584,"times":[[0.198958,0.202084,0.202416,0.21025,0.210625],[0.195666,0.199584,0.19975,0.207292,0.199291]],"ratio":1.0142697257974258,"wins":5,"losses":0,"tails":[0.209,0.203541]},{"id":"core-review_link_short-44","group":"core","key":"review_link_short","input":44,"a":0.006292,"b":0.003542,"times":[[0.006333,0.006292,0.006292,0.006333,0.00625],[0.003584,0.003625,0.003542,0.003542,0.0035]],"ratio":1.7763975155279503,"wins":5,"losses":0,"tails":[0.008417,0.004709],"choices":[3,3]},{"id":"core-review_link_short_preview-44","group":"core","key":"review_link_short_preview","input":44,"a":0.006333,"b":0.003583,"times":[[0.006417,0.006333,0.006333,0.006375,0.006292],[0.003625,0.003667,0.003583,0.003583,0.003541]],"ratio":1.7702068965517241,"wins":5,"losses":0,"tails":[0.0085,0.00475],"choices":[3,3]},{"id":"core-review_link_long-120038","group":"core","key":"review_link_long","input":120038,"a":2.5095,"b":2.429125,"times":[[2.512625,2.5095,2.45275,2.460375,2.50975],[2.533125,2.482917,2.429125,2.366625,2.376375]],"ratio":1.0107063586902019,"wins":4,"losses":1,"tails":[2.545417,2.535541],"choices":[3,3]},{"id":"core-review_link_long_preview-120038","group":"core","key":"review_link_long_preview","input":120038,"a":2.509542,"b":2.429208,"times":[[2.51275,2.509542,2.452833,2.460459,2.509791],[2.533208,2.483792,2.429208,2.36675,2.3765]],"ratio":1.010367212713464,"wins":4,"losses":1,"tails":[2.545458,2.536],"choices":[3,3]},{"id":"core-review_link_long_mixed-120045","group":"core","key":"review_link_long_mixed","input":120045,"a":5.984458,"b":2.396708,"times":[[5.996,5.92525,5.886917,6.009375,5.984458],[2.406541,2.380083,2.416583,2.396708,2.365791]],"ratio":2.491542840948897,"wins":5,"losses":0,"tails":[6.054709,2.45075],"choices":[3,3]},{"id":"core-review_link_long_mixed_preview-120045","group":"core","key":"review_link_long_mixed_preview","input":120045,"a":5.984583,"b":2.396792,"times":[[5.996083,5.925375,5.887042,6.009459,5.984583],[2.406583,2.380167,2.416667,2.396792,2.365875]],"ratio":2.491533846952297,"wins":5,"losses":0,"tails":[6.054792,2.450917],"choices":[3,3]},{"id":"core-review_link_unicode_host-72","group":"core","key":"review_link_unicode_host","input":72,"a":0.012875,"b":0.005791,"times":[[0.012792,0.012875,0.012791,0.012875,0.012875],[0.005791,0.005875,0.005958,0.00575,0.005666]],"ratio":2.208944914522535,"wins":5,"losses":0,"tails":[0.014625,0.007125],"choices":[3,3]},{"id":"core-review_link_unicode_host_preview-72","group":"core","key":"review_link_unicode_host_preview","input":72,"a":0.012917,"b":0.005833,"times":[[0.012833,0.012917,0.012875,0.012917,0.012917],[0.005833,0.005917,0.006042,0.005792,0.005708]],"ratio":2.2000685753471627,"wins":5,"losses":0,"tails":[0.014667,0.007167],"choices":[3,3]},{"id":"core-review_link_unicode_start-120045","group":"core","key":"review_link_unicode_start","input":120045,"a":16.117583,"b":2.202042,"times":[[16.048792,16.117583,16.510208,15.9195,16.467584],[2.220875,2.194834,2.239667,2.158291,2.202042]],"ratio":7.371724457251904,"wins":5,"losses":0,"tails":[16.243125,2.234459],"choices":[3,3]},{"id":"core-review_link_unicode_start_preview-120045","group":"core","key":"review_link_unicode_start_preview","input":120045,"a":16.11775,"b":2.202125,"times":[[16.048875,16.11775,16.51075,15.919584,16.467667],[2.220959,2.194959,2.239792,2.158375,2.202125]],"ratio":7.371555037253459,"wins":5,"losses":0,"tails":[16.243291,2.2345],"choices":[3,3]},{"id":"core-review_link_escaped-120038","group":"core","key":"review_link_escaped","input":120038,"a":2.530125,"b":2.28875,"times":[[2.509625,2.527667,2.569083,2.530125,2.623875],[2.277417,2.288333,2.28875,2.336708,2.346333]],"ratio":1.1045887989204368,"wins":5,"losses":0,"tails":[2.599042,2.339167],"choices":[3,3]},{"id":"core-review_link_escaped_preview-120038","group":"core","key":"review_link_escaped_preview","input":120038,"a":2.530208,"b":2.288916,"times":[[2.509709,2.52775,2.569167,2.530208,2.623958],[2.2775,2.288416,2.288916,2.339042,2.346375]],"ratio":1.1045850055234712,"wins":5,"losses":0,"tails":[2.599125,2.339208],"choices":[3,3]},{"id":"core-review_price_order-26","group":"core","key":"review_price_order","input":26,"a":0.007167,"b":0.006833,"times":[[0.00725,0.007209,0.006958,0.007167,0.007167],[0.006833,0.007125,0.006708,0.006916,0.006667]],"ratio":1.0372689326177698,"wins":5,"losses":0,"tails":[0.009708,0.008584],"choices":[3,4]},{"id":"core-review_price_order_preview-26","group":"core","key":"review_price_order_preview","input":26,"a":0.007208,"b":0.006916,"times":[[0.007333,0.00725,0.007,0.007208,0.007208],[0.006916,0.007166,0.006791,0.006958,0.006709]],"ratio":1.0359298649037079,"wins":5,"losses":0,"tails":[0.00975,0.008667],"choices":[3,4]},{"id":"core-review_price_percent-18","group":"core","key":"review_price_percent","input":18,"a":0.007958,"b":0.013125,"times":[[0.007958,0.007709,0.008292,0.007792,0.008083],[0.013125,0.013625,0.013333,0.012459,0.012958]],"ratio":0.6219155478886972,"wins":0,"losses":5,"tails":[0.009875,0.01475],"choices":[3,4]},{"id":"core-review_price_percent_preview-18","group":"core","key":"review_price_percent_preview","input":18,"a":0.008,"b":0.013208,"times":[[0.008,0.00775,0.0085,0.007875,0.008167],[0.013208,0.013667,0.013458,0.0125,0.013042]],"ratio":0.6262076368655114,"wins":0,"losses":5,"tails":[0.010041,0.014834],"choices":[3,4]},{"id":"pipe-cli_unique_500k-4000000","group":"pipe","key":"cli_unique_500k","input":4000000,"a":43.781125,"b":43.69225,"times":[[43.664917,43.703917,43.883125,43.781125,43.912958],[43.69225,43.743792,43.662916,43.576125,43.777584]],"ratio":1.0030923131801883,"wins":3,"losses":2,"tails":[44.327292,44.409125]},{"id":"pipe-cli_unique_repeated_500k-4000000","group":"pipe","key":"cli_unique_repeated_500k","input":4000000,"a":18.904209,"b":18.89925,"times":[[18.9285,18.937625,18.822334,18.88925,18.904209],[18.869166,18.962583,18.89925,18.874583,18.950791]],"ratio":0.9986838290964897,"wins":2,"losses":3,"tails":[19.160542,19.2815]},{"id":"pipe-cli_unique_shuffled_500k-4000000","group":"pipe","key":"cli_unique_shuffled_500k","input":4000000,"a":31.918292,"b":32.061917,"times":[[31.945,31.892292,31.876166,32.368042,31.918292],[32.001916,31.932666,32.235959,32.091166,32.061917]],"ratio":0.9982214814887959,"wins":1,"losses":4,"tails":[32.29375,32.527625]},{"id":"pipe-cli_unique_prefix_128-3999888","group":"pipe","key":"cli_unique_prefix_128","input":3999888,"a":25.728459,"b":25.722083,"times":[[25.636292,25.654167,25.765791,25.728459,25.814625],[25.681167,25.760959,25.722083,25.647042,25.783875]],"ratio":1.0011926058437686,"wins":3,"losses":2,"tails":[26.1535,26.150625]},{"id":"pipe-cli_unique_prefix_2048-3998340","group":"pipe","key":"cli_unique_prefix_2048","input":3998340,"a":23.769167,"b":23.779292,"times":[[23.930042,23.914166,23.769167,23.753792,23.65325],[23.779292,23.853458,23.860583,23.741667,23.690209]],"ratio":1.0005107055035352,"wins":3,"losses":2,"tails":[24.206208,24.280375]},{"id":"pipe-cli_unique_prefix_65536-3998489","group":"pipe","key":"cli_unique_prefix_65536","input":3998489,"a":22.928833,"b":23.014292,"times":[[22.928833,22.879417,23.189,22.989917,22.886333],[23.232833,22.799084,23.067959,23.014292,22.926417]],"ratio":0.9989408755220451,"wins":2,"losses":3,"tails":[23.396292,23.574834]},{"id":"pipe-cli_clean_mixed_ready-2080000","group":"pipe","key":"cli_clean_mixed_ready","input":2080000,"a":13.951084,"b":13.957708,"times":[[13.751208,13.969709,13.951084,13.754959,14.094666],[13.856875,13.957708,14.00575,13.770208,14.002917]],"ratio":0.9988926093200625,"wins":2,"losses":3,"tails":[14.167875,14.234083]},{"id":"pipe-cli_clean_wide-1600000","group":"pipe","key":"cli_clean_wide","input":1600000,"a":11.579708,"b":11.545959,"times":[[11.609458,11.710583,11.558041,11.563791,11.579708],[11.61425,11.687333,11.534959,11.435125,11.545959]],"ratio":1.002001047424616,"wins":4,"losses":1,"tails":[11.893334,11.913458]},{"id":"pipe-cli_clean_paste-1280000","group":"pipe","key":"cli_clean_paste","input":1280000,"a":9.895625,"b":9.862792,"times":[[9.904584,9.855541,9.895625,10.048875,9.828959],[9.82975,9.796959,9.943333,9.989166,9.862792]],"ratio":1.0059773758890382,"wins":3,"losses":2,"tails":[10.464334,10.088292]},{"id":"pipe-cli_clean_short-24","group":"pipe","key":"cli_clean_short","input":24,"a":2.398125,"b":2.420292,"times":[[2.398125,2.355416,2.413458,2.460417,2.398083],[2.339666,2.429125,2.365583,2.437333,2.420292]],"ratio":1.0094710078598206,"wins":3,"losses":2,"tails":[2.557708,2.541791]},{"id":"pipe-cli_join_cjk-1500000","group":"pipe","key":"cli_join_cjk","input":1500000,"a":13.701625,"b":13.200625,"times":[[14.098583,13.742584,13.6045,13.701625,13.638541],[13.511541,13.110458,13.200625,13.261333,13.092375]],"ratio":1.0417163425276164,"wins":5,"losses":0,"tails":[14.105292,13.507417]},{"id":"pipe-cli_join_mixed-2120000","group":"pipe","key":"cli_join_mixed","input":2120000,"a":19.711042,"b":18.0335,"times":[[19.711042,20.140417,19.656708,19.690375,19.725834],[17.902083,18.444875,17.960041,18.0335,18.099458]],"ratio":1.091924830067973,"wins":5,"losses":0,"tails":[20.122,18.286917]},{"id":"pipe-cli_join_varied_zh-615894","group":"pipe","key":"cli_join_varied_zh","input":615894,"a":6.75475,"b":6.576667,"times":[[6.714083,6.662166,6.75475,6.82425,6.824625],[6.49975,6.51,6.576667,6.608958,6.608458]],"ratio":1.032575785774399,"wins":5,"losses":0,"tails":[7.36875,6.910958]},{"id":"pipe-cli_join_numbered-1188894","group":"pipe","key":"cli_join_numbered","input":1188894,"a":11.802,"b":10.604417,"times":[[11.9815,11.802,11.918625,11.791542,11.791542],[10.797792,10.498125,10.604417,10.638708,10.508708]],"ratio":1.1220734271044548,"wins":5,"losses":0,"tails":[12.121834,10.848625]},{"id":"pipe-cli_join_chinese_list-840000","group":"pipe","key":"cli_join_chinese_list","input":840000,"a":9.51725,"b":8.735,"times":[[9.51725,9.45175,9.618417,9.579125,9.401916],[8.776667,8.715917,8.735,8.702959,8.801042]],"ratio":1.0844240485539272,"wins":5,"losses":0,"tails":[9.872125,9.086458]},{"id":"pipe-cli_join_mixed_digits-585000","group":"pipe","key":"cli_join_mixed_digits","input":585000,"a":13.194041,"b":10.892167,"times":[[13.051375,13.570417,13.194041,13.305292,13.123375],[10.804125,11.284666,10.915,10.892167,10.714084]],"ratio":1.2087989922125515,"wins":5,"losses":0,"tails":[13.636875,11.141916]},{"id":"pipe-cli_json_object_short-41","group":"pipe","key":"cli_json_object_short","input":41,"a":2.476625,"b":2.463,"times":[[2.477333,2.476625,2.450708,2.434875,2.492583],[2.452916,2.491959,2.358083,2.463,2.464167]],"ratio":1.0099542748304466,"wins":3,"losses":2,"tails":[2.653583,2.613958]},{"id":"pipe-cli_json_numbers-655363","group":"pipe","key":"cli_json_numbers","input":655363,"a":7.278042,"b":7.3,"times":[[7.416042,7.278042,7.235625,7.419792,7.176792],[7.468834,7.261666,7.26675,7.383208,7.3]],"ratio":0.9957167922386211,"wins":2,"losses":3,"tails":[7.516833,7.549959]},{"id":"pipe-cli_json_escaped-1200002","group":"pipe","key":"cli_json_escaped","input":1200002,"a":8.415583,"b":8.496,"times":[[8.46325,8.415583,8.365625,8.338792,8.539542],[8.496,8.548167,8.447542,8.482833,8.79225]],"ratio":0.9844897742404892,"wins":0,"losses":5,"tails":[8.699959,8.828583]},{"id":"pipe-cli_json_long_ascii-2097154","group":"pipe","key":"cli_json_long_ascii","input":2097154,"a":12.01075,"b":12.012666,"times":[[12.064583,12.01075,11.993583,12.085209,11.933583],[12.027125,12.003125,12.05125,12.012666,11.99875]],"ratio":1.0006352512366572,"wins":3,"losses":2,"tails":[12.301791,12.329833]},{"id":"pipe-cli_json_long_mixed-2162690","group":"pipe","key":"cli_json_long_mixed","input":2162690,"a":13.225833,"b":13.202125,"times":[[13.196917,13.2415,13.2195,13.225833,13.344042],[13.133625,13.088291,13.222333,13.202125,13.371208]],"ratio":1.0017957715140555,"wins":3,"losses":2,"tails":[13.520667,13.489375]},{"id":"pipe-cli_json_field-2064398","group":"pipe","key":"cli_json_field","input":2064398,"a":13.734708,"b":13.922625,"times":[[13.950708,13.734708,13.82725,13.698167,13.694083],[13.922625,13.808417,13.943667,13.935791,13.61375]],"ratio":0.9946620238945565,"wins":2,"losses":3,"tails":[14.269416,14.256084]},{"id":"pipe-cli_json_field_ready-2064403","group":"pipe","key":"cli_json_field_ready","input":2064403,"a":12.809042,"b":12.823625,"times":[[12.749458,12.809042,12.706625,12.880167,12.998375],[12.760459,12.779417,12.823625,12.914875,12.938166]],"ratio":0.9991378836764414,"wins":2,"losses":3,"tails":[13.020333,13.0765]},{"id":"pipe-cli_json_duplicate_keys-147466","group":"pipe","key":"cli_json_duplicate_keys","input":147466,"a":3.31275,"b":3.316666,"times":[[3.251792,3.274709,3.349,3.438041,3.31275],[3.282834,3.211958,3.316666,3.491583,3.348208]],"ratio":0.9905441456985031,"wins":2,"losses":3,"tails":[3.534375,3.525917]},{"id":"pipe-cli_review_meeting-56","group":"pipe","key":"cli_review_meeting","input":56,"a":2.813209,"b":2.8705,"times":[[2.791833,2.813209,2.869042,2.8595,2.791709],[2.89375,2.8705,2.873417,2.81,2.844667]],"ratio":0.9813834097277467,"wins":1,"losses":4,"tails":[3.004292,3.010083]},{"id":"pipe-cli_review_temperature-216064","group":"pipe","key":"cli_review_temperature","input":216064,"a":4.585792,"b":4.525459,"times":[[4.600416,4.590792,4.490958,4.585792,4.531166],[4.469959,4.620583,4.45275,4.554083,4.525459]],"ratio":1.0069627628657625,"wins":4,"losses":1,"tails":[4.805084,4.747084]},{"id":"pipe-cli_review_dimensions-216068","group":"pipe","key":"cli_review_dimensions","input":216068,"a":4.551291,"b":4.481416,"times":[[4.539667,4.577583,4.527792,4.555708,4.551291],[4.511833,4.56225,4.474125,4.377666,4.481416]],"ratio":1.0119949710837315,"wins":5,"losses":0,"tails":[4.76825,4.69625]},{"id":"pipe-cli_review_price-216065","group":"pipe","key":"cli_review_price","input":216065,"a":4.565583,"b":4.468875,"times":[[4.584833,4.444584,4.52075,5.078333,4.565583],[4.46375,4.478833,4.468875,4.793125,4.4675]],"ratio":1.0219547845551202,"wins":4,"losses":1,"tails":[4.778666,4.699375]},{"id":"pipe-cli_review_break_lf-134017","group":"pipe","key":"cli_review_break_lf","input":134017,"a":4.084375,"b":4.287208,"times":[[4.084375,4.2375,4.063541,4.007208,4.454417],[4.056666,4.303042,4.287208,4.008167,4.410209]],"ratio":0.9997607385121429,"wins":2,"losses":3,"tails":[4.395291,4.543292]},{"id":"pipe-cli_review_inventory_lf-212017","group":"pipe","key":"cli_review_inventory_lf","input":212017,"a":4.669125,"b":4.648917,"times":[[4.669125,4.568417,4.939959,4.633666,4.694583],[4.74775,4.573209,5.224792,4.648917,4.500666]],"ratio":0.9967194510033197,"wins":1,"losses":4,"tails":[5.071833,5.027791]},{"id":"pipe-cli_review_break_crlf-174017","group":"pipe","key":"cli_review_break_crlf","input":174017,"a":4.686417,"b":4.671083,"times":[[4.712583,4.686417,4.692917,4.573208,4.587875],[4.827458,4.569583,4.6865,4.64225,4.671083]],"ratio":0.9851274705153751,"wins":2,"losses":3,"tails":[4.875208,4.901542]},{"id":"pipe-cli_review_break_nel-134017","group":"pipe","key":"cli_review_break_nel","input":134017,"a":3.506708,"b":3.515,"times":[[3.530041,3.442084,3.4625,3.506708,3.5285],[3.506208,3.515,3.456667,3.558792,3.602584]],"ratio":0.9853646967847517,"wins":2,"losses":3,"tails":[3.734125,3.820625]},{"id":"pipe-cli_review_break_ls-154017","group":"pipe","key":"cli_review_break_ls","input":154017,"a":3.634416,"b":3.6895,"times":[[3.663709,3.634416,3.577,3.62075,3.673792],[3.70575,3.616209,3.6895,3.744916,3.627084]],"ratio":0.9886551980031033,"wins":2,"losses":3,"tails":[3.864,3.868792]},{"id":"pipe-cli_review_inventory_ls-232017","group":"pipe","key":"cli_review_inventory_ls","input":232017,"a":4.281167,"b":4.258709,"times":[[4.081,4.281167,4.147041,4.343583,4.329083],[4.207375,4.129375,4.258709,4.495084,4.297166]],"ratio":0.9737789081151119,"wins":2,"losses":3,"tails":[4.969959,5.154833]},{"id":"pipe-cli_review_break_ps-154017","group":"pipe","key":"cli_review_break_ps","input":154017,"a":3.729917,"b":3.752959,"times":[[4.082125,3.766583,3.678166,3.729917,3.708083],[3.89775,3.802583,3.650958,3.752959,3.629542]],"ratio":1.0074522906042742,"wins":3,"losses":2,"tails":[3.968916,3.893417]},{"id":"pipe-cli_review_link_short-98","group":"pipe","key":"cli_review_link_short","input":98,"a":2.823833,"b":2.796792,"times":[[2.763625,2.868333,2.901875,2.823833,2.687709],[2.796125,2.810959,2.878375,2.719208,2.796792]],"ratio":1.008164328831372,"wins":3,"losses":2,"tails":[3.016417,2.988167]},{"id":"pipe-cli_review_link_long-240086","group":"pipe","key":"cli_review_link_long","input":240086,"a":6.57075,"b":6.468916,"times":[[6.57075,6.606708,6.564208,6.684833,6.527667],[6.486834,6.468916,6.397458,6.541084,6.462292]],"ratio":1.0213006321306384,"wins":5,"losses":0,"tails":[6.7745,6.707583]},{"id":"pipe-cli_review_link_long_mixed-240100","group":"pipe","key":"cli_review_link_long_mixed","input":240100,"a":10.323708,"b":6.703666,"times":[[10.276458,10.424125,10.283334,10.323708,10.532584],[6.661333,6.8085,6.703666,6.686916,6.864458]],"ratio":1.53436498555312,"wins":5,"losses":0,"tails":[10.635667,6.951375]},{"id":"pipe-cli_review_link_unicode_host-154","group":"pipe","key":"cli_review_link_unicode_host","input":154,"a":2.827792,"b":2.82775,"times":[[2.803458,2.827792,2.770958,2.842167,2.854042],[2.832417,2.838042,2.738,2.82775,2.756459]],"ratio":1.0050983997878171,"wins":3,"losses":2,"tails":[3.110667,3.022125]},{"id":"pipe-cli_review_link_unicode_start-240100","group":"pipe","key":"cli_review_link_unicode_start","input":240100,"a":20.59525,"b":6.483333,"times":[[20.776208,20.584208,20.608708,20.556209,20.59525],[6.3805,6.483333,6.499333,6.519875,6.405792]],"ratio":3.174942271205258,"wins":5,"losses":0,"tails":[21.044167,6.752833]},{"id":"pipe-cli_review_link_escaped-240086","group":"pipe","key":"cli_review_link_escaped","input":240086,"a":6.595416,"b":6.405125,"times":[[6.578958,6.596958,6.64,6.595416,6.579875],[6.388708,6.433083,6.495125,6.376042,6.405125]],"ratio":1.0272828399133507,"wins":5,"losses":0,"tails":[6.821958,6.699833]},{"id":"pipe-cli_review_price_order-69","group":"pipe","key":"cli_review_price_order","input":69,"a":2.861125,"b":2.786833,"times":[[2.861125,3.001667,3.234125,2.8,2.786708],[2.786833,2.949917,3.20875,2.78475,2.698875]],"ratio":1.0175428664603106,"wins":5,"losses":0,"tails":[3.09675,3.133291]},{"id":"pipe-cli_review_price_percent-54","group":"pipe","key":"cli_review_price_percent","input":54,"a":2.750334,"b":2.803958,"times":[[2.817292,2.730125,2.696791,2.824334,2.750334],[2.806167,2.847375,2.72675,2.803958,2.801375]],"ratio":0.9890129274777666,"wins":2,"losses":3,"tails":[2.978208,3.029125]},{"id":"file-cli_file_unique_500k-4000000","group":"file","key":"cli_file_unique_500k","input":4000000,"a":28.274709,"b":28.338875,"times":[[28.261666,28.274709,28.379458,28.432959,28.250208],[28.158667,28.346834,28.3535,28.338875,28.075917]],"ratio":1.0033199624191151,"wins":4,"losses":1,"tails":[29.063375,29.044209]},{"id":"file-cli_file_unique_repeated_500k-4000000","group":"file","key":"cli_file_unique_repeated_500k","input":4000000,"a":3.196333,"b":3.154167,"times":[[3.290375,3.255917,3.187834,3.150208,3.196333],[3.2825,3.296833,3.148167,3.154167,3.150208]],"ratio":1.0023990860624523,"wins":3,"losses":2,"tails":[3.511,3.647]},{"id":"file-cli_file_unique_shuffled_500k-4000000","group":"file","key":"cli_file_unique_shuffled_500k","input":4000000,"a":16.186125,"b":16.423708,"times":[[16.143042,16.114875,16.186125,16.3195,16.778458],[16.423708,16.283167,16.271875,16.501166,16.918875]],"ratio":0.9896646641282989,"wins":0,"losses":5,"tails":[16.576334,16.679375]},{"id":"file-cli_file_unique_prefix_128-3999888","group":"file","key":"cli_file_unique_prefix_128","input":3999888,"a":10.081458,"b":10.047917,"times":[[10.0755,9.942334,10.355084,10.111584,10.081458],[10.169333,9.976333,10.459209,10.014375,10.047917]],"ratio":0.9965920343677381,"wins":2,"losses":3,"tails":[10.476208,10.55025]},{"id":"file-cli_file_unique_prefix_2048-3998340","group":"file","key":"cli_file_unique_prefix_2048","input":3998340,"a":8.232417,"b":8.162959,"times":[[8.267625,8.232583,8.232417,8.180958,8.2135],[8.274125,8.053125,8.148917,8.162959,8.178042]],"ratio":1.0043357566517757,"wins":4,"losses":1,"tails":[8.594458,8.486792]},{"id":"file-cli_file_unique_prefix_65536-3998489","group":"file","key":"cli_file_unique_prefix_65536","input":3998489,"a":7.366,"b":7.459333,"times":[[7.096167,7.786375,7.366,7.53375,7.257833],[7.190417,7.705333,7.516958,7.459333,7.373625]],"ratio":0.9868922762059558,"wins":2,"losses":3,"tails":[8.273625,8.201541]},{"id":"file-cli_file_clean_mixed_ready-2080000","group":"file","key":"cli_file_clean_mixed_ready","input":2080000,"a":5.574834,"b":5.537625,"times":[[5.610125,5.698708,5.4955,5.484,5.574834],[5.537625,5.627167,5.572041,5.52275,5.526334]],"ratio":1.0087761615566486,"wins":3,"losses":2,"tails":[5.995166,5.9115]},{"id":"file-cli_file_clean_wide-1600000","group":"file","key":"cli_file_clean_wide","input":1600000,"a":5.193333,"b":5.18475,"times":[[5.193333,5.166125,5.157875,5.679541,5.247792],[5.182875,5.178041,5.202,5.760458,5.18475]],"ratio":0.9976987435982063,"wins":2,"losses":3,"tails":[5.480625,5.529291]},{"id":"file-cli_file_clean_paste-1280000","group":"file","key":"cli_file_clean_paste","input":1280000,"a":4.864416,"b":4.813417,"times":[[4.910917,4.937334,4.792667,4.809666,4.864416],[4.857792,4.884625,4.813417,4.784667,4.798291]],"ratio":1.01079079765591,"wins":4,"losses":1,"tails":[5.17375,5.1015]},{"id":"file-cli_file_clean_short-24","group":"file","key":"cli_file_clean_short","input":24,"a":2.414125,"b":2.409917,"times":[[2.398,2.4375,2.398875,2.421833,2.414125],[2.409917,2.38775,2.368417,2.417708,2.515792]],"ratio":1.0017061613726719,"wins":3,"losses":2,"tails":[2.535583,2.558708]},{"id":"file-cli_file_join_cjk-1500000","group":"file","key":"cli_file_join_cjk","input":1500000,"a":7.771833,"b":7.290625,"times":[[8.209667,7.771833,7.834084,7.665791,7.587542],[7.349416,7.290625,7.315833,7.152416,7.0445]],"ratio":1.0717764458890535,"wins":5,"losses":0,"tails":[8.03675,7.611792]},{"id":"file-cli_file_join_mixed-2120000","group":"file","key":"cli_file_join_mixed","input":2120000,"a":11.122875,"b":9.464708,"times":[[11.016125,11.136917,11.125125,11.122875,11.024541],[9.475375,9.387125,9.558459,9.464708,9.380417]],"ratio":1.175194733952701,"wins":5,"losses":0,"tails":[11.60575,9.783625]},{"id":"file-cli_file_join_varied_zh-615894","group":"file","key":"cli_file_join_varied_zh","input":615894,"a":4.201291,"b":4.072708,"times":[[4.201291,4.294042,4.213334,4.200792,4.192083],[4.102416,4.082167,4.05175,4.072708,3.981458]],"ratio":1.0398800518294564,"wins":5,"losses":0,"tails":[4.39375,4.240041]},{"id":"file-cli_file_join_numbered-1188894","group":"file","key":"cli_file_join_numbered","input":1188894,"a":7.099958,"b":5.876,"times":[[6.882625,7.099958,7.28225,7.163333,7.053833],[5.789,5.790834,6.149625,5.992375,5.876]],"ratio":1.1954079976636975,"wins":5,"losses":0,"tails":[7.290833,6.08175]},{"id":"file-cli_file_join_chinese_list-840000","group":"file","key":"cli_file_join_chinese_list","input":840000,"a":6.171292,"b":5.420875,"times":[[6.171292,6.130041,6.178417,6.189084,6.11475],[5.426,5.34275,5.472583,5.420875,5.384375]],"ratio":1.1373556948028014,"wins":5,"losses":0,"tails":[6.427708,5.661625]},{"id":"file-cli_file_join_mixed_digits-585000","group":"file","key":"cli_file_join_mixed_digits","input":585000,"a":10.869458,"b":8.473625,"times":[[10.5855,10.869458,10.732,10.921083,10.874291],[8.293583,8.456583,8.491416,8.52025,8.473625]],"ratio":1.2817796426161203,"wins":5,"losses":0,"tails":[11.437167,10.073667]},{"id":"file-cli_file_json_object_short-41","group":"file","key":"cli_file_json_object_short","input":41,"a":2.46475,"b":2.42925,"times":[[2.408292,2.497,2.442166,2.489292,2.46475],[2.490333,2.446708,2.400292,2.415083,2.42925]],"ratio":1.0174453774790735,"wins":4,"losses":1,"tails":[2.55375,2.569792]},{"id":"file-cli_file_json_numbers-655363","group":"file","key":"cli_file_json_numbers","input":655363,"a":4.706667,"b":4.684583,"times":[[4.706667,4.6215,4.663792,4.718208,5.210667],[4.70525,4.598542,4.607875,4.684583,5.387333]],"ratio":1.004992451955424,"wins":4,"losses":1,"tails":[4.918791,4.89975]},{"id":"file-cli_file_json_escaped-1200002","group":"file","key":"cli_file_json_escaped","input":1200002,"a":3.690625,"b":3.722917,"times":[[3.879875,3.6955,3.690625,3.643875,3.597709],[3.824667,3.79025,3.668833,3.722917,3.71525]],"ratio":0.9787687987672032,"wins":2,"losses":3,"tails":[3.9865,3.9825]},{"id":"file-cli_file_json_long_ascii-2097154","group":"file","key":"cli_file_json_long_ascii","input":2097154,"a":3.611625,"b":3.623084,"times":[[3.611625,3.577917,3.616167,3.649458,3.607375],[3.69925,3.620167,3.693333,3.600541,3.623084]],"ratio":0.9883292676829549,"wins":1,"losses":4,"tails":[3.824,3.957209]},{"id":"file-cli_file_json_long_mixed-2162690","group":"file","key":"cli_file_json_long_mixed","input":2162690,"a":4.577,"b":4.58525,"times":[[4.448667,4.83175,4.622875,4.577,4.559459],[4.5385,4.904166,4.770875,4.58525,4.580542]],"ratio":0.9852337787913378,"wins":0,"losses":5,"tails":[4.871375,5.039417]},{"id":"file-cli_file_json_field-2064398","group":"file","key":"cli_file_json_field","input":2064398,"a":5.563084,"b":5.527125,"times":[[5.563084,5.786875,5.35075,5.376833,5.966792],[5.527125,5.774125,5.387,5.400291,6.133667]],"ratio":0.9956561600106365,"wins":2,"losses":3,"tails":[6.012667,5.806041]},{"id":"file-cli_file_json_field_ready-2064403","group":"file","key":"cli_file_json_field_ready","input":2064403,"a":4.509625,"b":4.491833,"times":[[4.461167,4.575625,4.656292,4.452375,4.509625],[4.491833,4.475375,4.692792,4.466833,4.597625]],"ratio":0.9931729429834101,"wins":1,"losses":4,"tails":[4.802083,4.821167]},{"id":"file-cli_file_json_duplicate_keys-147466","group":"file","key":"cli_file_json_duplicate_keys","input":147466,"a":2.792375,"b":2.819917,"times":[[2.793125,2.792375,2.990459,2.735417,2.763292],[2.769916,2.88625,3.061667,2.748708,2.819917]],"ratio":0.9799196217477323,"wins":1,"losses":4,"tails":[3.056958,3.187166]},{"id":"file-cli_file_review_meeting-56","group":"file","key":"cli_file_review_meeting","input":56,"a":2.850209,"b":2.888459,"times":[[2.949625,2.898833,2.850209,2.824375,2.848625],[2.909333,2.896166,2.835708,2.888459,2.829958]],"ratio":1.0051137141059658,"wins":4,"losses":1,"tails":[3.081917,3.030792]},{"id":"file-cli_file_review_temperature-216064","group":"file","key":"cli_file_review_temperature","input":216064,"a":3.723792,"b":3.6975,"times":[[3.717625,3.723792,3.698792,3.792458,3.830958],[3.6975,3.658375,3.709959,3.747041,3.665875]],"ratio":1.0121207640909187,"wins":4,"losses":1,"tails":[3.91175,3.88425]},{"id":"file-cli_file_review_dimensions-216068","group":"file","key":"cli_file_review_dimensions","input":216068,"a":3.76375,"b":3.693542,"times":[[3.76375,4.217458,3.848833,3.648625,3.68025],[3.630417,3.903792,3.713333,3.693542,3.673541]],"ratio":1.0364901289488446,"wins":4,"losses":1,"tails":[4.028958,3.892792]},{"id":"file-cli_file_review_price-216065","group":"file","key":"cli_file_review_price","input":216065,"a":3.655542,"b":3.638291,"times":[[3.769292,3.708792,3.581916,3.586292,3.655542],[3.674333,3.636042,3.65325,3.638291,3.539708]],"ratio":1.0200080197093433,"wins":3,"losses":2,"tails":[3.86275,3.845792]},{"id":"file-cli_file_review_break_lf-134017","group":"file","key":"cli_file_review_break_lf","input":134017,"a":3.475166,"b":3.5055,"times":[[3.475166,3.490834,3.4605,3.452708,3.506209],[3.486,3.516333,3.46075,3.5055,3.531583]],"ratio":0.9928151200184167,"wins":0,"losses":5,"tails":[3.609292,3.6495]},{"id":"file-cli_file_review_inventory_lf-212017","group":"file","key":"cli_file_review_inventory_lf","input":212017,"a":3.756833,"b":3.794417,"times":[[3.784375,3.804583,3.744583,3.719416,3.756833],[3.80825,3.794417,3.813209,3.746875,3.785292]],"ratio":0.992671492910759,"wins":1,"losses":4,"tails":[3.971167,3.968583]},{"id":"file-cli_file_review_break_crlf-174017","group":"file","key":"cli_file_review_break_crlf","input":174017,"a":4.148583,"b":4.12375,"times":[[4.101167,4.148583,4.19625,4.75075,4.073584],[4.02925,4.12375,4.319167,4.714584,4.103833]],"ratio":1.0060219460442559,"wins":3,"losses":2,"tails":[4.543875,4.801]},{"id":"file-cli_file_review_break_nel-134017","group":"file","key":"cli_file_review_break_nel","input":134017,"a":3.103834,"b":3.155792,"times":[[3.102459,3.572792,3.132,3.103834,3.099792],[3.155792,3.609167,3.187167,3.122541,3.098083]],"ratio":0.9899214971210808,"wins":1,"losses":4,"tails":[3.431875,3.777041]},{"id":"file-cli_file_review_break_ls-154017","group":"file","key":"cli_file_review_break_ls","input":154017,"a":3.123375,"b":3.120542,"times":[[3.090208,3.117042,3.123375,3.140208,3.150292],[3.120542,3.080209,3.151334,3.082125,3.133375]],"ratio":1.0053989707583675,"wins":3,"losses":2,"tails":[3.314917,3.292709]},{"id":"file-cli_file_review_inventory_ls-232017","group":"file","key":"cli_file_review_inventory_ls","input":232017,"a":3.230792,"b":3.247208,"times":[[3.267333,3.230792,3.289334,3.222583,3.2195],[3.241708,3.247208,3.288541,3.304875,3.238208]],"ratio":0.9949445800823353,"wins":2,"losses":3,"tails":[3.4505,3.49675]},{"id":"file-cli_file_review_break_ps-154017","group":"file","key":"cli_file_review_break_ps","input":154017,"a":3.117916,"b":3.155542,"times":[[3.108291,3.031166,3.117916,3.386084,3.161625],[3.155542,3.109125,3.131791,3.474042,3.167375]],"ratio":0.9850260272244832,"wins":0,"losses":5,"tails":[3.47,3.37775]},{"id":"file-cli_file_review_link_short-98","group":"file","key":"cli_file_review_link_short","input":98,"a":2.868875,"b":2.8495,"times":[[2.86275,2.890667,2.903208,2.840375,2.868875],[2.87675,2.824667,2.8495,2.813625,2.918292]],"ratio":1.009507308187836,"wins":3,"losses":2,"tails":[3.048625,3.025166]},{"id":"file-cli_file_review_link_long-240086","group":"file","key":"cli_file_review_link_long","input":240086,"a":5.642291,"b":5.559875,"times":[[5.637042,5.792125,5.6205,5.669584,5.642291],[5.602834,5.679292,5.506541,5.511667,5.559875]],"ratio":1.0198674412233073,"wins":5,"losses":0,"tails":[5.861917,5.728125]},{"id":"file-cli_file_review_link_long_mixed-240100","group":"file","key":"cli_file_review_link_long_mixed","input":240100,"a":9.27025,"b":5.763375,"times":[[9.63075,9.242916,9.27025,9.164875,9.322917],[6.004,5.680833,5.786041,5.742,5.763375]],"ratio":1.60405562958028,"wins":5,"losses":0,"tails":[9.595416,5.968167]},{"id":"file-cli_file_review_link_unicode_host-154","group":"file","key":"cli_file_review_link_unicode_host","input":154,"a":2.862167,"b":2.877291,"times":[[2.855542,2.836833,2.863375,2.891542,2.862167],[2.843459,2.878,2.877291,2.877875,2.868625]],"ratio":0.9977487472221012,"wins":2,"losses":3,"tails":[2.997333,3.002458]},{"id":"file-cli_file_review_link_unicode_start-240100","group":"file","key":"cli_file_review_link_unicode_start","input":240100,"a":19.660416,"b":5.57,"times":[[19.579875,19.413833,19.660416,19.671875,19.731625],[5.57,5.588042,5.461875,5.490917,5.649916]],"ratio":3.515237881508079,"wins":5,"losses":0,"tails":[20.008167,5.95625]},{"id":"file-cli_file_review_link_escaped-240086","group":"file","key":"cli_file_review_link_escaped","input":240086,"a":5.714834,"b":5.54175,"times":[[5.729583,5.714834,5.686166,5.684125,5.7465],[5.596916,5.524291,5.54175,5.575709,5.522125]],"ratio":1.0260596382009293,"wins":5,"losses":0,"tails":[5.948375,5.759541]},{"id":"file-cli_file_review_price_order-69","group":"file","key":"cli_file_review_price_order","input":69,"a":2.86925,"b":2.868084,"times":[[2.878167,2.826208,2.895792,2.86925,2.863375],[2.868084,2.891458,2.845709,2.897667,2.833291]],"ratio":1.0035155874095738,"wins":3,"losses":2,"tails":[3.048417,3.037792]},{"id":"file-cli_file_review_price_percent-54","group":"file","key":"cli_file_review_price_percent","input":54,"a":2.843125,"b":2.901084,"times":[[2.840917,2.861333,2.8625,2.843125,2.797709],[2.901084,2.902417,2.9225,2.895667,2.858833]],"ratio":0.979469632164243,"wins":0,"losses":5,"tails":[3.039042,3.090833]},{"id":"file-cli_file_check_64mib-67108864","group":"file","key":"cli_file_check_64mib","input":67108864,"a":23.786208,"b":24.151416,"times":[[23.786208,24.4275,24.048959,23.290458,23.733333],[24.168042,24.280041,24.151416,23.5075,23.775916]],"ratio":0.9957577228598108,"wins":1,"losses":4,"tails":[24.861084,24.992875]},{"id":"stream-stream_short-6695","group":"stream","key":"stream_short","input":6695,"a":0.204209,"b":0.189708,"times":[[0.532625,0.204209,0.205583,0.203041,0.197875],[0.190333,0.187334,0.189708,0.190166,0.186959]],"ratio":1.083681236426508,"wins":5,"losses":0,"tails":[0.213209,0.198084],"peak":[4.5,4.421875]},{"id":"stream-stream_mixed-29735","group":"stream","key":"stream_mixed","input":29735,"a":1.046583,"b":0.981417,"times":[[1.463709,1.0065,1.046583,1.030333,1.073417],[0.981417,0.994,0.982375,0.977833,0.9715]],"ratio":1.0653599694617635,"wins":5,"losses":0,"tails":[1.064416,1.003084],"peak":[4.875,4.796875]},{"id":"stream-stream_long-157735","group":"stream","key":"stream_long","input":157735,"a":4.803416,"b":4.633209,"times":[[4.799375,4.803416,4.849666,4.822666,4.746667],[4.633209,4.602167,4.663292,4.636875,4.591709]],"ratio":1.0399661869769252,"wins":5,"losses":0,"tails":[4.888917,4.791083],"peak":[6.484375,6.609375]},{"id":"stream-stream_burst-106535","group":"stream","key":"stream_burst","input":106535,"a":3.034,"b":2.855667,"times":[[3.034,2.967834,3.044375,3.08925,3.030792],[2.845834,2.875083,2.894792,2.82725,2.855667]],"ratio":1.0613254276496524,"wins":5,"losses":0,"tails":[3.145791,2.963041],"peak":[5.546875,5.5]},{"id":"stream-stream_plain-147468","group":"stream","key":"stream_plain","input":147468,"a":3.987625,"b":3.80425,"times":[[3.987625,3.9805,4.032083,4.018209,3.970042],[3.936958,3.824792,3.789583,3.80425,3.781042]],"ratio":1.0499862207296295,"wins":5,"losses":0,"tails":[4.092375,3.927958],"peak":[5.984375,6.0]},{"id":"stream-stream_held_0-1261607","group":"stream","key":"stream_held_0","input":1261607,"a":37.892875,"b":36.225,"times":[[42.03375,38.389541,37.735833,37.892875,37.817917],[36.4085,36.103709,35.935292,36.273542,36.225]],"ratio":1.050105088891444,"wins":5,"losses":0,"tails":[39.1395,36.712167],"peak":[15.96875,16.71875]},{"id":"stream-stream_held_1-1261607","group":"stream","key":"stream_held_1","input":1261607,"a":38.15,"b":36.2385,"times":[[38.15,37.501583,38.399125,38.170875,37.864209],[36.641292,36.2385,35.8265,35.831458,36.626375]],"ratio":1.0411750764683734,"wins":5,"losses":0,"tails":[39.479667,36.522042],"peak":[16.328125,17.078125]},{"id":"stream-stream_held_2-1261607","group":"stream","key":"stream_held_2","input":1261607,"a":102.703292,"b":36.350875,"times":[[98.706958,102.989792,102.703292,103.984833,101.516042],[36.50575,36.350875,36.349,36.541584,36.0345]],"ratio":2.825477784808385,"wins":5,"losses":0,"tails":[111.903125,36.719375],"peak":[16.359375,17.140625]},{"id":"stream-stream_plain_held-1179660","group":"stream","key":"stream_plain_held","input":1179660,"a":31.266167,"b":29.68225,"times":[[31.286375,31.236417,31.266167,31.485,30.719625],[29.693708,29.423375,29.68225,29.689458,29.251875]],"ratio":1.0536365145100774,"wins":5,"losses":0,"tails":[31.625292,30.178625],"peak":[13.515625,13.90625]},{"id":"stream-stream_burst_held-1261607","group":"stream","key":"stream_burst_held","input":1261607,"a":37.513542,"b":35.700333,"times":[[37.536208,37.635834,37.513542,37.210208,37.508375],[35.700333,35.75375,35.685208,35.439583,35.841542]],"ratio":1.0512350663613899,"wins":5,"losses":0,"tails":[38.265458,36.314417],"peak":[16.109375,17.1875]},{"id":"stream-stream_large_delta-2108428","group":"stream","key":"stream_large_delta","input":2108428,"a":6.213833,"b":6.063084,"times":[[6.0415,6.141417,6.222875,6.884625,6.213833],[5.988042,6.313625,6.063084,6.0535,6.297833]],"ratio":1.0089274590926383,"wins":3,"losses":2,"tails":[6.601542,6.733334],"peak":[21.9375,21.953125]},{"id":"replace-switch_short-14","group":"replace","key":"switch_short","input":14,"a":0.535979,"b":0.5152295,"times":[[0.601667,0.531083,0.503416,0.512583,0.5215,0.506959,0.507292,0.503583,0.506542,0.683666,0.540875,0.519667,0.552792,0.580125,0.5475,0.562375,0.565542,0.607417],[0.626375,0.583583,0.50975,0.502375,0.540625,0.526792,0.51125,0.504417,0.51075,0.563667,0.527875,0.519209,0.528209,0.509875,0.495125,0.526875,0.511041,0.487917]],"ratio":1.0402723446541784},{"id":"replace-same_short-14","group":"replace","key":"same_short","input":14,"a":0.5100415,"b":0.524042,"times":[[0.514083,0.503584,0.528292,0.51275,0.520125,0.495542,0.500083,0.495791,0.735625,0.50825,0.503583,0.500625,0.540542,0.498333,0.522708,0.517792,0.511833,0.483625],[0.590833,0.617625,0.539542,0.572,0.612,0.51575,0.516125,0.547416,0.529542,0.536333,0.50775,0.499167,0.518542,0.500834,0.553584,0.5035,0.514416,0.507583]],"ratio":0.9732836299380584},{"id":"replace-switch_equal-66012","group":"replace","key":"switch_equal","input":66012,"a":105.024396,"b":104.927125,"times":[[104.35525,104.150916,105.099125,104.888667,105.480791,105.360417,108.15875,106.23125,105.995208,114.09,104.949667,104.434125,105.237791,104.839959,105.203125,104.933125,104.319958,104.710167],[104.379708,105.06375,104.976667,110.820416,105.3035,104.509583,108.248625,104.877583,105.096125,105.415209,110.333041,108.129791,104.439917,104.828875,104.394583,104.757542,104.858833,104.667417]],"ratio":1.000927033881849},{"id":"preview-front-65536","group":"preview","key":"front","input":65536,"a":134.5320835,"b":126.5660625,"times":[[133.781083,132.635625,133.285834,132.549667,135.283084,131.913834,140.287792,139.392333,132.824458,132.657625,133.506041,139.377583,136.329417,139.891083,132.711792,136.749708,138.805375,136.884416],[126.26325,125.826125,125.713,126.425375,126.945875,127.908833,124.346667,125.248875,132.477834,132.075291,128.270416,127.190959,125.894792,126.453,126.679125,129.873791,130.179583,125.768083]],"ratio":1.0629396288598296,"layouts":[0,0]},{"id":"preview-quarter-65536","group":"preview","key":"quarter","input":65536,"a":124.412875,"b":118.9366035,"times":[[126.06225,128.338709,120.829167,123.239625,123.914959,124.910791,129.320208,119.922416,119.7255,122.33325,122.143083,120.999709,126.082334,122.006584,127.47675,128.34475,129.243458,125.386375],[117.310292,120.03125,121.160125,117.402583,120.724417,119.094041,123.185958,123.073583,124.768,120.196833,117.458166,117.715292,113.462209,118.779166,123.959875,118.746166,118.543916,117.217917]],"ratio":1.0460436176824235,"layouts":[18,18]},{"id":"preview-middle-65536","group":"preview","key":"middle","input":65536,"a":119.0351455,"b":117.6022085,"times":[[118.644083,119.250709,117.019042,117.798083,119.700041,119.470583,118.432292,118.893125,120.518583,118.759583,119.177166,115.777625,119.265334,117.627375,122.99275,123.565125,121.09725,118.484417],[114.538834,118.953875,123.019792,118.656,119.240417,120.0035,120.555542,122.611125,110.784542,112.053875,120.271666,116.548417,116.047167,119.333791,116.078166,109.751291,111.350458,114.241166]],"ratio":1.0121846096113067,"layouts":[18,18]},{"id":"preview-tail-65536","group":"preview","key":"tail","input":65536,"a":107.2397705,"b":106.9675835,"times":[[94.280166,106.706625,108.901167,117.152458,108.0365,108.297791,111.749167,103.49275,113.2815,88.821,90.355,95.602208,99.510417,102.508583,107.772916,102.549084,113.489666,109.261833],[92.510459,95.139417,101.018292,106.793417,111.374875,107.14175,112.948958,105.916084,109.476375,100.896292,101.893083,107.553792,106.376042,107.207542,112.210667,106.7675,111.774708,110.201916]],"ratio":1.002544574637418,"layouts":[18,18]},{"id":"preview-selected-65536","group":"preview","key":"selected","input":65536,"a":113.8911255,"b":113.981354,"times":[[105.492458,105.016792,109.517833,116.140333,114.3275,115.131,120.4485,113.709209,114.8975,106.960833,107.06175,118.706791,112.323083,113.090541,114.857167,114.073042,109.591959,116.354209],[99.445333,106.818458,108.920666,110.526209,111.883625,113.87775,116.167,114.969875,117.405208,105.618042,112.3675,111.068458,116.003167,114.718,118.740708,119.875209,115.954959,114.084958]],"ratio":0.9992083924533832,"layouts":[18,18]},{"id":"preview-selected_middle-65536","group":"preview","key":"selected_middle","input":65536,"a":119.4664995,"b":117.3495,"times":[[120.202333,116.384417,118.730666,124.770791,117.714833,125.988375,124.15825,118.4,125.020708,117.955625,120.632042,117.759084,121.063375,120.458583,123.816084,117.8775,116.803375,117.950459],[117.111375,117.364083,112.881042,122.908417,117.032666,117.046917,118.685333,119.695083,118.100542,113.789458,113.114417,114.834958,123.090458,117.334917,117.866875,119.899458,116.680792,124.7995]],"ratio":1.0180401237329515,"layouts":[18,18]},{"id":"preview-front-262144","group":"preview","key":"front","input":262144,"a":429.5341665,"b":363.5932915,"times":[[430.114541,432.182291,428.266291,426.415916,431.233,430.4015,421.9845,431.984917,428.500292,432.009708,432.98425,432.397291,431.0115,423.83525,424.649584,424.980125,426.9885,428.953792],[369.4245,361.764041,367.323208,365.687833,362.609459,365.474958,360.330166,363.307125,367.917959,371.8535,361.870458,359.336875,364.413666,362.511958,364.844333,362.22975,360.910291,363.879458]],"ratio":1.1813588879155654,"layouts":[0,0]},{"id":"preview-quarter-262144","group":"preview","key":"quarter","input":262144,"a":316.5413335,"b":279.02775,"times":[[321.231916,322.996,316.583625,315.350875,316.023291,329.20775,326.364792,308.487375,321.714,321.27175,316.499042,313.362,312.76725,314.556917,316.094083,320.626083,319.564708,313.617375],[273.022666,272.394125,278.406,282.1905,282.114417,278.057041,277.423833,280.667083,280.506833,275.883125,280.519042,281.421458,276.999,279.843708,276.575833,279.6495,280.09425,277.306917]],"ratio":1.1344439164204994,"layouts":[18,18]},{"id":"preview-middle-262144","group":"preview","key":"middle","input":262144,"a":226.1661665,"b":204.147875,"times":[[224.145875,225.510208,226.058542,224.015542,227.524292,230.10275,230.220333,228.050583,229.493125,226.273791,225.056834,223.423834,223.134667,223.2175,217.227708,229.757291,231.043834,226.331],[206.512083,202.093541,209.241083,202.39575,203.790083,203.06125,205.085,203.504625,204.15925,210.192,202.401958,204.108334,208.439666,204.1365,202.191083,208.636667,205.786458,204.957833]],"ratio":1.107854620088502,"layouts":[18,18]},{"id":"preview-tail-262144","group":"preview","key":"tail","input":262144,"a":118.355,"b":115.4938125,"times":[[122.585166,118.369583,118.960041,115.578625,112.500791,115.775958,120.949667,111.101958,113.295958,121.058583,114.6015,120.766667,116.177917,120.861208,117.55375,121.489875,120.529291,118.340417],[114.084916,110.493958,109.614125,113.530292,119.558875,116.875333,121.362,114.79125,115.205708,116.90125,114.485333,117.010167,117.401083,115.781917,114.114333,118.693167,116.943833,114.182667]],"ratio":1.0247735132996842,"layouts":[18,18]},{"id":"preview-selected-262144","group":"preview","key":"selected","input":262144,"a":136.893,"b":136.1440205,"times":[[134.5825,141.718708,134.498375,134.897791,142.189958,137.752916,139.795375,136.90725,131.388083,136.427541,134.410375,136.87875,139.162166,135.357625,141.276958,141.751834,137.012375,134.85075],[135.712458,136.212625,134.505375,136.599334,135.517083,135.88725,139.036041,136.075416,140.545875,138.715083,135.441958,142.167792,139.692834,135.892541,135.40625,139.915459,141.935125,134.097042]],"ratio":1.005501376389865,"layouts":[18,18]},{"id":"preview-selected_middle-262144","group":"preview","key":"selected_middle","input":262144,"a":247.0440215,"b":226.233542,"times":[[244.040708,246.396459,249.15125,251.827125,240.846,244.0855,244.209542,248.834417,251.806667,251.803042,244.176167,252.387708,244.067083,249.555458,249.560167,245.207584,247.691584,244.293292],[227.475375,219.7595,234.54875,225.850875,225.937959,224.466834,221.441875,224.585375,228.234791,227.5815,228.233791,228.31925,226.529125,227.796417,222.804083,227.108333,225.872,216.42675]],"ratio":1.0919867112366566,"layouts":[18,18]}]}</script>
+<script>"use strict";
+(() => {
+  const el = id => document.getElementById(id)
+  const db = JSON.parse(el("bench").textContent)
+  const labels = {
+    core:["Swift 库","Swift libraries"],pipe:["CLI 管道","CLI pipe"],file:["CLI 文件重定向","CLI file redirect"],
+    stream:["本地解码","Local decoder"],replace:["Mac 换稿","Mac import"],preview:["Mac 预览","Mac preview"]
+  }
+  const names = {
+    front:["开头改字","Edit near start"],quarter:["四分之一处改字","Edit one quarter in"],
+    middle:["中间改字","Edit in middle"],tail:["末尾改字","Edit near end"],
+    selected:["旧预览有选区，末尾改字","Edit near end, selection in previous result"],selected_middle:["旧预览有选区，中间改字","Edit in middle, selection in previous result"],
+    switch_short:["更换字体，换成短稿","Change font and import short text"],same_short:["保留字体，换成短稿","Keep font and import short text"],
+    switch_equal:["更换字体，换成等长稿","Change font and import text of the same length"],
+    join_cjk:["合并中文断行","Join Chinese lines"],join_mixed:["合并中英文断行","Join bilingual lines"],
+    join_varied_zh:["中文段落，八种分隔符","Chinese text, eight line endings"],
+    join_numbered:["整理 4 万条编号笔记","Join 40,000 numbered notes"],join_chinese_list:["保留顿号编号","Keep Chinese list markers"],
+    join_mixed_digits:["保留混合数字编号","Keep mixed-digit list markers"],
+    clean_unique:["清理空白后去重","Clean spaces, then deduplicate"],
+    clean_mixed_ready:["已整理的双语空白","Already spaced bilingual text"],
+    clean_wide:["清理全角空白","Collapse full-width spaces"],clean_paste:["清理粘贴的空白","Normalize pasted text"],
+    clean_short:["清理短句空白","Clean a short sentence"],clean_cjk_ready:["已整理的中文空白","Already spaced Chinese text"],
+    unique_500k:["50 万行全不相同","500,000 distinct lines"],unique_repeated_500k:["50 万行重复区块","500,000 lines in repeated blocks"],
+    unique_shuffled_500k:["50 万行乱序重复","500,000 lines in shuffled blocks"],
+    check_64mib:["64 MiB 去重预检","64 MiB deduplication check"],
+    sentence:["单句对比","Compare one sentence"],review_sparse:["分散的改动","Scattered edits"],
+    review_cjk:["中文长稿","Long Chinese draft"],review_equal_copy:["内容相同","Identical content"],
+    review_changed_tail:["结尾时间","Time near the end"],notes_head:["笔记开头","Start of notes"],notes_middle:["笔记中段","Middle of notes"],
+    notes_tail:["笔记结尾","End of notes"],notes_both_ends:["笔记首尾","Both ends of notes"],
+    review_fields:["时间、金额与链接","Time, price and link"],review_distant_fields:["间隔很远的三个字段","Three distant fields"],
+    review_repeated_words:["有重复用词的修改","Edits with repeated words"],
+    review_link_short:["短链接","Short link"],review_link_long:["超长链接压力样本","Very long link stress case"],
+    review_link_long_mixed:["超长链接，末段含中文","Chinese near the end of a long path"],
+    review_link_unicode_host:["短链接，中文域名","Short link with a Chinese domain"],
+    review_link_unicode_start:["超长链接，首段含中文","Long path starting in Chinese"],
+    review_link_escaped:["超长链接，含 %20","Long path with %20 escapes"],
+    review_price_order:["价格与订单编号","Price and order ID"],review_price_percent:["价格与百分比","Price and percentage"],
+    review_meeting:["会议时间","Meeting time"],review_price:["远处金额","Price at the far end"],
+    review_temperature:["远处温度","Temperature at the far end"],review_dimensions:["远处尺寸","Dimensions at the far end"],
+    review_distant_temperature:["远处温度","Distant temperature"],review_distant_weight:["远处重量","Distant weight"],
+    review_distant_phrase:["远处短语","Distant phrase"],review_distant_word:["远处单词","Distant word"],
+    review_distant_dimensions:["远处尺寸","Distant dimensions"],
+    json_object_short:["排版短 JSON","Format a short JSON object"],json_numbers:["排版大量数字","Format dense numeric JSON"],
+    json_escaped:["排版转义字符","Format escaped text"],json_long_ascii:["排版长 ASCII 字符串","Format a long ASCII string"],
+    json_long_mixed:["排版混排字符串","Format a mixed-script string"],
+    json_field:["排版单一长字段","Format one long field"],json_field_ready:["已排版长字段","Previously formatted field"],
+    json_duplicate_keys:["带重复键的 JSON","JSON with duplicate keys"],
+    stream_short:["128 个结构化事件","128 structured events"],stream_mixed:["512 个混排结构化事件","512 mixed-script structured events"],
+    stream_long:["2,048 个结构化事件","2,048 structured events"],
+    stream_burst:["2,048 个密集结构化事件","2,048 clustered structured events"],stream_plain:["2,048 个纯文本事件","2,048 plain-text events"],
+    stream_held_0:["不保留旧预览","No earlier preview retained"],stream_held_1:["保留一份旧预览","One preview retained"],
+    stream_held_2:["保留两份旧预览","Two previews retained"],
+    stream_plain_held:["16,384 个纯文本事件","16,384 plain-text events"],stream_burst_held:["16,384 个密集事件","16,384 clustered events"],
+    stream_large_delta:["256 × 8 KiB 纯文本","256 × 8 KiB of plain text"]
+  }
+  const words = {
+    back:["← 试用 OneclickAI","← Try OneclickAI"],about:["计时方法","Method"],
+    title:["新旧版各用了多长时间？","How long did each task take?"],
+    intro:["同一台 Mac 上的 v1.5.0 与 v1.6.0 候选版。选一项查看分轮读数与原始数据。","Compare v1.5.0 with the v1.6.0 candidate on one Mac. Choose a task to see the round medians or individual Mac timings."],
+    "section-label":["测量范围","Suite"],"order-label":["显示顺序","Sort by"],"query-label":["搜索名称或编号","Search tasks and IDs"],
+    reset:["重置","Reset"],"results-label":["耗时（毫秒）","Time in milliseconds"],
+    "case-label":["操作","Task"],"change-label":["变化","Change"],"to-list":["返回列表","Back to list"],
+    prev:["上一页","Previous"],next:["下一页","Next"],
+    empty:["未匹配到测试。请换个关键词，或重置筛选。","No matching tests. Try a different term or reset the filters."],
+    legend:["每列显示耗时中位数。变化按未舍入的中位数计算，新版减旧版。负数表示用时减少。","Each column shows median time. Change is new minus old, before rounding. A negative value means less time."],
+    "method-title":["怎么看这组数据","How to read the measurements"],
+    raw:["原始 CSV","Raw CSV"],summary:["复现方法","Reproduce"],close:["收起","Close"],
+    "records-title":["计时读数","Recorded times"],details:["完整报告","Full report"],verify:["测量脚本","Benchmark scripts"],
+    up:["回到开头 ↑","Back to top ↑"]
+  }
+  const groupNames = {all:["全部六组","All six suites"],...labels}
+  const orders = {key:["代表样例优先","Examples first"],high:["增加时间最多","Time added"],
+    low:["节省时间最多","Time saved"],slow:["新版耗时最长","Slowest v1.6.0"],raw:["按原始记录","CSV order"]}
+  const first = [
+    ["review_link_unicode_start"],["cli_review_link_unicode_start"],["cli_review_link_short"],
+    ["review_price_percent"],["join_mixed_digits"],["stream_held_2"],["front",262144],
+    ["cli_file_review_link_unicode_start"],["stream_held_1"],["switch_equal"]
+  ]
+  const svg = "http://www.w3.org/2000/svg"
+  const pageSize = 10
+  const initialEnglish = !/^zh(?:-|$)/i.test(navigator.language)
+  let english = location.hash === "#en" || (location.hash !== "#zh" && initialEnglish)
+  let page = 0, selected = null, readings = false
+  const txt = pair => pair[+english]
+  const t = (z,e) => english ? e : z
+  const native = r => r.group === "replace" || r.group === "preview"
+  function title(r, en=english) {
+    const txt = pair => pair[+en]
+    const t = (z,e) => en ? e : z
+    let key = r.key.replace(/^cli_(file_)?/,""), compound = key.endsWith("_preview")
+    if(compound) key=key.slice(0,-8)
+    let title = names[key] ? txt(names[key]) : ""
+    const parts = key.split("_")
+    if(!title && key.startsWith("json_")) {
+      const kind = {short:["短稿","short"],ascii:["ASCII","ASCII"],cjk:["中文","Chinese"],mixed:["混排","mixed"],late:["末尾","late"]}
+      const operation = {diagnose:["诊断","diagnose"],locate:["定位已知错误","locate known error"],total:["诊断与定位","diagnose and locate"]}
+      if(kind[parts[1]] && operation[parts[2]]) title="JSON · "+txt(kind[parts[1]])+" · "+txt(operation[parts[2]])
+    }
+    if(key.startsWith("review_break_"))title=t("改时间，换行符 · ","Change time, line break · ")+parts[2].toUpperCase()
+    if(key.startsWith("review_inventory_"))title=t("库存清单改时间 · ","Change time in inventory · ")+parts[2].toUpperCase()
+    if(key.startsWith("unique_prefix_"))title=t("去重，共同前缀 ","Shared prefix · ")+parts[2]+" B"
+    if(key.startsWith("stress_marks_"))title=t("合并断行，","Join lines, ")+parts[2]+t(" 个组合字符"," combining marks")
+    if(!title) title=key.split("_").join(" ")
+    if(compound) title+=t("，含预览"," incl. preview")
+    if(r.group==="preview") title=r.input/1024+" KiB · "+title
+    return title
+  }
+  const titles = new Map(db.rows.map(r=>[r,[title(r,false),title(r,true)]]))
+  const search = new Map(db.rows.map(r=>[r,[
+    ...titles.get(r),r.id,r.key,...labels[r.group],r.input,r.input.toLocaleString("en-US"),
+    r.group==="preview"?"json":"", r.key.includes("_link_")?"url links 网址":""
+  ].join(" ").toLowerCase()]))
+  const address = r => "#"+(english?"en":"zh")+(r?"/"+r.id:"")
+  // Filters and queries belong only to this tab. An explicit choice can
+  // be bookmarked even when changing rows via keyboard.
+  function syncAddress(r){
+    const hash=address(r)
+    if(location.hash===hash)return
+    try { history.replaceState(null,"",hash) }
+    catch { /* Some local file viewers only support the ordinary link. */ }
+  }
+  const set = (key,str)=>{el(key).textContent=str}
+  const create = (tag,str,className)=>{
+    const node=document.createElement(tag)
+    if(str!==undefined)node.textContent=str
+    if(className)node.className=className
+    return node
+  }
+  // The source reports integer KiB. At a half-tenth, use the same
+  // round-to-even rule as the Python summary (24.25 MiB becomes 24.2).
+  function memory(n){
+    const units=n*10, lower=Math.floor(units)
+    return (units-lower===0.5 && lower%2===0 ? lower/10 : n).toFixed(1)
+  }
+  const numberFormats = new Map([2,3,4,6].map(places=>[places, new Intl.NumberFormat("en-US",{
+    useGrouping:false,minimumFractionDigits:places,maximumFractionDigits:places
+  })]))
+  const amt = (n,precise=false)=>{
+    const x=Math.abs(n)
+    if(x>0 && x<0.000001) return n<0?"−<0.000001":"<0.000001"
+    return numberFormats.get(precise?6:x>=100?2:x>=1?3:x>=.1?4:6).format(n).replace("-","−")
+  }
+  // Never make two distinct medians look identical. Flag near-unity
+  // ratios so the counts of faster and slower rounds remain intelligible.
+  function timings(a,b){
+    const pair=[amt(a),amt(b)]
+    return a!==b && pair[0]===pair[1] ? [amt(a,true),amt(b,true)] : pair
+  }
+  function ratio(value){
+    const label=value.toFixed(2)
+    return (value!==1 && label==="1.00"?"≈":"")+label+"×"
+  }
+  const diff = (r)=>r.b-r.a
+  function change(r) {
+    const n=diff(r)
+    if(n===0)return "0"
+    return (n>0?"+":"−")+amt(Math.abs(n))
+  }
+  const priority = r => {
+    const i=first.findIndex(([name,size])=>name===r.key && (size===undefined || size===r.input))
+    return i<0?first.length:i
+  }
+  function options(select, values) {
+    const current=select.value
+    select.replaceChildren()
+    for(const [key,value] of Object.entries(values))select.add(new Option(txt(value),key))
+    if(Object.hasOwn(values,current))select.value=current
+  }
+  function translate() {
+    document.documentElement.lang=english?"en":"zh-Hans"
+    document.title="OneclickAI · "+t("性能对照","Timing comparison")
+    for(const [key,values] of Object.entries(words))set(key,txt(values))
+    set("lang",t("English","简体中文"))
+    el("lang").hidden=false
+    el("lang").lang=english?"zh-Hans":"en"
+    el("back").href=(location.protocol==="file:"?"../index.html":"../")+address()
+    document.querySelectorAll(".method-copy").forEach(p=>{p.hidden=p.lang!==document.documentElement.lang})
+    el("query").placeholder=t("链接、编号、JSON…","Link, price, JSON…")
+    el("pagination").setAttribute("aria-label",t("分页","Pagination"))
+    set("baseline","v1.5.0 · "+db.base.slice(0,7))
+    set("candidate",t("v1.6.0 候选 · ","v1.6.0 candidate · ")+db.head.slice(0,7))
+    options(el("section"),groupNames)
+    options(el("order"),orders)
+  }
+  function choose(r, keyboard) {
+    selected=r
+    syncAddress(r)
+    for(const b of el("list").children)b.setAttribute("aria-pressed",String(b.id==="row-"+r.id))
+    showDetails()
+    // In a single column the details are below the entire list.
+    const stacked=el("detail").getBoundingClientRect().left<el("list").getBoundingClientRect().right
+    if(keyboard || stacked) focusCase()
+  }
+  function addBar(version,value,cls,max,text) {
+    const labels=create("div",undefined,"labels")
+    labels.append(create("span",version),create("span",text+" ms","clock"))
+    const track=document.createElementNS(svg,"svg")
+    track.setAttribute("aria-hidden","true")
+    const rect=document.createElementNS(svg,"rect")
+    rect.setAttribute("width",String(value*100/max)+"%")
+    rect.setAttribute("height","100%")
+    rect.setAttribute("class",cls)
+    track.append(rect)
+    el("bars").append(labels,track)
+  }
+  // Match related operations by fixture, not by duration or rank. Pipe and
+  // file runs include CLI overhead. Preview variants also build the result.
+  function relatedCases(r){
+    const root = x=>x.key.replace(/^cli_(file_)?/,"").replace(/_preview$/,"")
+      .replace(/^review_distant_(temperature|dimensions)$/,"review_$1")
+      .replace(/^stream_held_[012]$/,"stream_held")
+      .replace(/^(json_[a-z]+)_(diagnose|locate|total)$/,"$1")
+    const other=db.rows.filter(x=>x!==r && root(x)===root(r))
+    const box=el("related")
+    box.hidden=!other.length
+    box.replaceChildren()
+    if(!other.length)return
+    box.append(create("span",t("相关测量","See also"),"quiet"))
+    for(const item of other){
+      let label=txt(labels[item.group])
+      if(item.group==="preview")label=item.input/1024+" KiB"
+      if(item.key.endsWith("_preview"))label=t("Swift 含预览","Swift with preview")
+      if(item.group==="stream")label=title(item)
+      if(/_(diagnose|locate|total)$/.test(item.key))label=title(item).split(" · ").pop()
+      const link=create("a",label)
+      link.setAttribute("href",address(item))
+      box.append(link)
+    }
+  }
+  function showDetails(){
+    const r=selected
+    el("detail").hidden=!r
+    el("readings").hidden=!r || !readings
+    if(!r) return
+    set("case-kind",txt(labels[r.group]))
+    set("case-title",title(r))
+    set("case-key",r.key)
+    const size = r.input.toLocaleString("en-US")
+    let detail = r.group==="replace" ? "66,012 → "+size+t(" 个 UTF-16 码元"," UTF-16 units")
+       : (r.group==="core" && r.choices?t("原稿 ","Original "):t("输入 ","Input "))+size+t(" 字节"," bytes")
+    if(r.key.startsWith("stream_held_"))detail+=" · 16,384 "+t("个结构化事件","structured events")
+    if(r.key.startsWith("cli_") && r.key.includes("_review_")) detail+=t("，含两稿及 JSON 语法",", both drafts with JSON syntax")+" · review --keep-flagged"
+    set("size",detail)
+    const scale=Math.max(r.a,r.b), [a,b]=timings(r.a,r.b)
+    el("bars").replaceChildren()
+    addBar("v1.5.0",r.a,"old",scale,a)
+    addBar("v1.6.0",r.b,"new",scale,b)
+    set("scale",t("本项从 0 到 ","This case spans 0 to ")+(scale===r.a?a:b)+t(" 毫秒。切换项目时刻度会变。"," ms. Scale changes with the selected task."))
+    const result=diff(r)===0?t("两列中位耗时相同","Equal median times"):
+      (diff(r)<0?t("中位耗时减少 ","Median time fell by "):t("中位耗时增加 ","Median time rose by "))+amt(Math.abs(diff(r)))+" ms"
+    set("finding",result)
+    const area=el("secondary")
+    area.replaceChildren()
+    function explain(value) {area.append(create("p",value,"quiet"))}
+    if(native(r))explain(t("每版 18 个样本。旧 / 新为 ","18 observations per version. Old / new is ")+ratio(r.ratio))
+    else {
+      explain(t("五轮耗时比中位数（旧 / 新）","Median paired ratio (old / new)  ")+ratio(r.ratio))
+      const ties=5-r.wins-r.losses
+      explain(t("新版更快　","Faster  ")+r.wins+"/5 · "+t("更慢　","Slower  ")+r.losses+"/5"+
+        (ties?" · "+t("持平　","Tied  ")+ties+"/5":""))
+      if(Math.sign(r.a-r.b)!==Math.sign(r.ratio-1))explain(t(
+        "两种算法的结果有差别。横条比较两列各自的中位数，耗时比先在同一轮内相除，再取中位数。",
+        "The bars compare separate medians. Pairing the runs first gives a different result here."
+      ))
+    }
+    if(r.tails) explain("p95　"+timings(...r.tails).join(" → ")+" ms")
+    if(r.peak) explain(t("进程峰值内存　","Peak RSS  ")+r.peak.map(memory).join(" → ")+" MiB")
+    if(r.choices)explain(t("可选改动　","Selectable edits  ")+r.choices.join(" → "))
+    if(r.layouts)explain(t("复用排版管理器　","Layout manager reused  ")+r.layouts.map(n=>n+"/18").join(" → "))
+    if(r.group==="stream"){
+      const ms=r.key.includes("burst")?5:40
+      const kept=r.key.startsWith("stream_held_")?Number(r.key.slice(-1)):1
+      explain(t("模拟间隔 "+ms+" ms，保留 "+kept+" 份旧预览。","Simulated interval "+ms+" ms. Earlier previews retained "+kept+"."))
+      explain(t("输入含事件封装和结束标记。计入本地解码与生成预览，未调用模型或连接网络。",
+                "Input includes event headers and the end marker. Times include local decoding and preview generation. No model or network."))
+    }
+    if(r.group==="preview")explain(t("含 80 ms 等待和首屏排版。大稿预览的标点间距和换行可能不同。","Includes the 80 ms wait and visible layout. Punctuation spacing and line breaks may change."))
+    if(r.group==="replace")explain(t("从已有选区换稿，计至新输入开头排版。","From a previous selection to layout at the start of the new text."))
+    if(r.group==="pipe")explain(t("管道输入，计入 CLI 启动、读取和输出。","Piped input. Includes CLI startup, input and output."))
+    if(r.group==="file")explain(t("普通文件重定向到标准输入，计入 CLI 启动、读取和输出。","Regular file redirected to stdin. Includes CLI startup, input and output."))
+    if(r.key.endsWith("_preview"))explain(t("计入全部采用时的预览和改动范围，不含界面排版。","Includes the preview and ranges with all edits accepted. Excludes layout."))
+    if(r.key.endsWith("_locate"))explain(t("已知错误位置的查找成本，不含诊断。","Only looks up a known error. Excludes diagnosis."))
+    if(/link_(long|unicode_start)/.test(r.key))explain(t("路径重复 24,000 组 hthx-，用于压力测试。","Stress test with hthx- repeated 24,000 times in a URL."))
+    if(r.key==="clean_short"||r.key==="json_object_short")explain(t("每个观测值是连续 1,024 次调用的平均耗时。","Each observation averages 1,024 consecutive calls."))
+    if(r.key.endsWith("check_64mib"))explain(t("这次预检没有正文输出。","This check emits no text."))
+    relatedCases(r)
+    el("raw").href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/"+db.files[r.group]
+    el("metric-link").href=address(r)
+    set("metric-link",t("本项链接","Link to this case"))
+    el("samples-link").setAttribute("aria-expanded",String(readings))
+    set("samples-link",readings?t("查看下方读数 ↓","Go to readings ↓"):t("展开本项读数","Show readings"))
+    if(readings)showRecords()
+  }
+  function showRecords() {
+    const r=selected, h=native(r), dst=el("records")
+    dst.replaceChildren()
+    set("records-case",title(r)+" · "+r.key)
+    const text = h ? t("分批单次观测，单位为毫秒。每版两批，每批九次，批次之间不配对。","Individual milliseconds, two batches of nine for each version. Observations are unpaired.")
+       : t("每格是该轮 21 次记录的中位耗时，单位为毫秒。耗时比用未舍入的原始数据计算。","Each entry is the median of 21 observations in milliseconds. The ratio uses unrounded data.")
+    set("record-note",text)
+    const make=(title,head,entries)=>{
+      // Preserve table semantics when narrow views stack the cells.
+      function role(node,name){
+        node.setAttribute("role",name)
+        return node
+      }
+      const table=role(create("table"),"table")
+      table.createCaption().textContent=title
+      const heading=role(table.createTHead(),"rowgroup")
+      const tr=role(heading.insertRow(),"row")
+      for(const x of head){
+        const th=role(create("th",x),"columnheader")
+        th.scope="col"
+        tr.append(th)
+      }
+      const body=role(table.createTBody(),"rowgroup")
+      for(const items of entries){
+        const row=role(body.insertRow(),"row")
+        items.forEach((value,column)=>{
+          const cell=role(row.insertCell(),"cell")
+          cell.dataset.label=head[column]
+          cell.textContent=value
+        })
+      }
+      dst.append(table)
+    }
+    if(h){
+      for(let side=0;side<2;side++){
+        const ab=side?[2,3]:[1,4]
+        make(side?"v1.6.0":"v1.5.0",[t("样本","Trial"),...ab.map(i=>t("批次 ","Batch ")+i)],
+          r.times[side].slice(0,9).map((v,i)=>[i+1,amt(v,true),amt(r.times[side][9+i],true)]))
+      }
+    }else{
+      make(t("五轮 p50","Five rounds of p50"),[t("轮次","Round"),"v1.5.0","v1.6.0",t("旧 / 新","Old / new")],
+        r.times[0].map((v,i)=>[i+1,amt(v,true),amt(r.times[1][i],true),ratio(v/r.times[1][i])]))
+    }
+    el("readings").hidden=false
+  }
+  function render(requested){
+    const kind=el("section").value, term=el("query").value.toLowerCase().trim()
+    const filtered=db.rows.filter(r=>
+      (kind==="all" || kind===r.group) && search.get(r).includes(term)
+    )
+    const sorts={high:(a,b)=>diff(b)-diff(a), low:(a,b)=>diff(a)-diff(b), slow:(a,b)=>b.b-a.b, key:(a,b)=>priority(a)-priority(b)}
+    if(sorts[el("order").value])filtered.sort(sorts[el("order").value])
+    const n=filtered.length, pages=Math.ceil(n/pageSize)
+    if(requested && filtered.includes(requested))page=Math.floor(filtered.indexOf(requested)/pageSize)
+    if(page>=pages)page=0
+    const view=filtered.slice(page*pageSize,(page+1)*pageSize)
+    if(!view.includes(selected))selected=view[0]||null
+    el("list").replaceChildren()
+    for(const r of view) {
+      const button=create("button",undefined,"choice")
+      button.type="button"
+      button.id="row-"+r.id
+      button.setAttribute("aria-controls","detail")
+      button.setAttribute("aria-pressed",String(selected===r))
+      const description=create("span",title(r))
+      description.append(create("small",txt(labels[r.group])))
+      const [a,b]=timings(r.a,r.b)
+      const amount=(value,label,extra="")=>{
+        const span=create("span",value,"amount "+extra)
+        span.dataset.label=label
+        return span
+      }
+      button.append(description,amount(a,"1.5.0"),amount(b,"1.6.0"),
+        amount(change(r),txt(words["change-label"]),diff(r)<0?"faster":diff(r)>0?"slower":""))
+      button.setAttribute("aria-label",[title(r),txt(labels[r.group]),"v1.5.0 "+a+" ms","v1.6.0 "+b+" ms",t("变化 ","Change ")+change(r)+" ms"].join(", "))
+      button.addEventListener("click",event=>choose(r,event.detail===0))
+      el("list").append(button)
+    }
+    el("empty").hidden=n>0
+    el("columns").hidden=!n
+    el("pagination").hidden=pages<=1
+    el("prev").disabled=page===0
+    el("next").disabled=page+1>=pages
+    set("status",n+" / "+db.rows.length+t(" 项"," metrics"))
+    set("page",(page+1)+" / "+pages)
+    showDetails()
+  }
+  function resetPage(){
+    page=0
+    selected=null
+    readings=false
+    syncAddress(null)
+    render()
+  }
+  el("lang").addEventListener("click",()=>{english=!english;syncAddress(selected);translate();render()})
+  el("query").addEventListener("input",resetPage)
+  el("section").addEventListener("change",resetPage)
+  el("order").addEventListener("change",resetPage)
+  el("reset").addEventListener("click",()=>{
+    el("section").value="all";el("order").value="key";el("query").value=""
+    resetPage()
+    el("section").focus()
+  })
+  for(const [key,step] of [["prev",-1],["next",1]])el(key).addEventListener("click",()=>{
+    page+=step;selected=null;readings=false;syncAddress(null);render()
+    el("list").firstElementChild?.focus()
+  })
+  function returnToList(){
+    if(selected)el("row-"+selected.id).focus()
+  }
+  function focusCase(){
+    el("case-title").focus({preventScroll:true})
+    el("detail").scrollIntoView({block:"start"})
+  }
+  el("to-list").addEventListener("click",returnToList)
+  for(const key of ["detail","readings"])el(key).addEventListener("keydown",event=>{
+    if(event.key!=="Escape" || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.metaKey || event.shiftKey || event.ctrlKey)return
+    event.preventDefault()
+    if(key==="readings")el("close").click()
+    else returnToList()
+  })
+  el("samples-link").addEventListener("click",e=>{
+    e.preventDefault();readings=true;showDetails();el("records-title").focus()
+  })
+  el("close").addEventListener("click",()=>{
+    readings=false;showDetails();el("samples-link").focus()
+  })
+  // Only accept an exact public metric ID. Search text stays in this tab.
+  function openMetric(){
+    const match=/^#(en|zh)\/([a-z0-9_-]{1,120})$/.exec(location.hash)
+    if(!match) return false
+    const metric=db.rows.find(r=>r.id===match[2])
+    if(!metric) return false
+    english=match[1]==="en"
+    translate()
+    if(selected!==metric){
+      el("section").value="all"
+      el("order").value="key"
+      el("query").value=""
+      page=0
+      readings=false
+      selected=metric
+      render(metric)
+    }else render()
+    el("app").hidden=false
+    focusCase()
+    return true
+  }
+  el("metric-link").addEventListener("click",e=>{
+    if(location.hash===e.currentTarget.getAttribute("href")&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+      e.preventDefault()
+      openMetric()
+    }
+  })
+  window.addEventListener("hashchange",()=>{
+    if(openMetric())return
+    if(!location.hash||location.hash==="#en"||location.hash==="#zh"){
+      english=location.hash?location.hash==="#en":initialEnglish
+      translate()
+      render()
+    }
+  })
+  if(!openMetric()){
+    translate()
+    render()
+    el("app").hidden=false
+  }
+})()
+</script>
+</body>
+</html>
