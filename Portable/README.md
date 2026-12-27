@@ -29,13 +29,13 @@ Save the HTML file and [verify it](#check-the-download--核对下载文件). Ope
 
 ## Use your own files · 换成自己的文件
 
-Paste text, open a UTF-8 plain text file or drop one file on each side. Each draft can hold **128 KiB** of UTF-8. One side can be empty. To keep original line endings, open the files without editing them. Typing or pasting can normalize line breaks to LF. An unedited file retains a leading UTF-8 BOM, CRLF and the presence or absence of a final newline.
+Paste text, open a UTF-8 plain text file or drop one file on each side. Each draft can hold **128 KiB** of UTF-8. One side can be empty. Open a file to preserve its line endings. Edits keep uniform CRLF or CR endings. In a mixed file, edits convert CRLF and CR to LF. Paste can also normalize line breaks. Undoing back to the original display restores the file's original bytes, including any UTF-8 BOM or trailing newline.
 
 Checked changes take the revision. Clear a checkbox to keep the original for the **whole edit**. Up to 256 edits can be selected separately. Some changes are grouped. The flags cover some values, times and web links, and the reviewer can point out some missing or repeated tasks. Check the full result. Save downloads the current combination, even when you're looking at a reference. A result over 128 KiB downloads in full. Split it before comparing again.
 
 Use **Back to drafts** and **Resume review** to return to the same choices. If you've changed the input, **Restore previous drafts** brings the last reviewed pair back. A new comparison replaces that review. Save anything you need before **Clear both**, closing or reloading. To write a final sentence yourself, open the download in a text editor or try the [Mac app](../README.md#start-here).
 
-每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。想保留原换行时，直接打开文件并保持原样。粘贴或编辑可能把换行转成 LF。未经编辑的文件会保留开头的 UTF-8 BOM、原有 CRLF 和末尾换行状态。
+每侧可粘贴文字、打开或拖入一个 UTF-8 纯文本文件，每稿最多 **128 KiB**，允许一侧为空。直接打开文件可保留原换行。统一使用 CRLF 或 CR 的文件在编辑后仍沿用原格式。若换行混用，编辑后 CRLF 和 CR 会变成 LF。粘贴也可能改变换行。撤销回最初的显示内容，可恢复原始字节，包括开头的 UTF-8 BOM 和末尾换行。
 
 勾选表示采用修订稿，取消则整处保留原文。最多可独立选择 256 处改动，有些改动会合并。数值、时间、网址以及任务重复或遗漏的提醒可能不全，保存前请通读定稿。即使正在看参考稿，下载的也是当前勾选生成的定稿。超过 128 KiB 仍可完整保存，再次对比时请分段。
 

@@ -32,7 +32,8 @@
     compare: "Review changes", resume: "Resume review", restore: "Restore previous drafts",
     cancel: "Cancel", compareKey: "Review changes (⌘ or Ctrl + Enter)",
     bytes: n => n === 1 ? "1 byte" : n.toLocaleString("en-US") + " bytes",
-    endings: "Original line breaks kept. Edits use LF.", edited: "Edited text uses LF.",
+    crlf: "Keeps CRLF line breaks.", cr: "Keeps CR line breaks.",
+    endings: "Mixed line breaks. Edits use LF.", edited: "Edited text uses LF.",
     over: "Over 128 KiB", shorter: "Shorten this draft to 128 KiB or less.",
     incomplete: "Incomplete character. Paste the affected text again.",
     empty: "Add some text or load the example.",
@@ -70,7 +71,8 @@
     compare: "审阅改动", resume: "继续审阅", restore: "恢复上次审阅的草稿",
     cancel: "取消", compareKey: "审阅改动（⌘ 或 Ctrl + 回车）",
     bytes: n => n.toLocaleString("zh-Hans") + " 字节",
-    endings: "保留原换行，编辑后改用 LF。", edited: "已编辑，换行使用 LF。",
+    crlf: "保留 CRLF 换行。", cr: "保留 CR 换行。",
+    endings: "混合换行，编辑后改用 LF。", edited: "已编辑，换行使用 LF。",
     over: "超过 128 KiB", shorter: "请将这份草稿缩短至 128 KiB 以内。",
     incomplete: "字符不完整。请重新粘贴这段文字。",
     empty: "请先输入文字或载入示例。",
@@ -94,20 +96,38 @@
   let message = "", error = false;
   let idle = null, timer;
 
-  // A textarea normalizes CRLF and CR to LF. Retain an unmodified UTF-8
-  // file separately so that merely opening it (or undoing edits) is lossless.
+  // A textarea normalizes CRLF and CR to LF. Keep the file's convention
+  // when editing it. A mixed file keeps its exact bytes until changed, and
+  // browser Undo can still recover those original endings.
+  function draftBuffer(raw) {
+    const display = raw.replace(/\r\n?/g, "\n");
+    const format = !raw.includes("\r") ? "lf"
+      : !raw.includes("\n") ? "cr"
+      : /[\r\n]/.test(raw.replace(/\r\n/g, "")) ? "mixed" : "crlf";
+    function text(value) {
+      if (value === display) return raw;
+      if (format === "crlf") return value.replace(/\n/g, "\r\n");
+      if (format === "cr") return value.replace(/\n/g, "\r");
+      return value;
+    }
+    function notice(value) {
+      if (format === "lf") return "";
+      return format === "mixed" ? (value === display ? "endings" : "edited") : format;
+    }
+    return { display, text, notice };
+  }
   const fields = ["a", "b"].map((key, index) => {
     const area = id(key), count = id("bytes-" + key), ending = id("ending-" + key);
     const open = id("open-" + key), section = area.closest("section");
     let source = null;
     function set(value) {
-      area.value = value;
-      source = value.includes("\r") ? { raw: value, display: area.value } : null;
+      source = value.includes("\r") ? draftBuffer(value) : null;
+      area.value = source ? source.display : value;
       area.setSelectionRange(0, 0);
       area.scrollTop = area.scrollLeft = 0;
     }
     function text() {
-      return source && area.value === source.display ? source.raw : area.value;
+      return source ? source.text(area.value) : area.value;
     }
     function measure() {
       const value = text();
@@ -118,7 +138,7 @@
       const issue = n < 0 ? "incomplete" : n > limit ? "shorter" : "";
       area.classList.toggle("lengthy", value.length >= 2048);
       count.textContent = n < 0 ? t.incomplete : n > limit ? t.over : t.bytes(n);
-      ending.textContent = source ? (value === source.raw ? t.endings : t.edited) : "";
+      ending.textContent = source ? t[source.notice(area.value)] : "";
       count.parentElement.toggleAttribute("data-error", !!issue);
       area.setAttribute("aria-invalid", String(!!issue));
       area.placeholder = t.paste[index];
