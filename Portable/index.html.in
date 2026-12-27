@@ -112,7 +112,7 @@
       </div>
       <div id="resolve" hidden>
         <p id="different" data-edit="different"></p>
-        <button id="restore-decisions" data-edit="restore"></button>
+        <button id="restore-decisions" data-edit="restore" aria-describedby="different"></button>
         <button id="discard-edit" data-edit="discard"></button>
       </div>
       <div class="sheets" role="main" aria-labelledby="edit-heading">

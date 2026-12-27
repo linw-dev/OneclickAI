@@ -203,6 +203,9 @@ function mountFinalEditor(api, draftBuffer, copy, bindDraftInput) {
   }, { signal });
 
   function update(zh, active) {
+    // Restoring choices redraws the hidden review in its previous language.
+    // Its controls refresh when we return to it.
+    if (!panel.inert) return;
     t = zh ? chinese : english;
     view = active;
     const edited = hasEdit();

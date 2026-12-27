@@ -217,11 +217,19 @@ async function checkPage(language, dark, step) {
   click("accept");
   click("edit");
   expect(editor.readOnly && !id("resolve").hidden && id("save-edit").disabled, "Missing conflict");
+  const restore = id("restore-decisions");
+  expect(document.activeElement === restore && restore.getAttribute("aria-describedby") === "different" &&
+    id("different").textContent.trim(), "Missing explanation on the focused conflict action");
   expect(!allowsHistory(editor, "historyUndo"), "History allowed in the read-only copy");
   expect(id("reference").textContent === pair[1] && editor.value === edited, "Copies mixed");
   click("discard-edit");
   expect(prompts === 2 && editor.value === edited, "Discarded without consent");
+  click("edit-language");
+  const translated = document.documentElement.lang;
   click("restore-decisions");
+  expect(translated !== language && document.documentElement.lang === translated,
+    "Restoring choices reset the editor language");
+  click("edit-language");
   expect(!editor.readOnly && editor.value === edited, "Lost earlier edits");
   press("Escape");
   expect(id("paper").textContent === selected, "Choices did not return");
