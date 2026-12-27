@@ -556,7 +556,9 @@ extension ReviewPage {
                 const link = document.createElement("a");
                 link.download = name;
                 link.href = URL.createObjectURL(file);
-                setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+                // Give the browser time to start the download. Keep just the
+                // URL until then, not a closure over this review and its drafts.
+                setTimeout(URL.revokeObjectURL.bind(URL, link.href), 30000);
                 link.click();
                 return true;
               } catch {
