@@ -210,6 +210,70 @@ struct ReviewProgressTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func pastingTheSameWholeInputClearsOnlyReviewProgress(awaitingSheet: Bool) async throws {
+        let model = WorkbenchModel()
+        let original = "甲Café\r\n原稿 👩🏽‍💻", input = "甲Cafe\u{301}\r\n原稿 👩🏽‍💻"
+        model.edit(original)
+        model.replaceInput(with: input)
+        defer { model.stop() }
+        try await waitForAppState { model.hasCompletedChanges }
+        let first = try #require(model.reviewResult())
+        let comparison = try await DraftReview.compare(first.input, first.result)
+        var session = DraftReviewSession(try #require(comparison))
+        session.chooseAll(false)
+        first.remember(session.bookmark)
+        first.finish()
+        try #require(model.reviewProgress.canResume && model.canRestore)
+
+        let scroll = NativeTextPane.makeScrollView()
+        let field = try #require(scroll.documentView as? NSTextView)
+        let coordinator = NativeTextPane.Coordinator()
+        defer { NativeTextPane.dismantleNSView(scroll, coordinator: coordinator) }
+        coordinator.editor = model.inputEditor
+        model.inputEditor.view = field
+        field.delegate = coordinator
+        WorkbenchView(model: model).inputEditorPane.apply(to: scroll, coordinator: coordinator)
+        let version = model.generation
+        let firstCharacter = NSRange(location: 0, length: 1)
+        field.insertText("甲", replacementRange: firstCharacter)
+        #expect(model.reviewProgress.canResume && model.generation == version)
+        field.setSelectedRange(firstCharacter)
+        let selection = NSRange(location: NSNotFound, length: 0)
+        field.setMarkedText("jia", selectedRange: NSRange(location: 3, length: 0), replacementRange: selection)
+        try #require(field.hasMarkedText() && model.inputEditor.isComposing)
+        #expect(model.reviewProgress.canResume && model.generation == version)
+        field.insertText("甲", replacementRange: selection)
+        #expect(!model.inputEditor.isComposing && model.reviewProgress.canResume && model.generation == version)
+        let all = NSRange(location: 0, length: input.utf16.count)
+        for unmark in [false, true] {
+            field.setSelectedRange(all)
+            let candidate = unmark ? input : "jia"
+            field.setMarkedText(candidate, selectedRange: NSRange(location: candidate.utf16.count, length: 0),
+                                replacementRange: selection)
+            try #require(field.hasMarkedText() && model.reviewProgress.canResume)
+            if unmark { field.unmarkText() }
+            else { field.insertText(input, replacementRange: selection) }
+            #expect(!model.inputEditor.isComposing && model.reviewProgress.canResume && model.generation == version)
+        }
+        let pending = awaitingSheet ? model.reviewResult() : nil
+        if awaitingSheet { try #require(pending?.bookmark != nil) }
+        field.setSelectedRange(all)
+        field.insertText(input, replacementRange: selection)
+        field.breakUndoCoalescing()
+
+        #expect(!model.reviewProgress.canResume && model.canRestore && model.generation == version)
+        if let pending {
+            #expect(pending.isCurrent && pending.bookmark == nil)
+            pending.finish()
+        }
+        let current = try #require(model.reviewResult())
+        #expect(current.bookmark == nil && current.result.utf8.elementsEqual(first.result.utf8))
+        current.finish()
+        model.restoreInput()
+        #expect(model.input.utf8.elementsEqual(original.utf8))
+    }
+
     @Test func reviewingACompletedResultLeavesItsRawOutputUntouched() async throws {
         let model = WorkbenchModel()
         defer { model.stop() }

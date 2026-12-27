@@ -215,7 +215,11 @@ final class WorkbenchModel: ObservableObject {
         dismissCompositionHint()
         if WorkbenchText.equal(input, text) {
             // A whole-document paste is user input even when it matches the demo.
-            guard showingExample, inputEditor.replacingAll else { return }
+            guard showingExample, inputEditor.replacingAll else {
+                // Retain the identical result and the previous draft restore point.
+                if mode != .compare, inputEditor.replacingAllDirectly { reviewProgress.clearBookmark() }
+                return
+            }
         }
         // Tools and modes can change the displayed example. Native undo
         // returns to the example the user actually began editing.

@@ -42,9 +42,13 @@ final class ReviewProgress: ObservableObject {
         if canResume != (bookmark != nil) { canResume = bookmark != nil }
     }
 
+    // A repeated paste can arrive while a sheet is being presented.
+    // Forget the saved choices without stranding its pending request.
+    func clearBookmark() { remember(nil) }
+
     func invalidate() {
         active = nil
-        remember(nil)
+        clearBookmark()
     }
 }
 

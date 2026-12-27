@@ -146,6 +146,7 @@ struct NativeTextPane: NSViewRepresentable {
             view?.hasMarkedText() == true || (view?.delegate as? Coordinator)?.pendingClear != nil
         }
         var replacingAll: Bool { (view?.delegate as? Coordinator)?.replacingAll == true }
+        var replacingAllDirectly: Bool { (view?.delegate as? Coordinator)?.replacingAllDirectly == true }
 
         /// Route programmatic insertions through the native undo manager.
         @discardableResult
@@ -199,6 +200,8 @@ struct NativeTextPane: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         private(set) var replacingAll = false
+        private var directReplacement = false
+        var replacingAllDirectly: Bool { replacingAll && directReplacement }
         private(set) var pendingClear: UUID?
 
         fileprivate func cancelPendingClear() {
@@ -242,6 +245,10 @@ struct NativeTextPane: NSViewRepresentable {
             // then inserting the confirmed string into the now-empty view.
             replacingAll = range.location == 0 && range.length == view.textStorage?.length
                 && replacementString != nil && (range.length > 0 || replacingAll)
+            // An IME may replace the whole draft or clear it before committing.
+            // Only a direct replacement of existing text starts a fresh review.
+            directReplacement = replacingAll && range.length > 0 && !view.hasMarkedText()
+                && !undo.isUndoing && !undo.isRedoing
             // Clearing marked text can remove a selection without a change
             // notification. unmarkText also clears before its final insert.
             // Let that insert win and keep actions blocked in the meantime.
