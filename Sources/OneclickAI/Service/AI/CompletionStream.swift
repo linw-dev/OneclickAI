@@ -60,6 +60,11 @@ struct CompletionStream {
         }
         let event = try CompletionDecoder.decode(payload)
         receivedStreamData = true
+        // Usage, empty deltas and other choices may follow the selected stop.
+        // New text cannot borrow that stop or be appended to a completed reply.
+        if receivedCompletion, let late = event.content, !late.value.isEmpty {
+            throw CompletionDecoder.unexpectedFinish
+        }
         if event.finished { receivedCompletion = true }
         guard let delta = event.content, !delta.value.isEmpty else { return .skip }
         if structured { structuredText.append(accumulated.value.isEmpty ? delta.envelope : delta.value) }
@@ -145,6 +150,10 @@ enum CompletionDecoder {
         .message(tr("流式响应提前结束，未写回不完整的内容。请重试或关闭流式输出。"))
     }
 
+    fileprivate static var unexpectedFinish: AIServiceError {
+        .message(tr("模型未正常结束文本输出，已停止自动写回。"))
+    }
+
     // A leading U+FEFF (M) is encoded as M!M. Foundation returns !M
     // when it drops the first marker and M!M when it keeps it. Double
     // a real leading ! where it could be confused with either tag.
@@ -211,30 +220,42 @@ enum CompletionDecoder {
             guard let text = field as? String else { return nil }
             return ReplyText(text, tagged: tagged).asParsed
         }
-        var finished = false
-        if let choices = object["choices"] as? [NSDictionary], !choices.isEmpty {
+        let rawChoices = object["choices"]
+        let choices = rawChoices as? [NSDictionary]
+        guard choices != nil || rawChoices == nil || rawChoices is NSNull else { throw unexpectedFinish }
+        let choice: NSDictionary?
+        if let choices, !choices.isEmpty {
             // A stream can interleave alternatives, even one per event. Only
             // choice zero can contribute text or finish the selected reply.
             // Older providers omit indices and put their first choice first.
             let primary = choices.first { $0["index"] as? Int == 0 }
-            guard let choice = primary ?? (choices.allSatisfy { $0["index"] == nil } ? choices.first : nil) else {
-                return (nil, false)
+            choice = primary ?? (choices.allSatisfy { $0["index"] == nil } ? choices.first : nil)
+            guard choice != nil else { return (nil, false) }
+        } else {
+            choice = nil
+        }
+        if let error = choice?["error"], !(error is NSNull) { throw providerError }
+        var finished = false
+        if let field = (choice ?? object)["finish_reason"], !(field is NSNull) {
+            guard let reason = metadata(field) else { throw unexpectedFinish }
+            switch reason {
+            case "": break
+            // Reject explicit failures on top-level text too, but only a
+            // selected choice can complete a stream without [DONE].
+            case "stop", "end_turn": finished = choice != nil
+            case "length", "max_tokens":
+                throw AIServiceError.message(tr("输出达到 Token 上限，已停止自动写回。请提高上限或缩短输入。"))
+            case "content_filter": throw AIServiceError.message(tr("供应商拦截了本次输出。"))
+            default: throw unexpectedFinish
             }
-            if let reason = metadata(choice["finish_reason"]), !reason.isEmpty {
-                switch reason {
-                case "stop", "end_turn": finished = true
-                case "length", "max_tokens":
-                    throw AIServiceError.message(tr("输出达到 Token 上限，已停止自动写回。请提高上限或缩短输入。"))
-                case "content_filter": throw AIServiceError.message(tr("供应商拦截了本次输出。"))
-                default: throw AIServiceError.message(tr("模型未正常结束文本输出，已停止自动写回。"))
-                }
-            }
-            // Complete messages may omit finish_reason. A lone, unfinished
-            // streaming chunk cannot stand in for a whole JSON response.
-            if standalone, !finished,
-               choice["delta"] is NSDictionary || metadata(object["object"]) == "chat.completion.chunk" {
-                throw incompleteStream
-            }
+        }
+        // Complete messages may omit finish_reason. A lone, unfinished
+        // streaming chunk cannot stand in for a whole JSON response.
+        if standalone, !finished,
+           choice?["delta"] is NSDictionary || metadata(object["object"]) == "chat.completion.chunk" {
+            throw incompleteStream
+        }
+        if let choice {
             for key in ["message", "delta"] {
                 if let message = choice[key] as? NSDictionary {
                     if let refusal = metadata(message["refusal"]), !refusal.isEmpty {

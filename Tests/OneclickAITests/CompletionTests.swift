@@ -128,6 +128,59 @@ func retainedPreviewsSurviveSplitGraphemesAndLargeJumps(structured: Bool) throws
     #expect(try stream.finish().text == String(repeating: "中 🌊", count: 10_000))
 }
 
+@Test(arguments: ["stop", "end_turn"])
+func selectedStopNeverCompletesLaterText(_ reason: String) throws {
+    let last = #"data: {"choices":[{"index":0,"delta":{"content":"稿件"},"finish_reason":"\#(reason)"}]}"#
+    var stream = CompletionEvents(structured: false, maximumEvent: 1024)
+    #expect(try stream.receive(last, elapsed: .zero) == .preview("稿件"))
+    let other = #"data: {"choices":[{"index":1,"error":true,"text":"other","finish_reason":"length"}]}"#
+    for metadata in [other, #"data: {"choices":[],"usage":{"total_tokens":5}}"#,
+                     #"data: {"choices":[{"index":0,"delta":{"content":""},"finish_reason":null}]}"#] {
+        #expect(try stream.receive(metadata) == .skip)
+    }
+    var withoutDone = stream
+    #expect(try withoutDone.finish().text == "稿件")
+    for late in [try sse(" late"), last, #"data: {"content":"late"}"#] {
+        var broken = stream
+        #expect(throws: AIServiceError.self) { try broken.receive(late, elapsed: .milliseconds(40)) }
+    }
+    #expect(try stream.receive("data: [DONE]") == .done)
+    #expect(try stream.finish().text == "稿件")
+}
+
+@Test(arguments: [
+    #"{"choices":[{"index":0,"error":{"message":"private sample"}}]}"#,
+    #"{"choices":[{"finish_reason":{"type":"length"}}]}"#,
+    #"{"choices":[{"delta":{"content":"more"}},42]}"#,
+    #"{"finish_reason":"length"}"#,
+    #"{"content":"incomplete","finish_reason":"max_tokens"}"#,
+    #"{"output_text":"filtered","finish_reason":"content_filter"}"#,
+])
+func failedEventsCannotTurnAPreviewIntoACompletedReply(_ failure: String) throws {
+    let preview = try sse("partial")
+    var stream = CompletionEvents(structured: false, maximumEvent: 1024)
+    #expect(try stream.receive(preview, elapsed: .zero) == .preview("partial"))
+    do {
+        _ = try stream.receive("data: " + failure)
+        _ = try stream.receive("data: [DONE]")
+        _ = try stream.finish()
+        Issue.record("A failed response was accepted")
+    } catch let error as AIServiceError {
+        #expect(!error.localizedDescription.contains("private sample"))
+    }
+}
+
+@Test func compatibleTextFallbackStillRequiresACompleteResponse() throws {
+    for field in ["content", "output_text"] {
+        for metadata in [#""object":"chat.completion.chunk""#, #""finish_reason":"length""#] {
+            let body = Data(#"{"\#(field)":"unfinished",\#(metadata)}"#.utf8)
+            #expect(throws: AIServiceError.self) { try CompletionDecoder.complete(in: body, structured: false) }
+        }
+        let body = Data(#"{"\#(field)":"complete"}"#.utf8)
+        #expect(try CompletionDecoder.complete(in: body, structured: false).text == "complete")
+    }
+}
+
 @Test func endpointsAndRequestIdentity() throws {
     var first = AIServiceConfig.preset(kind: .openAI, priority: 0)
     first.baseURL = "https://api.example.test/Deployment?version=1"
