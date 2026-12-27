@@ -64,7 +64,11 @@ func render(_ file: URL, _ language: String, dark: Bool) async throws {
     let destination = URL(fileURLWithPath: files.currentDirectoryPath, isDirectory: true)
         .appendingPathComponent(".build/screenshots").appendingPathComponent(language)
     try files.createDirectory(at: destination, withIntermediateDirectories: true)
-    for step in ["portable", "edit", "check"] {
+    for step in ["portable", "edit", "check", "large"] {
+        if step == "large" {
+            page.configuration.preferences.minimumFontSize = 32
+            window.setContentSize(NSSize(width: 390, height: 844))
+        }
         let result = try await page.callAsyncJavaScript(
             check, arguments: ["language": language, "dark": dark, "step": step],
             in: nil, contentWorld: .page
@@ -72,7 +76,7 @@ func render(_ file: URL, _ language: String, dark: Bool) async throws {
         guard result == "ok", !window.isVisible, !navigation.refused else {
             throw PageError.page("\(step) \(result ?? "no result")")
         }
-        if step == "check" { continue }
+        if step == "check" || step == "large" { continue }
         let snapshot = try await page.takeSnapshot(configuration: nil)
         guard let pixels = snapshot.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let image = NSBitmapImageRep(cgImage: pixels).converting(to: .sRGB, renderingIntent: .default),
@@ -93,7 +97,7 @@ Task { @MainActor in
         for language in ["en", "zh-Hans"] {
             for dark in [false, true] { try await render(file, language, dark: dark) }
         }
-        print("Verified local comparisons, independent copies, recovery and download bytes.")
+        print("Verified local comparisons, independent copies, recovery, download bytes and large text.")
         exit(0)
     } catch {
         FileHandle.standardError.write(Data("Offline reviewer check failed (\(error)).\n".utf8))

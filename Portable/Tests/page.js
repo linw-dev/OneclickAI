@@ -23,6 +23,14 @@ async function checkPage(language, dark, step) {
     expect(document.documentElement.scrollWidth <= innerWidth &&
       document.documentElement.scrollHeight <= innerHeight + 1, "Unexpected page scrolling");
   }
+  async function compare() {
+    click("compare");
+    for (let i = 0; !id("app") && i < 500; i++) {
+      if (id("message").hasAttribute("data-error")) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    expect(id("app") && !id("app").hidden && id("desk").inert, "Comparison failed");
+  }
   const pair = JSON.parse(id("examples").content.textContent);
   const selected = pair[1].replaceAll("16:00", "15:00").replaceAll("20°F", "20°C");
   const edited = language === "en"
@@ -45,12 +53,7 @@ async function checkPage(language, dark, step) {
     press("Enter", { metaKey: true });
     expect(id("compare").disabled && id("stop").hidden, "Compared a provisional draft");
     id("a").dispatchEvent(new Event("compositionend"));
-    click("compare");
-    for (let i = 0; !id("app") && i < 500; i++) {
-      if (id("message").hasAttribute("data-error")) break;
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    expect(id("app") && !id("app").hidden && id("desk").inert, "Comparison failed");
+    await compare();
     click("keep");
     expect(id("paper").textContent === selected, "Unexpected selections");
     expect(document.querySelectorAll("#list input:checked").length === 2, "Wrong number of choices");
@@ -63,6 +66,30 @@ async function checkPage(language, dark, step) {
     expect(id("manuscript").value === edited && !id("save-edit").disabled, "Missing edited copy");
     id("manuscript").blur();
     fits("reference", "manuscript", "save-edit");
+    return;
+  }
+
+  if (step === "large") {
+    function inside(selector) {
+      const el = document.querySelector(selector);
+      expect(el.clientWidth && el.scrollWidth <= el.clientWidth + 1 &&
+        document.documentElement.scrollWidth <= innerWidth, "Clipped large controls in " + selector);
+    }
+    expect(innerWidth === 390 && parseFloat(getComputedStyle(id("locale")).fontSize) >= 32,
+      "Did not apply the compact viewport and minimum font");
+    click("example");
+    inside(".mast");
+    await compare();
+    click("keep");
+    inside(".head .switch");
+    const paper = id("paper"), style = getComputedStyle(paper);
+    expect(paper.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >=
+      parseFloat(style.lineHeight), "Not enough room for a preview line");
+    expect(document.querySelector(".key").getBoundingClientRect().bottom <=
+      document.querySelector(".heading").getBoundingClientRect().top, "Legend overlaps the list");
+    click("edit");
+    inside("#sources");
+    expect(id("manuscript").value === selected, "Lost review after resizing");
     return;
   }
 

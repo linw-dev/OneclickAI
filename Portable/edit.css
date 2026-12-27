@@ -92,7 +92,6 @@
 }
 @media (max-width: 22.5em) {
   #finish { --inset: .78rem; }
-  #sources { flex-wrap: wrap; }
   #sources button { padding-inline: .28em; }
 }
 @media (forced-colors: active) {

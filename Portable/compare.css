@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
 }
-.mast { margin: 0 0 0 .66rem; }
+.mast { margin: 0 0 0 .66rem; flex-wrap: wrap; justify-content: flex-end; }
 .mast img { width: 2.42rem; height: 2.42rem; transform: scale(1.2); margin-right: 1rem; }
 .mast h1 { font-size: 1.61rem; letter-spacing: .013em; }
 .mast h1 span { font-size: .875em; letter-spacing: .014em; margin-left: 1.18em; padding-left: 1.05em; }
@@ -228,7 +228,6 @@
 }
 @media (max-width: 22.5em) {
   #desk { --inset: .78rem; }
-  .mast { flex-wrap: wrap; }
   .mast img { display: none; }
   .mast h1 { font-size: 1.07rem; }
   #desk #example { font-size: .88rem; padding-left: .58rem; }

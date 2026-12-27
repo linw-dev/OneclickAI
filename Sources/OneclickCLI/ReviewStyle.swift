@@ -146,6 +146,8 @@ extension ReviewPage {
           border-left: 1px solid var(--rule);
         }
         .switch [aria-pressed=true]::before, .switch [aria-pressed=true] + button::before { display: none; }
+        /* A browser minimum font can enlarge names independently of the viewport. */
+        .switch:not(.filters) { flex-wrap: wrap; }
         .head .switch { width: min(100%, 19.75rem); }
         .filters button { flex: 1 1 50%; }
         #flagged svg, .flag { color: #c36400; }
@@ -282,7 +284,8 @@ extension ReviewPage {
           #receipt { width: 100%; padding-left: 1.85em; }
           #receipt:empty { display: none; }
           main { display: flex; flex-direction: column; }
-          #reader { order: -1; flex: none; height: 42%; padding: .65rem var(--gap) 0; border: 0; }
+          /* Let a wrapped legend raise the minimum height before splitting space. */
+          #reader { order: -1; flex: 0 0 42%; padding: .65rem var(--gap) 0; border: 0; }
           .head { padding-bottom: .48rem; }
           .switch { font-size: .9rem; border-radius: .38rem; }
           .switch button { min-height: 2.25rem; }
@@ -318,7 +321,7 @@ extension ReviewPage {
         /* A reordered task also has a related line. Give the list a little
            more room on portrait displays without changing ordinary reviews. */
         @media (max-width: 55em) and (height > 42em) and (width > 19em) {
-          #decisions:has(.related) + #reader { height: 36%; }
+          #decisions:has(.related) + #reader { flex-basis: 36%; }
         }
         /* A repeat click can land beside the paired line after the list scrolls.
            Leave room for touch correction near the text and the next choice. */
@@ -332,7 +335,7 @@ extension ReviewPage {
           li:has(.related):not(:last-child) label::before { bottom: 20px; }
         }
         @media (max-width: 55em) and (max-height: 42em) {
-          #reader { height: 41.25%; }
+          #reader { flex-basis: 41.25%; }
           .locate { min-height: 3.13rem; padding: .36rem 0; }
           .head, .key { padding-bottom: .35rem; }
           #paper { font-size: 1rem; line-height: 1.36; padding: .56rem .2rem .1rem; }
@@ -354,12 +357,12 @@ extension ReviewPage {
           main, section { min-height: min-content; }
           #list, #paper { contain: size; }
           #list { flex: 1; min-height: 6rem; min-height: max(6rem, 4.25lh); }
-          #paper { min-height: 4rem; }
+          #paper { min-height: 6rem; }
           #reader { flex-shrink: 1; }
         }
         @media (max-width: 19em), (max-width: 55em) and (max-height: 32em) {
           #app { height: auto; min-height: 100vh; min-height: 100dvh; }
-          #reader { height: auto; }
+          #reader { flex-basis: auto; }
           #paper { flex: auto; min-height: 4rem; max-height: max(8rem, 42vh); }
           #list { max-height: max(12rem, 62vh); }
         }
