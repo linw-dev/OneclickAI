@@ -13,7 +13,7 @@ extension ReviewPage {
           --gap: 1.16rem;
           background: #eaf3fc;
           color: var(--ink);
-          font: clamp(100%, min(1.5625vw, 2.345vh), 150%)/1.35 system-ui, sans-serif;
+          font: clamp(100%, min(1.5625vw, 2.345vh), 150%)/1.35 system-ui, Arial, sans-serif;
         }
         body, p, h1, h2, ol { margin: 0; }
         body { -webkit-text-size-adjust: 100%; letter-spacing: .012em; }
