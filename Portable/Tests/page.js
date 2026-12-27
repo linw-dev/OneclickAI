@@ -81,6 +81,20 @@ async function checkPage(language, dark, step) {
     }
     expect(innerWidth === 390 && parseFloat(getComputedStyle(id("locale")).fontSize) >= 32,
       "Did not apply the compact viewport and minimum font");
+    const original = id("a");
+    const long = "~".repeat(4095);
+    const offset = "説 🦋 " + long + " ";
+    input("a", offset + long);
+    expect(!original.classList.contains("unbroken"), "Joined two shorter words");
+    original.dispatchEvent(new Event("compositionstart"));
+    input("a", offset + long + "!");
+    expect(!original.classList.contains("unbroken"), "Changed font during composition");
+    original.dispatchEvent(new Event("compositionend"));
+    expect(original.classList.contains("unbroken"), "Missed an offset 4096-character word");
+    input("a", "\udc00");
+    expect(id("compare").disabled, "Incomplete input accepted");
+    input("a", "");
+    expect(!original.classList.contains("unbroken"), "Did not restore the usual font");
     click("example");
     inside(".mast");
     await compare();

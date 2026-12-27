@@ -94,8 +94,7 @@ function mountFinalEditor(api, draftBuffer, copy) {
   function measure() {
     receipt.textContent = "";
     const raw = buffer.text(area.value);
-    // Never let TextEncoder substitute a replacement character in a download.
-    const invalid = /[\uD800-\uDFFF]/u.test(raw);
+    const invalid = !isDraftWellFormed(raw);
     const n = invalid ? -1 : bytes(raw);
     id("edit-bytes").textContent = invalid ? ui.incomplete : ui.bytes(n);
     id("edit-bytes").parentElement.toggleAttribute("data-error", invalid);

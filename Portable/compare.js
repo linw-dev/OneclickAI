@@ -1,3 +1,10 @@
+// TextEncoder would silently replace a lone surrogate. Older browsers
+// can check in Unicode mode, which skips valid pairs including emoji.
+function isDraftWellFormed(value) {
+  return typeof value.isWellFormed === "function"
+    ? value.isWellFormed() : !/[\uD800-\uDFFF]/u.test(value);
+}
+
 // WebKit can clip the end of a single huge word even when scrollWidth
 // matches clientWidth. Only such runs need a fixed advance. Do not switch
 // fonts while the input method owns the marked text.
@@ -6,10 +13,16 @@ function sizeDraftText(area, value, composing) {
   if (composing) return;
   const limit = 4096;
   let run = 0;
-  if (value.length >= limit) {
-    for (let i = 0; i < value.length && run < limit; i++) {
-      const code = value.charCodeAt(i);
-      run = code > 32 && code < 127 ? run + 1 : 0;
+  // Scan each possible window from its end. A separator at i rules out
+  // every remaining window ending before i + limit.
+  for (let i = limit - 1; i < value.length && run < limit;) {
+    const code = value.charCodeAt(i);
+    if (code > 32 && code < 127) {
+      run++;
+      i--;
+    } else {
+      run = 0;
+      i += limit;
     }
   }
   const unbroken = run === limit;
@@ -163,10 +176,8 @@ function alignDraftText(area) {
     }
     function measure() {
       const value = text();
-      // TextEncoder would silently turn a lone UTF-16 surrogate into U+FFFD.
-      // In Unicode mode the pattern skips every valid pair, including emoji.
       const n = value.length > limit ? limit + 1 :
-        /[\uD800-\uDFFF]/u.test(value) ? -1 : encoder.encode(value).length;
+        isDraftWellFormed(value) ? encoder.encode(value).length : -1;
       const issue = n < 0 ? "incomplete" : n > limit ? "shorter" : "";
       sizeDraftText(area, value, composing === area);
       count.textContent = n < 0 ? t.incomplete : n > limit ? t.over : t.bytes(n);
