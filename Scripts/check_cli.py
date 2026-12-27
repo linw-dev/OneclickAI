@@ -604,11 +604,20 @@ def check_documented_examples(binary, root):
 
     # The bilingual example is also safe to open in the Mac comparison window.
     paths = ["Demo/original.txt", "Demo/revision.txt"]
-    for option in ("--keep-flagged --output Build/final.txt", "--html Build/review.html"):
-        command = f"Build/bin/oneclick review {option} --files " + " ".join(paths)
-        for guide, body in guides.items():
-            if command not in body.splitlines():
-                raise SystemExit(f"Check the two-file example with {option} in {guide}")
+    files = "--files " + " ".join(paths)
+    for guide, body in guides.items():
+        if f"Build/bin/oneclick review --keep-flagged --output Build/final.txt {files}" not in body.splitlines():
+            raise SystemExit(f"Check the two-file text export in {guide}")
+        # An old page can still exist when compilation or export fails.
+        # Only report success after both steps and name the actual output.
+        created = "已创建" if guide == "README_ZH.md" else "Created"
+        html = "\n".join([
+            "```sh", "make cli &&", "review_page='Build/review.html' &&",
+            f'Build/bin/oneclick review --html "$review_page" {files} &&',
+            f"printf '{created} %s\\n' \"$review_page\"", "```",
+        ])
+        if body.count(html) != 1:
+            raise SystemExit(f"Check the HTML export and success message in {guide}")
     source = (root / paths[0]).read_bytes().decode("utf-8")
     expected = source.replace("send", "share").replace("发送", "分享")
     if expected.count("15:00") != 2 or expected.count("20°C") != 2:
@@ -651,7 +660,8 @@ def check_documented_examples(binary, root):
         quoted = text.replace("\n", r"\n")
         command = f"printf '{quoted}' | Build/bin/oneclick {' '.join(tools)}"
         for guide, body in guides.items():
-            if command not in body.splitlines():
+            line = command + " &&" if guide == "docs/CLI.md" else command
+            if line not in body.splitlines():
                 raise SystemExit(f"Check the cleanup example and newline escapes in {guide}")
         check(binary, tools, text.encode(), expected=expected.encode())
 
