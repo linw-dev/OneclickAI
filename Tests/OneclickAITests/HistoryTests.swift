@@ -61,6 +61,21 @@ func historyMatchesPreviousChartsAcrossDaylightSavingAndNewYear(date: String) {
     }
 }
 
+@Test(arguments: ["2027-01-01T12:00:00Z", "2026-03-30T12:00:00Z", "2026-10-26T12:00:00Z"])
+func trendLabelsIncludeTodayAndMatchActualCalendarBuckets(date: String) {
+    for zone in ["Asia/Shanghai", "Europe/Amsterdam", "America/Los_Angeles"] {
+        let fixture = HistoryFixture(date, zone: zone)
+        for range in StatusMenuTrendRange.allCases {
+            let stats = HistoryStatistics(items: [], range: range, now: fixture.now, calendar: fixture.calendar)
+            let offsets = range == .days7 ? Array(-6...0) : [-29, -23, -17, -12, -6, 0]
+            let today = fixture.calendar.startOfDay(for: fixture.now)
+            let expected = offsets.compactMap { fixture.calendar.date(byAdding: .day, value: $0, to: today) }
+            #expect(stats.axisDates == expected)
+            #expect(stats.axisDates.allSatisfy { date in stats.days.contains { $0.date == date } })
+        }
+    }
+}
+
 @Test func historyUsesExclusiveUpperBoundAndDistinctAgents() {
     let fixture = HistoryFixture()
     let today = fixture.calendar.startOfDay(for: fixture.now)

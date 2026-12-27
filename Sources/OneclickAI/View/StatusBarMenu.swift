@@ -437,6 +437,7 @@ struct StatusBarMenu: View {
 
     private func trendSection(_ statistics: HistoryStatistics) -> some View {
         let metric = trendMetric
+        let compact = trendRange == .days30
         let peak = statistics.days.map { $0.counts[metric] }.max() ?? 0
         return VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
             HStack {
@@ -484,11 +485,13 @@ struct StatusBarMenu: View {
                                 x: .value(tr("日期"), point.date),
                                 y: .value(tr("次数"), point.counts[metric])
                             )
+                            .symbolSize(compact ? 20 : 50)
                             .foregroundStyle(Color.accentColor)
                         case .bar:
                             BarMark(
                                 x: .value(tr("日期"), point.date),
-                                y: .value(tr("次数"), point.counts[metric])
+                                y: .value(tr("次数"), point.counts[metric]),
+                                width: .fixed(compact ? 5.5 : 16)
                             )
                             .foregroundStyle(Color.accentColor.gradient)
                             .cornerRadius(6)
@@ -499,10 +502,15 @@ struct StatusBarMenu: View {
                         AxisMarks(position: .leading)
                     }
                     .chartXAxis {
-                        AxisMarks(values: .stride(by: .day, count: trendRange.axisStride)) { value in
+                        // Each mark is a day, not the interval until the next tick.
+                        AxisMarks(preset: .aligned, values: statistics.axisDates) { value in
                             AxisGridLine()
                             AxisTick()
-                            AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
+                            AxisValueLabel {
+                                if let date = value.as(Date.self) {
+                                    Text(date, format: .dateTime.month(.defaultDigits).day())
+                                }
+                            }
                         }
                     }
                     .frame(height: StatusMenuStyle.trendContentHeight)

@@ -228,15 +228,6 @@ enum StatusMenuTrendRange: String, CaseIterable, Codable, Identifiable, Sendable
             return tr("30 天")
         }
     }
-
-    var axisStride: Int {
-        switch self {
-        case .days7:
-            return 1
-        case .days30:
-            return 5
-        }
-    }
 }
 
 enum StatusMenuChartStyle: String, CaseIterable, Codable, Identifiable, Sendable {

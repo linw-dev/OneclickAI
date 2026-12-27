@@ -31,6 +31,17 @@ struct HistoryStatistics: Equatable {
     private(set) var days: [Day]
     private(set) var total = Counts()
 
+    // Use actual bucket starts, including today. A week fits every date.
+    // For a month, round five evenly spaced intervals to complete days.
+    var axisDates: [Date] {
+        guard days.count > 7 else { return days.map(\.date) }
+        let intervals = 5
+        return (0...intervals).map { tick in
+            let index = (tick * (days.count - 1) + intervals / 2) / intervals
+            return days[index].date
+        }
+    }
+
     init(items: [HistoryRecord], range: StatusMenuTrendRange, now: Date, calendar: Calendar) {
         let today = calendar.startOfDay(for: now)
         // Calendar days can be 23 or 25 hours long across daylight-saving transitions.
