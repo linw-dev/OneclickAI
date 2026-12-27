@@ -207,7 +207,19 @@ struct ExerciseReview {
                         "June delivery" + body + (units ? "25lb." : "blue bag."))
             }
             return ("　" + word + line + "旧稿", "新稿" + line + word)
-        default: return ("Last line" + line + word, "First line" + line + word + line + "End")
+        default:
+            switch step % 80 {
+            case 9: return ("Ship PO-123-A now", "Send SO-123-B later")
+            case 29: return ("10% $10 plus $20", "10 % $20 and $30 ")
+            case 49:
+                let gap = [" ", "\u{a0}", "\u{202f}"][(step / 80) % 3]
+                return ("Save 5" + gap + "% today", "Earn 5" + gap + "‰ tomorrow")
+            case 69:
+                let count = step % 160 == 69 ? 256 : 257
+                return (String(repeating: "5%" + line, count: count),
+                        String(repeating: "5 %" + line, count: count))
+            default: return ("Last line" + line + word, "First line" + line + word + line + "End")
+            }
         }
     }
 
@@ -241,6 +253,23 @@ struct ExerciseReview {
         }
         expected.append(contentsOf: units[cursor...])
         guard expected.elementsEqual(mixed.text.utf16) else { throw Failure.range(step) }
+        if step % 80 == 9 || step % 80 == 49 {
+            let middle = before.split(separator: " ").dropFirst().dropLast().joined(separator: " ")
+            let expected = step % 80 == 9 ? "Send PO-123-A later" : "Earn " + middle + " tomorrow"
+            guard review.edits.map(\.details) == [[], .number, []],
+                  review.preview(rejecting: [1]).text.utf8.elementsEqual(expected.utf8)
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 29 {
+            guard review.edits.map(\.details) == [[], .number, [], .number, []],
+                  review.preview(rejecting: [1, 3]).text == "10 % $10 and $20 ",
+                  review.preview(rejecting: [0, 2, 4]).text == "10% $20 plus $30"
+            else { throw Failure.details(step) }
+        }
+        if step % 80 == 69 {
+            guard review.grouped == (step % 160 != 69),
+                  review.edits.allSatisfy({ $0.details.isEmpty }) else { throw Failure.details(step) }
+        }
         if step % 400 == 25 {
             guard review.grouped, review.edits.count == 1 + DraftReview.groupLimit / 2,
                   review.edits.dropFirst().allSatisfy({
