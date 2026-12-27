@@ -1,11 +1,11 @@
 # Release checklist · 发布前检查
 
-v1.5.0 is a source preview. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.6.0 is a pre-release with a standalone offline reviewer and a source ZIP. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
-- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.5.0, verify `CFBundleShortVersionString` is `1.5.0` and `CFBundleVersion` is `150`. Review the MIT license, [third-party notices](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt) and [private reporting link](../SECURITY.md).
+- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.6.0, verify `CFBundleShortVersionString` is `1.6.0` and `CFBundleVersion` is `160`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
@@ -13,42 +13,69 @@ v1.5.0 is a source preview. The [verification workflow](../.github/workflows/ver
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.4.0 --check
-make verify integration check-replays check-package verify-source
+git diff v1.5.0 --check
+make verify integration check-replays check-package verify-source test-portable
 ./script/build_and_run.sh --verify
-make universal device-check
+make universal
 make benchmark-text benchmark-stream benchmark
-python3 Scripts/benchmark_workbench.py --baseline v1.4.0 --extended --rounds 5 > Build/measurements.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --extended --rounds 5 > Build/measurements.csv
 python3 Scripts/benchmark_workbench.py --summary Build/measurements.csv
 old="$(mktemp -d)"
-git archive v1.4.0 | tar -x -C "$old"
+git archive v1.5.0 | tar -x -C "$old"
 make -C "$old" cli
-python3 Scripts/benchmark_workbench.py --cli "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/pipes.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --cli "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/pipes.csv
 python3 Scripts/benchmark_workbench.py --summary Build/pipes.csv
-python3 Scripts/benchmark_workbench.py --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/files.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/files.csv
 python3 Scripts/benchmark_workbench.py --summary Build/files.csv
-python3 Scripts/benchmark_workbench.py --stream --rounds 5 > Build/stream.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --stream --rounds 5 > Build/stream.csv
 python3 Scripts/benchmark_workbench.py --summary Build/stream.csv
-python3 Scripts/benchmark_draft.py --baseline v1.4.0 > Build/draft.csv
+python3 Scripts/benchmark_draft.py --baseline v1.5.0 > Build/draft.csv
 python3 Scripts/benchmark_draft.py --summary Build/draft.csv
-make benchmark-preview > Build/preview.csv
+python3 Scripts/benchmark_draft.py --baseline v1.5.0 --preview > Build/preview.csv
 python3 Scripts/benchmark_draft.py --summary Build/preview.csv
 swift run --package-path Examples OfflineDemo
 ```
 
-On Linux run `make test check-cli check-replays check-package verify-source`. On a Mac, `make device-check` reports system availability. On an eligible Mac it also runs one synthetic prompt locally. A successful availability check can report an unsupported device. The [example](../Examples/OfflineDemo.swift) uses **both** public products and ends with `Share the draft at 15:00.`.
+On Linux run `make test check-cli check-replays check-package verify-source test-portable`. On a Mac, the optional `make device-check` reports system availability. On an eligible Mac it also runs one synthetic prompt locally. A successful availability check can report an unsupported device. The [example](../Examples/OfflineDemo.swift) uses **both** public products and ends with `Share the draft at 15:00.`.
 
 For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and `make exercise-review EXERCISE_SECONDS=43260` in separate terminals. Record the revision, elapsed time and final `PASS` for each. Report the actual snapshot tested when the candidate changes.
+
+## Build and check the offline reviewer · 构建与核验单文件离线版
+
+Follow the [build instructions](../Portable/README.md#build-the-reviewer--构建离线版) for the Swift.org compiler and matching Wasm SDK. Check the toolchain versions and hashes. A change to the engine, currency list or toolchain can change the Wasm bytes. Review those changes and the license notices before updating [the pin](../Portable/engine.sha256). Never take a new pin from an unverified download.
+
+```sh
+make portable
+reviewer="OneclickAI-$(cat VERSION)-offline.html"
+repeat="$(mktemp -d)"
+cp "Build/Portable/$reviewer" "Build/Portable/$reviewer.sha256" "$repeat/"
+make portable
+cmp "$repeat/$reviewer" "Build/Portable/$reviewer"
+cmp "$repeat/$reviewer.sha256" "Build/Portable/$reviewer.sha256"
+make check-portable PORTABLE_CASES=50000
+make screenshots-portable
+```
+
+- [ ] Compare the results with native Swift. Record the page and module hashes, seed, distinct pair count, rejected inputs and any mismatch IDs. Include a current desktop browser in each engine family available to you. Note the exact versions and which tests used an offscreen web view.
+- [ ] With a local file and the network disabled, load the [bilingual sample](../Portable/README.md#one-minute-with-the-sample--一分钟试用). Keep the two original times and temperatures. Save both the checked text and the separately edited copy. Read the actual bytes, including the final newline. Close and reopen the original HTML. The inputs should be empty.
+- [ ] Verify one comparison per worker with new pairs, cancellation, a rejected program transfer and a bad report. Before a comparison starts, only the embedded program can go to a worker. Switching tabs and clearing the inputs should release the idle worker and the page’s reference to the compiled program.
+- [ ] Try a file with a BOM, uniform CRLF and a trailing blank line, then a file with mixed endings, a 128 KiB file and an oversized one. Test incomplete UTF-8 and an input method mid-composition. Confirm an earlier review survives a failed replacement. Check that editing a fresh copy never changes the inputs.
+- [ ] Check **Help**, license text, keyboard navigation, dark mode, large text and narrow windows. Verify that an embedded or hosted copy offers no draft editor. Keep any CLI-generated review private. It embeds two complete drafts.
+
+使用同版本的 Swift 编译器与 Wasm SDK 连续构建两次，对比页面和校验值。将原生结果与嵌入的引擎逐项核对，用虚构样例检查文件、换行、切换语言、撤销、下载与关闭。记录实测平台、浏览器和未测项目。比较新稿时应新建线程和实例，只复用编译后的程序。
 
 ## Try the workbench · 试用工作台
 
 Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
 
 - [ ] In a fresh preview, press ⌘2. Compare should already show two meeting drafts. If you see other text, save it before choosing **Load sample**. Open review with ⇧⌘D. Keep the original time, undo and redo. Check the new wording with **15:00** in each language.
+- [ ] In review, close with Esc and resume with ⇧⌘D. Check focus, choices, undo and redo. Change or reimport a draft. Verify the previous review no longer applies.
+- [ ] Save with ⌘S in review and then in the final editor. Choose different filenames in a private local folder and compare each copy with its own text. Verify mode `0600` and unchanged sources. Try Cancel, an existing name and a file larger than the 128 KiB import limit. Check that the oversized result saves in full. Record whether the system panel or an injected chooser was used.
 - [ ] Return to Tools and enter a different note. Reopen Compare and review the original pair. Check for **Replace workbench input**, press ⌥⌘↩ and restore the note with ⌥⌘Z. Revisit both drafts. Use a separate pair with a long edit to check ⌘I.
 - [ ] Use **Edit final text** (⇧⌘E) to add a sentence, select part of it and switch the reference. Press Esc and copy the checked preview. Resume with ⇧⌘E and verify the text and selection. Replace the selection with a word. Press ⌘Z to restore the selected text, then ⌘Z again to restore the checked preview. Redo twice. In an isolated test, target the previous editor and its undo manager after resuming. Confirm the active text stays unchanged. Copy the edited text. Both copies should match the visible view.
 - [ ] Return with Esc, change a checkbox, then try to resume. Cancel once, restore the earlier choices and resume, then repeat and discard. Type a new edit and press Esc. Try closing and cancel. Try using a preview that differs from the Tools input. Both actions should ask first. In an isolated test, verify that old commands cannot act on a new review or export during a warning.
 - [ ] Run `Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt`. Expect six edits and four flags. Add `--keep-flagged` immediately after `review` to restore 15:00 and 20°C twice. Both files should be unchanged.
+- [ ] Run `Build/bin/oneclick --check review --flagged --files Demo/original.txt Demo/revision.txt`. Expect exit 1 and empty stdout. Compare `Do not send.` with `Do send.` and expect exit 0 despite the change in meaning. Run `review --keep-flagged --output` with a new `.txt` path, compare the saved bytes with stdout from the same review without `--output`, then repeat the export to the same path and expect 74.
 - [ ] Follow the [private HTML walkthrough](CLI.md#offline-review--离线审阅) in a new directory. Verify both languages, undo and redo, the original and revision tabs, the confirmation before downloading from a reference view and the UTF-8 bytes of `oneclick-final.txt`. Check that the page itself makes no requests, reloading resets choices and a second export to the same path fails with code 74. Keep all private files out of the release.
 - [ ] In the same HTML file, toggle a checkbox near the end and press Home. Undo, then press Space. Verify the highlighted row, focused checkbox and edited text still agree. Repeat with Redo and the flagged filter. In a separate example with `a\u2060b` versus `ab` as JSON strings, keep the original. Verify the `U+2060` label and the downloaded bytes `61 E2 81 A0 62`.
 - [ ] On a long offline review, press End from a checkbox and shrink the window to landscape phone size. Check that the last checkbox, its focus outline and the current choice stay visible. Scroll away with the wheel and resize again. The page should let you keep reading. Press Home, then resize and check the first decision. Try **Locate in preview** and resize without pressing another key.
@@ -70,12 +97,12 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 
 ## Try the browser demo · 网页演示
 
-- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. Check all 60 combinations of choices across five examples in each of two languages. The demo should make no further requests while reviewing samples.
+- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. On a Mac, run `make check-demo` to exercise the actual page in WebKit. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. Check all 60 combinations of choices across five examples in each of two languages. The demo should make no further requests while reviewing samples.
 - [ ] Set the default font to 32 px and the viewport to 320 px wide. Switch from **Tasks** to **Link**, then back again. Check that all five tabs keep their positions even if the row wraps. Repeat with the arrow keys and check the underline in forced colors.
 - [ ] Open **Edit final text**. At phone width and with a larger default font, check for both actions, full text and a visible focus indicator. Switch the reference, add the sample line, undo it and redo it. Return with Esc or the button and verify focus, choices and review history. Resume the saved edit. Return again, change a checkbox and try **Restore choices** and **Discard edit** separately. With native dialogs unavailable the review itself should still work.
 - [ ] Open `#en/tasks` and `#zh/tasks`. Uncheck the first row. Follow both task warnings to their other rows, check that focus moves without toggling any choice, then reset.
 - [ ] Open `#en/units` and `#zh/units` directly. Verify that changing languages preserves independent choices. An example link must contain only the language and sample name.
-- [ ] Publish only `index.html`, `.nojekyll` and `social-preview.png` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
+- [ ] After the release files are public, publish only `index.html`, `.nojekyll` and `social-preview.png` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
 
 检查十组中英文示例的 60 种勾选组合。在 320 像素宽、默认字号 32 像素的窗口中切换调序和链接，确认英文标签不会跳行。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，定位缺失或重复的任务。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
 
@@ -92,24 +119,28 @@ make verify-source
 (cd Build && shasum -a 256 -c "$name.sha256")
 scratch="$(mktemp -d)"
 ditto -x -k "Build/$name" "$scratch"
-(cd "$scratch/OneclickAI" && make verify integration check-replays check-package)
+(cd "$scratch/OneclickAI" && make verify integration check-replays check-package test-portable)
 cmp "Build/$name" "$scratch/OneclickAI/Build/$name"
+cmp "Build/$name.sha256" "$scratch/OneclickAI/Build/$name.sha256"
+page="OneclickAI-$version-offline.html"
+make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable/$page"
 ```
 
 - [ ] Check GitHub Actions for the exact candidate and default branch commits. Verify Linux, macOS and the SwiftPM consumer. Distinguish runner unavailability from a failing test.
-- [ ] Review and tag the tested commit. Keep earlier tags immutable. Verify the tag checks before publishing. Label the release as a source preview and attach only the reviewed `-source.zip` and `.zip.sha256`.
-- [ ] Download both files into a new folder. In the trusted Git checkout run the verifier against the local tag, supplying the **downloaded** file path. It reads both artifacts without extracting the ZIP.
+- [ ] Review and tag the tested commit. Keep earlier tags immutable. Verify the tag checks before publishing. Mark it as a pre-release. Attach only the reviewed `-source.zip`, `-offline.html` and the matching `.sha256` file for each.
+- [ ] Download the four files into a new folder. From a clean, trusted checkout at the release tag, check the ZIP directly against the tag and reconstruct the HTML from the local interface and the pinned module. These checks neither extract the ZIP nor execute the downloaded program.
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.5.0 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.5.0-source.zip*'
-python3 Scripts/verify_source.py --ref v1.5.0 "$downloads/OneclickAI-1.5.0-source.zip"
+gh release download v1.6.0 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.6.0-source.zip*' --pattern 'OneclickAI-1.6.0-offline.html*'
+python3 Scripts/verify_source.py --ref v1.6.0 "$downloads/OneclickAI-1.6.0-source.zip"
+make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.6.0-offline.html"
 ```
 
-- [ ] Compare the release asset digest and size with the local build. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
+- [ ] Compare all four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
 
-## Before distributing a binary · 另行分发二进制前
+## Before distributing a Mac app · 另行分发 Mac 应用前
 
 - [ ] Run `./script/build_and_run.sh --preview` in both appearances and languages. Verify keyboard navigation, input methods, undo, review, workflows, small windows and a second display.
 - [ ] In a disposable test account, use the standard app identity to test upgrades and macOS Services. With fictional text and authorization, check Accessibility, ordinary shortcuts, single-Fn rules, secure fields and unsupported editors. Switch target or selection before write-back and confirm the original remains untouched.
@@ -118,4 +149,4 @@ python3 Scripts/verify_source.py --ref v1.5.0 "$downloads/OneclickAI-1.5.0-sourc
 - [ ] Inspect arm64 and x86_64 slices, then run the app on each supported architecture and the oldest claimed system. Building a slice alone does not test its runtime.
 - [ ] Use Developer ID signing, hardened runtime, timestamping, notarization, stapling and Gatekeeper assessment for public distribution. Ad-hoc local bundles are for development.
 
-本版本只发布经过验证的源码 ZIP 和校验文件。请核对标签、提交、两种语言的界面、源码包内容及解压后的构建。不要将本机开发签名应用作为公证版发布。分发二进制前还需完成真实设备、权限、钥匙串、跨应用写回、系统版本和签名公证检查。
+本版发布经核验的源码 ZIP 和离线 HTML，两份文件各有一份 SHA-256 校验文件。请下载复核四个附件，核对标签、提交、两种语言的界面、源码包内容及解压后的构建。不要将本机开发签名应用作为公证版发布。另行分发 Mac 应用前还需完成真实设备、权限、钥匙串、跨应用写回、系统版本和签名公证检查。
