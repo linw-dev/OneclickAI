@@ -286,3 +286,37 @@ import Testing
         }
     }
 }
+
+@MainActor
+@Test(arguments: [310.0, 566.0])
+func monospacedJSONKeepsItsSpacingAcrossSelectionAndEdits(width: Double) throws {
+    let size = NSRect(x: 0, y: 0, width: width, height: 320)
+    let surface = JSONPreviewPane.Surface(frame: size)
+    defer { surface.clear() }
+    let half = String(repeating: "周五计划，Café e\u{301} 💡 Mónica。", count: 1_024)
+    let original = "{\n  \"note\": \"" + half
+    let ending = half + "\",\n  \"version\": 1\n}"
+    var retained: NSTextView?
+    for mark in ["A", "B", "🧑🏾‍💻", "甲", "📝"] {
+        let value = original + mark + ending
+        surface.display("", label: "Pending")
+        surface.display(value, label: "Result")
+        surface.layoutSubtreeIfNeeded()
+        let scroll = try #require(surface.subviews.first as? NSScrollView)
+        let view = try #require(scroll.documentView as? NSTextView)
+        let storage = try #require(view.textStorage)
+        let manager = try #require(view.layoutManager)
+        manager.ensureLayout(forCharacterRange: NSRange(location: 0, length: 32))
+        let full = NSRange(location: 0, length: storage.length)
+        var span = NSRange()
+        let kern = storage.attribute(.kern, at: 0, longestEffectiveRange: &span, in: full) as? NSNumber
+        #expect(kern?.doubleValue == 0 && span == full)
+        #expect(view.selectedRange() == NSRange())
+        #expect(view.string.utf8.elementsEqual(value.utf8))
+        if mark == "B" {
+            view.setSelectedRange(NSRange(location: original.utf16.count, length: 1))
+            retained = view
+        }
+    }
+    #expect(retained?.accessibilitySelectedText() == "B")
+}

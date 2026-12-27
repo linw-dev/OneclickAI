@@ -40,7 +40,7 @@ struct JSONPreviewPane: NSViewRepresentable {
             // Build a canonical native document without laying it out. A
             // different fallback font anywhere must select this fresh view.
             func makeDocument() -> NSScrollView {
-                let document = NativeTextPane.makeScrollView()
+                let document = Self.makeResultView()
                 document.frame = bounds
                 document.autoresizingMask = [.width, .height]
                 NativeTextPane(text: text, monospaced: true, label: label).apply(to: document)
@@ -62,6 +62,14 @@ struct JSONPreviewPane: NSViewRepresentable {
             previous = chosen
             rendered = text
             addSubview(chosen)
+        }
+
+        // Set fixed spacing before loading monospaced JSON. Explicit zero
+        // kerning avoids pair adjustments across long fallback-font runs.
+        private static func makeResultView() -> NSScrollView {
+            let scroll = NativeTextPane.makeScrollView()
+            (scroll.documentView as? NSTextView)?.typingAttributes[.kern] = 0
+            return scroll
         }
 
         private func reusableSelection(_ scroll: NSScrollView) -> NSRange? {
@@ -139,6 +147,7 @@ struct JSONPreviewPane: NSViewRepresentable {
                 var attributes = view.typingAttributes
                 attributes[.font] = NSFont.monospacedSystemFont(ofSize: 15, weight: .regular)
                 attributes[.paragraphStyle] = view.defaultParagraphStyle
+                attributes[.kern] = 0
                 let inserted = NSAttributedString(string: change.text, attributes: attributes)
                 storage.replaceCharacters(in: change.range, with: inserted)
             }
@@ -179,7 +188,7 @@ struct JSONPreviewPane: NSViewRepresentable {
         // the new view receives the incremental update to the old layout.
         private static func replaceSelected(_ scroll: NSScrollView, _ old: NSTextView,
                                             _ source: String) -> NSScrollView? {
-            let replacement = NativeTextPane.makeScrollView()
+            let replacement = makeResultView()
             replacement.frame = scroll.frame
             replacement.autoresizingMask = scroll.autoresizingMask
             NativeTextPane(text: source, monospaced: true).apply(to: replacement)
