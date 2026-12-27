@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays demo portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays demo check-demo portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -27,7 +27,10 @@ check-cli: cli
 	python3 -X utf8 Scripts/check_cli.py "$(CLI)"
 
 demo:
-	python3 -B Demo/build.py
+	python3 -IB Demo/build.py
+
+check-demo:
+	python3 -IB Demo/build.py --check
 
 # The WebAssembly SDK is needed only to build a new reviewer.
 # A downloaded reviewer can be checked with native Swift, Python and Node.

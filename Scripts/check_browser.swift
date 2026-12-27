@@ -1,11 +1,17 @@
-// Offscreen WebKit exercise for the verified local reviewer. Only the
-// bundled meeting and synthetic test cases are loaded. Never capture the
-// desktop or use the browser's regular website data store.
+// The builders pass a private copy of the demo or verified reviewer.
+// Exercise fictional samples in offscreen WebKit with a fresh data store.
 import AppKit
 import WebKit
 
 enum PageError: Error {
     case arguments, load, page(String), image
+}
+
+enum Fixture: String {
+    case demo, portable
+
+    var script: String { self == .demo ? "Demo/check.js" : "Portable/Tests/page.js" }
+    var steps: [String] { self == .demo ? ["demo", "large"] : ["portable", "edit", "check", "large"] }
 }
 
 @MainActor
@@ -23,7 +29,7 @@ final class LocalNavigation: NSObject, WKNavigationDelegate {
 }
 
 @MainActor
-func render(_ file: URL, _ language: String, dark: Bool) async throws {
+func render(_ file: URL, _ fixture: Fixture, _ language: String, dark: Bool) async throws {
     let frame = NSRect(x: 0, y: 0, width: 1140, height: 760)
     let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.isRestorable = false
@@ -42,15 +48,19 @@ func render(_ file: URL, _ language: String, dark: Bool) async throws {
         window.close()
     }
     page.loadFileURL(file, allowingReadAccessTo: file)
-    let ready = "document.readyState === 'complete' && !!document.querySelector('#desk')"
+    let ready = "document.readyState === 'complete'"
+    var loaded = false
     for _ in 0..<200 {
         if !page.isLoading, page.url?.path == file.path,
-           (try? await page.evaluateJavaScript(ready)) as? Bool == true { break }
+           (try? await page.evaluateJavaScript(ready)) as? Bool == true {
+            loaded = true
+            break
+        }
         try await Task.sleep(for: .milliseconds(50))
     }
-    guard !page.isLoading, page.url?.path == file.path, !navigation.refused else { throw PageError.load }
+    guard loaded, !navigation.refused else { throw PageError.load }
 
-    let script = try String(contentsOfFile: "Portable/Tests/page.js", encoding: .utf8)
+    let script = try String(contentsOfFile: fixture.script, encoding: .utf8)
     let check = """
     try {
         \(script)
@@ -63,8 +73,7 @@ func render(_ file: URL, _ language: String, dark: Bool) async throws {
     let files = FileManager.default
     let destination = URL(fileURLWithPath: files.currentDirectoryPath, isDirectory: true)
         .appendingPathComponent(".build/screenshots").appendingPathComponent(language)
-    try files.createDirectory(at: destination, withIntermediateDirectories: true)
-    for step in ["portable", "edit", "check", "large"] {
+    for step in fixture.steps {
         if step == "large" {
             page.configuration.preferences.minimumFontSize = 32
             window.setContentSize(NSSize(width: 390, height: 844))
@@ -74,9 +83,10 @@ func render(_ file: URL, _ language: String, dark: Bool) async throws {
             in: nil, contentWorld: .page
         ) as? String
         guard result == "ok", !window.isVisible, !navigation.refused else {
-            throw PageError.page("\(step) \(result ?? "no result")")
+            throw PageError.page("\(language) \(dark ? "dark" : "light") \(step) \(result ?? "no result")")
         }
-        if step == "check" || step == "large" { continue }
+        guard step == "portable" || step == "edit" else { continue }
+        try files.createDirectory(at: destination, withIntermediateDirectories: true)
         let snapshot = try await page.takeSnapshot(configuration: nil)
         guard let pixels = snapshot.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let image = NSBitmapImageRep(cgImage: pixels).converting(to: .sRGB, renderingIntent: .default),
@@ -92,21 +102,25 @@ let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 Task { @MainActor in
     do {
-        guard CommandLine.arguments.count == 2 else { throw PageError.arguments }
-        let file = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL.resolvingSymlinksInPath()
+        guard CommandLine.arguments.count == 3,
+              let fixture = Fixture(rawValue: CommandLine.arguments[1]) else { throw PageError.arguments }
+        let file = URL(fileURLWithPath: CommandLine.arguments[2]).standardizedFileURL.resolvingSymlinksInPath()
         for language in ["en", "zh-Hans"] {
-            for dark in [false, true] { try await render(file, language, dark: dark) }
+            for dark in [false, true] { try await render(file, fixture, language, dark: dark) }
         }
-        print("Verified local comparisons, independent copies, recovery, download bytes and large text.")
+        switch fixture {
+        case .demo: print("Verified both languages, all 60 choices, task warnings and sample edits at two sizes.")
+        case .portable: print("Verified local comparisons, independent copies, recovery, download bytes and large text.")
+        }
         exit(0)
     } catch {
-        FileHandle.standardError.write(Data("Offline reviewer check failed (\(error)).\n".utf8))
+        FileHandle.standardError.write(Data("Browser check failed (\(error)).\n".utf8))
         exit(1)
     }
 }
 Task { @MainActor in
     try? await Task.sleep(for: .seconds(90))
-    FileHandle.standardError.write(Data("Offline reviewer check timed out.\n".utf8))
+    FileHandle.standardError.write(Data("Browser check timed out.\n".utf8))
     exit(2)
 }
 app.run()

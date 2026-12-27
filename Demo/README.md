@@ -1,6 +1,6 @@
 # Try draft review · 试用草稿审阅
 
-[English samples](https://linw-dev.github.io/OneclickAI/#en) · [中文示例](https://linw-dev.github.io/OneclickAI/#zh) · [Review your own files offline · 离线审阅自己的文件](../docs/CLI.md#offline-review--离线审阅)
+[English samples](https://linw-dev.github.io/OneclickAI/#en) · [中文示例](https://linw-dev.github.io/OneclickAI/#zh) · [Review your own files offline · 离线审阅自己的文件](../Portable/README.md)
 
 All five examples use fictional drafts. Try the meeting first. Uncheck the move to **16:00** to keep **15:00** and accept the new wording. In the [temperature example](https://linw-dev.github.io/OneclickAI/#en/units), the digits stay the same but **20°C** becomes **20°F**.
 
@@ -24,11 +24,11 @@ If you change a checkbox after adding the sentence, choose **Review edit**. Comp
 
 如果加句子后改了勾选，点**查看微调**即可对照当前勾选和微调稿。点**恢复勾选**回到微调时的版本，或点**放弃微调**按当前勾选重新开始。直接返回可暂时保留两版。
 
-This step uses a native browser dialog and one preset sentence per sample. To type freely, use **⇧⌘E** in the [Mac app](../README.md#start-here).
+The public demo offers one preset sentence per sample. To work with your own drafts, choose **Download offline reviewer**. [Verify the HTML file](../Portable/README.md#check-the-download--核对下载文件) with the **SHA-256** link, then open the file from disk in a desktop browser. You can also use **⇧⌘E** in the [Mac app](../README.md#start-here).
 
-这一步需要浏览器支持原生对话框，每个示例提供一句预设文字。要自由编辑，请在 [Mac 应用](../README_ZH.md#快速开始)的审阅界面按 **⇧⌘E**。
+公开演示的每组示例都只有一句预设文字。想对比自己的两份草稿，请点**下载离线版**，用 **SHA-256** 链接[核对下载文件](../Portable/README.md#check-the-download--核对下载文件)，再用桌面浏览器打开本机的 HTML。也可以在 [Mac 应用](../README_ZH.md#快速开始)中按 **⇧⌘E** 微调。
 
-## Run offline · 离线运行
+## Build the demo · 构建演示页
 
 From the repository root, use Swift 6, Python 3 and Make on macOS or Linux.
 
@@ -48,10 +48,15 @@ Open `Build/Demo/index.html` in a browser. The language follows the browser unle
 
 ## Check a change · 复核改动
 
+On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and checks the 60 outcomes, 12 task warnings, sample edits and recovery in both light and dark mode, at desktop width and in a narrow window with a 32 px minimum font. [The checks](check.js) run offscreen and stay out of the public page.
+
+在配有新版 WebKit 的 Mac 上运行 `make check-demo`。命令会在离屏窗口用两种外观检查所有勾选结果、任务提醒和微调恢复，同时检查窄窗口下的 32 像素最小字号。测试代码不随页面发布。
+
 - Use the arrow keys, Home or End on the sample tabs. Tab to a checkbox and press Space. Check that the count, marks and reviewed text agree.
 - Try **Undo**, **Redo** and **Reset**. With focus in the demo, use ⌘Z or Ctrl+Z to undo and add Shift to redo. Reset is reversible.
 - Check both languages. Keep **15:00**, **$24.50** or **248.00 元**, `https://go.test/a` and **20°C**. Try all six mixed task choices. Use the location button, then toggle the focused box to clear the warning.
 - Add the sentence and return with Esc. Verify focus, resume and undo. Redo, go back, change a checkbox and try both ways to resolve the difference. Switch languages and back. Reload the link to verify it opens that same example with fresh choices.
+- Verify the download, checksum, release and offline guide links all use the same version. Switch languages and check the Mac instructions.
 - Try 32 px default text at a viewport width of 320 px. Check that the toolbar wraps and both amounts stay readable. Change tabs and confirm that the tab you just clicked stays under the pointer.
 
 在桌面和手机宽度下，检查键盘操作、勾选、重置与撤销。用两种语言分别保留时间、金额、原链接和温度。试遍六种混合调序，核对定位不会改变选择。添加示例句后返回，确认焦点、继续微调与撤销。改变勾选后分别试试恢复和放弃。刷新应停留在同一示例，清除之前的选择和微调。把默认字号调到 32 像素，在 320 像素宽的窗口确认工具栏能换行，标记不会遮住金额，切换示例时标签不会移位。

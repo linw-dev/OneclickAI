@@ -9,10 +9,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#eaf3fc">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#14181e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#eaf3fc" media="(prefers-color-scheme: light)">
   <title>OneclickAI · Try draft review</title>
-  <meta name="description" content="Review a meeting time, price, link, temperature or task order in OneclickAI. Choose each edit and see the result in your browser.">
+  <meta name="description" content="Try OneclickAI on five sample drafts. Keep the wording and catch a changed time, price or link. Download a single HTML file to review your own text offline.">
   <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
   <link rel="icon" href="data:,">
   <meta property="og:type" content="website">
@@ -31,6 +32,7 @@
     <symbol id="pencil" viewBox="0 0 24 24"><path d="m16 4 4 4M3 21l4.5-1L21 6.5a2.8 2.8 0 0 0-4-4L4 15.5Z"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
     <symbol id="back" viewBox="0 0 24 24"><path d="M8 4 2.5 9.5 8 15M3 9.5h11.25a5.25 5.25 0 0 1 0 10.5H12"/></symbol>
     <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 8.5a9 9 0 1 1-.45 5.5"/></symbol>
@@ -47,9 +49,10 @@
     <nav>
       <a id="language" href="#zh" lang="zh-Hans" hidden>中文</a>
       <a href="https://github.com/linw-dev/OneclickAI" target="_blank" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
-      <a class="build" id="guide" href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#start-here" target="_blank" rel="noreferrer">
-        <span class="long" data-label="build">Build the Mac app</span><span class="short" data-label="shortBuild">Build</span>
-        <svg aria-hidden="true"><use href="#arrow"/></svg>
+      <a id="offline" href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-offline.html" rel="noreferrer" download
+         aria-label="Download offline reviewer for desktop browsers (HTML)">
+        <svg aria-hidden="true"><use href="#download"/></svg>
+        <span class="long" data-label="download">Download offline reviewer</span><span class="short" data-label="shortDownload">Download</span>
       </a>
     </nav>
   </header>
@@ -107,18 +110,28 @@
         </div>
         <div class="privacy">
           <p><svg aria-hidden="true"><use href="#shield"/></svg><span data-label="privacy"></span></p>
-          <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/CLI.md#offline-review--离线审阅" target="_blank" rel="noreferrer">
-            <span data-label="explain"></span><svg aria-hidden="true"><use href="#external"/></svg>
-          </a>
+          <div class="resources">
+            <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/Portable/README.md" target="_blank" rel="noreferrer">
+              <span data-label="explain"></span><svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a id="checksum" href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-offline.html.sha256" rel="noreferrer" download>
+              SHA-256<svg aria-hidden="true"><use href="#download"/></svg>
+            </a>
+          </div>
         </div>
       </div>
     </div>
   </main>
 
   <footer>
-    <span>OneclickAI v@@VERSION@@</span>
     <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v@@VERSION@@" target="_blank" rel="noreferrer">
-      <span data-label="source">Source preview</span><svg aria-hidden="true"><use href="#external"/></svg>
+      OneclickAI v@@VERSION@@<svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+    <a id="guide" href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#start-here" target="_blank" rel="noreferrer">
+      <span data-label="build">Mac app</span><svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+    <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/CLI.md#offline-review--离线审阅" target="_blank" rel="noreferrer">
+      CLI<svg aria-hidden="true"><use href="#external"/></svg>
     </a>
     <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/PERFORMANCE.md" target="_blank" rel="noreferrer">
       <span data-label="benchmarks">Benchmarks</span><svg aria-hidden="true"><use href="#external"/></svg>
@@ -167,10 +180,12 @@
   <template id="choice">
     <label class="choice">
       <span class="box"><input type="checkbox" autocomplete="off"><svg aria-hidden="true"><use href="#tick"/></svg></span>
-      <span class="diff" aria-hidden="true">
-        <span class="old"></span><svg><use href="#arrow"/></svg><span class="new"></span>
+      <span class="values" aria-hidden="true">
+        <span class="diff">
+          <span class="old"></span><svg><use href="#arrow"/></svg><span class="new"></span>
+        </span>
+        <span class="flag"><svg><use href="#flag"/></svg><span></span></span>
       </span>
-      <span class="flag" aria-hidden="true"><svg><use href="#flag"/></svg><span></span></span>
     </label>
   </template>
   <script type="application/json" id="examples">@@SAMPLES@@</script>

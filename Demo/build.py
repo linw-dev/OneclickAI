@@ -1,10 +1,12 @@
 """Build the self-contained review tour with local Swift sources and the Python standard library."""
+import argparse
 import base64
 import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 DEMO = Path(__file__).resolve().parent
@@ -44,6 +46,11 @@ def digest(text):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="exercise the samples in offscreen WebKit on macOS")
+    args = parser.parse_args()
+    if args.check and sys.platform != "darwin":
+        raise SystemExit("The optional WebKit checks require macOS. Use make demo to build just the tour.")
     version = (ROOT / "VERSION").read_text().strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise SystemExit("Invalid VERSION")
@@ -68,7 +75,13 @@ def main():
             stage = Path(directory) / name
             stage.write_bytes(data)
             stage.replace(OUT / name)
-    print(f"Built Build/Demo/index.html ({len(page.encode('utf-8')):,} bytes). Open it offline in a browser.")
+    print(f"Built Build/Demo/index.html ({len(page.encode('utf-8')):,} bytes). Open it offline in a browser.", flush=True)
+    if args.check:
+        with tempfile.TemporaryDirectory(prefix="oneclick-tour-") as temp:
+            fixture = Path(temp) / "example.html"
+            fixture.write_bytes(page.encode("utf-8"))
+            subprocess.run(["swift", "-swift-version", "6", ROOT / "Scripts/check_browser.swift", "demo", fixture],
+                           check=True, cwd=ROOT, timeout=180)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,10 @@
 const labels = {
   en: {
     title: "OneclickAI · Try draft review",
-    language: "中文", build: "Build the Mac app", shortBuild: "Build",
+    language: "中文", build: "Mac app",
+    download: "Download offline reviewer", shortDownload: "Download",
+    offline: "Download offline reviewer for desktop browsers (HTML)",
+    checksum: "Download SHA-256 checksum for the offline reviewer",
     topics: "Sample drafts", meeting: "Meeting", price: "Price", link: "Link", units: "Units", tasks: "Tasks", number: "Number",
     undo: "Undo", redo: "Redo", reset: "Reset",
     finish: "Edit final text", resume: "Resume edit", reviewEdit: "Review edit",
@@ -28,7 +31,7 @@ const labels = {
     count: (n, total) => n + " of " + total + " selected",
     change: (from, to) => "Change “" + from + "” to “" + to + "”",
     privacy: "Sample drafts only. No text leaves your browser.",
-    explain: "Review your files offline", source: "Source preview", benchmarks: "Benchmarks",
+    explain: "Offline guide", benchmarks: "Benchmarks",
     action: "Keep the wording.",
     cases: {
       meeting: ["Keep the time.", "A rewrite moved your meeting. Uncheck the time change to keep 15:00.",
@@ -46,7 +49,10 @@ const labels = {
   },
   zh: {
     title: "OneclickAI · 试用草稿审阅",
-    language: "EN", build: "构建 Mac 应用", shortBuild: "构建指南",
+    language: "EN", build: "Mac 应用",
+    download: "下载离线版", shortDownload: "下载离线版",
+    offline: "下载离线版（HTML 审阅页，供桌面浏览器使用）",
+    checksum: "下载离线审阅页的 SHA-256 校验文件",
     topics: "示例草稿", meeting: "会议", price: "金额", link: "链接", units: "单位", tasks: "调序", number: "数字",
     undo: "撤销", redo: "重做", reset: "重置",
     finish: "微调成稿", resume: "继续微调", reviewEdit: "查看微调",
@@ -70,7 +76,7 @@ const labels = {
     count: (n, total) => "已采用 " + n + " / " + total,
     change: (from, to) => "将“" + from + "”改为“" + to + "”",
     privacy: "仅用示例，文本留在浏览器内。",
-    explain: "离线审阅自己的文件", source: "源码预览", benchmarks: "性能实测",
+    explain: "离线版指南", benchmarks: "性能实测",
     action: "采用新措辞，",
     cases: {
       meeting: ["保留原时间。", "取消勾选时间改动，保留原定的 15:00。",
@@ -137,17 +143,20 @@ function showPhrase(id, current) {
 }
 
 function update() {
+  const { warning } = sample.previews[session.mask];
   let selected = 0;
   [...byId("edits").children].forEach((row, i) => {
     const use = !retained(i);
     if (use) selected++;
-    row.querySelector("input").checked = use;
+    const input = row.querySelector("input");
+    input.checked = use;
+    if (warning?.checkID === i) input.setAttribute("aria-describedby", "task-message");
+    else input.removeAttribute("aria-describedby");
     row.classList.toggle("keep", !use);
     row.classList.remove("target");
   });
   byId("count").textContent = copy.count(selected, sample.edits.length);
   const [, prompt, success, check] = copy.cases[topic];
-  const { warning } = sample.previews[session.mask];
   if (topic === "tasks") {
     showPhrase("hint", warning ? check : session.mask ? success : prompt);
   } else {
@@ -255,7 +264,7 @@ function localize() {
   toggle.lang = lang === "zh" ? "en" : "zh-Hans";
   byId("guide").href = lang === "zh" ? guide.replace("README.md#start-here", "README_ZH.md#快速开始") : guide;
   byId("topics").setAttribute("aria-label", copy.topics);
-  for (const id of ["undo", "redo", "reset"]) {
+  for (const id of ["offline", "checksum", "undo", "redo", "reset"]) {
     byId(id).title = copy[id];
     byId(id).setAttribute("aria-label", copy[id]);
   }

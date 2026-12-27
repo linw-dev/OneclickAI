@@ -190,7 +190,7 @@ def screenshots(payload):
     with tempfile.TemporaryDirectory(prefix="oneclick-screen-") as work:
         trusted = Path(work) / "example.html"
         trusted.write_bytes(payload)
-        subprocess.run(["swift", "-swift-version", "6", HERE / "Tests/Page.swift", trusted],
+        subprocess.run(["swift", "-swift-version", "6", ROOT / "Scripts/check_browser.swift", "portable", trusted],
                        check=True, cwd=ROOT, timeout=180)
 
 

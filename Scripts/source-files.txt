@@ -12,6 +12,7 @@ CONTRIBUTING.md
 Demo/README.md
 Demo/Samples.swift
 Demo/build.py
+Demo/check.js
 Demo/index.html.in
 Demo/original.txt
 Demo/review.css
@@ -28,7 +29,6 @@ Portable/Export.swift
 Portable/NOTICE.txt
 Portable/README.md
 Portable/Tests/Native.swift
-Portable/Tests/Page.swift
 Portable/Tests/page.js
 Portable/Tests/parity.mjs
 Portable/Tests/parity.test.mjs
@@ -55,6 +55,7 @@ Scripts/benchmark_draft.py
 Scripts/benchmark_stream.sh
 Scripts/benchmark_text.sh
 Scripts/benchmark_workbench.py
+Scripts/check_browser.swift
 Scripts/check_cli.py
 Scripts/check_loopback.py
 Scripts/check_package.py
