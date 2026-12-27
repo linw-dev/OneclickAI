@@ -43,21 +43,26 @@ struct HistoryStatistics: Equatable {
     }
 
     init(items: [HistoryRecord], range: StatusMenuTrendRange, now: Date, calendar: Calendar) {
-        let today = calendar.startOfDay(for: now)
-        // Calendar days can be 23 or 25 hours long across daylight-saving transitions.
-        let boundaries = ((1 - range.dayCount)...1).compactMap {
-            calendar.date(byAdding: .day, value: $0, to: today)
+        days = []
+        guard let today = calendar.dateInterval(of: .day, for: now) else { return }
+        // A local midnight can be skipped or repeated. Step just inside
+        // the preceding day, then ask for its earliest valid instant.
+        days.reserveCapacity(range.dayCount)
+        var start = today.start
+        days.append(Day(date: start))
+        for _ in 1..<range.dayCount {
+            start = calendar.startOfDay(for: start.addingTimeInterval(-1))
+            days.append(Day(date: start))
         }
-        days = boundaries.dropLast().map { Day(date: $0) }
-        guard let start = boundaries.first, let end = boundaries.last else { return }
+        days.reverse()
 
-        for item in items where item.createdAt >= start && item.createdAt < end {
+        for item in items where item.createdAt >= start && item.createdAt < today.end {
             // Locate the half-open day interval without doing calendar math per record.
             var lower = 0
             var upper = days.count
             while upper - lower > 1 {
                 let mid = (lower + upper) / 2
-                if item.createdAt < boundaries[mid] {
+                if item.createdAt < days[mid].date {
                     upper = mid
                 } else {
                     lower = mid

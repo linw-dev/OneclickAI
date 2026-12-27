@@ -76,6 +76,50 @@ func trendLabelsIncludeTodayAndMatchActualCalendarBuckets(date: String) {
     }
 }
 
+@Test func aMidnightJumpDoesNotMoveOtherDaysToOneAM() throws {
+    // São Paulo skipped 00:00 on Nov 4, 2018. Earlier dates and Nov 5
+    // still start at midnight, including the first day in either range.
+    let fixture = HistoryFixture("2018-11-04T13:00:00Z", zone: "America/Sao_Paulo")
+    let iso = ISO8601DateFormatter()
+    let today = try #require(iso.date(from: "2018-11-04T03:00:00Z"))
+    let yesterday = try #require(iso.date(from: "2018-11-03T03:30:00Z"))
+    let tomorrow = try #require(iso.date(from: "2018-11-05T02:30:00Z"))
+    try #require(fixture.calendar.startOfDay(for: fixture.now) == today)
+    for range in StatusMenuTrendRange.allCases {
+        let firstDate = range == .days7 ? "2018-10-29T03:30:00Z" : "2018-10-06T03:30:00Z"
+        let first = try #require(iso.date(from: firstDate))
+        let records = [tomorrow, yesterday, today, first].map { fixture.item(0, at: $0) }
+        let stats = HistoryStatistics(items: records, range: range, now: fixture.now, calendar: fixture.calendar)
+        #expect(stats.days.count == range.dayCount)
+        #expect(stats.total.invocations == 3)
+        #expect(stats.days.first?.counts.invocations == 1)
+        #expect(stats.days.suffix(2).map { $0.counts.invocations } == [1, 1])
+        #expect(stats.days.allSatisfy { fixture.calendar.startOfDay(for: $0.date) == $0.date })
+    }
+}
+
+@Test func historyCountsBothOccurrencesOfARepeatedMidnight() throws {
+    // In Havana on Nov 2, 2025 the two local 00:30s are an hour apart.
+    let fixture = HistoryFixture("2025-11-04T05:00:00Z", zone: "America/Havana")
+    let first = try #require(ISO8601DateFormatter().date(from: "2025-11-02T04:00:00Z"))
+    let records = [1800, 5400].map { fixture.item(0, at: first.addingTimeInterval($0)) }
+    for range in StatusMenuTrendRange.allCases {
+        let stats = HistoryStatistics(items: records, range: range, now: fixture.now, calendar: fixture.calendar)
+        #expect(stats.days.suffix(3).first?.date == first)
+        #expect(stats.days.suffix(3).map { $0.counts.invocations } == [2, 0, 0])
+    }
+}
+
+@Test func historyUsesOnlyExistingDaysAcrossADateLineChange() {
+    // Samoa skipped Dec 30, 2011. The chart still needs distinct day IDs.
+    let fixture = HistoryFixture("2011-12-31T00:00:00Z", zone: "Pacific/Apia")
+    for range in StatusMenuTrendRange.allCases {
+        let stats = HistoryStatistics(items: [], range: range, now: fixture.now, calendar: fixture.calendar)
+        #expect(Set(stats.days.map(\.id)).count == range.dayCount)
+        #expect(stats.days.suffix(3).map { fixture.calendar.component(.day, from: $0.date) } == [28, 29, 31])
+    }
+}
+
 @Test func historyUsesExclusiveUpperBoundAndDistinctAgents() {
     let fixture = HistoryFixture()
     let today = fixture.calendar.startOfDay(for: fixture.now)
