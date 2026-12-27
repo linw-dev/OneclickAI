@@ -32,7 +32,7 @@ enum ReviewPage {
         <html lang="en" translate="no">
         <head>
           <meta charset="utf-8">
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-QNyAefmeLqw/HVjFWsXwbq7uHPsS+5j8JfdUyi2DJaM='; script-src 'sha256-kkvgVKxVP9vno/Ir3bs+2KjYKqHOv17z3waGED67eVU='; base-uri 'none'; form-action 'none'">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-UON8w/vebSsKBohRMUB0X7JNMBCN0Q0z1WsfX5GToXM='; script-src 'sha256-/D5/KMKCjdLlrxtExOICnTCAfvI1/3ZBaOqDG3vNU8s='; base-uri 'none'; form-action 'none'">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="referrer" content="no-referrer">
           <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
@@ -112,6 +112,7 @@ enum ReviewPage {
                   <span class="applied wide"></span>
                 </div>
                 <div id="paper" role="region" tabindex="0"></div>
+                <p id="reopen" data-label="split" hidden></p>
                 <p class="key">
                   <span class="proposal" data-label="proposal"></span>
                   <span class="kept" data-label="kept"></span>

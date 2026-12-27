@@ -205,6 +205,7 @@ extension ReviewPage {
         .conflict { grid-column: 2; justify-self: start; text-align: left; }
         .locate:focus-visible, .conflict:focus-visible, #paper:focus-visible { outline-offset: -3px; }
         .applied, .key { color: var(--dim); }
+        #reopen { font-size: .86rem; color: var(--dim); margin: .4rem 0; overflow-wrap: anywhere; }
         #paper {
           flex: 1;
           margin: 0 -.2rem;

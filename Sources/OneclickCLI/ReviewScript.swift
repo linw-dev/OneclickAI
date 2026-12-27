@@ -22,6 +22,7 @@ extension ReviewPage {
             proposal: "From revision", kept: "Kept original", use: "Use revision",
             number: "Number", link: "Link", locate: "Locate in preview",
             same: "The two drafts are identical.",
+            split: "Over 128 KiB. Save the full text, then split it before comparing again.",
             grouped: "Some changes are grouped. Check the full text before saving.",
             clear: "No task warnings", related: n => "Paired with Line " + n,
             duplicate: "Task repeated", missing: "Task missing", next: "Next task",
@@ -45,6 +46,7 @@ extension ReviewPage {
             proposal: "采用修订", kept: "保留原文", use: "采用修订",
             number: "数字", link: "链接", locate: "在预览中定位",
             same: "两份草稿完全相同。", grouped: "部分改动已合并，保存前请核对全文。",
+            split: "超过 128 KiB。可完整保存，再次对比时请分段。",
             clear: "暂无调序提醒", related: n => "关联第 " + n + " 行",
             duplicate: "任务重复", missing: "任务缺失", next: "下一项",
             conflicts: n => "请核对 " + n + " 项调序任务",
@@ -64,7 +66,8 @@ extension ReviewPage {
             require(Array.isArray(edits) && edits.length <= 256 && typeof grouped === "boolean");
             function valid(text, n) {
               return Number.isSafeInteger(n) && n >= 0 && n <= text.length &&
-                !(text.charCodeAt(n) >= 0xdc00 && text.charCodeAt(n) <= 0xdfff);
+                !(text.charCodeAt(n) >= 0xdc00 && text.charCodeAt(n) <= 0xdfff) &&
+                !(text.charCodeAt(n) === 10 && text.charCodeAt(n - 1) === 13);
             }
             function end(text, span) {
               require(valid(text, span.offset) && Number.isSafeInteger(span.length) && span.length >= 0);
@@ -77,7 +80,8 @@ extension ReviewPage {
               const { original: a, revision: b, line, flags } = edit;
               const first = end(original, a), second = end(revision, b);
               require(x <= a.offset && y <= b.offset && Number.isSafeInteger(line) && line > 0);
-              require(Array.isArray(flags) && flags.every(f => f === "number" || f === "link"));
+              require((a.length || b.length) && Array.isArray(flags) && flags.length <= 2);
+              require(flags.every(f => f === "number" || f === "link") && new Set(flags).size === flags.length);
               const gap = original.slice(x, a.offset);
               require(gap === revision.slice(y, b.offset));
               x = first;
@@ -87,11 +91,19 @@ extension ReviewPage {
             require(original.slice(x) === revision.slice(y));
             require(changes.filter(change => change.flags.length).length === flagged);
             require(Array.isArray(moves) && moves.length <= edits.length);
-            for (const [a, b] of moves) {
+            // A verified move forms a complete cycle of ordinary tasks or
+            // of tasks sharing a number flag. No link can belong to one.
+            const destinations = new Set();
+            for (const pair of moves) {
+              require(Array.isArray(pair) && pair.length === 2 && !grouped);
+              const [a, b] = pair;
               require(Number.isInteger(a) && Number.isInteger(b) && a !== b && changes[a] && changes[b]);
-              require(changes[a].destination === undefined);
+              require(changes[a].destination === undefined && !destinations.has(b));
+              require(!changes[a].flags.includes("link") && changes[a].flags[0] === changes[b].flags[0]);
               changes[a].destination = b;
+              destinations.add(b);
             }
+            for (const [a] of moves) require(destinations.has(a));
             return { changes, tail: original.slice(x), grouped, flagged, moves };
           }
 
@@ -200,6 +212,14 @@ extension ReviewPage {
             const flaggedChanges = changes.filter(change => change.flags.length);
             let accepted = changes.map(() => true);
             let view = "final", current = 0, filtered = false, conflicts = [];
+
+            // A mix can exceed both inputs. Count each edited slice once
+            // without rebuilding the final text on every checkbox change.
+            const limit = 128 * 1024;
+            const encoder = new TextEncoder();
+            const bytes = text => encoder.encode(text).length;
+            const base = bytes(data.original);
+            const deltas = changes.map(({ from, to }) => bytes(to) - bytes(from));
             for (const change of changes) {
               const { id, from, to } = change;
               const row = byId("item").content.firstElementChild.cloneNode(true);
@@ -325,6 +345,11 @@ extension ReviewPage {
                 button.setAttribute("aria-pressed", button.dataset.view === view);
               }
               paper.setAttribute("aria-label", t[view]);
+              const split = view === "final" &&
+                deltas.reduce((n, delta, i) => accepted[i] ? n + delta : n, base) > limit;
+              byId("reopen").hidden = !split;
+              if (split) paper.setAttribute("aria-describedby", "reopen");
+              else paper.removeAttribute("aria-describedby");
               const count = t.applied(accepted.filter(Boolean).length, total);
               for (const node of app.querySelectorAll(".applied")) node.textContent = count;
               for (const change of changes) {
@@ -368,7 +393,7 @@ extension ReviewPage {
               byId("warning").hidden = conflicts.length === 0;
               if (moves.length) byId("moveNote").hidden = conflicts.length > 0;
               byId("count").textContent = t.conflicts(conflicts.length);
-              byId("status").textContent = [t[view], count, conflicts.length ? t.conflicts(conflicts.length) : ""]
+              byId("status").textContent = [t[view], count, conflicts.length ? t.conflicts(conflicts.length) : "", split ? t.split : ""]
                 .filter(Boolean).join(" · ");
               app.querySelector(".key .proposal").hidden = view === "original";
               app.querySelector(".key .kept").hidden = view === "revision";
