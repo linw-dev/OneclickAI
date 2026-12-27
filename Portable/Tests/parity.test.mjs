@@ -1,8 +1,10 @@
 // Fast checks for the differential tool itself. No project or Wasm required.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
-import { byteLimit, currencyHint, direct, extract, loadModule, validate } from "./runtime.mjs";
+import { byteLimit, currencyHint, direct, extract, loadModule, validate, workerResult } from "./runtime.mjs";
 import { fixedCount, sample } from "./samples.mjs";
 
 const bridge = "function offlineEngine() {}";
@@ -51,6 +53,34 @@ function mockWasm(words, status = words.length) {
 }
 const pair = (a, b) => ({ left: Buffer.from(a), right: Buffer.from(b) });
 const empty = Buffer.alloc(0);
+
+test("one comparison per worker even if a module cannot be cloned", async () => {
+  // Use our bridge, an empty compiled program and a test instance with a
+  // known report. The fast suite does not need the Swift SDK or a download.
+  const source = readFileSync(new URL("../engine.js", import.meta.url), "utf8");
+  const memories = new Set();
+  class Instance {
+    constructor() {
+      this.exports = { ...mockWasm([0, 0]), _initialize() {} };
+      memories.add(this.exports.memory);
+    }
+  }
+  const engine = runInNewContext(source + "\nofflineEngine", {
+    WebAssembly: { Module: WebAssembly.Module, compile: WebAssembly.compile, Instance },
+    Uint8Array, DataView, ReadableStream, DecompressionStream, atob
+  });
+  const payload = { encoded, byteLength: binary.length };
+  for (const mode of ["prepare", "reuse", "blocked", "recover"]) {
+    const data = mode === "reuse" ? new WebAssembly.Module(binary) : payload;
+    const result = await workerResult(engine, data, empty, empty, mode);
+    assert.deepEqual(result, { report: { unit: "utf16", grouped: false, flagged: 0, edits: [] }, moves: [] });
+  }
+  assert.equal(memories.size, 4);
+  for (const mode of ["prepare", "recover"]) {
+    assert.equal(await workerResult(engine, { ...payload, byteLength: 1 }, empty, empty, mode), null);
+  }
+  assert.equal(memories.size, 4);
+});
 
 test("fresh views decode both flag bits after linear memory growth", () => {
   const output = direct(mockWasm([0, 1, 2, 4, 1, 4, 1, 3]), empty, empty);

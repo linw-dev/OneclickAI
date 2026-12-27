@@ -27,7 +27,7 @@ async function checkPage(language, dark, step) {
   const wouldWarn = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   async function compare() {
     click("compare");
-    for (let i = 0; !id("app") && i < 500; i++) {
+    for (let i = 0; (!id("app") || id("app").hidden) && i < 500; i++) {
       if (id("message").hasAttribute("data-error")) break;
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -197,4 +197,44 @@ async function checkPage(language, dark, step) {
   click("clear");
   expect(!wouldWarn(), "Stale close warning");
   expect(!id("app") && !id("finish") && !id("a").value && !id("b").value, "Clear failed");
+
+  // Each new pair gets a new worker. Losing a compiled module in transit
+  // must not lose the drafts or send a second copy of them.
+  const NativeWorker = window.Worker;
+  let opened = 0, closed = 0, sent = 0;
+  window.Worker = class extends NativeWorker {
+    constructor(...args) {
+      super(...args);
+      opened++;
+    }
+    postMessage(data, ...args) {
+      if (data instanceof WebAssembly.Module) {
+        if (opened === 3) return; // Dropped while receiving.
+        if (opened === 5) throw new DOMException("Unavailable", "DataCloneError");
+      } else if (data.left || data.right) {
+        sent++;
+        expect(!data.prepare && data.left instanceof Uint8Array && data.right instanceof Uint8Array,
+          "Unexpected draft bytes");
+      }
+      return super.postMessage(data, ...args);
+    }
+    terminate() { closed++; super.terminate(); }
+  };
+  try {
+    // Simulate a foreground tab in this offscreen window.
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    input("a", pair[0]);
+    for (let i = 1; i <= 5; i++) {
+      const next = pair[1] + i;
+      input("b", next);
+      await compare();
+      expect(id("paper").textContent === next, "Stale comparison");
+      expect(opened === i && closed === i && sent === i, "Unexpected worker lifetime");
+      click("back");
+    }
+    click("clear");
+  } finally {
+    delete document.hidden;
+    window.Worker = NativeWorker;
+  }
 }

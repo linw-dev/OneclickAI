@@ -124,7 +124,7 @@ make portable
 make test-portable
 ```
 
-[build.py](build.py) uses the same [Swift sources](../Sources/OneclickReview) as the app. [Export.swift](Export.swift) exports the host's ISO currency list and the CLI's review UI. [Engine.swift](Engine.swift) returns numeric UTF-16 ranges, flags and move pairs to [engine.js](engine.js). Each comparison uses one worker and one instance with a 128 MiB linear memory ceiling. This excludes other browser memory. The UI builds text nodes from the selected slices. [Runtime licenses](NOTICE.txt) are available offline under **Help**.
+[build.py](build.py) uses the same [Swift sources](../Sources/OneclickReview) as the app. [Export.swift](Export.swift) exports the host's ISO currency list and the CLI's review UI. [Engine.swift](Engine.swift) returns numeric UTF-16 ranges, flags and move pairs to [engine.js](engine.js). Each comparison uses a fresh worker and a fresh instance with its own linear memory, limited to 128 MiB. This excludes other browser memory. For another comparison in the same tab, the page can reuse the compiled program for up to a minute after a successful review. It drops this reference on **Clear both** or when the tab is hidden. If the browser can’t pass the program between workers and the page, the worker compiles the embedded bytes again. The UI builds text nodes from the selected slices. [Runtime licenses](NOTICE.txt) are available offline under **Help**.
 
 The result and checksum are under `Build/Portable`. The release SDK archive has SHA-256 `01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734`. The release used 308 currency identifiers from a macOS host. A different host, code change, compiler or compression library can change the bytes. `make test-portable` runs Python and Node tests without the SDK or a built page. For an engine you've just built from trusted local modifications, run the differential tool directly without the release pin.
 
@@ -132,6 +132,6 @@ The result and checksum are under `Build/Portable`. The release SDK archive has 
 node Portable/Tests/parity.mjs --source . --html Build/Portable/OneclickAI-1.6.0-offline.html
 ```
 
-只有构建独立离线页才需要 Swift.org 编译器和同版本 Wasm SDK。指定工具链和解包目录后运行 `make portable`，文件和校验值在 `Build/Portable`。本版使用 Swift 6.4.4、macOS 提供的 308 个货币标识和与 Mac 应用相同的 Swift 审阅代码。每次对比使用一个独立的后台线程和实例，线性内存上限为 128 MiB，浏览器其他开销另计。许可文本已嵌入**帮助**。
+只有构建独立离线页才需要 Swift.org 编译器和同版本 Wasm SDK。指定工具链和解包目录后运行 `make portable`，文件和校验值在 `Build/Portable`。本版使用 Swift 6.4.4、macOS 提供的 308 个货币标识和与 Mac 应用相同的 Swift 审阅代码。每次对比都新建后台线程与实例，各自使用独立的线性内存，上限为 128 MiB，浏览器其他开销另计。成功对比后的一分钟内，同一标签页可复用已编译的程序。点击**清空**或隐藏标签页会释放页面持有的程序引用。若浏览器不支持传递程序，后台线程会从文件内的字节重新编译。许可文本已嵌入**帮助**。
 
 主机、源码、编译器或压缩库差异都可能改变文件内容。`make test-portable` 只需 Python 和 Node。最后一条命令会直接执行模块，仅用于自己从可信源码构建的版本。

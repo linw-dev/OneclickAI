@@ -132,8 +132,8 @@ async function transportGuards(worker, payload) {
     [payload, "not bytes"]
   ];
   for (const [data, value] of invalid) {
-    for (const prepare of [false, true]) {
-      requireCheck(await workerResult(worker, data, value, right, prepare) === null,
+    for (const mode of ["prepare", "recover"]) {
+      requireCheck(await workerResult(worker, data, value, right, mode) === null,
         "Worker accepted invalid transport data");
     }
   }
@@ -218,9 +218,10 @@ async function check(options, scratch) {
         compareOutput(expected, actual, "WebAssembly", entry);
         const rejection = validate(entry, actual);
         if (entry.worker || options.single) {
-          for (const prepare of [false, true]) {
-            const result = await workerResult(offlineEngine, module.payload, entry.left, entry.right, prepare);
-            compareOutput(expected, result, prepare ? "Prepared worker" : "Cold worker");
+          for (const mode of ["prepare", "reuse", "blocked", "recover"]) {
+            const program = mode === "reuse" ? module.compiled : module.payload;
+            const result = await workerResult(offlineEngine, program, entry.left, entry.right, mode);
+            compareOutput(expected, result, "Worker (" + mode + ")");
           }
           stats.workerSamples++;
         }

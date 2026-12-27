@@ -140,6 +140,7 @@ function alignDraftText(area) {
   let review = null, pending = null, picker = null, composing = null;
   let message = "", error = false;
   let idle = null, timer;
+  let compiled = null, expiry;
 
   // A textarea normalizes CRLF and CR to LF. Keep the file's convention
   // when editing it. A mixed file keeps its exact bytes until changed, and
@@ -256,6 +257,7 @@ function alignDraftText(area) {
   function wipe() {
     if (guide.open) guide.close();
     composing = null;
+    expire();
     forget();
     if (pending) finish(pending);
     if (review) review.controller.abort();
@@ -282,6 +284,7 @@ function alignDraftText(area) {
   function finish(job, key, failed = false) {
     if (pending !== job) return false;
     clearTimeout(job.timer);
+    if (failed && job.worker) expire();
     release(job);
     pending = null;
     show(key, failed);
@@ -362,6 +365,7 @@ function alignDraftText(area) {
       review = { ui, controller, pair };
       desk.inert = true;
       id("back").focus();
+      return true;
     } catch {
       controller.abort();
       mount.replaceChildren(...previous);
@@ -381,10 +385,34 @@ function alignDraftText(area) {
     const source = new Blob(["(", offlineEngine.toString(), ")(self)"], { type: "text/javascript" });
     job.url = URL.createObjectURL(source);
     job.worker = new Worker(job.url);
+    if (compiled) {
+      try {
+        job.worker.postMessage(compiled);
+        job.sentCode = true;
+        return;
+      } catch { expire(); }
+    }
+    job.worker.postMessage({ prepare: true, ...bundle() });
+  }
+
+  // Keep only immutable code. Never capture a job or a pair in the timer.
+  function expire() {
+    clearTimeout(expiry);
+    compiled = null;
+  }
+
+  function remember(module) {
+    if (document.hidden || !module) return;
+    compiled = module;
+    clearTimeout(expiry);
+    expiry = setTimeout(expire, 60000);
   }
 
   function release(job) {
-    if (job.worker) job.worker.terminate();
+    if (job.worker) {
+      job.worker.onmessage = job.worker.onmessageerror = job.worker.onerror = null;
+      job.worker.terminate();
+    }
     if (job.url) URL.revokeObjectURL(job.url);
   }
 
@@ -410,7 +438,6 @@ function alignDraftText(area) {
           event.preventDefault();
           if (job === idle) forget();
         };
-        job.worker.postMessage({ prepare: true, ...bundle() });
         timer = setTimeout(forget, 60000);
       } catch {
         forget();
@@ -440,7 +467,6 @@ function alignDraftText(area) {
     const pair = fields.map(field => field.text());
     const job = begin("running");
     try {
-      const data = idle ? {} : bundle();
       if (idle) {
         Object.assign(job, idle);
         idle = null;
@@ -449,16 +475,34 @@ function alignDraftText(area) {
       }
       const worker = job.worker;
       job.timer = setTimeout(() => finish(job, "timeout", true), 30000);
-      worker.onerror = worker.onmessageerror = event => {
+      const share = !compiled && !document.hidden;
+      worker.onerror = event => {
         event.preventDefault();
         finish(job, "failure", true);
       };
-      worker.onmessage = event => {
-        if (!event.data) return finish(job, "failure", true);
-        if (finish(job)) present(pair, event.data);
+      // The optional code message can fail to deserialize independently of
+      // the report. Only tolerate it once, and only when we asked for it.
+      worker.onmessageerror = share ? () => { worker.onmessageerror = worker.onerror; } : worker.onerror;
+      worker.onmessage = ({ data }) => {
+        if (pending !== job) return;
+        if (data === "bundle" && job.sentCode) {
+          job.sentCode = false;
+          expire();
+          try { worker.postMessage(bundle()); } catch { finish(job, "failure", true); }
+          return;
+        }
+        if (share && data instanceof WebAssembly.Module) {
+          worker.onmessageerror = worker.onerror;
+          job.code = data;
+          return;
+        }
+        if (!data) return finish(job, "failure", true);
+        if (!finish(job)) return;
+        if (present(pair, data)) remember(job.code ?? compiled);
+        else expire();
       };
       const [left, right] = pair.map(value => encoder.encode(value));
-      worker.postMessage({ ...data, left, right }, [left.buffer, right.buffer]);
+      worker.postMessage({ left, right, share }, [left.buffer, right.buffer]);
     } catch {
       finish(job, "failure", true);
     }
@@ -535,7 +579,12 @@ function alignDraftText(area) {
   }
   document.addEventListener("dragleave", event => { if (!event.relatedTarget) highlight(-1); });
 
-  document.addEventListener("visibilitychange", () => { if (document.hidden) forget(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      forget();
+      expire();
+    }
+  });
   window.addEventListener("pagehide", () => {
     wipe();
     localize(t === chinese);

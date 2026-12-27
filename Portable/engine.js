@@ -1,5 +1,5 @@
 // Serialized verbatim into a blob worker. This function has no dependencies on
-// page variables. The worker receives bytes, never an executable string or URL.
+// page variables. Prepare with this file's program bytes or its compiled module.
 function offlineEngine(worker) {
   "use strict";
   const limit = 128 * 1024;
@@ -110,19 +110,39 @@ function offlineEngine(worker) {
     return WebAssembly.compile(await unpack(encoded, byteLength));
   }
 
+  // An optional module can fail to deserialize after postMessage succeeded.
+  // Ask for this file's own bytes without sending the drafts a second time.
+  function recover() {
+    return new Promise(resolve => {
+      worker.onmessage = ({ data }) => {
+        worker.onmessage = null;
+        resolve(compile(data));
+      };
+      worker.postMessage("bundle");
+    });
+  }
+
   // A compiled module has seen no text. Each worker accepts exactly one
   // comparison request and can never reuse memory from an earlier pair.
   let prepared;
-  worker.onmessage = async event => {
-    if (event.data?.prepare === true) {
-      prepared ??= compile(event.data).catch(() => null);
+  worker.onmessage = async ({ data }) => {
+    if (data instanceof WebAssembly.Module) {
+      prepared ??= data;
+      return;
+    }
+    if (data?.prepare === true) {
+      prepared ??= compile(data).catch(() => null);
       return;
     }
     worker.onmessage = null;
     try {
-      const { left, right } = event.data;
-      const wasm = instantiate(await (prepared ?? compile(event.data)));
-      worker.postMessage(compare(wasm, left, right));
+      const module = await (prepared ?? recover());
+      const result = compare(instantiate(module), data.left, data.right);
+      if (data.share === true) {
+        // Keep this optional message separate. Browsers can reject module cloning.
+        try { worker.postMessage(module); } catch {}
+      }
+      worker.postMessage(result);
     } catch {
       // Errors may include private file paths on some engines.
       worker.postMessage(null);

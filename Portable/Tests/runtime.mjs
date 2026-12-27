@@ -255,15 +255,38 @@ export function currencyHint(entry, native, embedded) {
 
 // The small worker sample calls only the trusted project source. The HTML
 // contributes its compressed payload and expected length, never JavaScript.
-export async function workerResult(offlineEngine, payload, left, right, prepare = false) {
+export async function workerResult(offlineEngine, payload, left, right, mode) {
+  let attempts = 0;
   const messages = [];
-  const worker = { postMessage: value => messages.push(value) };
+  const worker = {
+    postMessage(value) {
+      if (value instanceof WebAssembly.Module) {
+        attempts++;
+        if (mode === "blocked") throw new DOMException("Unavailable", "DataCloneError");
+      }
+      messages.push(structuredClone(value));
+    }
+  };
   offlineEngine(worker);
-  if (prepare) {
-    await worker.onmessage({ data: { ...payload, prepare: true } });
+  if (mode !== "recover") {
+    const data = mode === "reuse" ? structuredClone(payload) : { ...payload, prepare: true };
+    await worker.onmessage({ data });
     requireCheck(!messages.length && typeof worker.onmessage === "function", "Preparation consumed a job");
   }
-  await worker.onmessage({ data: prepare ? { left, right } : { ...payload, left, right } });
-  requireCheck(messages.length === 1 && worker.onmessage == null, "Unexpected worker lifecycle");
-  return messages[0];
+  const share = mode === "prepare" || mode === "blocked";
+  const job = worker.onmessage({ data: { left, right, share } });
+  if (mode === "recover") {
+    // The browser dropped a module in transit. No second copy of the drafts.
+    requireCheck(messages.length === 1 && messages.pop() === "bundle", "Missing fallback request");
+    await worker.onmessage({ data: payload });
+  }
+  await job;
+  const result = messages.pop();
+  requireCheck(result !== undefined && worker.onmessage == null, "Unexpected worker lifecycle");
+  requireCheck(attempts === Number(share && result !== null), "Unexpected code handoff");
+  if (attempts && mode === "prepare") {
+    requireCheck(messages.shift() instanceof WebAssembly.Module, "Expected a compiled program");
+  }
+  requireCheck(!messages.length, "Unexpected worker messages");
+  return result;
 }
