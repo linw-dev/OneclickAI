@@ -58,6 +58,23 @@ struct ExerciseText {
                 let list = try TextTool.joinLines.apply(to: items.joined(separator: newline) + newline)
                 guard list.utf8.elementsEqual(items.joined(separator: "\n").utf8) else { throw ReplayError.mismatch(step) }
             }
+            if step % 17 == 2 {
+                // Wide ordinals at a paragraph start. Marks on a following
+                // comma stop it from attaching as plain punctuation.
+                let rows = ["𝟘𝟘𝟙）三脚架", "𝟘𝟘𝟚）布光", "𝟘𝟘𝟛）收尾"]
+                let mark = String(repeating: "\u{301}", count: step % 127 + 1)
+                let tail = "," + mark + word
+                let raw = ([label, ""] + rows + ["", "Lead", tail]).joined(separator: newline)
+                let expected = ([label, ""] + rows + ["", "Lead " + tail]).joined(separator: "\n")
+                guard try TextTool.joinLines.apply(to: raw).utf8.elementsEqual(expected.utf8)
+                else { throw ReplayError.mismatch(step) }
+            }
+            if step % 41 == 7 {
+                let width = [1_023, 1_024, 1_025][(step / 41) % 3]
+                let row = String(repeating: "𝟙", count: width) + "3️⃣) " + word
+                let list = try TextTool.joinLines.apply(to: "Lead" + newline + row)
+                guard list.utf8.elementsEqual(("Lead\n" + row).utf8) else { throw ReplayError.mismatch(step) }
+            }
             let formatted = try TextTool.formatJSON.apply(to: json)
             guard try TextTool.formatJSON.apply(to: formatted).utf8.elementsEqual(formatted.utf8),
                   formatted.contains("-0.12000000000000000000001") else { throw ReplayError.mismatch(step) }
