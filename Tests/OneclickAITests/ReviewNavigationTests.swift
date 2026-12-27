@@ -7,7 +7,7 @@ import Testing
 /// Only the in-process host receives these key equivalents. No visible window,
 /// pasteboard, accessibility permission or foreground application is needed.
 @MainActor
-private final class ReviewHost {
+final class ReviewHost {
     let window: NSWindow
     let host: NSView
     let review: DraftReview
@@ -15,14 +15,17 @@ private final class ReviewHost {
 
     init(input: String = "Send the draft at 15:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
          candidate: String = "Share the draft at 16:00.\r\nKeep 👩🏽‍💻 Cafe\u{301}.",
-         expectedEdits: Int = 2, isCurrent: @escaping () -> Bool = { true },
+         expectedEdits: Int = 2, workbenchInput: String? = nil, disabled: Bool = false,
+         isCurrent: @escaping () -> Bool = { true },
+         chooseSaveLocation: @escaping ReviewSave.Choose = { _, _, _ in Issue.record("Unexpected save"); return {} },
          copyText: @escaping (String) -> Bool = { _ in Issue.record("Unexpected copy"); return false }) async throws {
         self.candidate = candidate
         let comparison = try await DraftReview.compare(input, candidate)
         review = try #require(comparison)
         try #require(review.edits.count == expectedEdits)
         let sheet = DraftReviewSheet(input: input, result: candidate, monospaced: false,
-                                     isCurrent: isCurrent, copyText: copyText) { _ in
+                                     workbenchInput: workbenchInput, isCurrent: isCurrent,
+                                     copyText: copyText, chooseSaveLocation: chooseSaveLocation) { _ in
             Issue.record("A navigation action should never replace text")
         }
         let area = NSRect(x: 0, y: 0, width: 752, height: 448)
@@ -30,7 +33,7 @@ private final class ReviewHost {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         host = NSHostingView(rootView: sheet.environment(\.controlActiveState, .key)
-            .environment(\.accessibilityEnabled, true))
+            .environment(\.accessibilityEnabled, true).disabled(disabled))
         window.contentView = host
         window.setContentSize(area.size)
     }

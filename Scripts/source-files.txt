@@ -142,8 +142,10 @@ Sources/OneclickAI/View/Workbench/JSONPreviewPane.swift
 Sources/OneclickAI/View/Workbench/JSONSelection.swift
 Sources/OneclickAI/View/Workbench/NativeTextPane.swift
 Sources/OneclickAI/View/Workbench/ResultCopyFeedback.swift
+Sources/OneclickAI/View/Workbench/ReviewCopyFile.swift
 Sources/OneclickAI/View/Workbench/ReviewEditingSession.swift
 Sources/OneclickAI/View/Workbench/ReviewFinalEditor.swift
+Sources/OneclickAI/View/Workbench/ReviewSave.swift
 Sources/OneclickAI/View/Workbench/ReviewTextPane.swift
 Sources/OneclickAI/View/Workbench/TextPipelineBar.swift
 Sources/OneclickAI/View/Workbench/WorkbenchModel.swift
@@ -205,12 +207,14 @@ Tests/OneclickAITests/ResponseMarkerTests.swift
 Tests/OneclickAITests/ResponseSafetyTests.swift
 Tests/OneclickAITests/ResultCopyFeedbackTests.swift
 Tests/OneclickAITests/ReviewAccessibilityTests.swift
+Tests/OneclickAITests/ReviewCopyFileTests.swift
 Tests/OneclickAITests/ReviewDestinationTests.swift
 Tests/OneclickAITests/ReviewEditingTests.swift
 Tests/OneclickAITests/ReviewFinalCopyTests.swift
 Tests/OneclickAITests/ReviewInteractionTests.swift
 Tests/OneclickAITests/ReviewLegibilityTests.swift
 Tests/OneclickAITests/ReviewNavigationTests.swift
+Tests/OneclickAITests/ReviewSaveTests.swift
 Tests/OneclickAITests/ReviewScopeTests.swift
 Tests/OneclickAITests/ReviewTaskWarningTests.swift
 Tests/OneclickAITests/SelectionPlanTests.swift

@@ -124,9 +124,11 @@ struct ReviewFinalEditor: View {
     let isCurrent: () -> Bool
     let back: (_ discarding: Bool) -> Void
     var copyText: (String) -> Bool = { PasteboardManager.shared.copy($0) }
+    var chooseSaveLocation: ReviewSave.Choose = ReviewSave.choose
     let use: (String) -> Void
 
     @ViewState private var waiting = false
+    @StateObject private var saving = ReviewSave()
     @ViewState private var feedback = ResultCopyFeedback<Int>()
     @ViewState private var prompts = ReviewPrompts()
 
@@ -135,7 +137,7 @@ struct ReviewFinalEditor: View {
             HStack(spacing: 12) {
                 Label(tr("微调成稿"), systemImage: "pencil").font(.title2.weight(.semibold))
                     .accessibilityHeading(.h1)
-                Text(tr("返回审阅时保留手动修改。关闭前可复制成稿或用作原文。"))
+                Text(tr("返回审阅时保留手动修改。关闭前可保存副本、复制成稿或用作原文。"))
                     .font(.callout).foregroundStyle(Color.reviewContext)
             }
             HStack(alignment: .top, spacing: 14) {
@@ -197,7 +199,7 @@ struct ReviewFinalEditor: View {
                     }
                     .font(.callout)
                 } else if draft.text.isEmpty {
-                    Text(tr("输入文字后可复制或使用")).font(.callout)
+                    Text(tr("输入文字后可保存、复制或使用")).font(.callout)
                 } else if draft.hasChanges {
                     Text(tr("已手动修改")).font(.callout)
                 }
@@ -225,17 +227,33 @@ struct ReviewFinalEditor: View {
         .reviewPanel()
     }
 
-    private func ready(allowEmpty: Bool = false) -> Bool {
-        guard !prompts.blocksCommands, isCurrent(), let view = draft.editor.view else { return false }
-        let composing = draft.editor.isComposing
-        if composing {
+    private func readyEditor() -> NSTextView? {
+        guard !prompts.blocksCommands, !saving.blocksCommands, isCurrent(), let view = draft.editor.view else {
+            return nil
+        }
+        if draft.editor.isComposing {
             waiting = true
             draft.editor.focus()
-        } else {
-            waiting = false
+            return nil
         }
-        return draft.canExport(liveText: WorkbenchText.snapshot(view.string), composing: composing,
+        waiting = false
+        return view
+    }
+
+    private func ready(allowEmpty: Bool = false) -> Bool {
+        guard let view = readyEditor() else { return false }
+        return draft.canExport(liveText: WorkbenchText.snapshot(view.string), composing: draft.editor.isComposing,
                                current: isCurrent(), allowEmpty: allowEmpty)
+    }
+
+    private func saveFinal() {
+        // The save request compares the live text before showing the panel
+        // and again before publication. Avoid a second snapshot on entry.
+        guard let field = readyEditor() else { return }
+        let version = draft.version
+        saving.begin(.final(version), text: draft.text, in: field, choose: chooseSaveLocation) { [weak field] in
+            isCurrent() && draft.version == version && draft.editor.view === field && !draft.editor.isComposing
+        }
     }
 
     private var footer: some View {
@@ -262,6 +280,7 @@ struct ReviewFinalEditor: View {
                 canUse: !draft.text.isEmpty && !WorkbenchText.equal(draft.text, destination),
                 canCopy: !draft.text.isEmpty, copied: feedback.confirmed == draft.version,
                 copyTitle: tr("复制成稿"), copyHint: tr("复制完整成稿 (⇧⌘C)"),
+                saving: saving, source: .final(draft.version), save: saveFinal,
                 use: {
                     guard ready(), !WorkbenchText.equal(draft.text, destination) else { return }
                     use(draft.text)

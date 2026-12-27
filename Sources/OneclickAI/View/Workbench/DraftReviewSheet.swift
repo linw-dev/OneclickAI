@@ -18,11 +18,13 @@ struct DraftReviewSheet: View {
     var workbenchInput: String? = nil
     var isCurrent: () -> Bool = { true }
     var copyText: (String) -> Bool = { PasteboardManager.shared.copy($0) }
+    var chooseSaveLocation: ReviewSave.Choose = ReviewSave.choose
     let useAsInput: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @ViewState private var session: DraftReviewSession?
     @ViewState private var copyFeedback = ResultCopyFeedback<Set<Int>>()
+    @StateObject private var saving = ReviewSave()
     @ViewState private var prompts = ReviewPrompts()
     @ViewState private var showingDetails = false
     @ViewState private var editing = ReviewEditingSession()
@@ -37,7 +39,7 @@ struct DraftReviewSheet: View {
                                   isCurrent: { isEditing(visit) },
                                   back: { discard in
                     if isEditing(visit) { editing.leave(visit, discarding: discard) }
-                }, copyText: copyText, use: { text in
+                }, copyText: copyText, chooseSaveLocation: chooseSaveLocation, use: { text in
                     guard isEditing(visit), canUseAsInput(text) else { return }
                     close()
                     useAsInput(text)
@@ -53,8 +55,8 @@ struct DraftReviewSheet: View {
                 }
                 if let saved = editing.saved {
                     let hint = saved.matches(session)
-                        ? tr("已保留你的成稿。此处只复制勾选的预览，不含手动修改。")
-                        : tr("勾选已更改。先前的成稿仍保留，此处只复制当前预览。")
+                        ? tr("已保留你的成稿。此处只复制或保存勾选的预览，不含手动修改。")
+                        : tr("勾选已更改。先前的成稿仍保留，此处只复制或保存当前预览。")
                     Label(hint, systemImage: "pencil.and.list.clipboard")
                         .font(.callout).foregroundStyle(Color.reviewContext)
                         .fixedSize(horizontal: false, vertical: true)
@@ -72,7 +74,7 @@ struct DraftReviewSheet: View {
             guard !Task.isCancelled, isCurrent() else { return }
             if let comparison { session = DraftReviewSession(comparison) } else { dismiss() }
         }
-        .interactiveDismissDisabled(editing.visit != nil || editing.saved != nil)
+        .interactiveDismissDisabled(editing.visit != nil || editing.saved != nil || saving.blocksCommands)
         .resultCopyFeedback($copyFeedback, revision: session?.excluded)
         .alert(confirmationTitle, isPresented: $editing.isConfirming, presenting: editing.confirmation) { question in
             Button(resumeTitle) { resolve(question, resume: true) }
@@ -81,7 +83,7 @@ struct DraftReviewSheet: View {
         } message: { question in
             switch question.intent {
             case .close:
-                Text(tr("成稿只保留到本次审阅结束。要留下修改，请先回到成稿复制或用作原文。"))
+                Text(tr("关闭审阅会清除成稿，不影响已保存的文件。要留下修改，请先回到成稿保存副本、复制或用作原文。"))
             case .usePreview:
                 Text(tr("工作台将使用当前勾选的预览。手动修改不会写入原文，关闭审阅后无法找回。"))
             case .startOver:
@@ -96,7 +98,7 @@ struct DraftReviewSheet: View {
     // SwiftUI can still deliver commands to the previous controls until
     // the next layout pass. Read the live state before acting on a choice.
     private var reviewing: Bool {
-        !prompts.blocksCommands && editing.canReview && session != nil && isCurrent()
+        !prompts.blocksCommands && !saving.blocksCommands && editing.canReview && session != nil && isCurrent()
     }
 
     private func isEditing(_ visit: ReviewEditingSession.Visit) -> Bool {
@@ -107,6 +109,7 @@ struct DraftReviewSheet: View {
         editing.open(current)
         guard editing.visit != nil else { return }
         copyFeedback.invalidateUnlessCurrent(nil)
+        saving.feedback.invalidateUnlessCurrent(nil)
         showingDetails = false
         readingSelection.remember(current.preview)
     }
@@ -433,8 +436,8 @@ struct DraftReviewSheet: View {
         }
     }
 
-    /// Whitespace markers are presentation only. The clipboard always receives
-    /// the exact accepted slices, including tabs and original line endings.
+    /// Whitespace markers are presentation only. Saving and copying use the
+    /// exact accepted slices, including tabs and original line endings.
     static func visible(_ value: Substring, offset: Int = 0) -> String {
         if value.isEmpty { return "∅" }
         var text = ""
@@ -530,6 +533,18 @@ struct DraftReviewSheet: View {
         return tr("用预览内容替换工作台原文 (⌥⌘↩)。替换后可按 ⌥⌘Z 撤销。")
     }
 
+    private func savePreview() {
+        // A queued shortcut may still have the previous button's action.
+        // Require the live choices and the text pane to agree before saving.
+        guard reviewing, !showingDetails, let preview = session?.preview,
+              let field = readingSelection.field(for: preview) else { return }
+        saving.begin(.preview(ObjectIdentifier(preview)), text: preview.text, in: field,
+                     choose: chooseSaveLocation) { [weak field] in
+            isCurrent() && editing.canReview && !showingDetails && session?.preview === preview &&
+                readingSelection.field(for: preview) === field
+        }
+    }
+
     private func footer(_ state: DraftReviewSession) -> some View {
         let text = state.preview.text
         let copied = copyFeedback.confirmed == state.excluded
@@ -543,31 +558,38 @@ struct DraftReviewSheet: View {
             .help(tr("关闭 (Esc)"))
             if let focus = state.focus {
                 let use = state.excluded.contains(focus)
+                let label = use ? tr("采用此处改动") : tr("此处保留原文")
                 Button { updateReview { $0.toggleFocused() } } label: {
-                    HStack(spacing: 6) {
-                        Text(use ? tr("采用此处改动") : tr("此处保留原文"))
-                        Text(verbatim: "⌘K").foregroundStyle(Color.reviewContext)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            Text(label)
+                            Text(verbatim: "⌘K").foregroundStyle(Color.reviewContext)
+                        }.fixedSize()
+                        Text(label).fixedSize()
                     }
                 }
                 .accessibilityLabel(use ? tr("采用第 \(focus + 1) 处改动") : tr("第 \(focus + 1) 处保留原文"))
                 .accessibilityValue(use ? tr("已保留原文") : tr("已采用改动"))
                 .keyboardShortcut("k", modifiers: .command)
                 .help(tr("切换当前改动的选择 (⌘K)"))
+                .layoutPriority(1)
             }
             let sameChoices = editing.saved?.matches(state) == true
             Button {
                 guard reviewing, let session else { return }
                 openEditor(session)
             } label: {
-                Label(sameChoices ? tr("继续微调") : tr("微调成稿"), systemImage: "pencil")
+                Label(sameChoices ? tr("继续微调") : tr("微调成稿"), systemImage: "pencil").fixedSize()
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .help(sameChoices ? tr("继续编辑保留的成稿 (⇧⌘E)") : tr("编辑成稿副本，保留审阅选择 (⇧⌘E)"))
-            Spacer()
+            Spacer(minLength: 14)
             ReviewOutputActions(title: inputActionTitle, hint: inputActionHelp(state),
                                 canUse: canUseAsInput(text), canCopy: !text.isEmpty, copied: copied,
                                 copyTitle: editing.saved == nil ? tr("复制结果") : tr("复制预览"),
                                 copyHint: editing.saved == nil ? tr("复制结果 (⇧⌘C)") : tr("只复制当前勾选的预览 (⇧⌘C)"),
+                                saving: saving, source: .preview(ObjectIdentifier(state.preview)),
+                                save: savePreview,
                                 use: {
                 guard reviewing, let session, canUseAsInput(session.preview.text) else { return }
                 if editing.saved != nil {
@@ -629,6 +651,9 @@ struct ReviewOutputActions: View {
     let copied: Bool
     let copyTitle: String
     let copyHint: String
+    @ObservedObject var saving: ReviewSave
+    let source: ReviewSave.Source
+    let save: () -> Void
     let use: () -> Void
     let copy: () -> Void
 
@@ -640,20 +665,22 @@ struct ReviewOutputActions: View {
                     Text(title)
                     Text(verbatim: "⌥⌘↩").foregroundStyle(Color.reviewContext)
                 }.fixedSize()
-                Text(title)
+                Text(title).fixedSize()
             }
         }
         .accessibilityLabel(title)
         .keyboardShortcut(.return, modifiers: [.option, .command])
         .help(hint)
-        .disabled(!canUse)
+        .disabled(!canUse || saving.blocksCommands)
+        ReviewSaveButton(saving: saving, source: source, action: save)
+            .disabled(!canCopy)
         Button(action: copy) {
-            ResultCopyLabel(copied: copied, title: copyTitle)
+            ResultCopyLabel(copied: copied, title: copyTitle).fixedSize()
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .help(copyHint)
-        .disabled(!canCopy)
+        .disabled(!canCopy || saving.blocksCommands)
     }
 }
 

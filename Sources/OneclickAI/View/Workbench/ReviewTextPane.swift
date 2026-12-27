@@ -26,6 +26,10 @@ struct ReviewTextPane: NSViewRepresentable {
         private var ranges = [NSValue]()
         private var affinity = NSSelectionAffinity.downstream
 
+        func field(for preview: DraftReview.Preview) -> NSTextView? {
+            visiblePreview === preview ? view : nil
+        }
+
         func remember(_ preview: DraftReview.Preview) {
             visiblePreview = nil
             savedPreview = nil
