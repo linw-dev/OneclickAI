@@ -12,7 +12,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays demo portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays demo portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -40,11 +40,15 @@ portable:
 verify-portable: | $(if $(filter portable,$(MAKECMDGOALS)),portable)
 	python3 -IB Portable/build.py --verify "$(PORTABLE_HTML)"
 
+screenshots-portable: | $(if $(filter portable,$(MAKECMDGOALS)),portable)
+	python3 -IB Portable/build.py --screenshots "$(PORTABLE_HTML)"
+
 test-portable:
 	python3 -IB Portable/Tests/test_release.py
 	node --check Portable/compare.js
 	node --check Portable/engine.js
 	node --check Portable/edit.js
+	node --check Portable/Tests/page.js
 	node --test Portable/Tests/parity.test.mjs
 
 check-portable: verify-portable test-portable

@@ -101,6 +101,14 @@ The second command also needs a recent Node.js with WebAssembly and `Decompressi
 
 在相同标签的可信源码目录运行。首条命令只需 Swift 6、Python 3 与 Make。它核对校验文件、限定解压大小、核对引擎摘要，再从本地源码还原整个页面，期间不运行下载文件。第二条命令还需支持 WebAssembly 和 `DecompressionStream` 的新版 Node.js。它会在编译前复核引擎，再与原生 Swift 对比范围、标记、调序、编码和大小限制。默认对比两万对合成草稿，Unicode 数据或系统货币列表不同可能影响结果。
 
+On macOS with Swift 6 and recent WebKit, you can also run the fictional example in an offscreen window. This command verifies the download before opening a temporary copy. It checks review choices, edited text, undo and download bytes, then leaves light and dark screenshots under `.build/screenshots/{en,zh-Hans}/` (`portable`, `edit`).
+
+在配备 Swift 6 和新版 WebKit 的 macOS 上，还可以运行离屏测试。命令先核对文件，再打开临时副本，以虚构示例检查勾选、微调、撤销与下载字节。中英文的浅色和深色截图保存在 `.build/screenshots/{en,zh-Hans}/`。
+
+```sh
+make screenshots-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.0-offline.html"
+```
+
 ## Build the reviewer · 构建离线版
 
 The Mac app, libraries, CLI and public demo build without a WebAssembly SDK. For the optional reviewer use the [Swift.org toolchain and matching Wasm SDK](https://www.swift.org/install/). This release uses Swift 6.4.4 for `wasm32-unknown-wasip1`. Set `WASM_SWIFTC` to the Swift.org compiler and `WASM_SDK` to the directory containing `WASI.sdk` and `swift.xctoolchain` inside the extracted bundle. Use `SWIFTC` for the native compiler if `swiftc` on your path is unsuitable.

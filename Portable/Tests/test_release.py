@@ -19,14 +19,14 @@ spec.loader.exec_module(portable)
 
 
 class ReleaseTests(unittest.TestCase):
-    version = "0.0.0"
+    version = portable.read(portable.ROOT / "VERSION").strip()
     binary = b"\0asm\x01\0\0\0"
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         work = Path(folder.name)
-        self.html = work / "OneclickAI-0.0.0-offline.html"
+        self.html = work / f"OneclickAI-{self.version}-offline.html"
         self.sidecar = self.html.with_suffix(".html.sha256")
         pin = work / "engine.sha256"
         pin.write_bytes((hashlib.sha256(self.binary).hexdigest() + "  engine.wasm\n").encode("ascii"))
@@ -51,10 +51,24 @@ class ReleaseTests(unittest.TestCase):
 
     def verify(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            portable.verify(self.html, self.version, self.html.name)
+            return portable.verify(self.html, self.version, self.html.name)
 
     def test_intact_pair(self):
-        self.verify()
+        self.assertEqual(self.verify(), self.page)
+
+    def test_screenshots_use_verified_bytes_only(self):
+        args = ["build.py", "--screenshots", str(self.html)]
+        with contextlib.ExitStack() as stack:
+            show = stack.enter_context(patch.object(portable, "screenshots"))
+            stack.enter_context(patch("sys.argv", args))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            self.save(self.page + b"<script></script>")
+            with self.assertRaisesRegex(SystemExit, "interface"):
+                portable.main()
+            show.assert_not_called()
+            self.save(self.page)
+            portable.main()
+            show.assert_called_once_with(self.page)
 
     def test_missing_or_incorrect_checksum(self):
         self.sidecar.unlink()

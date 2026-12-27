@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zlib
 
@@ -178,13 +179,28 @@ def verify(artifact, version, name):
         export_review(temp)
         require(render(temp, packed, length, version) == payload,
                 "The HTML interface does not match this checkout.")
-    print(f"Verified the checksum, HTML interface and pinned module. Module SHA-256  {sha}")
+    print(f"Verified the checksum, HTML interface and pinned module. Module SHA-256  {sha}", flush=True)
+    return payload
+
+
+def screenshots(payload):
+    """Use an isolated copy of exactly the bytes checked by verify()."""
+    if sys.platform != "darwin":
+        raise SystemExit("The optional WebKit screenshots require macOS.")
+    with tempfile.TemporaryDirectory(prefix="oneclick-screen-") as work:
+        trusted = Path(work) / "example.html"
+        trusted.write_bytes(payload)
+        subprocess.run(["swift", "-swift-version", "6", HERE / "Tests/Page.swift", trusted],
+                       check=True, cwd=ROOT, timeout=180)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", type=Path, metavar="HTML",
-                        help="check the checksum, HTML and pinned module without building the engine")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--verify", type=Path, metavar="HTML",
+                        help="check the checksum, HTML and pinned module without running the download")
+    action.add_argument("--screenshots", type=Path, metavar="HTML",
+                        help="verify first, then run the sample in offscreen WebKit on macOS")
     args = parser.parse_args()
     version = read(ROOT / "VERSION").strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
@@ -192,6 +208,9 @@ def main():
     name = f"OneclickAI-{version}-offline.html"
     if args.verify is not None:
         verify(args.verify, version, name)
+        return
+    if args.screenshots is not None:
+        screenshots(verify(args.screenshots, version, name))
         return
     outputs = (OUT / name, OUT / (name + ".sha256"))
     if OUT.resolve() != OUT or any(path.is_symlink() or (path.exists() and not path.is_file()) for path in outputs):
@@ -213,5 +232,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, zlib.error, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, zlib.error, subprocess.SubprocessError) as error:
         raise SystemExit(f"Portable review failed. {error}") from None

@@ -1,0 +1,131 @@
+// Called in the same isolated WebKit page before each snapshot. Capture
+// the actual download bytes in memory instead of using the Downloads folder.
+async function checkPage(language, dark, step) {
+  "use strict";
+  const id = key => document.getElementById(key);
+  const click = key => id(key).click();
+  const input = (key, value) => {
+    id(key).value = value;
+    id(key).dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  function expect(ok, message) {
+    if (!ok) throw new Error(message);
+  }
+  function press(key, options = {}) {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...options }));
+  }
+  function fits(...keys) {
+    for (const key of keys) {
+      const el = id(key);
+      expect(el.clientWidth && el.clientHeight && el.scrollWidth <= el.clientWidth + 1 &&
+        el.scrollHeight <= el.clientHeight + 1, "Clipped sample in " + key);
+    }
+    expect(document.documentElement.scrollWidth <= innerWidth &&
+      document.documentElement.scrollHeight <= innerHeight + 1, "Unexpected page scrolling");
+  }
+  const pair = JSON.parse(id("examples").content.textContent);
+  const selected = pair[1].replaceAll("16:00", "15:00").replaceAll("20°F", "20°C");
+  const edited = language === "en"
+    ? selected.replace("20°C.\n", "20°C.\nPlease bring your latest sketches.\n")
+    : selected + "请带上最新的草图。\n";
+  expect(matchMedia("(prefers-color-scheme: dark)").matches === dark, "Incorrect color scheme");
+
+  if (step === "portable") {
+    if (document.documentElement.lang !== language) click("locale");
+    click("example");
+    expect(document.documentElement.lang === language, "Incorrect language");
+    expect(id("a").value === pair[0] && id("b").value === pair[1], "Missing sample");
+    fits("a", "b", "compare");
+    return;
+  }
+
+  if (step === "edit") {
+    // Some input methods clear isComposing on the key that commits a word.
+    id("a").dispatchEvent(new Event("compositionstart"));
+    press("Enter", { metaKey: true });
+    expect(id("compare").disabled && id("stop").hidden, "Compared a provisional draft");
+    id("a").dispatchEvent(new Event("compositionend"));
+    click("compare");
+    for (let i = 0; !id("app") && i < 500; i++) {
+      if (id("message").hasAttribute("data-error")) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    expect(id("app") && !id("app").hidden && id("desk").inert, "Comparison failed");
+    click("keep");
+    expect(id("paper").textContent === selected, "Unexpected selections");
+    expect(document.querySelectorAll("#list input:checked").length === 2, "Wrong number of choices");
+    fits("list", "paper");
+    click("edit");
+    expect(id("manuscript").value === selected, "Edited a reference instead of the selections");
+    input("manuscript", edited);
+    document.querySelector('[data-source="revision"]').click();
+    expect(id("reference").textContent === pair[1], "Wrong reference");
+    expect(id("manuscript").value === edited && !id("save-edit").disabled, "Missing edited copy");
+    id("manuscript").blur();
+    fits("reference", "manuscript", "save-edit");
+    return;
+  }
+
+  let file, name, prompts = 0;
+  const create = URL.createObjectURL;
+  URL.createObjectURL = blob => {
+    if (blob.type.startsWith("text/plain")) file = blob;
+    return create.call(URL, blob);
+  };
+  HTMLAnchorElement.prototype.click = function () { name = this.download; };
+  window.confirm = () => { prompts++; return false; };
+  async function checkFile(filename, value) {
+    const expected = new TextEncoder().encode(value);
+    expect(file && name === filename && file.size === expected.length, "Wrong download");
+    const actual = new Uint8Array(await file.arrayBuffer());
+    expect(actual.every((byte, i) => byte === expected[i]), "Wrong download bytes");
+    file = name = null;
+  }
+
+  const editor = id("manuscript");
+  editor.dispatchEvent(new Event("compositionstart"));
+  press("s", { metaKey: true });
+  press("Escape");
+  expect(!file && !id("finish").inert, "Saved or left during composition");
+  editor.dispatchEvent(new Event("compositionend"));
+  press("s", { ctrlKey: true });
+  await checkFile("oneclick-edited.txt", edited);
+  press("Escape");
+  expect(id("finish").inert && id("paper").textContent === selected, "Lost review");
+  click("save");
+  expect(!file && prompts === 1, "Saved selections without warning");
+  click("accept");
+  click("edit");
+  expect(editor.readOnly && !id("resolve").hidden && id("save-edit").disabled, "Missing conflict");
+  expect(id("reference").textContent === pair[1] && editor.value === edited, "Copies mixed");
+  click("discard-edit");
+  expect(prompts === 2 && editor.value === edited, "Discarded without consent");
+  click("restore-decisions");
+  expect(!editor.readOnly && editor.value === edited, "Lost earlier edits");
+  press("Escape");
+  expect(id("paper").textContent === selected, "Choices did not return");
+  click("undo");
+  expect(id("paper").textContent === pair[1], "Could not undo restoration");
+  click("redo");
+  click("back");
+  expect(id("a").value === pair[0] && id("b").value === pair[1], "Changed the original inputs");
+  click("compare");
+  click("edit");
+  expect(id("manuscript") === editor && editor.value === edited, "Could not resume editing");
+  input("manuscript", "\ud800");
+  expect(id("save-edit").disabled, "Incomplete UTF-16 allowed");
+  const large = "雪".repeat(43691);
+  input("manuscript", large);
+  expect(!id("edit-note").hidden && !id("save-edit").disabled, "Missing size notice");
+  window.confirm = () => true;
+  click("save-edit");
+  await checkFile("oneclick-edited.txt", large);
+  click("start-again");
+  expect(id("manuscript") !== editor && id("manuscript").value === selected, "Reset failed");
+  press("Escape");
+  click("save");
+  await checkFile("oneclick-final.txt", selected);
+  click("back");
+  click("clear");
+  expect(!id("app") && !id("finish") && !id("a").value && !id("b").value, "Clear failed");
+}

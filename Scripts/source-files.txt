@@ -28,6 +28,8 @@ Portable/Export.swift
 Portable/NOTICE.txt
 Portable/README.md
 Portable/Tests/Native.swift
+Portable/Tests/Page.swift
+Portable/Tests/page.js
 Portable/Tests/parity.mjs
 Portable/Tests/parity.test.mjs
 Portable/Tests/runtime.mjs
