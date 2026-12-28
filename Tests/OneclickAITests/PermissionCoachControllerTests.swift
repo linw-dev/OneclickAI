@@ -1,0 +1,79 @@
+import AppKit
+import Testing
+@testable import OneclickAI
+
+@MainActor
+@Test func permissionCoachUsesOnlyTheSettingsWindowOnTheCorrectDisplay() throws {
+    func row(_ pid: pid_t, layer: Int = 0, visible: Bool = true, width: CGFloat = 740) -> [String: Any] {
+        let frame = CGRect(x: -1100, y: -200, width: width, height: 600)
+        return [
+            kCGWindowOwnerPID as String: NSNumber(value: pid),
+            kCGWindowLayer as String: NSNumber(value: layer),
+            kCGWindowNumber as String: NSNumber(value: 42),
+            kCGWindowIsOnscreen as String: visible,
+            kCGWindowBounds as String: frame.dictionaryRepresentation
+        ]
+    }
+    let other = [row(11), row(12, layer: 1), row(12, visible: false), row(12, width: 250)]
+    #expect(PermissionCoachController.settingsBounds(in: other, pid: 12, primaryHeight: 900) == nil)
+    let match = try #require(PermissionCoachController.settingsBounds(
+        in: other + [row(12)], pid: 12, primaryHeight: 900
+    ))
+    #expect(match.id == 42)
+    #expect(match.frame == CGRect(x: -1100, y: 500, width: 740, height: 600))
+}
+
+@MainActor
+@Test func permissionCoachChoosesClearSpaceAndClampsToVisibleDisplay() {
+    let size = CGSize(width: 300, height: 340)
+    func place(_ settings: CGRect?, _ display: CGRect) -> CGRect {
+        PermissionCoachController.placement(size: size, beside: settings, in: display)
+    }
+    let display = CGRect(x: -1350, y: 78, width: 1280, height: 830)
+    let left = CGRect(x: -1350, y: 340, width: 760, height: 650)
+    let right = CGRect(x: -852, y: -180, width: 760, height: 650)
+    #expect(place(left, display).minX > left.maxX)
+    #expect(place(right, display).maxX < right.minX)
+    let narrow = CGRect(x: 20, y: 58, width: 890, height: 1200)
+    let top = CGRect(x: 44, y: 630, width: 780, height: 580)
+    let bottom = CGRect(x: 44, y: 90, width: 780, height: 580)
+    #expect(place(top, narrow).maxY < top.minY)
+    #expect(place(bottom, narrow).minY > bottom.maxY)
+    for anchor in [left, right, display, nil] {
+        let panel = place(anchor, display)
+        #expect(display.contains(panel))
+        #expect(panel.size == size)
+    }
+    #expect(place(display, display).maxX < display.midX)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func permissionCoachPanelNeverTakesFocus(granted: Bool) {
+    let panel = PermissionCoachController.makePanel(modern: true, granted: granted) {}
+    defer { panel.close() }
+    #expect(panel.styleMask.contains(.nonactivatingPanel))
+    #expect(!panel.canBecomeMain && !panel.canBecomeKey)
+    #expect(!panel.hidesOnDeactivate && !panel.isRestorable)
+    #expect(panel.level == .floating && panel.isMovableByWindowBackground)
+    #expect(panel.contentView?.acceptsFirstMouse(for: nil) == true)
+    #expect(panel.frame.width == 300 && panel.frame.height > 40)
+    #expect(!panel.isVisible)
+}
+
+@MainActor
+@Test func stoppedCoachReleasesPendingChecksWithoutInspectingOtherApps() async throws {
+    let controller = PermissionCoachController()
+    weak var retained: NSObject?
+    var invoked = false
+    do {
+        let sentinel = NSObject()
+        retained = sentinel
+        controller.start(modern: false, isGranted: { _ = sentinel; invoked = true; return false },
+                         onGranted: { invoked = true })
+        controller.start(modern: true, isGranted: { invoked = true; return true }, onGranted: { invoked = true })
+        controller.stop()
+    }
+    try await waitForAppState { retained == nil }
+    #expect(!invoked)
+}

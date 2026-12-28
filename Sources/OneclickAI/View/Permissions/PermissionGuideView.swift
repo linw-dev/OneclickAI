@@ -7,7 +7,7 @@ struct PermissionGuideView: View {
     @ViewState private var showInputMonitoringDetails = false
 
     var body: some View {
-        if firstLaunch && !hotkeyManager.requiresFnEventTap {
+        if firstLaunch && !hotkeyManager.requiresFnEventTap && appState.permissionTarget == nil {
             FirstLaunchPermissionView(
                 request: appState.requestAccessibilityPermissionFromGuide,
                 openSettings: appState.openAccessibilitySettingsFromGuide,
@@ -53,10 +53,11 @@ struct PermissionGuideView: View {
     private var accessibilityCard: some View {
         PermissionRequirementCard(
             title: tr("辅助功能"),
-            message: tr("通过菜单栏或快捷键读取其他应用的选区并定位浮窗。按你的设置或操作，可替换选区或追加结果。"),
-            statusText: appState.hasAccessibilityPermission ? tr("已授权") : tr("未授权"),
-            statusSystemImage: appState.hasAccessibilityPermission ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
-            statusTint: appState.hasAccessibilityPermission ? .green : .orange,
+            message: appState.permissionTarget.map { tr("请允许 OneclickAI 访问 \($0.displayName)。") }
+                ?? tr("通过菜单栏或快捷键读取其他应用的选区并定位浮窗。按你的设置或操作，可替换选区或追加结果。"),
+            statusText: appState.accessibilityStatus,
+            statusSystemImage: appState.hasAccessibilityPermission && appState.permissionTarget == nil ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
+            statusTint: appState.hasAccessibilityPermission && appState.permissionTarget == nil ? .green : .orange,
             primaryActionTitle: tr("请求权限"),
             primaryAction: {
                 appState.requestAccessibilityPermissionFromGuide()
@@ -175,7 +176,7 @@ struct FirstLaunchPermissionView: View {
                     .font(.system(size: 32, weight: .medium))
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text(step == .welcome ? tr("在其他应用中使用 OneclickAI") : tr("在「辅助功能」中开启 OneclickAI"))
+                Text(step == .welcome ? tr("在其他应用中使用 OneclickAI") : tr("在系统设置中允许访问"))
                     .font(.title2.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
             }
@@ -184,10 +185,12 @@ struct FirstLaunchPermissionView: View {
                 Text(tr("授予辅助功能权限后，你可以通过菜单栏或快捷键读取其他应用中的选中文字，并将处理结果写回原处。"))
                 note(tr("本地工具和草稿对比无需授权。稍后可在「通用 → 权限与状态」中开启。"))
             } else {
-                Text(tr("前往「系统设置 → 隐私与安全性 → 辅助功能」，打开 OneclickAI 旁的开关。返回后会自动检查权限。"))
+                Text(AccessibilityHelper.supportsTargetedAccess
+                     ? tr("在「系统与App保护覆盖」中选择 OneclickAI，只允许需要处理文字的应用。")
+                     : tr("前往「系统设置 → 隐私与安全性 → 辅助功能」，打开 OneclickAI 旁的开关。返回后会自动检查权限。"))
                 note(step == .checked
                     ? tr("尚未检测到授权。如果开关已打开，请退出并重新打开 OneclickAI。")
-                    : tr("如果列表中没有 OneclickAI，点「+」从「应用程序」中添加。"))
+                    : tr("没看到系统提示？点「打开系统设置」，跟随浮窗完成设置。"))
             }
 
             HStack(spacing: 10) {

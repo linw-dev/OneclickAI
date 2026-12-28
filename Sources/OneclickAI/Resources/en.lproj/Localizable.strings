@@ -1028,3 +1028,24 @@
 "原任务缺失，查看修订稿第 %@ 行" = "Original task missing · Show edit on line %@";
 "原任务重复，查看修订稿第 %@ 行" = "Original task repeated · Show edit on line %@";
 "定位到该任务在修订稿中的位置，保留勾选。选中此行后按 ⌥⌘L。" = "Jump to this task’s proposed position without changing choices. Press ⌥⌘L when this row is selected.";
+
+"需单独允许" = "Access needed";
+"部分应用" = "Selected apps";
+"请允许 OneclickAI 访问 %@。" = "Allow OneclickAI to access %@.";
+"请在系统设置中允许 OneclickAI 访问需要处理文字的应用。" = "In System Settings, allow OneclickAI to access the apps where you edit text.";
+"在系统设置中允许访问" = "Allow access in System Settings";
+"在「系统与App保护覆盖」中选择 OneclickAI，只允许需要处理文字的应用。" = "In System & App Protection Override, select OneclickAI and allow only the apps where you edit text.";
+"没看到系统提示？点「打开系统设置」，跟随浮窗完成设置。" = "No prompt? Click Open System Settings and follow the floating guide.";
+"在「系统与App保护覆盖」中点「＋」，从「最近请求」选 OneclickAI。已添加则直接点开。" = "In System & App Protection Override, click + and pick OneclickAI under Recently Requested. If already listed, open its entry.";
+"点「选取App」，只添加要处理文字的应用。" = "Click Choose Apps and add only the apps where you want to edit text.";
+"找不到 OneclickAI？点「选取App…」打开文件选择器。" = "Don’t see OneclickAI? Click Choose App… to open the file picker.";
+"在「辅助功能」中打开 OneclickAI 旁的开关。列表中没有它？拖入下方图标再开启。" = "Turn on OneclickAI in Accessibility. If it’s missing, drag the icon below into the list first.";
+"如果列表不接受拖放，点「＋」打开文件选择器。" = "If dragging doesn’t work, click + to open the file picker.";
+"请先退出 OneclickAI，将它复制到「应用程序」文件夹，再从那里打开并授权。" = "Quit OneclickAI and copy it to Applications. Open it there before granting access.";
+"拖入文件选择器" = "Drag into the file picker";
+"拖入「辅助功能」列表" = "Drag into Accessibility";
+"复制应用路径" = "Copy App Path";
+"在访达中显示" = "Show in Finder";
+"也可复制路径，在文件选择器中按 ⇧⌘G 后粘贴。" = "You can also copy the path, press ⇧⌘G in the file picker, then paste.";
+"无法识别目标应用。请将文字粘贴到工作台。" = "Couldn’t identify the app. Paste the text into the workbench.";
+"目标应用拒绝访问。请检查系统设置中的权限，或将文字粘贴到工作台。" = "The app denied access. Check permissions in System Settings or paste the text into the workbench.";

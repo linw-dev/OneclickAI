@@ -117,6 +117,7 @@ Sources/OneclickAI/Service/Hotkey/HotkeyManager.swift
 Sources/OneclickAI/Service/Permissions/InputMonitoringPermissionHelper.swift
 Sources/OneclickAI/Service/SecureConfigurations.swift
 Sources/OneclickAI/Service/UI/FloatingPanel.swift
+Sources/OneclickAI/Service/UI/PermissionCoachController.swift
 Sources/OneclickAI/Service/UI/PermissionGuideWindowController.swift
 Sources/OneclickAI/Service/UI/SelectionService.swift
 Sources/OneclickAI/Service/UI/SettingsWindowController.swift
@@ -141,6 +142,7 @@ Sources/OneclickAI/View/Floating/FloatingProgressView.swift
 Sources/OneclickAI/View/Floating/ResultActions.swift
 Sources/OneclickAI/View/Floating/ResultPanelState.swift
 Sources/OneclickAI/View/Floating/ResultPanelView.swift
+Sources/OneclickAI/View/Permissions/PermissionCoachView.swift
 Sources/OneclickAI/View/Permissions/PermissionGuideView.swift
 Sources/OneclickAI/View/Settings/AgentManagementTab.swift
 Sources/OneclickAI/View/Settings/AgentServiceBindings.swift
@@ -196,6 +198,7 @@ Sources/OneclickReview/ReviewRegion.swift
 Sources/OneclickReview/ReviewRows.swift
 Sources/OneclickReview/ReviewValues.swift
 Sources/OneclickReview/ReviewWrittenClock.swift
+Tests/OneclickAITests/AccessibilityPermissionTests.swift
 Tests/OneclickAITests/AgentStorageTests.swift
 Tests/OneclickAITests/AsyncAssertions.swift
 Tests/OneclickAITests/BenchmarkTests.swift
@@ -228,6 +231,8 @@ Tests/OneclickAITests/PanelDeliveryTests.swift
 Tests/OneclickAITests/PanelRequestTests.swift
 Tests/OneclickAITests/PanelTests.swift
 Tests/OneclickAITests/PasteboardTests.swift
+Tests/OneclickAITests/PermissionCoachControllerTests.swift
+Tests/OneclickAITests/PermissionCoachViewTests.swift
 Tests/OneclickAITests/PermissionGuideTests.swift
 Tests/OneclickAITests/ProviderQueryTests.swift
 Tests/OneclickAITests/ResourcesTests.swift
@@ -346,6 +351,8 @@ docs/draft-preview-v1.4.0.csv
 docs/draft-preview-v1.5.0.csv
 docs/draft-preview-v1.6.0.csv
 docs/images/app-icon.png
+docs/images/coach-legacy.png
+docs/images/coach-modern.png
 docs/images/comparison.png
 docs/images/download-macos.svg
 docs/images/drafts-dark.png
@@ -375,6 +382,8 @@ docs/images/workbench-dark.png
 docs/images/workbench.png
 docs/images/workflow-display.png
 docs/images/workflow-write.png
+docs/images/zh/coach-legacy.png
+docs/images/zh/coach-modern.png
 docs/images/zh/comparison.png
 docs/images/zh/download-macos.svg
 docs/images/zh/drafts-dark.png

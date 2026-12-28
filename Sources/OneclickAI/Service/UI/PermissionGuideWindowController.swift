@@ -47,6 +47,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        AppState.shared.endPermissionGuide()
         window = nil
     }
 

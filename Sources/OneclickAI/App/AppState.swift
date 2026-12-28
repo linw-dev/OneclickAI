@@ -13,6 +13,16 @@ final class AppState: ObservableObject {
     @Published var inputMonitoringPermissionStatus: InputMonitoringPermissionStatus = .unknown
     @Published var isProcessing = false
 
+    @Published private(set) var permissionTarget: FrontmostApplicationInfo?
+    @Published private(set) var hasFullAccessibility = false
+    private let coach = PermissionCoachController()
+
+    var accessibilityStatus: String {
+        if permissionTarget != nil { return tr("需单独允许") }
+        if !hasAccessibilityPermission { return tr("未授权") }
+        return hasFullAccessibility ? tr("已授权") : tr("部分应用")
+    }
+
     private let accessibilityHelper = AccessibilityHelper.shared
     private let inputMonitoringHelper = InputMonitoringPermissionHelper.shared
     private let hotkeyManager = HotkeyManager.shared
@@ -88,7 +98,12 @@ final class AppState: ObservableObject {
     }
 
     func refreshAccessibilityPermission(prompt: Bool) {
-        hasAccessibilityPermission = accessibilityHelper.refreshPermission(prompt: prompt)
+        let allowed = accessibilityHelper.refreshPermission(
+            prompt: prompt, targetBundleIdentifier: permissionTarget?.bundleIdentifier
+        )
+        hasAccessibilityPermission = accessibilityHelper.isTrusted
+        hasFullAccessibility = accessibilityHelper.isTrustedForAllApplications
+        if allowed { permissionTarget = nil }
     }
 
     func refreshPermissionStatus(reloadHotkeyRegistration: Bool) {
@@ -103,8 +118,10 @@ final class AppState: ObservableObject {
         PermissionGuideWindowController.shared.yieldForPermissionPrompt()
         refreshAccessibilityPermission(prompt: true)
 
-        guard hasAccessibilityPermission else {
-            lastStatusMessage = tr("系统已发起辅助功能授权请求，请先完成系统弹窗或在系统设置中授权后返回重新检查")
+        guard hasAccessibilityPermission && permissionTarget == nil else {
+            lastStatusMessage = tr("请在系统设置中允许 OneclickAI 访问需要处理文字的应用。")
+            beginPermissionCoach()
+            if AccessibilityHelper.supportsTargetedAccess { accessibilityHelper.openAccessibilitySettings() }
             return
         }
 
@@ -112,7 +129,28 @@ final class AppState: ObservableObject {
         presentPermissionGuideIfNeeded()
     }
 
+    private func beginPermissionCoach() {
+        let target = permissionTarget?.bundleIdentifier
+        coach.start(modern: AccessibilityHelper.supportsTargetedAccess, isGranted: { [weak self] in
+            guard let self else { return false }
+            return self.accessibilityHelper.refreshPermission(prompt: false, targetBundleIdentifier: target)
+        }, onGranted: { [weak self] in
+            guard let self else { return }
+            self.refreshPermissionStatus(reloadHotkeyRegistration: true)
+            if !self.needsPermissionGuide {
+                self.lastStatusMessage = tr("已授权")
+                PermissionGuideWindowController.shared.close()
+            }
+        })
+    }
+
+    func endPermissionGuide() {
+        coach.stop()
+        permissionTarget = nil
+    }
+
     func requestInputMonitoringPermissionFromGuide() {
+        coach.stop()
         PermissionGuideWindowController.shared.yieldForPermissionPrompt()
         let previousStatus = inputMonitoringPermissionStatus
         let granted = inputMonitoringHelper.requestPermission()
@@ -131,10 +169,13 @@ final class AppState: ObservableObject {
 
     func openAccessibilitySettingsFromGuide() {
         PermissionGuideWindowController.shared.yieldForPermissionPrompt()
+        refreshAccessibilityPermission(prompt: false)
+        if !hasAccessibilityPermission || permissionTarget != nil { beginPermissionCoach() }
         accessibilityHelper.openAccessibilitySettings()
     }
 
     func openInputMonitoringSettingsFromGuide() {
+        coach.stop()
         PermissionGuideWindowController.shared.yieldForPermissionPrompt()
         inputMonitoringHelper.openInputMonitoringSettings()
     }
@@ -152,7 +193,7 @@ final class AppState: ObservableObject {
     }
 
     var needsPermissionGuide: Bool {
-        !hasAccessibilityPermission || requiresKeyboardInputPermissionGuidance
+        permissionTarget != nil || !hasAccessibilityPermission || requiresKeyboardInputPermissionGuidance
     }
 
     var requiresKeyboardInputPermissionGuidance: Bool {
@@ -169,6 +210,7 @@ final class AppState: ObservableObject {
     }
 
     private var permissionGuideStatusMessage: String {
+        if let target = permissionTarget { return tr("请允许 OneclickAI 访问 \(target.displayName)。") }
         if !hasAccessibilityPermission && requiresKeyboardInputPermissionGuidance {
             return tr("请先授予辅助功能权限，并检查键盘输入监控权限")
         }
@@ -191,6 +233,7 @@ final class AppState: ObservableObject {
         isSelectionProcessingInFlight = true
         defer { isSelectionProcessingInFlight = false }
         let position = UserDefaults.standard.string(forKey: PreferenceKeys.resultWindowPositionMode)
+        var accessDenied = false
         do {
             let (action, selection) = try await SelectionPlan.capture(
                 resolve: { () throws(SelectionPlan.Failure) -> SelectionPlan in
@@ -198,14 +241,19 @@ final class AppState: ObservableObject {
                 },
                 activate: {
                     self.refreshAccessibilityPermission(prompt: false)
-                    guard self.hasAccessibilityPermission else { return false }
+                    guard self.accessibilityHelper.hasAccess(to: application.bundleIdentifier) else {
+                        accessDenied = true
+                        return false
+                    }
                     return await FrontmostApplication.ensureActive(application)
                 },
                 read: { mode, fullText in
-                    await self.accessibilityHelper.captureSelection(
+                    let snapshot = await self.accessibilityHelper.captureSelection(
                         in: application, autoSelectionMode: mode, includeFullText: fullText,
                         needsAnchor: position == ResultWindowPositionMode.inputCursorRight.rawValue
                     )
+                    accessDenied = snapshot == nil && self.accessibilityHelper.lastSelectionAccessDenied
+                    return snapshot
                 }
             )
             switch action {
@@ -220,7 +268,15 @@ final class AppState: ObservableObject {
             }
         } catch {
             guard !Task.isCancelled else { return }
-            if error.settings == nil && !hasAccessibilityPermission {
+            if accessDenied && (application.bundleIdentifier == "unknown.bundle.identifier" || application.bundleIdentifier.isEmpty) {
+                showSelectionFailure(.init(tr("无法识别目标应用。请将文字粘贴到工作台。")), in: application)
+            } else if accessDenied && accessibilityHelper.hasAccess(to: application.bundleIdentifier) {
+                showSelectionFailure(.init(tr("目标应用拒绝访问。请检查系统设置中的权限，或将文字粘贴到工作台。")), in: application)
+            } else if accessDenied && AccessibilityHelper.supportsTargetedAccess {
+                coach.stop()
+                permissionTarget = application
+                presentPermissionGuideIfNeeded()
+            } else if error.settings == nil && !hasAccessibilityPermission {
                 presentPermissionGuideIfNeeded()
             } else {
                 showSelectionFailure(error, in: application)

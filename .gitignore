@@ -39,6 +39,8 @@ OneclickAI 成稿.txt
 # Keep local captures out of public commits. Only the reviewed demo renders ship.
 docs/images/*
 !docs/images/app-icon.png
+!docs/images/coach-modern.png
+!docs/images/coach-legacy.png
 !docs/images/first-launch.png
 !docs/images/first-launch-dark.png
 !docs/images/workbench.png
@@ -70,6 +72,8 @@ docs/images/*
 !docs/images/social-preview.png
 !docs/images/zh/
 docs/images/zh/*
+!docs/images/zh/coach-modern.png
+!docs/images/zh/coach-legacy.png
 !docs/images/zh/first-launch.png
 !docs/images/zh/first-launch-dark.png
 !docs/images/zh/workbench.png

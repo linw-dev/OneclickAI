@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.2](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.2) · Floating permission guide · 悬浮授权引导 · 2026-12-28
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- **Floating setup guide.** Drag the installed app into Accessibility on earlier systems. On macOS 27.3+, use Recently Requested and choose individual editors. The file picker, Finder and Copy App Path are available as fallbacks. The panel hides when you switch apps and ends after two minutes.
+- **Editor access.** OneclickAI checks the target before reading or writing and checks event access before simulating copy or paste. Local tools remain available without authorization.
+- **悬浮授权引导。** 较早系统可将应用拖入辅助功能列表。macOS 27.3 起优先从「最近请求」添加，再选取需要使用的应用。也可通过文件选择器、访达或复制路径定位应用。切换应用时浮窗隐藏，最多跟随两分钟。
+- **按应用检查权限。** 读写前核对目标应用，模拟复制和粘贴前另行检查按键权限。未授权也能使用本地工具。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.6.1...v1.6.2)
+
 ## [1.6.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.1) · Optional Accessibility setup · 首次启动授权引导 · 2026-12-28
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。

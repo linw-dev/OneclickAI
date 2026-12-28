@@ -84,6 +84,16 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    for modern in [false, true] {
+        let card = PermissionCoachView(modern: modern, granted: false,
+                                       applicationURL: URL(fileURLWithPath: "/Applications/OneclickAI.app")) {}
+        let size = NSHostingView(rootView: card).fittingSize
+        for dark in [false, true] {
+            let name = (modern ? "coach-modern" : "coach-legacy") + (dark ? "-dark" : "")
+            try await capture(card, name: name, width: size.width, height: size.height, dark: dark)
+        }
+    }
+    if ProcessInfo.processInfo.environment["ONECLICK_COACH_ONLY"] == "1" { return }
     let guide = FirstLaunchPermissionView(request: {}, openSettings: {}, recheck: {}, skip: {})
     try await capture(guide, name: "first-launch", width: 496, height: 257, dark: false)
     try await capture(guide, name: "first-launch-dark", width: 496, height: 257, dark: true)

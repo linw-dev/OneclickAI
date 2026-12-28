@@ -3,27 +3,112 @@ import Carbon.HIToolbox
 import ApplicationServices
 import Foundation
 
+/// The 27.3 check without a target can succeed even when only one app is allowed.
+/// Cache only the public option names, never an editor's authorization.
+enum AccessibilityTrust: Sendable {
+    case legacy
+    case scoped(option: String, all: String)
+    case unavailable
+
+    static let system: Self = {
+        guard #available(macOS 27.3, *) else { return .legacy }
+        // Allow builds made with an older SDK to check per-app access on new systems.
+        guard let image = dlopen(nil, RTLD_LAZY) else { return .unavailable }
+        defer { dlclose(image) }
+        func constant(_ name: String) -> String? {
+            guard let address = dlsym(image, name),
+                  let value = address.assumingMemoryBound(to: Unmanaged<CFString>?.self).pointee else { return nil }
+            return value.takeUnretainedValue() as String
+        }
+        guard let option = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let all = constant("kAXTrustedCheckTargetAllApplications") else { return .unavailable }
+        return .scoped(option: option, all: all)
+    }()
+
+    enum Target {
+        case any, all, application(String)
+    }
+
+    func check(
+        _ target: Target, prompt: Bool = false,
+        evaluate: ([String: Any]) -> Bool = { AXIsProcessTrustedWithOptions($0 as CFDictionary) }
+    ) -> Bool {
+        var options = [String: Any]()
+        switch target {
+        case .any:
+            break
+        case .all:
+            guard !prompt else { return false }
+            switch self {
+            case .legacy: break
+            case .unavailable: return false
+            case let .scoped(option, all): options[option] = all
+            }
+        case .application(let id):
+            let unidentified = id.isEmpty || id == "unknown.bundle.identifier"
+            guard id != Bundle.main.bundleIdentifier else { return false }
+            switch self {
+            case .legacy:
+                if prompt && unidentified { return false }
+            case .unavailable: return false
+            case let .scoped(option, all):
+                // A bundle must never be able to turn a targeted request into a global prompt.
+                guard !unidentified, id != all else { return false }
+                options[option] = id
+            }
+        }
+        if prompt { options["AXTrustedCheckOptionPrompt"] = true }
+        return evaluate(options)
+    }
+}
+
+/// An editor may deny a request even when preflight succeeded. Distinguish
+/// that refusal from a missing attribute so it never triggers a simulated copy.
+enum AccessibilityReadError: Error {
+    case denied
+
+    static func succeeded(_ status: AXError) throws -> Bool {
+        if status == .apiDisabled { throw Self.denied }
+        return status == .success
+    }
+}
+
 @MainActor
 final class AccessibilityHelper: ObservableObject {
     static let shared = AccessibilityHelper()
 
     @Published private(set) var isTrusted = false
+    @Published private(set) var isTrustedForAllApplications = false
+    private(set) var lastSelectionAccessDenied = false
+
+    nonisolated static var supportsTargetedAccess: Bool {
+        if case .scoped = AccessibilityTrust.system { return true }
+        return false
+    }
 
     private let preprocessor = SelectionPreprocessor()
     private let pasteboardManager = PasteboardManager.shared
 
     private init() {
-        isTrusted = refreshPermission(prompt: false)
+        refreshPermission(prompt: false)
     }
 
+    /// A targeted denial does not revoke the user's grants for other editors.
     @discardableResult
-    func refreshPermission(prompt: Bool) -> Bool {
-        // Only an explicit request may bring up the macOS permission alert.
-        let trusted = prompt
-            ? AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            : AXIsProcessTrusted()
-        isTrusted = trusted
-        return trusted
+    func refreshPermission(prompt: Bool, targetBundleIdentifier: String? = nil) -> Bool {
+        let trust = AccessibilityTrust.system
+        let target = targetBundleIdentifier.map(AccessibilityTrust.Target.application) ?? .any
+        let allowed = trust.check(target, prompt: prompt)
+        let any = targetBundleIdentifier == nil ? allowed : allowed || trust.check(.any)
+        let all: Bool
+        if case .legacy = trust { all = any } else { all = any && trust.check(.all) }
+        if isTrusted != any { isTrusted = any }
+        if isTrustedForAllApplications != all { isTrustedForAllApplications = all }
+        return allowed
+    }
+
+    func hasAccess(to bundleIdentifier: String) -> Bool {
+        AccessibilityTrust.system.check(.application(bundleIdentifier))
     }
 
     func openAccessibilitySettings() {
@@ -46,22 +131,39 @@ final class AccessibilityHelper: ObservableObject {
         includeFullText: Bool,
         needsAnchor: Bool
     ) async -> SelectionSnapshot? {
-        guard isTrusted, FrontmostApplication.isCurrent(application), !IsSecureEventInputEnabled() else { return nil }
-        let element = focusedElement(for: application)
-        if let element, isSecure(element) { return nil }
+        lastSelectionAccessDenied = false
+        do {
+            return try await readSelection(in: application, autoSelectionMode: autoSelectionMode,
+                                           includeFullText: includeFullText, needsAnchor: needsAnchor)
+        } catch {
+            lastSelectionAccessDenied = true
+            return nil
+        }
+    }
 
-        var range = element.flatMap(selectedRange)
-        var selected = element.flatMap(selectedText)
+    private func readSelection(
+        in application: FrontmostApplicationInfo,
+        autoSelectionMode: AutoSelectionMode,
+        includeFullText: Bool,
+        needsAnchor: Bool
+    ) async throws -> SelectionSnapshot? {
+        guard FrontmostApplication.isCurrent(application), !IsSecureEventInputEnabled() else { return nil }
+        guard hasAccess(to: application.bundleIdentifier) else { throw AccessibilityReadError.denied }
+        let element = try focusedElement(for: application)
+        if let element, try isSecure(element) { return nil }
+
+        var range = try element.flatMap(selectedRange)
+        var selected = try element.flatMap(selectedText)
         var autoSelected: AutoSelectionMode?
         // For an explicit selection, prefer AXSelectedText or a range query.
         // Fetching AXValue in a large document can copy megabytes across processes.
         if selected == nil, let element, let range, range.length > 0 {
-            selected = stringForRange(of: element, range: range)
+            selected = try stringForRange(of: element, range: range)
         }
         let needsExpansion = selected == nil && range?.length == 0 && autoSelectionMode != .disabled
         let needsFallback = selected == nil && (range?.length ?? 0) > 0
         let fullText = (includeFullText || needsExpansion || needsFallback)
-            ? element.flatMap { stringValue(of: $0, attribute: kAXValueAttribute as CFString) }
+            ? try element.flatMap { try stringValue(of: $0, attribute: kAXValueAttribute as CFString) }
             : nil
         if needsFallback {
             selected = SelectionSafety.substring(fullText, range: range)
@@ -70,7 +172,7 @@ final class AccessibilityHelper: ObservableObject {
         if needsExpansion, let element, let fullText, let caret = range,
            let expanded = expandedRange(in: fullText, around: caret, mode: autoSelectionMode) {
             let target = CFRange(location: expanded.location, length: expanded.length)
-            guard setSelectedRange(of: element, range: target) else { return nil }
+            guard try setSelectedRange(of: element, range: target) else { return nil }
             range = target
             selected = SelectionSafety.substring(fullText, range: target)
             autoSelected = autoSelectionMode
@@ -82,12 +184,13 @@ final class AccessibilityHelper: ObservableObject {
             selected = await pasteboardManager.copySelection(in: application, expectedLength: range?.length)
             // The asynchronous copy can finish after a switch to another
             // field in the same application. Verify the focus when available.
+            guard hasAccess(to: application.bundleIdentifier) else { throw AccessibilityReadError.denied }
             guard selected != nil, !IsSecureEventInputEnabled() else { return nil }
-            switch (element, focusedElement(for: application)) {
+            switch (element, try focusedElement(for: application)) {
             case (nil, nil): break
             case let (initial?, active?):
-                guard CFEqual(initial, active), !isSecure(active),
-                      SelectionSafety.sameRange(range, selectedRange(of: active)) else { return nil }
+                guard CFEqual(initial, active), try !isSecure(active),
+                      try SelectionSafety.sameRange(range, selectedRange(of: active)) else { return nil }
             default: return nil
             }
         }
@@ -96,9 +199,9 @@ final class AccessibilityHelper: ObservableObject {
         var insertionBounds: CGRect?
         if needsAnchor, let element, let range {
             let end = CFRange(location: range.location + range.length, length: 0)
-            insertionBounds = boundsForRange(of: element, range: end)
+            insertionBounds = try boundsForRange(of: element, range: end)
             if insertionBounds == nil {
-                selectionBounds = boundsForRange(of: element, range: range)
+                selectionBounds = try boundsForRange(of: element, range: range)
             }
         }
         return .init(
@@ -116,15 +219,15 @@ final class AccessibilityHelper: ObservableObject {
     }
 
     /// Re-read the live selection immediately before acting on delayed AI output.
-    func verifiedTarget(for snapshot: SelectionSnapshot) -> AXUIElement? {
+    func verifiedTarget(for snapshot: SelectionSnapshot) throws -> AXUIElement? {
         guard FrontmostApplication.isCurrent(snapshot.application), !IsSecureEventInputEnabled(),
-              let original = snapshot.focusedElement,
-              let element = focusedElement(for: snapshot.application), CFEqual(original, element),
-              !isSecure(element) else { return nil }
-        let range = selectedRange(of: element)
-        var current = selectedText(of: element)
+              hasAccess(to: snapshot.application.bundleIdentifier), let original = snapshot.focusedElement,
+              let element = try focusedElement(for: snapshot.application), CFEqual(original, element),
+              try !isSecure(element) else { return nil }
+        let range = try selectedRange(of: element)
+        var current = try selectedText(of: element)
         if current == nil, let range, range.length > 0 {
-            current = stringForRange(of: element, range: range)
+            current = try stringForRange(of: element, range: range)
                 ?? SelectionSafety.substring(stringValue(of: element, attribute: kAXValueAttribute as CFString), range: range)
         }
         guard SelectionSafety.matches(
@@ -134,53 +237,48 @@ final class AccessibilityHelper: ObservableObject {
         return element
     }
 
-    private func isSecure(_ element: AXUIElement) -> Bool {
-        stringValue(of: element, attribute: kAXSubroleAttribute as CFString) == kAXSecureTextFieldSubrole
+    private func isSecure(_ element: AXUIElement) throws -> Bool {
+        try stringValue(of: element, attribute: kAXSubroleAttribute as CFString) == kAXSecureTextFieldSubrole
     }
 
-    private func focusedElement(for application: FrontmostApplicationInfo) -> AXUIElement? {
+    private func focusedElement(for application: FrontmostApplicationInfo) throws -> AXUIElement? {
         let app = AXUIElementCreateApplication(application.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.35)
-        guard let element = focusedElement(in: app) ?? systemWideFocusedElement() else { return nil }
+        guard let element = try focusedElement(in: app) ?? focusedElement(in: AXUIElementCreateSystemWide())
+        else { return nil }
         var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success, pid == application.processIdentifier else { return nil }
+        guard try AccessibilityReadError.succeeded(AXUIElementGetPid(element, &pid)),
+              pid == application.processIdentifier else { return nil }
         AXUIElementSetMessagingTimeout(element, 0.35)
         return element
     }
 
-    private func focusedElement(in applicationElement: AXUIElement) -> AXUIElement? {
+    private func focusedElement(in applicationElement: AXUIElement) throws -> AXUIElement? {
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(applicationElement, kAXFocusedUIElementAttribute as CFString, &value)
-        guard error == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        guard try AccessibilityReadError.succeeded(error), let value,
+              CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return (value as! AXUIElement)
     }
 
-    private func systemWideFocusedElement() -> AXUIElement? {
-        let systemWide = AXUIElementCreateSystemWide()
-        var value: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &value)
-        guard error == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
+    private func selectedText(of element: AXUIElement) throws -> String? {
+        try stringValue(of: element, attribute: kAXSelectedTextAttribute as CFString)
     }
 
-    private func selectedText(of element: AXUIElement) -> String? {
-        stringValue(of: element, attribute: kAXSelectedTextAttribute as CFString)
-    }
-
-    private func stringValue(of element: AXUIElement, attribute: CFString) -> String? {
+    private func stringValue(of element: AXUIElement, attribute: CFString) throws -> String? {
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(element, attribute, &value)
-        guard error == .success, let value else { return nil }
+        guard try AccessibilityReadError.succeeded(error), let value else { return nil }
         guard let string = value as? String ?? (value as? NSAttributedString)?.string,
               string.unicodeScalars.contains(where: { !CharacterSet.whitespacesAndNewlines.contains($0) })
         else { return nil }
         return string
     }
 
-    private func selectedRange(of element: AXUIElement) -> CFRange? {
+    private func selectedRange(of element: AXUIElement) throws -> CFRange? {
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value)
-        guard error == .success, let value else { return nil }
+        guard try AccessibilityReadError.succeeded(error), let value else { return nil }
         guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         let axValue = value as! AXValue
         guard AXValueGetType(axValue) == .cfRange else { return nil }
@@ -189,7 +287,7 @@ final class AccessibilityHelper: ObservableObject {
         return SelectionSafety.valid(range) ? range : nil
     }
 
-    func stringForRange(of element: AXUIElement, range: CFRange) -> String? {
+    func stringForRange(of element: AXUIElement, range: CFRange) throws -> String? {
         guard SelectionSafety.valid(range) else { return nil }
         var range = range
         guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
@@ -197,11 +295,11 @@ final class AccessibilityHelper: ObservableObject {
         let error = AXUIElementCopyParameterizedAttributeValue(
             element, kAXStringForRangeParameterizedAttribute as CFString, parameter, &value
         )
-        guard error == .success else { return nil }
+        guard try AccessibilityReadError.succeeded(error) else { return nil }
         return value as? String
     }
 
-    private func boundsForRange(of element: AXUIElement, range: CFRange) -> CGRect? {
+    private func boundsForRange(of element: AXUIElement, range: CFRange) throws -> CGRect? {
         var selectedRange = range
         guard let parameter = AXValueCreate(.cfRange, &selectedRange) else {
             return nil
@@ -230,18 +328,18 @@ final class AccessibilityHelper: ObservableObject {
         return CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: max(1, rect.width), height: rect.height)
     }
 
-    private func setSelectedRange(of element: AXUIElement, range: CFRange) -> Bool {
-        guard isAttributeSettable(on: element, attribute: kAXSelectedTextRangeAttribute as CFString) else {
-            return false
-        }
+    private func setSelectedRange(of element: AXUIElement, range: CFRange) throws -> Bool {
+        var settable = DarwinBoolean(false)
+        let attribute = kAXSelectedTextRangeAttribute as CFString
+        let status = AXUIElementIsAttributeSettable(element, attribute, &settable)
+        guard try AccessibilityReadError.succeeded(status), settable.boolValue else { return false }
 
         var selectedRange = range
         guard let value = AXValueCreate(.cfRange, &selectedRange) else {
             return false
         }
 
-        let result = AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value)
-        return result == .success
+        return try AccessibilityReadError.succeeded(AXUIElementSetAttributeValue(element, attribute, value))
     }
 
     private func expandedRange(in text: String, around selectedRange: CFRange, mode: AutoSelectionMode) -> NSRange? {
@@ -295,11 +393,5 @@ final class AccessibilityHelper: ObservableObject {
             return nil
         }
         return NSRange(location: start, length: end - start)
-    }
-
-    private func isAttributeSettable(on element: AXUIElement, attribute: CFString) -> Bool {
-        var settable = DarwinBoolean(false)
-        let result = AXUIElementIsAttributeSettable(element, attribute, &settable)
-        return result == .success && settable.boolValue
     }
 }

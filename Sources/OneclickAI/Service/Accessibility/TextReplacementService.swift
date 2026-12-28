@@ -19,6 +19,7 @@ final class TextReplacementService {
         isWriting = true
         defer { isWriting = false }
 
+        guard accessibility.hasAccess(to: snapshot.application.bundleIdentifier) else { return .notSent }
         if manual {
             guard await FrontmostApplication.ensureActive(snapshot.application) else { return .notSent }
         }
@@ -32,24 +33,27 @@ final class TextReplacementService {
         // A slow or unconfirmed AX write must not be followed by a duplicate paste.
         var settable = DarwinBoolean(false)
         let attribute = kAXSelectedTextAttribute as CFString
-        let direct = AXUIElementIsAttributeSettable(originalElement, attribute, &settable) == .success && settable.boolValue
+        let status = AXUIElementIsAttributeSettable(originalElement, attribute, &settable)
+        guard status != .apiDisabled else { return .notSent }
+        let direct = status == .success && settable.boolValue
         // Even a capabilities query can wait for the editor. Validate its
         // focus, selection and current text after that wait, just before use.
-        guard !Task.isCancelled, let element = accessibility.verifiedTarget(for: snapshot),
+        guard !Task.isCancelled, let element = try? accessibility.verifiedTarget(for: snapshot),
               isCurrent() else { return .notSent }
         if direct {
             return .direct(AXUIElementSetAttributeValue(element, attribute, replacement as CFString))
         }
 
         guard let range = snapshot.selectedRange,
-              let original = PasteboardManager.shared.capture(),
-              accessibility.verifiedTarget(for: snapshot) != nil, isCurrent() else { return .notSent }
+              let original = PasteboardManager.shared.captureForCommand(in: snapshot.application),
+              (try? accessibility.verifiedTarget(for: snapshot)) != nil, isCurrent() else { return .notSent }
         let dispatch = await PasteboardManager.shared.paste(
             replacement, replacing: original, in: snapshot.application, isCurrent: isCurrent
         )
         return .paste(dispatch, expected: replacement) {
             let inserted = CFRange(location: range.location, length: replacement.utf16.count)
-            return accessibility.stringForRange(of: element, range: inserted)
+            guard accessibility.hasAccess(to: snapshot.application.bundleIdentifier) else { return nil }
+            return try? accessibility.stringForRange(of: element, range: inserted)
         }
     }
 

@@ -52,7 +52,9 @@ Closing the panel or choosing another answer before a follow-up or Agent change 
 
 ## macOS permissions
 
-On a fresh installation, OneclickAI checks Accessibility access silently and shows an optional guide if access is missing. Only **Request Accessibility** asks macOS for access. **Skip for now**, Esc and the close button leave access unchanged. OneclickAI saves the first-open flag in local preferences and checks access again when you return to the app. You can grant or revoke access in **System Settings → Privacy & Security → Accessibility**.
+On a fresh installation, OneclickAI checks Accessibility access silently and shows an optional guide if access is missing. Only **Request Accessibility** asks macOS for access. **Skip for now**, Esc and the close button leave access unchanged. OneclickAI saves the first-open flag in local preferences and checks access again when you return to the app. Manage access in Privacy & Security under Accessibility or, on macOS 27.3 and later, System & App Protection Override. OneclickAI checks access to the editor before reading or writing. A grant for one editor does not imply access to others.
+
+During setup, the floating guide checks whether System Settings is in front for up to two minutes. It uses local window metadata to position the panel and does not capture screen images. Dragging shares the app file URL with the drop destination. **Copy App Path** replaces the clipboard with the path, which may include your account name.
 
 The CLI and libraries require none of these permissions. Standard macOS Services can import selected text from a participating app without Accessibility. Opening the menu or choosing **Compare drafts** does not read a selection. The menu’s local tools open in the workbench when OneclickAI lacks Accessibility access or the menu cannot identify an external app. If a selection cannot be read, you can open the workbench and paste the text.
 
@@ -120,7 +122,9 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 ## 权限和剪贴板
 
-全新安装后，OneclickAI 会静默检查辅助功能权限，尚未授权时显示可跳过的引导。只有点**请求辅助功能权限**才会向 macOS 发起请求。点**暂时跳过**、按 Esc 或关闭引导都不会改变权限。应用会在本机偏好设置中记录已首次启动，切回应用时重新检查权限。你可以在**系统设置 → 隐私与安全性 → 辅助功能**中授权或撤销授权。
+全新安装后，OneclickAI 会静默检查辅助功能权限，尚未授权时显示可跳过的引导。只有点**请求辅助功能权限**才会向 macOS 发起请求。点**暂时跳过**、按 Esc 或关闭引导都不会改变权限。应用会在本机偏好设置中记录已首次启动，切回应用时重新检查权限。在「隐私与安全性」的「辅助功能」或 macOS 27.3 起的「系统与App保护覆盖」中管理授权。读写前会检查目标应用的权限，允许访问某个编辑器不会被视为允许访问其他应用。
+
+设置期间，浮窗会在最多两分钟内检查系统设置是否位于前台，使用本机窗口信息定位，不截取屏幕图像。拖放会向接收方提供应用的文件地址。点「复制应用路径」会用路径替换剪贴板内容，路径可能包含账户名。
 
 命令行和 Swift 库无需以下权限。支持 macOS 服务的应用可以把选区导入工作台，无需授予辅助功能权限。仅打开菜单或选择对比草稿不会读取选区。未授予辅助功能权限或菜单未识别到外部应用时，菜单中的本地工具直接打开工作台。无法读取选区时，可以打开工作台手动粘贴。
 

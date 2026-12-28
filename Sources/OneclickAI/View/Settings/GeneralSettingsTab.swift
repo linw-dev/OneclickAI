@@ -131,10 +131,10 @@ private struct GeneralPermissionsDetailView: View {
             Section(tr("辅助功能权限")) {
                 LabeledContent(tr("当前状态")) {
                     Label(
-                        appState.hasAccessibilityPermission ? tr("已授权") : tr("未授权"),
-                        systemImage: appState.hasAccessibilityPermission ? "checkmark.shield.fill" : "exclamationmark.shield"
+                        appState.accessibilityStatus,
+                        systemImage: appState.hasAccessibilityPermission && appState.permissionTarget == nil ? "checkmark.shield.fill" : "exclamationmark.shield"
                     )
-                    .foregroundStyle(appState.hasAccessibilityPermission ? .green : .orange)
+                    .foregroundStyle(appState.hasAccessibilityPermission && appState.permissionTarget == nil ? .green : .orange)
                 }
 
                 HStack {

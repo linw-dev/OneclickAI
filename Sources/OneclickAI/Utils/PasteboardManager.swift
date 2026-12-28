@@ -18,8 +18,17 @@ final class PasteboardManager {
     static let shared = PasteboardManager()
     private let pasteboard: NSPasteboard
 
-    init(pasteboard: NSPasteboard = .general) {
+    // A grant for one editor need not include permission to synthesize keystrokes.
+    private let canSendCommand: @MainActor (String) -> Bool
+
+    init(
+        pasteboard: NSPasteboard = .general,
+        canSendCommand: @escaping @MainActor (String) -> Bool = {
+            AccessibilityHelper.shared.hasAccess(to: $0) && CGPreflightPostEventAccess()
+        }
+    ) {
         self.pasteboard = pasteboard
+        self.canSendCommand = canSendCommand
     }
 
     var changeCount: Int { pasteboard.changeCount }
@@ -85,13 +94,19 @@ final class PasteboardManager {
         return snapshot.items.isEmpty || pasteboard.writeObjects(snapshot.items)
     }
 
+    func captureForCommand(in application: FrontmostApplicationInfo) -> PasteboardSnapshot? {
+        guard canSendCommand(application.bundleIdentifier) else { return nil }
+        return capture()
+    }
+
     func copySelection(in application: FrontmostApplicationInfo, expectedLength: Int?) async -> String? {
-        guard let original = capture(), sendCommand(kVK_ANSI_C, to: application) else { return nil }
+        guard let original = captureForCommand(in: application), sendCommand(kVK_ANSI_C, to: application) else { return nil }
         let deadline = ContinuousClock.now + .milliseconds(250)
         while changeCount == original.changeCount, ContinuousClock.now < deadline {
             do { try await Task.sleep(for: .milliseconds(8)) } catch { return nil }
         }
-        guard !Task.isCancelled, FrontmostApplication.isCurrent(application) else { return nil }
+        guard !Task.isCancelled, canSendCommand(application.bundleIdentifier),
+              FrontmostApplication.isCurrent(application) else { return nil }
         return consumeSelection(replacing: original, expectedLength: expectedLength)
     }
 
@@ -109,7 +124,8 @@ final class PasteboardManager {
 
     func paste(_ replacement: String, replacing original: PasteboardSnapshot, in application: FrontmostApplicationInfo,
                isCurrent: @MainActor () -> Bool) async -> PasteDispatch {
-        await paste(replacement, replacing: original) {
+        guard canSendCommand(application.bundleIdentifier) else { return .notPosted }
+        return await paste(replacement, replacing: original) {
             isCurrent() && sendCommand(kVK_ANSI_V, to: application)
         }
     }
@@ -132,7 +148,8 @@ final class PasteboardManager {
 
     private func sendCommand(_ key: Int, to application: FrontmostApplicationInfo) -> Bool {
         let source = CGEventSource(stateID: .combinedSessionState)
-        guard !Task.isCancelled, !IsSecureEventInputEnabled(), FrontmostApplication.isCurrent(application),
+        guard !Task.isCancelled, canSendCommand(application.bundleIdentifier),
+              !IsSecureEventInputEnabled(), FrontmostApplication.isCurrent(application),
               let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: false) else { return false }
         down.flags = .maskCommand
