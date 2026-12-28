@@ -1,11 +1,11 @@
 # Release checklist · 发布前检查
 
-v1.6.0 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.6.1 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
-- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.6.0, verify `CFBundleShortVersionString` is `1.6.0` and `CFBundleVersion` is `160`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
+- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.6.1, verify `CFBundleShortVersionString` is `1.6.1` and `CFBundleVersion` is `161`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
@@ -13,25 +13,25 @@ v1.6.0 is a pre-release with a standalone offline reviewer, a source ZIP and an 
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.5.0 --check
+git diff v1.6.0 --check
 make verify integration check-replays check-package verify-source test-portable
 ./script/build_and_run.sh --verify
 make universal
 make benchmark-text benchmark-stream benchmark
-python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --extended --rounds 5 > Build/measurements.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --extended --rounds 5 > Build/measurements.csv
 python3 Scripts/benchmark_workbench.py --summary Build/measurements.csv
 old="$(mktemp -d)"
-git archive v1.5.0 | tar -x -C "$old"
+git archive v1.6.0 | tar -x -C "$old"
 make -C "$old" cli
-python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --cli "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/pipes.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --cli "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/pipes.csv
 python3 Scripts/benchmark_workbench.py --summary Build/pipes.csv
-python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/files.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --cli-file "$old/Build/bin/oneclick" Build/bin/oneclick --rounds 5 > Build/files.csv
 python3 Scripts/benchmark_workbench.py --summary Build/files.csv
-python3 Scripts/benchmark_workbench.py --baseline v1.5.0 --stream --rounds 5 > Build/stream.csv
+python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --stream --rounds 5 > Build/stream.csv
 python3 Scripts/benchmark_workbench.py --summary Build/stream.csv
-python3 Scripts/benchmark_draft.py --baseline v1.5.0 > Build/draft.csv
+python3 Scripts/benchmark_draft.py --baseline v1.6.0 > Build/draft.csv
 python3 Scripts/benchmark_draft.py --summary Build/draft.csv
-python3 Scripts/benchmark_draft.py --baseline v1.5.0 --preview > Build/preview.csv
+python3 Scripts/benchmark_draft.py --baseline v1.6.0 --preview > Build/preview.csv
 python3 Scripts/benchmark_draft.py --summary Build/preview.csv
 swift run --package-path Examples OfflineDemo
 ```
@@ -69,7 +69,9 @@ make screenshots-portable
 
 Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
 
-- [ ] In a fresh preview, press ⌘2. Compare should already show two meeting drafts. If you see other text, save it before choosing **Load sample**. Open review with ⇧⌘D. Keep the original time, undo and redo. Check the new wording with **15:00** in each language.
+- [ ] With fresh settings and no Accessibility access, expect the optional guide in front of the workbench. Confirm there is no system request or Input Monitoring card. Try **Skip for now**, Esc and the close button on separate runs. Check that the workbench remains usable and the welcome guide does not repeat on relaunch. Already authorized users should see the workbench directly. Check for a blank Settings window behind the workbench or on a menu-only relaunch, especially on macOS 15 and later.
+- [ ] In a disposable account, choose **Request Accessibility**. Check the manual settings route if the system skips its prompt. Return with access off, then on. A grant closes the guide and a dismissed guide must stay closed. Check shortcut guidance separately, including Fn alone.
+- [ ] After dismissing the guide, press ⌘2. Compare should already show two meeting drafts. If you see other text, save it before choosing **Load sample**. Open review with ⇧⌘D. Keep the original time, undo and redo. Check the new wording with **15:00** in each language.
 - [ ] In review, close with Esc and resume with ⇧⌘D. Check focus, choices, undo and redo. Change or reimport a draft. Verify the previous review no longer applies.
 - [ ] Save with ⌘S in review and then in the final editor. Choose different filenames in a private local folder and compare each copy with its own text. Verify mode `0600` and unchanged sources. Try Cancel, an existing name and a file larger than the 128 KiB import limit. Check that the oversized result saves in full. Record whether the system panel or an injected chooser was used.
 - [ ] Return to Tools and enter a different note. Reopen Compare and review the original pair. Check for **Replace workbench input**, press ⌥⌘↩ and restore the note with ⌥⌘Z. Revisit both drafts. Use a separate pair with a long edit to check ⌘I.
@@ -134,26 +136,26 @@ make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.6.0 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.6.0-source.zip*' --pattern 'OneclickAI-1.6.0-offline.html*'
-python3 Scripts/verify_source.py --ref v1.6.0 "$downloads/OneclickAI-1.6.0-source.zip"
-make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.6.0-offline.html"
+gh release download v1.6.1 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.6.1-source.zip*' --pattern 'OneclickAI-1.6.1-offline.html*'
+python3 Scripts/verify_source.py --ref v1.6.1 "$downloads/OneclickAI-1.6.1-source.zip"
+make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.6.1-offline.html"
 ```
 
 - [ ] Compare these four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
 
 ## Mac preview · Mac 预览版
 
-The v1.6.0 DMG was built from the same tag and added after the source and HTML downloads. Keep all existing assets and the original tag intact. The [English](../README.md#mac-app) and [Chinese](../README_ZH.md#mac-应用) installation instructions live on the default branch.
+Keep earlier assets and tags intact. Match the DMG name, file size and SHA-256 in the [English](../README.md#mac-app) and [Chinese](../README_ZH.md#mac-应用) installation instructions to the verified image.
 
 - [ ] Build with `make universal` in a fresh checkout of the tag. Check the version, identifier, deployment targets, code signatures, localizations and licenses with `bash Scripts/verify_bundle.sh Build/Universal/OneclickAI.app`.
 - [ ] Check that the image contains only the verified app and a link to `/Applications`. Inspect both architectures, compare the app with the local build and record the Gatekeeper assessment. For this ad hoc preview, expect rejection. State the absence of Developer ID and notarization next to the download. Keep system protections enabled.
 - [ ] Retrieve the public pair into an empty directory. Compare both files byte for byte with the reviewed copies. Check the digest against the release record before mounting the image read-only. Eject it after checking the bundle.
 
 ```sh
-dmg=OneclickAI-1.6.0-macOS-universal-adhoc.dmg
+dmg=OneclickAI-1.6.1-macOS-universal-adhoc.dmg
 images="$(mktemp -d)"
-gh release download v1.6.0 --repo linw-dev/OneclickAI --dir "$images" \
+gh release download v1.6.1 --repo linw-dev/OneclickAI --dir "$images" \
   --pattern "$dmg" --pattern "$dmg.sha256"
 (cd "$images" && shasum -a 256 -c "$dmg.sha256" && hdiutil verify "$dmg")
 ```

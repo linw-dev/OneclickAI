@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.1) · Optional Accessibility setup · 首次启动授权引导 · 2026-12-28
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- **First launch.** A new installation without Accessibility access opens the [guide](README.md#mac-app) over the workbench. Only **Request Accessibility** triggers the macOS request. Use **Skip for now**, Esc or the close button to work locally. The welcome guide appears once. Existing shortcut rules keep their permission reminders.
+- **Back from System Settings.** OneclickAI checks access on activation and closes the guide once access is available. It no longer polls the window list or brings a dismissed guide back to the front.
+- **Windows.** On macOS 15 and later, launching OneclickAI no longer opens a blank Settings window behind the workbench.
+- **首次启动。** 全新安装且尚未授权时，工作台上方会显示[引导](README_ZH.md#mac-应用)。点**请求辅助功能权限**才会向系统申请。点**暂时跳过**、按 Esc 或关闭引导，都能直接处理本地文字。首启引导只显示一次，已有快捷键的权限提醒保留。
+- **从系统设置返回。** 切回应用时自动检查授权，权限就绪后关闭引导。已移除对系统窗口列表的轮询，关闭引导后不会因定时检查再次弹出。
+- **窗口。** 修复了 macOS 15 及以上版本启动时可能在工作台后面多开空白设置窗口的问题。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.1/OneclickAI-1.6.1-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.6.0...v1.6.1)
+
 ## [1.6.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0) · Offline reviewer preview · 离线审阅预览版 · 2026-12-27
 
 [Try the meeting](https://linw-dev.github.io/OneclickAI/#en) · [中文演示](https://linw-dev.github.io/OneclickAI/#zh) · **[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256))

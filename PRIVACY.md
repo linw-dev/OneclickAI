@@ -52,6 +52,8 @@ Closing the panel or choosing another answer before a follow-up or Agent change 
 
 ## macOS permissions
 
+On a fresh installation, OneclickAI checks Accessibility access silently and shows an optional guide if access is missing. Only **Request Accessibility** asks macOS for access. **Skip for now**, Esc and the close button leave access unchanged. OneclickAI saves the first-open flag in local preferences and checks access again when you return to the app. You can grant or revoke access in **System Settings → Privacy & Security → Accessibility**.
+
 The CLI and libraries require none of these permissions. Standard macOS Services can import selected text from a participating app without Accessibility. Opening the menu or choosing **Compare drafts** does not read a selection. The menu’s local tools open in the workbench when OneclickAI lacks Accessibility access or the menu cannot identify an external app. If a selection cannot be read, you can open the workbench and paste the text.
 
 A cross-app action uses Accessibility to read the selection and optionally expand a caret to a line or paragraph. The focused value may be read for that expansion, an unavailable range lookup, verification or an explicit `selection.fullText` / `selection.fullJSON` template. The general `selection` placeholder alone does not request the document. Write-back rechecks the focused editor and original text. Secure input or unsupported editors may prevent it.
@@ -117,6 +119,8 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 - **语言识别**。保存历史或工作流引用语言信息时，用 Apple 本机识别器分析处理后文本的前 768 个字符。
 
 ## 权限和剪贴板
+
+全新安装后，OneclickAI 会静默检查辅助功能权限，尚未授权时显示可跳过的引导。只有点**请求辅助功能权限**才会向 macOS 发起请求。点**暂时跳过**、按 Esc 或关闭引导都不会改变权限。应用会在本机偏好设置中记录已首次启动，切回应用时重新检查权限。你可以在**系统设置 → 隐私与安全性 → 辅助功能**中授权或撤销授权。
 
 命令行和 Swift 库无需以下权限。支持 macOS 服务的应用可以把选区导入工作台，无需授予辅助功能权限。仅打开菜单或选择对比草稿不会读取选区。未授予辅助功能权限或菜单未识别到外部应用时，菜单中的本地工具直接打开工作台。无法读取选区时，可以打开工作台手动粘贴。
 

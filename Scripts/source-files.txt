@@ -354,6 +354,8 @@ docs/images/edit-dark.png
 docs/images/edit.png
 docs/images/final-dark.png
 docs/images/final.png
+docs/images/first-launch-dark.png
+docs/images/first-launch.png
 docs/images/json-error.png
 docs/images/mapping.png
 docs/images/menu-empty.png
@@ -381,6 +383,8 @@ docs/images/zh/edit-dark.png
 docs/images/zh/edit.png
 docs/images/zh/final-dark.png
 docs/images/zh/final.png
+docs/images/zh/first-launch-dark.png
+docs/images/zh/first-launch.png
 docs/images/zh/json-error.png
 docs/images/zh/mapping.png
 docs/images/zh/menu-empty.png

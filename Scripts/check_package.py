@@ -86,9 +86,8 @@ def check_demo(library, version):
         raise SystemExit("Demo tabs and bilingual samples must agree")
 
     links = set(re.findall(r'<a\b[^>]*\bhref="([^"]+)"', page))
-    # The Mac installation guides were added after v1.6.0 was tagged.
-    expected = {f"{repo}/blob/{'main' if language else tag}/{file}" + ("#" + anchor if anchor else "")
-                for file, (language, anchor) in routes.items()}
+    expected = {f"{repo}/blob/{tag}/{file}" + ("#" + anchor if anchor else "")
+                for file, (_, anchor) in routes.items()}
     expected.update({repo, release, f"{repo}/blob/{tag}/docs/PERFORMANCE.md", "#zh", reviewer, reviewer + ".sha256"})
     if links != expected or f"OneclickAI {tag}" not in page:
         raise SystemExit(f"Check the {tag} demo links to the release, quick starts and offline review")

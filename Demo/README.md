@@ -48,7 +48,7 @@ Search for `review_link_unicode_start` in either language. Select the Swift comp
 
 在搜索框输入「价格」或 `review_price_percent`，点**展开本项读数**核对五轮结果。比较两列中位数时，用时增加约 5 微秒。多出的一处勾选可以让你单独保留百分比。用**本项链接**分享这一项，只带语言和指标编号，不含搜索词和排序方式。用键盘选中一项后按 **Enter** 查看详情，按 **Esc** 返回列表。焦点在读数表内时，先按 **Esc** 收起表格。
 
-From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. This addition follows the v1.6.0 release. The release ZIP includes the measurements and summary scripts.
+From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.6.1 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
 
 ```sh
 python3 -IB Demo/Benchmarks/build.py
@@ -56,7 +56,7 @@ python3 -IB Demo/Benchmarks/build.py
 
 Open `Build/Demo/benchmarks/index.html` locally. The [builder](Benchmarks/build.py) checks the six CSVs against their published digests. `make check-package` rebuilds from the source archive and compares all 208 items with the two summary scripts. On macOS, `make check-demo` also checks [links, readings, keyboard focus and narrow layouts](Benchmarks/check.js) in WebKit.
 
-性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。发布版 ZIP 中有六份 CSV 和复算脚本。
+性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.6.1 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
 
 ## How it works · 实现
 
@@ -74,9 +74,9 @@ On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and che
 - Try **Undo**, **Redo** and **Reset**. With focus in the demo, use ⌘Z or Ctrl+Z to undo and add Shift to redo. Reset is reversible.
 - Check both languages. Keep **15:00**, **$24.50** or **248.00 元**, `https://go.test/a` and **20°C**. Try all six mixed task choices. Use the location button, then toggle the focused box to clear the warning.
 - Add the sentence and return with Esc. Verify focus, resume and undo. Redo, go back, change a checkbox and try both ways to resolve the difference. Switch languages and back. Reload the link to verify it opens that same example with fresh choices.
-- Verify that the HTML, checksum, release and offline guide links all use the same version. Switch languages and check that **Mac app** opens the matching installation guide on the default branch. The v1.6.0 DMG was added after the tag.
+- Verify that the HTML, checksum, release and offline guide links all use the same version. Switch languages and check that **Mac app** opens the matching installation guide at that same tag.
 - Try 32 px default text at a viewport width of 320 px. Check that the toolbar wraps and both amounts stay readable. Change tabs and confirm that the tab you just clicked stays under the pointer.
 
-v1.6.0 的 DMG 在打标签后追加。切换语言，确认「Mac 应用」打开主分支中对应语言的安装说明。
+切换语言，确认「Mac 应用」打开相同版本、对应语言的安装说明。
 
 在桌面和手机宽度下，检查键盘操作、勾选、重置与撤销。用两种语言分别保留时间、金额、原链接和温度。试遍六种混合调序，核对定位不会改变选择。添加示例句后返回，确认焦点、继续微调与撤销。改变勾选后分别试试恢复和放弃。刷新应停留在同一示例，清除之前的选择和微调。把默认字号调到 32 像素，在 320 像素宽的窗口确认工具栏能换行，标记不会遮住金额，切换示例时标签不会移位。

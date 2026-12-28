@@ -33,7 +33,9 @@ async function checkPage(language, dark, step) {
   }
   const zh = language === "zh-Hans";
   const guide = zh ? "README_ZH.md#mac-应用" : "README.md#mac-app";
-  expect(decodeURIComponent(id("guide").href) === "https://github.com/linw-dev/OneclickAI/blob/main/" + guide,
+  const tag = new URL(id("offline").href).pathname.split("/").at(-2);
+  expect(/^v\d+\.\d+\.\d+$/.test(tag) &&
+    decodeURIComponent(id("guide").href) === "https://github.com/linw-dev/OneclickAI/blob/" + tag + "/" + guide,
     "Wrong Mac installation guide");
   expect(id("offline").href.endsWith("-offline.html") &&
     id("checksum").href === id("offline").href + ".sha256", "Mismatched downloads");
