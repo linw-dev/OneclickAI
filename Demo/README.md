@@ -74,7 +74,9 @@ On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and che
 - Try **Undo**, **Redo** and **Reset**. With focus in the demo, use ⌘Z or Ctrl+Z to undo and add Shift to redo. Reset is reversible.
 - Check both languages. Keep **15:00**, **$24.50** or **248.00 元**, `https://go.test/a` and **20°C**. Try all six mixed task choices. Use the location button, then toggle the focused box to clear the warning.
 - Add the sentence and return with Esc. Verify focus, resume and undo. Redo, go back, change a checkbox and try both ways to resolve the difference. Switch languages and back. Reload the link to verify it opens that same example with fresh choices.
-- Verify the download, checksum, release and offline guide links all use the same version. Switch languages and check the Mac instructions.
+- Verify that the HTML, checksum, release and offline guide links all use the same version. Switch languages and check that **Mac app** opens the matching installation guide on the default branch. The v1.6.0 DMG was added after the tag.
 - Try 32 px default text at a viewport width of 320 px. Check that the toolbar wraps and both amounts stay readable. Change tabs and confirm that the tab you just clicked stays under the pointer.
+
+v1.6.0 的 DMG 在打标签后追加。切换语言，确认「Mac 应用」打开主分支中对应语言的安装说明。
 
 在桌面和手机宽度下，检查键盘操作、勾选、重置与撤销。用两种语言分别保留时间、金额、原链接和温度。试遍六种混合调序，核对定位不会改变选择。添加示例句后返回，确认焦点、继续微调与撤销。改变勾选后分别试试恢复和放弃。刷新应停留在同一示例，清除之前的选择和微调。把默认字号调到 32 像素，在 320 像素宽的窗口确认工具栏能换行，标记不会遮住金额，切换示例时标签不会移位。

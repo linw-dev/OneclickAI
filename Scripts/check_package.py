@@ -64,6 +64,7 @@ def check_demo(library, version):
     release = f"{repo}/releases/tag/{tag}"
     asset = f"{repo}/releases/download/{tag}/OneclickAI-{version}"
     archive = asset + "-source.zip"
+    dmg = asset + "-macOS-universal-adhoc.dmg"
     reviewer = asset + "-offline.html"
     controls = DemoControls()
     controls.feed(page)
@@ -85,8 +86,9 @@ def check_demo(library, version):
         raise SystemExit("Demo tabs and bilingual samples must agree")
 
     links = set(re.findall(r'<a\b[^>]*\bhref="([^"]+)"', page))
-    expected = {f"{repo}/blob/{tag}/{file}" + ("#" + anchor if anchor else "")
-                for file, (_, anchor) in routes.items()}
+    # The Mac installation guides were added after v1.6.0 was tagged.
+    expected = {f"{repo}/blob/{'main' if language else tag}/{file}" + ("#" + anchor if anchor else "")
+                for file, (language, anchor) in routes.items()}
     expected.update({repo, release, f"{repo}/blob/{tag}/docs/PERFORMANCE.md", "#zh", reviewer, reviewer + ".sha256"})
     if links != expected or f"OneclickAI {tag}" not in page:
         raise SystemExit(f"Check the {tag} demo links to the release, quick starts and offline review")
@@ -102,7 +104,12 @@ def check_demo(library, version):
         if file != "docs/CLI.md":
             downloads.update({reviewer, reviewer + ".sha256"})
         if language:
-            downloads.add(release)
+            downloads.update({release, dmg, dmg + ".sha256"})
+            image = "docs/images/" + ("zh/" if language == "zh" else "") + "download-macos.svg"
+            header = guide.partition("\n## ")[0]
+            if (f'<a href="{dmg}"><img src="{image}"' not in header
+                    or f'href="#{anchor}"' not in header or f'href="{dmg}.sha256"' not in header):
+                raise SystemExit(f"Check the Mac download button and installation links in {file}")
             if re.findall(r"^git switch --detach (\S+)", guide, re.M) != [tag]:
                 raise SystemExit(f"Check the {tag} checkout command in {file}")
             start = site + "#" + language

@@ -1,14 +1,15 @@
 <p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI 图标"></p>
 <h1 align="center">OneclickAI</h1>
 <p align="center"><strong>离线对比两份草稿，接受新的措辞，保留核对过的细节。</strong></p>
-<p align="center">桌面浏览器打开单个 HTML 即可用 · 原生 Mac 应用 · 支持 macOS 和 Linux 的命令行与 Swift 库</p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS 与 Linux 验证状态"></a>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg"><img src="docs/images/zh/download-macos.svg" width="226" alt="下载 macOS 版 OneclickAI（DMG）"></a><br>
+  Apple Silicon 与 Intel · <strong>未公证预览版</strong><br>
+  <a href="#mac-应用">首次打开指南</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0">v1.6.0 预览版</a> ·
-  <a href="#mac-应用">Mac 应用</a> · <a href="#命令行与-swift">命令行与 Swift</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0">v1.6.0 发布说明</a> ·
+  <a href="#离线审阅页">浏览器离线版</a> · <a href="#命令行与-swift">命令行与 Swift</a> ·
   <a href="https://linw-dev.github.io/OneclickAI/benchmarks/#zh">性能实测</a> · <a href="PRIVACY.md#中文说明">隐私说明</a>
 </p>
 
@@ -57,11 +58,33 @@
 
 ### Mac 应用
 
-在菜单栏可对比不同模型的回复、[整理从 PDF 粘贴的文字](#整理粘贴的文字)，或把选区交给[工作流](docs/WORKFLOWS.md)。工作台的**对比**和**本地工具**无需配置供应商或授予辅助功能权限，不联网，不写入历史记录。
+**[下载 macOS 版 v1.6.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg)** · DMG，6.8 MB · Apple Silicon 和 Intel · 面向 macOS 13 及以上版本。无需编译或安装 Xcode。
 
-请使用新版 Apple Command Line Tools 或 Xcode 提供的 Swift 6 和 Make。应用面向 macOS 13 及以上版本，已随附 [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) 源码，构建时无需下载第三方依赖。
+**这是未公证的预览版。** 应用使用临时签名，没有 Developer ID 签名，macOS 可能会阻止首次打开。若从旧版升级，请先保存草稿、退出应用并阅读[迁移说明](PRIVACY.md#哪些数据保存在本机)。此版本会沿用常规源码构建版的设置。
 
-**从旧版升级时**，请先保存草稿、退出旧版并阅读[迁移说明](PRIVACY.md#哪些数据保存在本机)。如需用独立设置试用，把下面的 `make run` 换成 `./script/build_and_run.sh --preview`。
+1. 确认下载来源可信并核对文件，打开 DMG，把 **OneclickAI** 拖到 **Applications（应用程序）**。
+2. 推出磁盘映像，在「应用程序」中打开 **OneclickAI**。如果没看到窗口，点菜单栏里的 OneclickAI 图标，打开工作台。
+3. 如果 macOS 仅提示无法验证开发者或无法检查恶意软件，请先关闭提示。确认信任这份应用且设备允许时，前往**系统设置 → 隐私与安全性**，找到 OneclickAI，点**仍要打开**并按提示确认。[Apple 说明](https://support.apple.com/zh-cn/102445)
+
+如提示文件损坏、含恶意软件、会损害电脑，或设备策略禁止打开，请停止安装。保持 Gatekeeper 开启。也可以使用[离线审阅页](#离线审阅页)。
+
+<details>
+<summary><strong>核对 DMG 的 SHA-256</strong></summary>
+
+把 [校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256) 与 DMG 放在同一文件夹。若保留了原文件名，在这个文件夹的终端中运行下列命令。应看到文件名和 `OK`。如果结果不匹配，请勿打开。校验值只能核对内容是否一致，请另外确认发布来源。
+
+```sh
+shasum -a 256 -c OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256
+```
+
+v1.6.0 DMG 的 SHA-256 为 `eef96d35432e7c4faec8d974a2f9a35db3c348e097da9f5794b8ce739191ca0f`。
+
+</details>
+
+<details>
+<summary><strong>可选 · 从源码构建</strong></summary>
+
+请使用新版 Apple Command Line Tools 或 Xcode 提供的 Swift 6 和 Make。已随附 [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) 源码，构建时无需下载第三方依赖。如需用独立设置试用，把下面的 `make run` 换成 `./script/build_and_run.sh --preview`。
 
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
@@ -70,7 +93,13 @@ git switch --detach v1.6.0 &&
 make run
 ```
 
-也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。这是**源码预览版**，尚无经过 Apple 公证的安装包。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。
+
+</details>
+
+#### 试试两份会议通知
+
+在菜单栏可对比不同模型的回复、[整理从 PDF 粘贴的文字](#整理粘贴的文字)，或把选区交给[工作流](docs/WORKFLOWS.md)。工作台的**对比**和**本地工具**无需配置供应商或授予辅助功能权限，不联网，不写入历史记录。
 
 1. 在工作台点**对比**，或按 **⌘2**。未编辑时首次打开会看到两份会议通知示例。如果看到自己的文字，请先保存，再点**载入示例**并确认替换。
 2. 按 **⇧⌘D** 审阅，取消勾选时间改动，或选择**1 处标记 → 标记处保留原文**。
@@ -278,6 +307,8 @@ Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` �
 测试使用一台 Apple M6 Mac 和合成输入，不含网络、模型与屏幕绘制耗时。最后一行包含 80 毫秒等待，比较两组各 18 次的中位数。其余每轮计时 21 次，耗时和逐轮耗时比分别取五轮中位数。[查看全部 208 项](https://linw-dev.github.io/OneclickAI/benchmarks/#zh) · [原始数据与复现方法](docs/PERFORMANCE.md)
 
 ## 构建与贡献
+
+<a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS 与 Linux 验证状态"></a>
 
 检查两个库、命令行、源码包和离线示例需要 Swift 6、Make、Python 3 和 Git。可使用 Linux，或装有 Swift Testing 的 macOS 14 及以上版本。
 

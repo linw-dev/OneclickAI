@@ -4,6 +4,8 @@
 
 [Try the meeting](https://linw-dev.github.io/OneclickAI/#en) · [中文演示](https://linw-dev.github.io/OneclickAI/#zh) · **[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256))
 
+**2026-12-28 · [Mac DMG](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256)). The [Mac preview](README.md#mac-app) now ships as a prebuilt app for Apple Silicon and Intel. It uses an ad hoc signature and has no Apple notarization. [Mac 安装指南](README_ZH.md#mac-应用) · 本次追加的 DMG 来自原标签。无需编译，使用临时签名，未经 Apple 公证。
+
 Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. Choose **Load example → Review changes → Keep flagged originals**. Both notices now say **15:00** and **20°C**, with the new wording. Choose **Edit final text** to add a sentence. Save with **⌘S** or **Ctrl+S** and check for `oneclick-edited.txt` before closing.
 
 用桌面浏览器打开下载到本机的 HTML，点**载入示例 → 审阅改动 → 提醒处保留原文**。两段通知都采用新措辞，同时保留 **15:00** 和 **20°C**。点**微调定稿**补上一句话，按 **⌘S** 或 **Ctrl+S** 下载。关闭前确认 `oneclick-edited.txt` 已保存。
@@ -32,7 +34,7 @@ Open [the downloaded HTML](Portable/README.md) from disk in a desktop browser. C
 - A stress test with Chinese characters at the start of a long URL path took **16.12 → 2.20 ms** in Swift and **20.60 → 6.48 ms** through a CLI pipe. Both short-link commands took about **2.8 ms**. 超长网址只代表这一组输入。金额与百分比同时变化的短稿可分开勾选，对比多用约 5 微秒。
 - Keeping two previous previews during local replay of 16,384 structured events took **102.70 → 36.35 ms**. The test process peaked at **16.4 → 17.1 MiB**. 保留两份旧预览时，本地处理更快，进程峰值内存略有增加。结果来自一台 Apple M6 Mac 和合成输入，不含网络与模型耗时。[Six reports and reproduction steps · 实测与复现](docs/PERFORMANCE.md)
 
-**Keep your files private.** The standalone HTML ships with fictional samples. [CLI-generated HTML](docs/CLI.md#offline-review--离线审阅) contains both full drafts. Text downloads are unencrypted. 本版提供单文件审阅页和源码及各自的校验文件。命令行生成的审阅页含两份完整明文草稿。没有经 Apple 公证的安装包。
+**Keep your files private.** The standalone HTML ships with fictional samples. [CLI-generated HTML](docs/CLI.md#offline-review--离线审阅) contains both full drafts. Text downloads are unencrypted. 命令行生成的审阅页含两份完整明文草稿。下载的成稿未加密，请妥善保管。
 
 ## [1.5.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.5.0) · Source preview · 源码预览版 · 2026-12-26
 

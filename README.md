@@ -1,14 +1,15 @@
 <p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI icon"></p>
 <h1 align="center">OneclickAI</h1>
 <p align="center"><strong>Compare drafts offline. Keep the new wording and the right details.</strong></p>
-<p align="center">One HTML file for desktop browsers · Native Mac app · CLI and Swift libraries for macOS and Linux</p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS and Linux verification"></a>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
+  Apple Silicon and Intel · <strong>Not notarized</strong><br>
+  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
   <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0">v1.6.0 preview</a> ·
-  <a href="#mac-app">Mac app</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
+  <a href="#offline-reviewer">Offline HTML</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
   <a href="https://linw-dev.github.io/OneclickAI/benchmarks/#en">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
@@ -57,11 +58,33 @@ Each input can be up to **128 KiB**. The file makes no network requests and keep
 
 ### Mac app
 
-Use the menu bar to compare AI replies, [clean up a PDF paste](#clean-up-pasted-text) or send a selection to a [workflow](docs/WORKFLOWS.md). The workbench’s **Compare** and **Tools** run locally without a provider, Accessibility permission or history.
+**[Download for macOS v1.6.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg)** · 6.8 MB DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
 
-Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. The app targets macOS 13+. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads.
+**This preview is not notarized.** The app uses an ad hoc signature and has no Developer ID. Expect macOS to block the first launch. Upgrading? Save your drafts, quit OneclickAI and read the [migration notes](PRIVACY.md#what-is-stored). The app shares settings with the standard source build.
 
-**Upgrading?** Save your drafts, quit the running app and read the [migration notes](PRIVACY.md#what-is-stored) before launch. For separate settings, use `./script/build_and_run.sh --preview` in place of `make run`.
+1. Check the source of the download and verify the file. Open the DMG and drag **OneclickAI** to **Applications**.
+2. Eject the disk image and open **OneclickAI** from Applications. If no window appears, open the workbench from the OneclickAI menu bar icon.
+3. If macOS only says it cannot verify the developer or check for malicious software, dismiss the alert. If you trust this copy and your Mac allows it, go to **System Settings → Privacy & Security**, find OneclickAI and choose **Open Anyway**. Follow the confirmation prompt. [Apple’s guidance](https://support.apple.com/en-us/102445)
+
+Stop if macOS reports damage, malware or a risk of harm, or if device policy blocks the app. Keep Gatekeeper enabled. You can also use the [offline reviewer](#offline-reviewer).
+
+<details>
+<summary><strong>Verify the DMG with SHA-256</strong></summary>
+
+Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
+
+```sh
+shasum -a 256 -c OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256
+```
+
+The v1.6.0 DMG has SHA-256 `eef96d35432e7c4faec8d974a2f9a35db3c348e097da9f5794b8ce739191ca0f`.
+
+</details>
+
+<details>
+<summary><strong>Optional · Build from source</strong></summary>
+
+Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads. For separate settings, use `./script/build_and_run.sh --preview` in place of `make run`.
 
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
@@ -70,7 +93,13 @@ git switch --detach v1.6.0 &&
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature. The Mac app is a **source preview**. There’s no notarized installer.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
+
+</details>
+
+#### Try the meeting example
+
+Use the menu bar to compare AI replies, [clean up a PDF paste](#clean-up-pasted-text) or send a selection to a [workflow](docs/WORKFLOWS.md). The workbench’s **Compare** and **Tools** run locally without a provider, Accessibility permission or history.
 
 1. Choose **Compare** in the workbench or press **⌘2**. A fresh workbench shows two versions of the same invitation. If you see your own text, save it before choosing **Load sample** and confirming the replacement.
 2. Press **⇧⌘D** to review. Uncheck the time change or choose **1 flagged → Keep original for flagged edits**.
@@ -278,6 +307,8 @@ The **7.37×** comparison uses a 120,045-byte stress case with 讲义 near the s
 One Apple M6 Mac, synthetic inputs. Timings exclude network, model and drawing time. The last row includes the usual 80 ms wait and compares medians of 18 samples per version. The other rows show medians from five paired rounds of 21 trials, including the median of the five ratios. [Explore all 208 measurements](https://linw-dev.github.io/OneclickAI/benchmarks/#en) · [Raw data and reproduction steps](docs/PERFORMANCE.md)
 
 ## Build and contribute
+
+<a href="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml"><img src="https://github.com/linw-dev/OneclickAI/actions/workflows/verify.yml/badge.svg?branch=main" alt="macOS and Linux verification"></a>
 
 To test the libraries, CLI, source package and offline examples, use Swift 6, Make, Python 3 and Git. Use Linux or a Mac with macOS 14+ and Swift Testing.
 

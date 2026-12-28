@@ -59,6 +59,7 @@ docs/images/*
 !docs/images/json-error.png
 !docs/images/mapping.png
 !docs/images/comparison.png
+!docs/images/download-macos.svg
 !docs/images/provider.png
 !docs/images/menu.png
 !docs/images/menu-empty.png
@@ -87,6 +88,7 @@ docs/images/zh/*
 !docs/images/zh/json-error.png
 !docs/images/zh/mapping.png
 !docs/images/zh/comparison.png
+!docs/images/zh/download-macos.svg
 !docs/images/zh/provider.png
 !docs/images/zh/menu.png
 !docs/images/zh/menu-empty.png

@@ -1,6 +1,6 @@
 # Release checklist · 发布前检查
 
-v1.6.0 is a pre-release with a standalone offline reviewer and a source ZIP. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.6.0 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
@@ -104,9 +104,9 @@ Run the launch check in a Mac desktop session. It starts and stops a temporary m
 - [ ] Open **Edit final text**. At phone width and with a larger default font, check for both actions, full text and a visible focus indicator. Switch the reference, add the sample line, undo it and redo it. Return with Esc or the button and verify focus, choices and review history. Resume the saved edit. Return again, change a checkbox and try **Restore choices** and **Discard edit** separately. With native dialogs unavailable the review itself should still work.
 - [ ] Open `#en/tasks` and `#zh/tasks` in turn. Uncheck **09:00**. A single warning should say that **Seating** is missing and **Lights** appears twice. Choose **Check 09:00** or **核对 09:00**. Verify that focus returns to the unchecked box without changing any choice. Press Space to restore all three tasks, then reset.
 - [ ] Open `#en/units` and `#zh/units` directly. Verify that changing languages preserves independent choices. An example link must contain only the language and sample name.
-- [ ] After the release files are public, publish only `index.html`, `.nojekyll` and `social-preview.png` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
+- [ ] After the release files are public, publish only `index.html`, `.nojekyll`, `social-preview.png` and `benchmarks/index.html` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
 
-检查十组中英文示例的 60 种勾选组合。在 320 像素宽、默认字号 32 像素的窗口中切换调序和链接，确认英文标签不会跳行。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，取消勾选 **09:00**。确认同一条提示指出「灯光」重复和「座位」缺失。点**核对 09:00**，焦点应回到仍未勾选的复选框。按空格，三个任务应各出现一次。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与构建指南。
+检查十组中英文示例的 60 种勾选组合。在 320 像素宽、默认字号 32 像素的窗口中切换调序和链接，确认英文标签不会跳行。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，取消勾选 **09:00**。确认同一条提示指出「灯光」重复和「座位」缺失。点**核对 09:00**，焦点应回到仍未勾选的复选框。按空格，三个任务应各出现一次。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与当前语言的 Mac 安装指南。
 
 ## Test the source archive · 源码复核
 
@@ -129,8 +129,8 @@ make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable
 ```
 
 - [ ] Check GitHub Actions for the exact candidate and default branch commits. Verify Linux, macOS and the SwiftPM consumer. Distinguish runner unavailability from a failing test.
-- [ ] Review and tag the tested commit. Keep earlier tags immutable. Verify the tag checks before publishing. Mark it as a pre-release. Attach only the reviewed `-source.zip`, `-offline.html` and the matching `.sha256` file for each.
-- [ ] Download the four files into a new folder. From a clean, trusted checkout at the release tag, check the ZIP directly against the tag and reconstruct the HTML from the local interface and the pinned module. These checks neither extract the ZIP nor execute the downloaded program.
+- [ ] Review and tag the tested commit. Keep earlier tags immutable. Verify the tag checks before publishing. Mark it as a pre-release. Attach the reviewed `-source.zip`, `-offline.html` and matching `.sha256` files. Check the separate Mac preview below.
+- [ ] Download the source and offline reviewer pairs into a new folder. From a clean, trusted checkout at the release tag, check the ZIP directly against the tag and reconstruct the HTML from the local interface and the pinned module. These checks neither extract the ZIP nor execute the downloaded program.
 
 ```sh
 downloads="$(mktemp -d)"
@@ -140,15 +140,31 @@ python3 Scripts/verify_source.py --ref v1.6.0 "$downloads/OneclickAI-1.6.0-sourc
 make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.6.0-offline.html"
 ```
 
-- [ ] Compare all four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
+- [ ] Compare these four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
 
-## Before distributing a Mac app · 另行分发 Mac 应用前
+## Mac preview · Mac 预览版
+
+The v1.6.0 DMG was built from the same tag and added after the source and HTML downloads. Keep all existing assets and the original tag intact. The [English](../README.md#mac-app) and [Chinese](../README_ZH.md#mac-应用) installation instructions live on the default branch.
+
+- [ ] Build with `make universal` in a fresh checkout of the tag. Check the version, identifier, deployment targets, code signatures, localizations and licenses with `bash Scripts/verify_bundle.sh Build/Universal/OneclickAI.app`.
+- [ ] Check that the image contains only the verified app and a link to `/Applications`. Inspect both architectures, compare the app with the local build and record the Gatekeeper assessment. For this ad hoc preview, expect rejection. State the absence of Developer ID and notarization next to the download. Keep system protections enabled.
+- [ ] Retrieve the public pair into an empty directory. Compare both files byte for byte with the reviewed copies. Check the digest against the release record before mounting the image read-only. Eject it after checking the bundle.
+
+```sh
+dmg=OneclickAI-1.6.0-macOS-universal-adhoc.dmg
+images="$(mktemp -d)"
+gh release download v1.6.0 --repo linw-dev/OneclickAI --dir "$images" \
+  --pattern "$dmg" --pattern "$dmg.sha256"
+(cd "$images" && shasum -a 256 -c "$dmg.sha256" && hdiutil verify "$dmg")
+```
+
+## Before a notarized Mac release · 发行公证版前
 
 - [ ] Run `./script/build_and_run.sh --preview` in both appearances and languages. Verify keyboard navigation, input methods, undo, review, workflows, small windows and a second display.
 - [ ] In a disposable test account, use the standard app identity to test upgrades and macOS Services. With fictional text and authorization, check Accessibility, ordinary shortcuts, single-Fn rules, secure fields and unsupported editors. Switch target or selection before write-back and confirm the original remains untouched.
 - [ ] Test a disposable login Keychain credential across upgrades, denied access, migration, origin changes and removal. Back up older preferences privately before upgrading.
 - [ ] Use controlled endpoints to test streaming, cancellation, fallback, comparison and workflow side effects. Verify real Foundation Models generation on an eligible Mac and confirm no remote fallback. Verify history disabled, enabled and cleared.
 - [ ] Inspect arm64 and x86_64 slices, then run the app on each supported architecture and the oldest claimed system. Building a slice alone does not test its runtime.
-- [ ] Use Developer ID signing, hardened runtime, timestamping, notarization, stapling and Gatekeeper assessment for public distribution. Ad-hoc local bundles are for development.
+- [ ] Use Developer ID signing, hardened runtime, timestamping, notarization and stapling. Require Gatekeeper acceptance and test a browser download on a clean Mac before describing a build as ready for standard installation.
 
-本版发布经核验的源码 ZIP 和离线 HTML，两份文件各有一份 SHA-256 校验文件。请下载复核四个附件，核对标签、提交、两种语言的界面、源码包内容及解压后的构建。不要将本机开发签名应用作为公证版发布。另行分发 Mac 应用前还需完成真实设备、权限、钥匙串、跨应用写回、系统版本和签名公证检查。
+本版提供源码 ZIP、离线 HTML、Mac 预览版 DMG 及各自的 SHA-256 校验文件。请核对六个附件、标签、提交、两种语言的下载按钮和安装指南。DMG 内的应用使用临时签名，未经 Apple 公证。公证版发布前还需完成设备、权限、钥匙串、跨应用写回、系统版本和签名公证检查。

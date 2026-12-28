@@ -33,7 +33,8 @@ async function checkPage(language, dark, step) {
   }
   const zh = language === "zh-Hans";
   const guide = zh ? "README_ZH.md#mac-应用" : "README.md#mac-app";
-  expect(decodeURIComponent(id("guide").href).endsWith(guide), "Wrong start link");
+  expect(decodeURIComponent(id("guide").href) === "https://github.com/linw-dev/OneclickAI/blob/main/" + guide,
+    "Wrong Mac installation guide");
   expect(id("offline").href.endsWith("-offline.html") &&
     id("checksum").href === id("offline").href + ".sha256", "Mismatched downloads");
   expect(!document.querySelector("textarea, [contenteditable], form, input:not([type=checkbox])"),

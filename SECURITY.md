@@ -8,7 +8,7 @@ Include the affected version or commit, OS, how you triggered the issue and a mi
 
 ## Safe operation · 使用建议
 
-- **Release files.** Use a trusted tag and verify each download. A matching checksum detects corruption. Establish the source of the checksum separately. Mac app builds are signed locally for development. Keep Gatekeeper and system security controls enabled.
+- **Release files.** Use a trusted tag and verify each download. A matching checksum detects corruption. Establish the source of the checksum separately. The [v1.6.0 Mac preview](README.md#mac-app) is ad hoc signed, without Developer ID or Apple notarization. Keep Gatekeeper enabled. Stop if macOS reports damage or malware, or if your device policy blocks installation.
 - **Offline reviewer.** The [release HTML](Portable/README.md) includes executable JavaScript and WebAssembly. Open a verified copy directly from disk in a current desktop browser. Keep your browser protections enabled. You can check the interface and embedded engine from a trusted checkout with [`make verify-portable`](Portable/README.md#verify-from-source--从源码验证) before opening the file.
 - **Private input.** Start with local tools or Compare drafts. Opening a file reads a copy. Your file provider can download a cloud file. The CLI reads UTF-8 from stdin by default. Explicit `review --files` paths may appear in shell history and process listings. Use trusted paths, keep private text out of commands and save to a private, unsynced folder. On Mac, choose a new name with **⌘S**. For the CLI, `--keep-flagged --output NEW.txt` creates a new file. Check the exit status and the result before using it.
 - **Private HTML.** `review --html` includes both full drafts, even text you reject later. Keep the file out of shared or synced folders. Open only pages you created with a trusted build. Never attach a real review or downloaded draft to a report.
@@ -16,6 +16,8 @@ Include the affected version or commit, OS, how you triggered the issue and a mi
 - **Routing.** Review each included provider and workflow destination. Fallback, comparison, retries and follow-ups can send input more than once. Prefer HTTPS and keep certificate verification enabled. Workflow live tests can have real side effects.
 - **Credentials.** Use narrowly scoped keys in the dedicated Keychain controls. Keep secrets out of URLs, templates, Agent instructions and field names. If exposed, rotate the key at its issuer. Local removal alone leaves the remote credential valid.
 - **Review before applying.** Check amounts, dates and destinations yourself. Flags highlight some changes and can miss others. A workflow can display a summary and write a different field. Inspect **Write-back** or **Compare write-back** before applying. Clipboard tools, endpoint logs and optional local history can retain text.
+
+[Mac 预览版](README_ZH.md#mac-应用)使用临时签名，没有 Developer ID 签名或 Apple 公证。请核对发布来源和文件摘要，保留 Gatekeeper。若系统报告损坏、恶意软件或设备策略不允许安装，请停止操作。
 
 [单文件离线版](Portable/README.md)含可执行的 JavaScript 和 WebAssembly。请确认发布来源可信，核对校验值，再用新版桌面浏览器从本机直接打开。也可在可信的对应版本源码目录运行 [`make verify-portable`](Portable/README.md#verify-from-source--从源码验证)，核对页面和引擎。请保留系统及浏览器的安全保护。
 

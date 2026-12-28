@@ -346,6 +346,7 @@ docs/draft-preview-v1.5.0.csv
 docs/draft-preview-v1.6.0.csv
 docs/images/app-icon.png
 docs/images/comparison.png
+docs/images/download-macos.svg
 docs/images/drafts-dark.png
 docs/images/drafts.png
 docs/images/edit-dark.png
@@ -372,6 +373,7 @@ docs/images/workbench.png
 docs/images/workflow-display.png
 docs/images/workflow-write.png
 docs/images/zh/comparison.png
+docs/images/zh/download-macos.svg
 docs/images/zh/drafts-dark.png
 docs/images/zh/drafts.png
 docs/images/zh/edit-dark.png
