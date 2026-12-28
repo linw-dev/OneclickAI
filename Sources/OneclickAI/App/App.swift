@@ -1,9 +1,36 @@
 import SwiftUI
 
 @main
-struct OneclickAIApp: App {
+enum OneclickAIApp {
+    @MainActor static func main() {
+        if #available(macOS 15, *) {
+            MenuBarApp.main()
+        } else {
+            LegacyMenuBarApp.main()
+        }
+    }
+}
+
+// AppKit owns the actual windows. Suppress the empty Settings scene used for
+// menu commands, or SwiftUI can open a blank window behind the workbench.
+@available(macOS 15, *)
+private struct MenuBarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    var body: some Scene {
+        AppCommandsScene()
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+    }
+}
+
+// SceneBuilder has no if/else for the pre-macOS 15 launch behavior.
+private struct LegacyMenuBarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    var body: some Scene { AppCommandsScene() }
+}
+
+private struct AppCommandsScene: Scene {
     var body: some Scene {
         Settings {
             EmptyView()
