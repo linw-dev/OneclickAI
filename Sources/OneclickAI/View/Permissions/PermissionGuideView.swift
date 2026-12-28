@@ -1,11 +1,25 @@
 import SwiftUI
 
 struct PermissionGuideView: View {
+    let firstLaunch: Bool
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @ViewState private var showInputMonitoringDetails = false
 
     var body: some View {
+        if firstLaunch && !hotkeyManager.requiresFnEventTap {
+            FirstLaunchPermissionView(
+                request: appState.requestAccessibilityPermissionFromGuide,
+                openSettings: appState.openAccessibilitySettingsFromGuide,
+                recheck: appState.recheckPermissionsFromGuide,
+                skip: PermissionGuideWindowController.shared.close
+            )
+        } else {
+            detailedGuide
+        }
+    }
+
+    private var detailedGuide: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
 
@@ -142,6 +156,73 @@ struct PermissionGuideView: View {
         case .unknown:
             return hotkeyManager.isFnEventTapEnabled ? .secondary : .yellow
         }
+    }
+}
+
+struct FirstLaunchPermissionView: View {
+    let request: () -> Void
+    let openSettings: () -> Void
+    let recheck: () -> Void
+    let skip: () -> Void
+
+    private enum Step { case welcome, requested, checked }
+    @ViewState private var step = Step.welcome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                Image(systemName: "accessibility")
+                    .font(.system(size: 32, weight: .medium))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                Text(step == .welcome ? tr("在其他应用中使用 OneclickAI") : tr("在「辅助功能」中开启 OneclickAI"))
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            if step == .welcome {
+                Text(tr("授予辅助功能权限后，你可以通过菜单栏或快捷键读取其他应用中的选中文字，并将处理结果写回原处。"))
+                note(tr("本地工具和草稿对比无需授权。稍后可在「通用 → 权限与状态」中开启。"))
+            } else {
+                Text(tr("前往「系统设置 → 隐私与安全性 → 辅助功能」，打开 OneclickAI 旁的开关。返回后会自动检查权限。"))
+                note(step == .checked
+                    ? tr("尚未检测到授权。如果开关已打开，请退出并重新打开 OneclickAI。")
+                    : tr("如果列表中没有 OneclickAI，点「+」从「应用程序」中添加。"))
+            }
+
+            HStack(spacing: 10) {
+                Button(tr("暂时跳过"), action: skip)
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                if step == .welcome {
+                    Button(tr("请求辅助功能权限")) {
+                        step = .requested
+                        request()
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Button(tr("重新检查")) {
+                        step = .checked
+                        recheck()
+                    }
+                    Button(tr("打开系统设置"), action: openSettings)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            .controlSize(.large)
+        }
+        .frame(width: 448, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(24)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(Color.primary.opacity(0.8))
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .padding(12)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

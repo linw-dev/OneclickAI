@@ -18,8 +18,10 @@ final class AccessibilityHelper: ObservableObject {
 
     @discardableResult
     func refreshPermission(prompt: Bool) -> Bool {
-        let options = ["AXTrustedCheckOptionPrompt": prompt] as CFDictionary
-        let trusted = AXIsProcessTrustedWithOptions(options)
+        // Only an explicit request may bring up the macOS permission alert.
+        let trusted = prompt
+            ? AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            : AXIsProcessTrusted()
         isTrusted = trusted
         return trusted
     }

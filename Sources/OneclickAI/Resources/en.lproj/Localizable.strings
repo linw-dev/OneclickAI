@@ -384,6 +384,13 @@
 "取消并关闭 (Esc)" = "Cancel and close (Esc)";
 "关闭 (Esc)" = "Close (Esc)";
 "在其他应用中使用 OneclickAI" = "Use OneclickAI across apps";
+"授予辅助功能权限后，你可以通过菜单栏或快捷键读取其他应用中的选中文字，并将处理结果写回原处。" = "Accessibility lets OneclickAI read selected text in another app when you use the menu bar or a shortcut. It can also write the result back.";
+"本地工具和草稿对比无需授权。稍后可在「通用 → 权限与状态」中开启。" = "You can compare drafts and use local tools without granting access. Enable it later in General → Permissions & status.";
+"暂时跳过" = "Skip for now";
+"在「辅助功能」中开启 OneclickAI" = "Turn on OneclickAI in Accessibility";
+"前往「系统设置 → 隐私与安全性 → 辅助功能」，打开 OneclickAI 旁的开关。返回后会自动检查权限。" = "Go to System Settings → Privacy & Security → Accessibility and turn on OneclickAI. We’ll check access when you return.";
+"如果列表中没有 OneclickAI，点「+」从「应用程序」中添加。" = "If OneclickAI isn’t listed, click + and add it from Applications.";
+"尚未检测到授权。如果开关已打开，请退出并重新打开 OneclickAI。" = "Access is still off. If the switch is on, quit and reopen OneclickAI.";
 "工作台的本地工具无需联网或授权。通过 macOS 服务导入选区也无需授权。" = "The workbench’s local tools run offline. You can use them and import text through macOS Services without granting these permissions.";
 "通过菜单栏或快捷键读取其他应用的选区并定位浮窗。按你的设置或操作，可替换选区或追加结果。" = "Read selected text from another app using the menu bar or a shortcut. Show a panel, replace the selection or append a result, depending on your settings.";
 "请求权限" = "Request access";

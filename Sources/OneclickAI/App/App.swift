@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        AppState.shared.refreshPermissionStatus(reloadHotkeyRegistration: false)
+        AppState.shared.refreshPermissionsOnActivation()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

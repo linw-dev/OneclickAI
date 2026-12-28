@@ -84,6 +84,9 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    let guide = FirstLaunchPermissionView(request: {}, openSettings: {}, recheck: {}, skip: {})
+    try await capture(guide, name: "first-launch", width: 496, height: 257, dark: false)
+    try await capture(guide, name: "first-launch-dark", width: 496, height: 257, dark: true)
     try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench", width: 935, height: 490, dark: false)
     try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench-dark", width: 935, height: 490, dark: true)
     let pipeline = WorkbenchModel()

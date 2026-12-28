@@ -54,15 +54,37 @@ final class AppState: ObservableObject {
         }
         hotkeyManager.start()
         refreshPermissionStatus(reloadHotkeyRegistration: false)
-        let store = UserDefaultsStore.shared
-        let firstOpen = !store.bool(for: PreferenceKeys.didOpenWorkbench, default: false)
-        let hasShortcuts = hotkeyManager.configuredShortcuts.hasAny
-        if CommandLine.arguments.contains("--workbench") || (firstOpen && !hasShortcuts) {
+        let launch = Self.launchPresentation(
+            store: .shared, workbenchRequested: CommandLine.arguments.contains("--workbench"),
+            hasShortcuts: hotkeyManager.configuredShortcuts.hasAny, needsPermissionGuide: needsPermissionGuide
+        )
+        switch launch {
+        case .menuBar:
+            break
+        case .workbench(let offerAccessibility):
+            // Keep the workbench available behind the optional, nonmodal guide.
             openSettings(.workbench)
-        } else if hasShortcuts {
+            if offerAccessibility { PermissionGuideWindowController.shared.show(firstLaunch: true) }
+        case .shortcutGuide:
             presentPermissionGuideIfNeeded()
         }
+    }
+
+    enum LaunchPresentation: Equatable {
+        case menuBar, workbench(offerAccessibility: Bool), shortcutGuide
+    }
+
+    static func launchPresentation(
+        store: UserDefaultsStore, workbenchRequested: Bool, hasShortcuts: Bool, needsPermissionGuide: Bool
+    ) -> LaunchPresentation {
+        // Reuse the existing first-open marker so an upgrade never repeats onboarding.
+        let firstOpen = !store.bool(for: PreferenceKeys.didOpenWorkbench, default: false)
         if firstOpen { store.set(true, for: PreferenceKeys.didOpenWorkbench) }
+        if firstOpen && !hasShortcuts {
+            return .workbench(offerAccessibility: needsPermissionGuide)
+        }
+        if workbenchRequested { return .workbench(offerAccessibility: false) }
+        return hasShortcuts && needsPermissionGuide ? .shortcutGuide : .menuBar
     }
 
     func refreshAccessibilityPermission(prompt: Bool) {
@@ -82,7 +104,6 @@ final class AppState: ObservableObject {
         refreshAccessibilityPermission(prompt: true)
 
         guard hasAccessibilityPermission else {
-            PermissionGuideWindowController.shared.prepareForSystemSettingsReturn(requireInitialSettingsAppearance: true)
             lastStatusMessage = tr("系统已发起辅助功能授权请求，请先完成系统弹窗或在系统设置中授权后返回重新检查")
             return
         }
@@ -92,6 +113,7 @@ final class AppState: ObservableObject {
     }
 
     func requestInputMonitoringPermissionFromGuide() {
+        PermissionGuideWindowController.shared.yieldForPermissionPrompt()
         let previousStatus = inputMonitoringPermissionStatus
         let granted = inputMonitoringHelper.requestPermission()
         refreshPermissionStatus(reloadHotkeyRegistration: true)
@@ -101,18 +123,19 @@ final class AppState: ObservableObject {
             lastStatusMessage = previousStatus == .denied
                 ? tr("系统不会重复弹出输入监控授权框，请在系统设置中手动开启后返回重新检查")
                 : tr("若未看到系统授权框，请在系统设置中手动开启“监控键盘输入”后返回重新检查")
-            inputMonitoringHelper.openInputMonitoringSettings()
+            openInputMonitoringSettingsFromGuide()
+            return
         }
         presentPermissionGuideIfNeeded()
     }
 
     func openAccessibilitySettingsFromGuide() {
-        PermissionGuideWindowController.shared.prepareForSystemSettingsReturn()
+        PermissionGuideWindowController.shared.yieldForPermissionPrompt()
         accessibilityHelper.openAccessibilitySettings()
     }
 
     func openInputMonitoringSettingsFromGuide() {
-        PermissionGuideWindowController.shared.prepareForSystemSettingsReturn()
+        PermissionGuideWindowController.shared.yieldForPermissionPrompt()
         inputMonitoringHelper.openInputMonitoringSettings()
     }
 
@@ -121,9 +144,11 @@ final class AppState: ObservableObject {
         presentPermissionGuideIfNeeded()
     }
 
-    func handleReturnFromSystemSettingsForPermissionGuide() {
-        refreshPermissionStatus(reloadHotkeyRegistration: true)
-        presentPermissionGuideIfNeeded()
+    func refreshPermissionsOnActivation() {
+        let guide = PermissionGuideWindowController.shared
+        refreshPermissionStatus(reloadHotkeyRegistration: guide.isVisible && requiresKeyboardInputPermissionGuidance)
+        // Returning from System Settings should never reopen a dismissed guide.
+        if guide.isVisible && !needsPermissionGuide { guide.close() }
     }
 
     var needsPermissionGuide: Bool {

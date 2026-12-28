@@ -228,6 +228,7 @@ Tests/OneclickAITests/PanelDeliveryTests.swift
 Tests/OneclickAITests/PanelRequestTests.swift
 Tests/OneclickAITests/PanelTests.swift
 Tests/OneclickAITests/PasteboardTests.swift
+Tests/OneclickAITests/PermissionGuideTests.swift
 Tests/OneclickAITests/ProviderQueryTests.swift
 Tests/OneclickAITests/ResourcesTests.swift
 Tests/OneclickAITests/ResponseBodyTests.swift
