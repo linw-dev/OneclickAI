@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.3](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.3) · Mac startup fix · 修复 Mac 启动闪退 · 2026-12-28
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- **Mac startup.** Addresses a v1.6.2 crash reported on Apple Silicon running macOS 27.2.1. OneclickAI could quit before the workbench appeared. Silent checks without a target now call `AXIsProcessTrusted()` directly. The optional guide and per-app checks on macOS 27.3 and later remain available.
+- **Mac 启动。** 修复了在 Apple Silicon Mac（macOS 27.2.1）上报告的 v1.6.2 启动闪退。此前，工作台还没出现，应用就可能退出。静默检查通用权限时，OneclickAI 现在直接调用 `AXIsProcessTrusted()`。可跳过的授权引导和 macOS 27.3 及以上版本的按应用权限检查均保留。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.6.2...v1.6.3)
+
 ## [1.6.2](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.2) · Floating permission guide · 悬浮授权引导 · 2026-12-28
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。

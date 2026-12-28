@@ -2,20 +2,20 @@
 <h1 align="center">OneclickAI</h1>
 <p align="center"><strong>Compare drafts offline. Keep the new wording and the right details.</strong></p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
   Apple Silicon and Intel · <strong>Not notarized</strong><br>
-  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
+  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.2">v1.6.2 preview</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.3">v1.6.3 preview</a> ·
   <a href="#offline-reviewer">Offline HTML</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
   <a href="https://linw-dev.github.io/OneclickAI/benchmarks/#en">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
 A rewrite changes “send” to “share” and moves your meeting from **15:00** to **16:00**. Uncheck the time change. The invitation now says “share” and the meeting still starts at **15:00**.
 
-**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-offline.html.sha256)
+**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-offline.html.sha256)
 
 The live demo uses fictional text. To compare **your own drafts**, open the downloaded HTML on your computer. It runs the same Swift comparison engine as the Mac app, compiled to WebAssembly. No installation, account, server, model or API key required.
 
@@ -58,7 +58,9 @@ Each input can be up to **128 KiB**. The file makes no network requests and keep
 
 ### Mac app
 
-**[Download for macOS v1.6.2](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg)** · 7.1 MB DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
+**[Download for macOS v1.6.3](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg)** · 7.1 MB DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
+
+**Did v1.6.2 quit before showing a window?** Install v1.6.3 over the old copy. It addresses a startup crash reported on Apple Silicon with macOS 27.2.1. You can open the workbench without granting Accessibility access.
 
 **This preview is not notarized.** The app uses an ad hoc signature and has no Developer ID. Expect macOS to block the first launch. Upgrading? Save your drafts, quit OneclickAI and read the [migration notes](PRIVACY.md#what-is-stored). The app shares settings with the standard source build.
 
@@ -92,13 +94,13 @@ Confirm access in macOS. OneclickAI checks again when you return. You can also c
 <details>
 <summary><strong>Verify the DMG with SHA-256</strong></summary>
 
-Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
+Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
 
 ```sh
-shasum -a 256 -c OneclickAI-1.6.2-macOS-universal-adhoc.dmg.sha256
+shasum -a 256 -c OneclickAI-1.6.3-macOS-universal-adhoc.dmg.sha256
 ```
 
-The v1.6.2 DMG has SHA-256 `6899c88220c3d7ea1f57cedd12eba42f4d240dafe09af9a169246f040941f087`.
+The v1.6.3 DMG has SHA-256 `4eaa0e02adf57d6fb788f68e860264dac3ae85ad96f8a693d237491ac6fcb300`.
 
 </details>
 
@@ -110,11 +112,11 @@ Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. [KeyboardSho
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
 cd OneclickAI &&
-git switch --detach v1.6.2 &&
+git switch --detach v1.6.3 &&
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
 
 </details>
 
@@ -205,7 +207,7 @@ Run `./script/build_and_run.sh --preview` for a separate app identity and prefer
 
 ### Terminal and Swift
 
-You'll need Swift 6 and Make on macOS or Linux. Download the [v1.6.2 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.2/OneclickAI-1.6.2-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
+You'll need Swift 6 and Make on macOS or Linux. Download the [v1.6.3 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
 
 ```sh
 make cli &&

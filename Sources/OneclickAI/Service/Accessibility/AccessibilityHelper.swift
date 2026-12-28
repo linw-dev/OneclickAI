@@ -31,6 +31,7 @@ enum AccessibilityTrust: Sendable {
 
     func check(
         _ target: Target, prompt: Bool = false,
+        plain: () -> Bool = { AXIsProcessTrusted() },
         evaluate: ([String: Any]) -> Bool = { AXIsProcessTrustedWithOptions($0 as CFDictionary) }
     ) -> Bool {
         var options = [String: Any]()
@@ -58,6 +59,9 @@ enum AccessibilityTrust: Sendable {
             }
         }
         if prompt { options["AXTrustedCheckOptionPrompt"] = true }
+        // macOS 27.2.1 can crash inside CFGetTypeID when the options
+        // dictionary is empty. Use the plain API for every unscoped read.
+        if options.isEmpty { return plain() }
         return evaluate(options)
     }
 }

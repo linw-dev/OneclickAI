@@ -75,7 +75,7 @@ The demo and package checks run short-lived programs from the temporary director
 
 ```sh
 make test-portable
-make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.2-offline.html"
+make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.3-offline.html"
 ```
 
 The first command needs Python 3 and a recent Node.js. It tests the release verifier and the native comparison harness without a built file. The second also needs Swift 6, the matching HTML and its SHA-256 file. Use a trusted checkout of the release tag. It checks the interface and pinned module before comparing results. On a Mac, `make screenshots-portable` uses the same `PORTABLE_HTML` setting and runs the sample in offscreen WebKit. See [build and verification](Portable/README.md#build-the-reviewer--构建离线版) if changing the Swift engine. Check the runtime licenses when updating the SDK.

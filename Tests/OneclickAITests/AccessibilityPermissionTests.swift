@@ -20,9 +20,9 @@ struct AccessibilityPermissionTests {
     @Test func selectedEditorsAreCheckedIndividuallyAndRecheckedAfterRevocation() {
         var granted: Set<String> = [editor]
         func check(_ target: AccessibilityTrust.Target) -> Bool {
-            scoped.check(target) { options in
+            scoped.check(target, plain: { !granted.isEmpty }) { options in
                 #expect(options[promptKey] == nil)
-                guard let id = options["target"] as? String else { return !granted.isEmpty }
+                guard let id = options["target"] as? String else { return false }
                 return granted.contains(id)
             }
         }
@@ -38,18 +38,21 @@ struct AccessibilityPermissionTests {
 
     @Test func explicitRequestOnlyAsksForTheSelectedEditor() {
         var requested = [String]()
-        let immediate = scoped.check(.application(editor), prompt: true) { options in
+        let immediate = scoped.check(.application(editor), prompt: true, plain: {
+            Issue.record("Do not drop the target when requesting permission")
+            return false
+        }) { options in
             #expect(options[promptKey] as? Bool == true)
             if let target = options["target"] as? String { requested.append(target) }
             return false
         }
         #expect(!immediate)
         #expect(requested == [editor])
-        let all = scoped.check(.all) { options in
+        let all = scoped.check(.all, evaluate: { options in
             #expect(options["target"] as? String == "every-editor")
             #expect(options[promptKey] == nil)
             return true
-        }
+        })
         #expect(all)
     }
 
@@ -69,15 +72,29 @@ struct AccessibilityPermissionTests {
 
     @Test func legacyAndFirstLaunchRequestsUseOnlyTheStandardPrompt() {
         for (trust, target) in [(AccessibilityTrust.legacy, AccessibilityTrust.Target.application(editor)), (scoped, .any)] {
-            let immediate = trust.check(target, prompt: true) { options in
+            let immediate = trust.check(target, prompt: true, evaluate: { options in
                 #expect(options.count == 1 && options[promptKey] as? Bool == true)
                 return false
-            }
+            })
             #expect(!immediate)
         }
-        for id in [editor, "unknown.bundle.identifier"] {
-            let allowed = AccessibilityTrust.legacy.check(.application(id)) { $0.isEmpty }
-            #expect(allowed)
+    }
+
+    @Test func silentChecksNeverSendEmptyOptionsToMacOS() {
+        let reads: [(AccessibilityTrust, AccessibilityTrust.Target)] = [
+            (.legacy, .any), (.legacy, .all), (.legacy, .application(editor)),
+            (.legacy, .application("unknown.bundle.identifier")), (scoped, .any), (.unavailable, .any),
+        ]
+        for (trust, target) in reads {
+            var calls = 0
+            for grant in [false, true] {
+                let result = trust.check(target, plain: { calls += 1; return grant }) { _ in
+                    Issue.record("A silent, unscoped check must use AXIsProcessTrusted()")
+                    return false
+                }
+                #expect(result == grant)
+            }
+            #expect(calls == 2)
         }
     }
 
