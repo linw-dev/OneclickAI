@@ -4,6 +4,8 @@
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
 
+[Try the fan menu](https://linw-dev.github.io/OneclickAI/#en) · [在线试用扇形菜单](https://linw-dev.github.io/OneclickAI/#zh)
+
 - Select text and click the menu bar sparkle to open the fan. Click an action or drag to it and release. Type to find an Agent or workflow. Right-click the sparkle for the detailed controls.
 - Press **⌘K** in Settings to find a setting, app, model or workflow. In **Apps**, check the preferred Agent, providers and result action. Use **⌥⌘P** to preview with sample text. The new app icon connects a line of text to a mint sparkle.
 - 选中文字后，单击菜单栏星光图标打开扇形菜单。点选扇叶，或按住图标拖到目标后松开。直接打字可找 Agent 和工作流。右键点星光图标打开详情面板。
@@ -70,7 +72,7 @@
 
 ## [1.6.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.0) · Offline reviewer preview · 离线审阅预览版 · 2026-12-27
 
-[Try the meeting](https://linw-dev.github.io/OneclickAI/#en) · [中文演示](https://linw-dev.github.io/OneclickAI/#zh) · **[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256))
+[Try the meeting](https://linw-dev.github.io/OneclickAI/#en/meeting) · [中文演示](https://linw-dev.github.io/OneclickAI/#zh/meeting) · **[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-source.zip.sha256))
 
 **2026-12-28 · [Mac DMG](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.0/OneclickAI-1.6.0-macOS-universal-adhoc.dmg.sha256)). The [Mac preview](README.md#mac-app) now ships as a prebuilt app for Apple Silicon and Intel. It uses an ad hoc signature and has no Apple notarization. [Mac 安装指南](README_ZH.md#mac-应用) · 本次追加的 DMG 来自原标签。无需编译，使用临时签名，未经 Apple 公证。
 
@@ -133,9 +135,9 @@ The release contains a source ZIP and its SHA-256 checksum. 本版仅提供源�
 
 ## [1.4.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.4.0) · Source preview · 源码预览版 · 2026-12-25
 
-[Try the invitation](https://linw-dev.github.io/OneclickAI/#en). Keep **15:00**, choose **Edit final text** and add a reminder to bring sketches. The [browser demo](Demo/README.md) uses a preset sentence. In the Mac app you can write your own.
+[Try the invitation](https://linw-dev.github.io/OneclickAI/#en/meeting). Keep **15:00**, choose **Edit final text** and add a reminder to bring sketches. The [browser demo](Demo/README.md) uses a preset sentence. In the Mac app you can write your own.
 
-[在线试用](https://linw-dev.github.io/OneclickAI/#zh)。保留原定的 **15:00**，点**微调成稿**，再加一句“请带上最新的草图。”网页提供预设句子，Mac 应用可自由编辑。[Build](README.md#start-here) · [构建指南](README_ZH.md#快速开始) · [Changes since v1.3.1](https://github.com/linw-dev/OneclickAI/compare/v1.3.1...v1.4.0)
+[在线试用](https://linw-dev.github.io/OneclickAI/#zh/meeting)。保留原定的 **15:00**，点**微调成稿**，再加一句“请带上最新的草图。”网页提供预设句子，Mac 应用可自由编辑。[Build](README.md#start-here) · [构建指南](README_ZH.md#快速开始) · [Changes since v1.3.1](https://github.com/linw-dev/OneclickAI/compare/v1.3.1...v1.4.0)
 
 ### Finish a draft · 微调成稿
 
@@ -192,7 +194,7 @@ Keep the improved wording and the original meeting time. Open **Compare** with *
 
 ### Draft review · 草稿审阅
 
-- [Try the meeting, price and link in your browser](https://linw-dev.github.io/OneclickAI/#en). The [demo](Demo/README.md) uses 36 results computed by the Swift review library. [免安装试用](https://linw-dev.github.io/OneclickAI/#zh)，只用虚构示例，选择留在浏览器里。
+- [Try the meeting, price and link in your browser](https://linw-dev.github.io/OneclickAI/#en/meeting). The [demo](Demo/README.md) uses 36 results computed by the Swift review library. [免安装试用](https://linw-dev.github.io/OneclickAI/#zh/meeting)，只用虚构示例，选择留在浏览器里。
 - Paste two drafts or open two UTF-8 files read-only. Each side accepts up to 128 KiB. Compare completed panel results and saved history against their source. 可分别粘贴或打开两个文件，也可从浮窗或历史进入对比。云盘文件可能由系统下载。
 - Move between changes, inspect them with **⌘I**, keep flagged originals together and undo or redo decisions. The review supports up to 256 choices. Number and HTTP(S) cues can miss changes or include adjacent words. 金额、时段和链接会尽量成组。提示只是辅助，请核对整组内容。
 - Restore the selection and reading position of an unchanged draft. Switching into or out of Compare clears native undo stacks. **⌥⌘Z** still restores the last eligible draft command. 多次整篇替换大稿时会限制原生撤销记录，普通输入不触发此限制。
