@@ -293,12 +293,16 @@ In **General → Processing**, turn on **Compare providers in parallel** to comp
 
 <img src="docs/images/provider.png" width="100%" alt="Provider settings show the URL, model search, Keychain control, connection test and HTTP warning">
 
-1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 22 editable presets start disabled.
+1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 33 editable presets start disabled.
 2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. The picker omits conflicting Unicode spellings. You can enter the exact model ID manually. **Test connection** sends a fixed `ping` once and may be billable.
 3. Turn on **Enable this provider**. New Agents include all enabled providers by default.
 4. To limit where text goes, open **Agent** and select the Agent. Under **Providers and parameter overrides**, select the provider and click **Only this provider**. Newly enabled providers stay out until you add them. Check the routing before using a shortcut.
 
-The client speaks OpenAI-compatible Chat Completions. Presets include Ollama, vLLM, CLIProxyAPI, OpenAI, Azure OpenAI, DeepSeek, OpenRouter, Groq, Qwen and others. Check the actual URL, model, protocol and capabilities of your service. Some require a gateway. Transient errors can trigger up to two retries per provider. Compatibility attempts after HTTP 400 can send the input again.
+**For text translation with OpenAI**, set Base URL to `https://api.openai.com/v1` and Model to `gpt-5.4-mini`. `gpt-transcribe` requires audio input. For a 404, check the model ID, Chat Completions support and project access.
+
+**After upgrading**, use **Add Provider** to add individual presets without resetting your settings. Existing proxy configurations remain as custom compatible APIs. Choose the region matching your key. Replace the workspace ID for Qwen or the resource name for Azure. Enter your Azure deployment name or loaded LM Studio model ID in Model.
+
+The client speaks OpenAI-compatible Chat Completions. Presets include Ollama, vLLM, LM Studio, OpenAI, Azure OpenAI, Claude, Gemini, DeepSeek, OpenRouter, Groq, Qwen, Baidu Qianfan, Tencent Hunyuan and others. Check the actual URL, model, protocol and capabilities of your service. Some require a gateway. Transient errors can trigger up to two retries per provider. Compatibility attempts after HTTP 400 can send the input again.
 
 Edit prompts, provider overrides, shortcuts and per-app completion actions. Single-Fn rules may require Input Monitoring. The menu works without any global shortcuts.
 </details>

@@ -11,10 +11,12 @@ struct ServiceSettingsTab: View {
         HSplitView {
             VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
                 HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Button {
-                        searchText = ""
-                        let newService = serviceRegistry.addCustomService()
-                        selectedServiceID = newService.id
+                    Menu {
+                        Button(tr("自定义兼容接口")) { addService(.custom) }
+                        Divider()
+                        ForEach(AIProviderKind.presets.sorted { $0.rawValue < $1.rawValue }) { kind in
+                            Button(kind.rawValue) { addService(kind) }
+                        }
                     } label: {
                         Label(tr("新增供应商"), systemImage: "plus")
                     }
@@ -62,7 +64,7 @@ struct ServiceSettingsTab: View {
 
                 Text(isFilteringServices
                      ? tr("搜索结果中暂不支持拖拽重排；清空搜索后，可直接拖拽左侧供应商列表调整优先级。")
-                     : tr("支持 20+ OpenAI 兼容供应商，CLIProxyAPI 已优先预置。可直接拖拽左侧供应商列表调整优先级。"))
+                     : tr("点「新增供应商」添加预置或自定义接口。拖拽列表可调整优先级。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -136,6 +138,7 @@ struct ServiceSettingsTab: View {
         return serviceRegistry.services.filter { service in
             service.displayName.localizedCaseInsensitiveContains(query) ||
             service.providerKind.rawValue.localizedCaseInsensitiveContains(query) ||
+            service.providerKind.searchAliases.localizedCaseInsensitiveContains(query) ||
             service.model.localizedCaseInsensitiveContains(query) ||
             service.baseURL.localizedCaseInsensitiveContains(query)
         }
@@ -152,6 +155,11 @@ struct ServiceSettingsTab: View {
             get: { serviceRegistry.services.first { $0.id == selectedService.id } ?? selectedService },
             set: { serviceRegistry.update($0) }
         )
+    }
+
+    private func addService(_ kind: AIProviderKind) {
+        searchText = ""
+        selectedServiceID = serviceRegistry.addService(kind: kind).id
     }
 
     private func removeSelectedService() {
@@ -280,6 +288,9 @@ private struct ServiceConfigurationDetailView: View {
             Section(tr("基础配置")) {
                 TextField(tr("显示名称"), text: $service.displayName)
                 TextField("Base URL", text: $service.baseURL)
+                if !service.baseURL.isEmpty, let issue = service.chatEndpointIssue {
+                    SettingsRequestWarning(message: issue)
+                }
                 CredentialEditor(
                     title: "API Key", reference: service.credential, endpoint: service.endpointURLString,
                     isPendingMigration: serviceRegistry.isPendingMigration(service.credential)
@@ -287,6 +298,18 @@ private struct ServiceConfigurationDetailView: View {
                     try await serviceRegistry.setAPIKey(value, for: service.id)
                 }
                 ModelPicker(service: $service)
+                if let issue = service.openAIModelIssue {
+                    SettingsRequestWarning(message: issue)
+                }
+                if service.chatEndpointIssue == nil,
+                   let url = try? HTTPTransport.endpoint(service.endpointURLString), OpenAIChat.isOfficial(url),
+                   service.model != AIProviderKind.openAI.defaultModel {
+                    Button(tr("文本翻译使用 gpt-5.4-mini")) {
+                        service.model = AIProviderKind.openAI.defaultModel
+                    }
+                } else if service.providerKind == .azureOpenAI {
+                    Text(tr("Model 请填写 Azure 部署名称。")).font(.caption).foregroundStyle(.secondary)
+                }
                 ProviderConnectionTest(service: service)
             }
 
@@ -342,12 +365,6 @@ private struct ServiceConfigurationDetailView: View {
                 Text(service.endpointURLString.isEmpty ? tr("未填写") : service.endpointURLString)
                     .textSelection(.enabled)
                     .foregroundStyle(.secondary)
-
-                if service.providerKind == .cliProxyAPI {
-                    Text(tr("CLIProxyAPI 建议 Base URL 填 http://127.0.0.1:8317/v1，并把 Model 设置为 /v1/models 返回的真实模型名；若遇到 400，可先关闭 Structured Output。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
             }
         }
         .formStyle(.grouped)

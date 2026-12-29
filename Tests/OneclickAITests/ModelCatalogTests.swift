@@ -62,6 +62,42 @@ import Testing
     #expect(throws: AIServiceError.self) { try ModelCatalog.identifiers(in: Data(count: ModelCatalog.byteLimit + 1)) }
 }
 
+@Test func openAIChatCatalogKeepsUnknownIDsAndDoesNotFilterGatewayAliases() throws {
+    let allowed = ["gpt-5.4-mini", "gpt-audio-1.5", "future-model", "ft:gpt-4.1:custom", "gpt-transcribertest"]
+    let excluded = ["gpt-transcribe", "gpt-4o-mini-transcribe-2025-12-15", "gpt-live-transcribe",
+                    "gpt-4o-transcribe-diarize", "whisper-1", "gpt-realtime-2.1", "text-embedding-3-small",
+                    "gpt-image-1", "dall-e-3", "omni-moderation-latest", "gpt-4o-mini-tts", "sora-2"]
+    func catalog(_ names: [String]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["data": names.map { ["id": $0] }])
+    }
+    let data = try catalog(allowed + excluded)
+    #expect(try ModelCatalog.identifiers(in: data, openAIChatOnly: true) == allowed.sorted())
+    #expect(try ModelCatalog.identifiers(in: data) == (allowed + excluded).sorted())
+    #expect(throws: AIServiceError.self) {
+        try ModelCatalog.identifiers(in: catalog(excluded), openAIChatOnly: true)
+    }
+}
+
+@Test func openAIModelRestrictionsFollowTheDestinationAndAllowCatalogRecovery() throws {
+    var service = AIServiceConfig.preset(kind: .ollama, priority: 0)
+    service.model = " gpt-transcribe\n"
+    for address in ["https://api.openai.com/v1", "https://API.OPENAI.COM/v1/",
+                    "https://eu.api.openai.com/v1/chat/completions/"] {
+        service.baseURL = address
+        let issue = try #require(service.openAIModelIssue)
+        #expect(issue.contains("gpt-5.4-mini") && service.setupIssue == issue)
+        let url = try ModelCatalog.endpoint(for: service)
+        #expect(url.path == "/v1/models" && OpenAIChat.isOfficial(url))
+    }
+    service.providerKind = .openAI
+    for address in ["https://api.openai.com.example.invalid/v1", "https://gateway.invalid/v1",
+                    "http://127.0.0.1:11434/v1"] {
+        service.baseURL = address
+        #expect(service.setupIssue == nil)
+        #expect(try !OpenAIChat.isOfficial(ModelCatalog.endpoint(for: service)))
+    }
+}
+
 @Test func catalogKeepsExactRepeatsButOmitsIndistinguishableModelIDs() throws {
     let sample = #"{"data":[{"id":"café"},{"id":"cafe\u0301"},{"id":"x"},{"id":"x"},{"id":"a\u0302"}]}"#
     let values = try ModelCatalog.identifiers(in: Data(sample.utf8))

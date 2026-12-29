@@ -31,14 +31,16 @@ struct ProviderConnectionTest: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+            if service.chatEndpointIssue == nil {
+                EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             HStack(spacing: 8) {
                 if task != nil {
                     ProgressView().controlSize(.small)
                     Button(tr("取消测试"), action: reset)
                 } else {
                     Button(tr("测试连接"), action: test)
-                        .disabled(host == nil || service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(service.chatRequestIssue != nil)
                 }
                 if let message {
                     Label(message, systemImage: connected ? "checkmark.circle.fill" : "exclamationmark.circle")

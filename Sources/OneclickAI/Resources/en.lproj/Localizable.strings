@@ -502,7 +502,6 @@
 "点击“新增供应商”创建一个 OpenAI 兼容供应商，并在右侧编辑详细参数。" = "Add a provider that supports the OpenAI API format, then edit its settings on the right.";
 "请尝试调整搜索关键词。" = "Try another search term.";
 "搜索结果中暂不支持拖拽重排；清空搜索后，可直接拖拽左侧供应商列表调整优先级。" = "Clear the search before dragging providers to change their priority.";
-"支持 20+ OpenAI 兼容供应商，CLIProxyAPI 已优先预置。可直接拖拽左侧供应商列表调整优先级。" = "Drag providers to change their priority. The list includes over 20 presets, starting with CLIProxyAPI.";
 "请选择供应商" = "Choose a provider";
 "左侧选择一个供应商后，可在右侧编辑 API 地址、模型、Key、Header 与流式输出参数。" = "Select a provider to edit its endpoint, model, key, headers and streaming options.";
 "删除当前供应商？" = "Delete this provider?";
@@ -706,7 +705,6 @@
 "可继续新增模型参数" = "Add another parameter";
 "Endpoint 预览" = "Endpoint preview";
 "未填写" = "Not set";
-"CLIProxyAPI 建议 Base URL 填 http://127.0.0.1:8317/v1，并把 Model 设置为 /v1/models 返回的真实模型名；若遇到 400，可先关闭 Structured Output。" = "For CLIProxyAPI, try http://127.0.0.1:8317/v1 with a model ID returned by /v1/models. If the server returns 400, try disabling Structured Output.";
 "参数 key" = "Parameter key";
 "类型" = "Type";
 "默认启用" = "Enabled by default";
@@ -1051,3 +1049,14 @@
 "无法识别目标应用。请将文字粘贴到工作台。" = "Couldn’t identify the app. Paste the text into the workbench.";
 "目标应用拒绝访问。请检查系统设置中的权限，或将文字粘贴到工作台。" = "The app denied access. Check permissions in System Settings or paste the text into the workbench.";
 "开关已打开？退出再重开。若仍无效，在系统设置中移除 OneclickAI，再添加当前版本。" = "Switch on? Quit and reopen. If needed, remove OneclickAI from System Settings and add the current copy again.";
+
+"自定义兼容接口" = "Custom compatible API";
+"点「新增供应商」添加预置或自定义接口。拖拽列表可调整优先级。" = "Use Add Provider to add a preset or custom endpoint. Drag providers to change their priority.";
+"文本翻译使用 gpt-5.4-mini" = "Use gpt-5.4-mini for text translation";
+"Model 请填写 Azure 部署名称。" = "Enter your Azure deployment name in Model.";
+"语音转写模型需要音频输入。OneclickAI 发送的是文本，请改用聊天模型，如 gpt-5.4-mini。" = "Transcription models require audio. OneclickAI sends text. Choose a chat model such as gpt-5.4-mini.";
+"此模型不支持文本聊天，请选择支持 Chat Completions 的模型，如 gpt-5.4-mini。" = "This model does not support text chat. Choose a Chat Completions model such as gpt-5.4-mini.";
+"请检查模型 ID 是否正确、是否支持 Chat Completions，以及当前 API Key 所属项目是否有权使用该模型。" = "Check the model ID, Chat Completions support, and whether your API key’s project has access to the model.";
+"请将 Base URL 中的占位符替换为你的资源名称或工作空间 ID。" = "Replace the placeholder in Base URL with your resource name or workspace ID.";
+"这是 OpenAI 网站地址。请将 Base URL 改为 https://api.openai.com/v1，再为该地址保存 API Key。" = "This is an OpenAI website. Set Base URL to https://api.openai.com/v1 and save your API key for that address.";
+"OpenAI 文本聊天需要 HTTPS 和 /v1/chat/completions 路径。Base URL 可填写 https://api.openai.com/v1。" = "OpenAI text chat requires HTTPS and the /v1/chat/completions path. Use https://api.openai.com/v1 as the Base URL.";

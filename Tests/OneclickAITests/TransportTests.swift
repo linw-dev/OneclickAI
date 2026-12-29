@@ -17,6 +17,86 @@ private let completion = #"{"choices":[{"message":{"content":"Response 🌱"},"f
     }
 }
 
+@Test func chatPreflightRejectsOpenAIWebsiteWrongRoutesAndTranscriptionBeforeKeyLookup() async throws {
+    let memory = MemoryCredentials()
+    let vault = CredentialVault(backend: memory)
+    let mock = MockTransport([])
+    let agent = AIAgent.defaults[0]
+    var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    service.isEnabled = true
+    for address in [
+        "https://platform.openai.com/api-keys?key=private", "https://api.openai.com",
+        "https://api.openai.com/v1/audio/transcriptions", "https://api.openai.com/v1/v1",
+        "http://api.openai.com/v1", "https://YOUR-RESOURCE.openai.azure.com/openai/v1",
+        "https://YOUR-WORKSPACE-ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        "https://api.openai.com/v1",
+    ] {
+        service.baseURL = address
+        service.model = address == "https://api.openai.com/v1" ? "gpt-transcribe" : "gpt-5.4-mini"
+        service.credential = CredentialReference(endpoint: service.endpointURLString)
+        let issue = try #require(service.setupIssue)
+        #expect(!issue.contains("private"))
+        let plan = ProviderQuery.Configuration(agent: agent, services: [service], mode: .showFloatingPanel,
+                                               compare: false, maximumConcurrent: 1)
+        #expect(plan.setupIssue == issue)
+        let client = OpenAICompatibleService(config: service, session: mock.session, vault: vault)
+        #expect(throws: AIServiceError.self) { try client.requestIdentity(for: agent) }
+        await #expect(throws: AIServiceError.self) { try await client.testConnection() }
+        await #expect(throws: AIServiceError.self) { _ = try await client.transform(text: "draft", agent: agent) }
+        await #expect(throws: AIServiceError.self) {
+            _ = try await client.streamTransform(text: "draft", agent: agent) { _ in }
+        }
+        if service.model != "gpt-transcribe" {
+            await #expect(throws: AIServiceError.self) { _ = try await client.availableModels() }
+        }
+    }
+    #expect(memory.accessCount == 0)
+}
+
+@Test func openAIChatParametersRespectExplicitLimitsAndReasoningAndLeaveGatewaysAlone() throws {
+    var provider = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    let agent = AIAgent(id: UUID(), name: "Demo", systemPrompt: "Prompt", temperature: 0.3, maxTokens: 277)
+    func payload() throws -> [String: Any] {
+        let request = try OpenAICompatibleService(config: provider).requestIdentity(for: agent)
+        return try #require(JSONSerialization.jsonObject(with: request.payload) as? [String: Any])
+    }
+    for model in ["gpt-5.4-mini", "gpt-6-luna"] {
+        provider.model = model
+        let body = try payload()
+        #expect(body["max_tokens"] == nil && body["max_completion_tokens"] as? Int == 277)
+        #expect(body["temperature"] as? Double == 0.3 && body["reasoning_effort"] as? String == "none")
+        #expect((body["messages"] as? [[String: String]])?.first?["role"] == "developer")
+    }
+    provider.model = "gpt-6.2-sol"
+    let reasoningOnly = try payload()
+    #expect(reasoningOnly["temperature"] == nil && reasoningOnly["reasoning_effort"] == nil)
+    provider.model = "gpt-5.4-mini"
+    provider.modelParameters.append(.init(key: "reasoning_effort", valueType: .string, stringValue: "low"))
+    provider.modelParameters.append(.init(key: "max_completion_tokens", valueType: .integer, integerValue: 345))
+    let explicit = try payload()
+    #expect(explicit["temperature"] == nil && explicit["reasoning_effort"] as? String == "low")
+    #expect(explicit["max_tokens"] == nil && explicit["max_completion_tokens"] as? Int == 345)
+    provider.baseURL = "https://gateway.invalid/v1"
+    let gateway = try payload()
+    #expect(gateway["temperature"] as? Double == 0.3 && gateway["max_tokens"] as? Int == 277)
+    #expect((gateway["messages"] as? [[String: String]])?.first?["role"] == "system")
+}
+
+@Test func openAIChat404ExplainsModelAccessWithoutEchoingTheRequest() throws {
+    for host in ["api.openai.com", "gateway.invalid"] {
+        let url = try #require(URL(string: "https://\(host)/v1/chat/completions?key=private"))
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil))
+        do {
+            try ProviderHTTPFailure.validate(response)
+            Issue.record("Expected a 404")
+        } catch let failure as ProviderHTTPFailure {
+            let hint = failure.userFacing.localizedDescription
+            #expect(hint.contains("404") && !hint.contains("private"))
+            #expect(hint.contains("Chat Completions") == (host == "api.openai.com"))
+        }
+    }
+}
+
 @MainActor
 @Test func transportReadsSSEAndPublishesCompleteResponse() async throws {
     let body = try sse("  这是一行") + "\r\n\r\n" + sse("\nnext 🌱") + "\r\n\r\ndata: [DONE]\r\n"

@@ -22,7 +22,7 @@ struct ModelPicker: View {
                 isPresented = true
                 fetch()
             }
-            .disabled(destination == nil)
+            .disabled(destination == nil || service.chatEndpointIssue != nil)
             .help(tr("向 \(destination ?? tr("配置的地址")) 发送一次 GET 请求。使用已保存的凭据，不发送文本。"))
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
                 catalog

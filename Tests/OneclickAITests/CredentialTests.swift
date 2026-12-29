@@ -516,3 +516,43 @@ struct PreferenceFixture {
     }
     #expect(backend.accessCount == 0)
 }
+
+@MainActor
+@Test func providerUpgradePreservesLegacyCredentialsAndAddsIndependentPresets() async throws {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    var original = AIServiceConfig.preset(kind: .custom, priority: 0)
+    original.baseURL = "http://127.0.0.1:8317/v1"
+    original.model = "private-model"
+    original.isEnabled = true
+    original.credential = CredentialReference(id: original.id, endpoint: original.endpointURLString)
+    var named = AIServiceConfig.preset(kind: .custom, priority: 1)
+    named.displayName = "Local service"
+    let data = try UserDefaultsStore.makeEncoder().encode([original, named])
+    let legacy = String(decoding: data, as: UTF8.self)
+        .replacingOccurrences(of: AIProviderKind.custom.rawValue, with: "CLIProxyAPI")
+    fixture.defaults.set(Data(legacy.utf8), forKey: PreferenceKeys.serviceConfigs)
+    let registry = fixture.registry()
+    #expect(registry.services == [original, named])
+    let added = registry.addService(kind: .openAI)
+    #expect(added.model == "gpt-5.4-mini" && added.credential == nil && !added.isEnabled)
+    #expect(registry.enabledServices == [original])
+    #expect(fixture.registry().services == registry.services)
+    #expect(fixture.backend.accessCount == 0)
+}
+
+@Test func providerPresetsUseDistinctDisabledChatEndpoints() throws {
+    let presets = AIServiceConfig.defaultPresets
+    #expect(presets.map(\.providerKind) == AIProviderKind.presets)
+    #expect(!AIProviderKind.presets.contains(.custom))
+    #expect(AIProviderKind(rawValue: "CLIProxyAPI") == nil)
+    #expect(Set(presets.map(\.id)).isDisjoint(with: AIServiceConfig.defaultPresets.map(\.id)))
+    for service in presets {
+        #expect(!service.isEnabled && service.credential == nil && service.apiKey.isEmpty)
+        let url = try HTTPTransport.endpoint(service.endpointURLString)
+        #expect(url.path.hasSuffix("/chat/completions"))
+        #expect(url.scheme == "https" || url.host == "127.0.0.1")
+        #expect((service.chatEndpointIssue != nil) == service.baseURL.contains("YOUR-"))
+        #expect(service.openAIModelIssue == nil)
+    }
+}

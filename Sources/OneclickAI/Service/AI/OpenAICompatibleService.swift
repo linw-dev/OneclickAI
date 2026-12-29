@@ -65,6 +65,7 @@ final class OpenAICompatibleService: Sendable {
     /// An explicitly requested connectivity probe sends exactly one fixed prompt.
     /// Do not include agent prompts, user parameters, clipboard data or selections.
     func testConnection() async throws {
+        if let issue = config.chatRequestIssue { throw AIServiceError.message(issue) }
         var probe = config
         probe.modelParameters = []
         let client = OpenAICompatibleService(config: probe, session: session, vault: vault)
@@ -101,7 +102,7 @@ final class OpenAICompatibleService: Sendable {
             }
             throw AIServiceError.httpError(http.statusCode, hint)
         }
-        return try ModelCatalog.identifiers(in: data)
+        return try ModelCatalog.identifiers(in: data, openAIChatOnly: OpenAIChat.isOfficial(url))
     }
 
     private func authorizedRequest(url: URL, key: String) throws -> URLRequest {
@@ -142,6 +143,7 @@ final class OpenAICompatibleService: Sendable {
         initialOptions: RequestOptions,
         onUpdate: Preview?
     ) async throws -> AIServiceExecutionResult {
+        if let issue = config.chatRequestIssue { throw AIServiceError.message(issue) }
         if let issue = config.parameterIssue(for: agent) { throw AIServiceError.message(issue) }
         let attempts = compatibilityAttempts(for: initialOptions)
         let apiKey = try await authorizationKey()
@@ -240,6 +242,7 @@ final class OpenAICompatibleService: Sendable {
 
     // Compare actual, agent-specific parameters, including overrides. Never log this value.
     func requestIdentity(for agent: AIAgent) throws -> RequestIdentity {
+        if let issue = config.chatRequestIssue { throw AIServiceError.message(issue) }
         try config.validateAuthorizationHeader()
         let options = RequestOptions(stream: config.streamResponses, structuredOutput: config.supportsStructuredOutput)
         let request = try makeRequest(text: "", agent: agent, options: options)
@@ -256,9 +259,6 @@ final class OpenAICompatibleService: Sendable {
 
     private func makeRequest(text: String, agent: AIAgent, options: RequestOptions) throws -> URLRequest {
         let url = try HTTPTransport.endpoint(config.endpointURLString)
-        guard !config.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AIServiceError.message(tr("请先在供应商设置中填写模型名称。"))
-        }
 
         var request = try authorizedRequest(url: url, key: options.apiKey)
         request.httpMethod = "POST"
@@ -266,12 +266,15 @@ final class OpenAICompatibleService: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(options.stream ? "text/event-stream, application/json" : "application/json", forHTTPHeaderField: "Accept")
 
+        var body = try config.requestParameters(for: agent)
+        let usesDeveloperRole = OpenAIChat.isOfficial(url) &&
+            (config.model.hasPrefix("gpt-5") || config.model.hasPrefix("gpt-6"))
+        if usesDeveloperRole { OpenAIChat.adaptParameters(&body, model: config.model) }
         let messages: [[String: String]] = [
-            ["role": "system", "content": agent.systemPrompt],
+            ["role": usesDeveloperRole ? "developer" : "system", "content": agent.systemPrompt],
             ["role": "user", "content": text],
         ]
 
-        var body = try config.requestParameters(for: agent)
         body["model"] = config.model
         body["messages"] = messages
         body["stream"] = options.stream
@@ -296,6 +299,27 @@ final class OpenAICompatibleService: Sendable {
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         return request
+    }
+}
+
+private extension OpenAIChat {
+    /// Keep user templates and overrides intact. Adapt the outbound copy for
+    /// modern reasoning models, including the payload used to compare requests.
+    static func adaptParameters(_ body: inout [String: Any], model: String) {
+        if let legacyLimit = body.removeValue(forKey: "max_tokens"), body["max_completion_tokens"] == nil {
+            body["max_completion_tokens"] = legacyLimit
+        }
+        // GPT-5 and early mini/nano variants reject custom sampling. Recent
+        // models accept it only with reasoning disabled. Explicit effort wins.
+        if body["temperature"] != nil || body["top_p"] != nil {
+            let supportsNone = ["gpt-5.1", "gpt-5.2", "gpt-5.4", "gpt-5.5", "gpt-6-luna", "gpt-6.1-terra"]
+                .contains { model == $0 || model.hasPrefix($0 + "-") } && !model.contains("-pro")
+            if supportsNone && body["reasoning_effort"] == nil { body["reasoning_effort"] = "none" }
+            if body["reasoning_effort"] as? String != "none" {
+                body.removeValue(forKey: "temperature")
+                body.removeValue(forKey: "top_p")
+            }
+        }
     }
 }
 

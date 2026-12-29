@@ -8,11 +8,18 @@ struct ProviderHTTPFailure: Error {
 
     let status: Int
     let retryAfter: TimeInterval?
+    private(set) var isOpenAIChat = false
 
     static func validate(_ response: HTTPURLResponse) throws {
         guard !(200..<300).contains(response.statusCode) else { return }
         let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
-        throw Self(status: response.statusCode, retryAfter: parseRetryAfter(retryAfter))
+        var failure = Self(status: response.statusCode, retryAfter: parseRetryAfter(retryAfter))
+        if failure.status == 404, let url = response.url {
+            // Keep rejecting the response before receiving a potentially
+            // sensitive error page. This is guidance, not a parsed error code.
+            failure.isOpenAIChat = OpenAIChat.isOfficial(url) && OpenAIChat.isChatRoute(url)
+        }
+        throw failure
     }
 
     /// RFC 9110 delay-seconds or HTTP-date. Avoid interpreting a very large
@@ -44,6 +51,8 @@ struct ProviderHTTPFailure: Error {
         case 300..<400: tr("出于隐私考虑未跟随重定向，请将 Base URL 改为最终地址。")
         case 400, 422: tr("请检查模型名称、流式输出或 Structured Output 兼容性。")
         case 401, 403: tr("请确认 API Key 已保存，并检查 Header 和模型权限。")
+        case 404 where isOpenAIChat:
+            tr("请检查模型 ID 是否正确、是否支持 Chat Completions，以及当前 API Key 所属项目是否有权使用该模型。")
         case 404: tr("请确认 Base URL 和模型名称。")
         case 413: tr("输入过长。请缩短文本，或选择支持更长上下文的模型。")
         case 429: tr("请求过于频繁或额度不足。")

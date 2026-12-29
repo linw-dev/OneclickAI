@@ -15,14 +15,44 @@ extension AIServiceConfig {
         return nil
     }
 
-    /// Only public, local settings. A keyless local server is a valid choice.
-    var setupIssue: String? {
-        let endpoint = endpointURLString
-        guard HTTPTransport.displayOrigin(endpoint) != nil else { return tr("请检查地址、协议和端口。") }
+    /// Never correct a destination silently. In particular, keys saved for
+    /// the platform website must not be sent to the API host automatically.
+    var chatEndpointIssue: String? {
+        guard let url = try? HTTPTransport.endpoint(endpointURLString), let host = url.host?.lowercased() else {
+            return tr("请检查地址、协议和端口。")
+        }
+        if host == "your-resource.openai.azure.com" ||
+            (host.hasPrefix("your-workspace-id.") && host.hasSuffix(".maas.aliyuncs.com")) {
+            return tr("请将 Base URL 中的占位符替换为你的资源名称或工作空间 ID。")
+        }
+        let websites = ["platform.openai.com", "openai.com", "www.openai.com", "developers.openai.com",
+                        "chat.openai.com", "chatgpt.com"]
+        if websites.contains(host.trimmingCharacters(in: CharacterSet(charactersIn: "."))) {
+            return tr("这是 OpenAI 网站地址。请将 Base URL 改为 https://api.openai.com/v1，再为该地址保存 API Key。")
+        }
+        if OpenAIChat.isOfficial(url), !OpenAIChat.isChatRoute(url) {
+            return tr("OpenAI 文本聊天需要 HTTPS 和 /v1/chat/completions 路径。Base URL 可填写 https://api.openai.com/v1。")
+        }
+        return nil
+    }
+
+    var openAIModelIssue: String? {
+        guard let url = try? HTTPTransport.endpoint(endpointURLString), OpenAIChat.isOfficial(url) else { return nil }
+        return OpenAIChat.unsupportedModel(model)?.message
+    }
+
+    var chatRequestIssue: String? {
+        if let issue = chatEndpointIssue { return issue }
         guard !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return tr("请先在供应商设置中填写模型名称。")
         }
-        if credential?.matches(endpoint) == false { return CredentialError.changedDestination.localizedDescription }
+        return openAIModelIssue
+    }
+
+    /// Only public, local settings. A keyless local server is a valid choice.
+    var setupIssue: String? {
+        if let issue = chatRequestIssue { return issue }
+        if credential?.matches(endpointURLString) == false { return CredentialError.changedDestination.localizedDescription }
         return authorizationHeaderIssue
     }
 

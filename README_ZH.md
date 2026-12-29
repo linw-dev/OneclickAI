@@ -293,12 +293,16 @@ Swift 项目可引入 `OneclickCore` 处理文本，或引入 `OneclickReview` �
 
 <img src="docs/images/zh/provider.png" width="100%" alt="供应商配置中有模型查询、钥匙串保存、连接测试和明文 HTTP 提醒">
 
-1. 打开**供应商**，核对 Base URL 和模型 ID。需要鉴权时使用**保存到钥匙串**。新安装时 22 个可编辑的预置配置全部关闭。
+1. 打开**供应商**，核对 Base URL 和模型 ID。需要鉴权时使用**保存到钥匙串**。新安装时 33 个可编辑的预置配置全部关闭。
 2. **查询模型**会使用已保存的凭据向同源地址发出一次 GET，不发送草稿。列表会略过规范等价但编码不同的同名选项，可以手动填写精确的模型 ID。**测试连接**只发送一次固定的 `ping`，可能计费。
 3. 打开**启用此供应商**。新 Agent 默认包含所有已启用的供应商。
 4. 如需限制发送范围，打开 **Agent** 页选择目标 Agent。在**供应商与参数覆盖**中选中供应商，点**仅保留此供应商**。以后新启用的供应商不会自动加入。使用快捷键前请核对发送范围。
 
-客户端使用 OpenAI 兼容的 Chat Completions 协议。预置包括 Ollama、vLLM、CLIProxyAPI、OpenAI、Azure OpenAI、DeepSeek、OpenRouter、Groq、Qwen 等。请核对实际地址、模型、协议和功能支持，部分服务需要兼容网关。瞬时错误时每个供应商最多重试两次。HTTP 400 后的兼容性尝试可能再次发送原文。
+**用 OpenAI 翻译文本**时，Base URL 填 `https://api.openai.com/v1`，Model 填 `gpt-5.4-mini`。`gpt-transcribe` 需要音频输入。遇到 404 时，检查模型 ID、聊天接口支持和项目访问权限。
+
+**升级后**通过「新增供应商」单独添加预置，无需恢复默认。旧代理配置会作为自定义兼容接口保留。选择与密钥匹配的地区，阿里云请替换工作空间 ID，Azure 请替换资源名并填写部署名称，LM Studio 请查询或填写已加载的模型 ID。
+
+客户端使用 OpenAI 兼容的 Chat Completions 协议。预置包括 Ollama、vLLM、LM Studio、OpenAI、Azure OpenAI、Claude、Gemini、DeepSeek、OpenRouter、Groq、Qwen、百度千帆、腾讯混元等。请核对实际地址、模型、协议和功能支持，部分服务需要兼容网关。瞬时错误时每个供应商最多重试两次。HTTP 400 后的兼容性尝试可能再次发送原文。
 
 可以调整提示词、供应商参数覆盖、快捷键和按应用区分的完成动作。单按 Fn 可能需要输入监控权限。不配置全局快捷键也能通过菜单操作。
 </details>

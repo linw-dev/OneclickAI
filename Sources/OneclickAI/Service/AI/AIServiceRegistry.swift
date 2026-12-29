@@ -11,15 +11,9 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
     init(store: UserDefaultsStore = .shared, vault: CredentialVault = .shared) {
         super.init(
             store: store, key: PreferenceKeys.serviceConfigs, vault: vault,
-            category: .providers, defaults: Self.presets(),
+            category: .providers, defaults: AIServiceConfig.defaultPresets,
             prepare: { Self.ordered($0.sorted { $0.priority < $1.priority }) }
         )
-    }
-
-    private static func presets() -> [AIServiceConfig] {
-        AIProviderKind.allCases.enumerated().map { index, kind in
-            kind == .cliProxyAPI ? CLIProxyService.preset(priority: index) : .preset(kind: kind, priority: index)
-        }
     }
 
     private static func ordered(_ services: [AIServiceConfig]) -> [AIServiceConfig] {
@@ -52,11 +46,13 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
 
     @discardableResult
     func addCustomService() -> AIServiceConfig {
+        addService(kind: .custom)
+    }
+
+    @discardableResult
+    func addService(kind: AIProviderKind) -> AIServiceConfig {
         let index = services.firstIndex(where: { !$0.isEnabled }) ?? services.endIndex
-        var service = AIServiceConfig.preset(kind: .openAI, priority: index)
-        service.displayName = "Custom Compatible API"
-        service.baseURL = ""
-        service.model = "gpt-4.1-mini"
+        let service = AIServiceConfig.preset(kind: kind, priority: index)
         edit { services in
             services.insert(service, at: index)
             services = Self.ordered(services)
@@ -102,8 +98,8 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
         var saving: [CredentialReference: String] = [:]
         if let value {
             let service = updated[i]
+            if let issue = service.chatEndpointIssue { throw AIServiceError.message(issue) }
             let endpoint = service.endpointURLString
-            _ = try HTTPTransport.endpoint(endpoint)
             try HTTPTransport.validateHeader(name: service.apiKeyHeaderName, value: service.apiKeyPrefix + value)
             let reference = CredentialReference(id: id, endpoint: endpoint)
             saving[reference] = value
@@ -121,6 +117,6 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
 
     @discardableResult
     func resetToDefaults() async -> Bool {
-        await changeCredentials(to: Self.presets())
+        await changeCredentials(to: AIServiceConfig.defaultPresets)
     }
 }

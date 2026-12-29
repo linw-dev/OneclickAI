@@ -93,7 +93,6 @@ Sources/OneclickAI/Resources/zh-Hans.lproj/InfoPlist.strings
 Sources/OneclickAI/Resources/zh-Hans.lproj/Localizable.strings
 Sources/OneclickAI/Resources/zh-Hans.lproj/ServicesMenu.strings
 Sources/OneclickAI/Service/AI/AIServiceRegistry.swift
-Sources/OneclickAI/Service/AI/CLIPProxyService.swift
 Sources/OneclickAI/Service/AI/CompletionStream.swift
 Sources/OneclickAI/Service/AI/HTTPTransport.swift
 Sources/OneclickAI/Service/AI/ModelCatalog.swift

@@ -1,7 +1,6 @@
 import Foundation
 
 enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
-    case cliProxyAPI = "CLIProxyAPI"
     case openAI = "OpenAI"
     case azureOpenAI = "Azure OpenAI"
     case deepSeek = "DeepSeek"
@@ -14,113 +13,128 @@ enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case fireworks = "Fireworks"
     case perplexity = "Perplexity"
     case mistral = "Mistral"
+    case cohere = "Cohere"
+    case cerebras = "Cerebras"
+    case nvidia = "NVIDIA NIM"
+    case huggingFace = "Hugging Face"
     case moonshot = "Moonshot"
+    case moonshotIntl = "Kimi (International)"
     case siliconFlow = "SiliconFlow"
+    case siliconFlowIntl = "SiliconFlow (International)"
     case zhipu = "Zhipu"
+    case zai = "Z.ai"
     case volcengine = "Volcengine"
     case minimax = "MiniMax"
+    case minimaxIntl = "MiniMax (International)"
     case baichuan = "Baichuan"
     case qwen = "DashScope/Qwen"
+    case qwenIntl = "Qwen (Singapore)"
+    case qianfan = "Baidu Qianfan"
+    case hunyuan = "Tencent Hunyuan"
     case ollama = "Ollama"
+    case lmStudio = "LM Studio"
     case vllm = "vLLM"
+    case custom = "Custom Compatible API"
 
     var id: String { rawValue }
 
-    var defaultBaseURL: String {
+    static let presets = allCases.filter { $0 != .custom }
+
+    var searchAliases: String {
         switch self {
-        case .cliProxyAPI:
-            return CLIProxyService.defaultBaseURL
-        case .openAI:
-            return "https://api.openai.com/v1/chat/completions"
-        case .azureOpenAI:
-            return "https://YOUR-RESOURCE.openai.azure.com/openai/deployments/YOUR-DEPLOYMENT/chat/completions?api-version=2024-08-01-preview"
-        case .deepSeek:
-            return "https://api.deepseek.com/chat/completions"
-        case .gemini:
-            return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-        case .claude:
-            return "https://api.anthropic.com/v1/messages"
-        case .grok:
-            return "https://api.x.ai/v1/chat/completions"
-        case .groq:
-            return "https://api.groq.com/openai/v1/chat/completions"
-        case .openRouter:
-            return "https://openrouter.ai/api/v1/chat/completions"
-        case .together:
-            return "https://api.together.xyz/v1/chat/completions"
-        case .fireworks:
-            return "https://api.fireworks.ai/inference/v1/chat/completions"
-        case .perplexity:
-            return "https://api.perplexity.ai/chat/completions"
-        case .mistral:
-            return "https://api.mistral.ai/v1/chat/completions"
-        case .moonshot:
-            return "https://api.moonshot.cn/v1/chat/completions"
-        case .siliconFlow:
-            return "https://api.siliconflow.cn/v1/chat/completions"
-        case .zhipu:
-            return "https://open.bigmodel.cn/api/paas/v4/chat/completions"
-        case .volcengine:
-            return "https://ark.cn-beijing.volces.com/api/v3/chat/completions"
-        case .minimax:
-            return "https://api.minimax.chat/v1/text/chatcompletion_v2"
-        case .baichuan:
-            return "https://api.baichuan-ai.com/v1/chat/completions"
-        case .qwen:
-            return "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-        case .ollama:
-            return "http://127.0.0.1:11434/v1/chat/completions"
-        case .vllm:
-            return "http://127.0.0.1:8000/v1/chat/completions"
+        case .gemini: "Google 谷歌"
+        case .claude: "Anthropic"
+        case .grok: "xAI"
+        case .deepSeek: "深度求索"
+        case .qwen, .qwenIntl: "阿里云 百炼 通义千问 DashScope Alibaba"
+        case .moonshot, .moonshotIntl: "月之暗面 Kimi Moonshot"
+        case .siliconFlow, .siliconFlowIntl: "硅基流动"
+        case .zhipu, .zai: "智谱 GLM"
+        case .volcengine: "火山引擎 方舟 豆包 字节跳动 Doubao"
+        case .minimax, .minimaxIntl: "稀宇科技"
+        case .baichuan: "百川"
+        case .qianfan: "百度千帆 文心一言 ERNIE"
+        case .hunyuan: "腾讯混元"
+        case .ollama, .lmStudio, .vllm: "本地 local"
+        case .custom: "自定义兼容接口"
+        default: ""
         }
     }
 
-    var defaultModel: String {
+    var defaultBaseURL: String { defaults.endpoint }
+    var defaultModel: String { defaults.model }
+
+    // Used only for new instances. Existing endpoints and credentials are user-owned.
+    private var defaults: (endpoint: String, model: String) {
         switch self {
-        case .cliProxyAPI:
-            return CLIProxyService.recommendedModel
         case .openAI:
-            return "gpt-4.1-mini"
+            ("https://api.openai.com/v1/chat/completions", "gpt-5.4-mini")
         case .azureOpenAI:
-            return "gpt-4.1-mini"
+            ("https://YOUR-RESOURCE.openai.azure.com/openai/v1/chat/completions", "gpt-5.4-mini")
         case .deepSeek:
-            return "deepseek-chat"
+            ("https://api.deepseek.com/chat/completions", "deepseek-flash")
         case .gemini:
-            return "gemini-2.5-flash"
+            ("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-helium")
         case .claude:
-            return "claude-3-7-sonnet-latest"
+            ("https://api.anthropic.com/v1/chat/completions", "claude-haiku-4-5-20251001")
         case .grok:
-            return "grok-3-mini"
+            ("https://api.grok.com/v1/chat/completions", "grok-4.7")
         case .groq:
-            return "llama-3.3-70b-versatile"
+            ("https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b")
         case .openRouter:
-            return "openai/gpt-4.1-mini"
+            ("https://openrouter.ai/api/v1/chat/completions", "openai/gpt-oss-20b")
         case .together:
-            return "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+            ("https://api.together.ai/v1/chat/completions", "MiniMaxAI/MiniMax-M3.1-Flash")
         case .fireworks:
-            return "accounts/fireworks/models/llama4-scout-instruct-basic"
+            ("https://api.fireworks.ai/inference/v1/chat/completions", "accounts/fireworks/models/glm-5p3-flash")
         case .perplexity:
-            return "sonar"
+            ("https://api.perplexity.ai/chat/completions", "sonar")
         case .mistral:
-            return "mistral-small-latest"
+            ("https://api.mistral.ai/v1/chat/completions", "mistral-small-latest")
+        case .cohere:
+            ("https://api.cohere.ai/compatibility/v1/chat/completions", "command-a-plus-05-2026")
+        case .cerebras:
+            ("https://api.cerebras.ai/v1/chat/completions", "qwen-3.8-27b")
+        case .nvidia:
+            ("https://integrate.api.nvidia.com/v1/chat/completions", "meta/llama-3.3-70b-instruct")
+        case .huggingFace:
+            ("https://router.huggingface.co/v1/chat/completions", "deepseek-ai/DeepSeek-V4.1-Flash-1017")
         case .moonshot:
-            return "moonshot-v1-8k"
+            ("https://api.moonshot.cn/v1/chat/completions", "kimi-k3.2-flash")
+        case .moonshotIntl:
+            ("https://api.moonshot.ai/v1/chat/completions", "kimi-k3.2-flash")
         case .siliconFlow:
-            return "Qwen/Qwen2.5-72B-Instruct"
+            ("https://api.siliconflow.cn/v1/chat/completions", "Qwen/Qwen2.5-72B-Instruct")
+        case .siliconFlowIntl:
+            ("https://api.siliconflow.com/v1/chat/completions", "deepseek-ai/DeepSeek-R1")
         case .zhipu:
-            return "glm-4.5-flash"
+            ("https://open.bigmodel.cn/api/paas/v4/chat/completions", "glm-5.3-flash")
+        case .zai:
+            ("https://api.z.ai/api/paas/v4/chat/completions", "glm-5.4")
         case .volcengine:
-            return "doubao-seed-1-6-250615"
+            ("https://ark.cn-beijing.volces.com/api/v3/chat/completions", "doubao-seed-1-6-250615")
         case .minimax:
-            return "MiniMax-M1"
+            ("https://api.minimax.cn/v1/chat/completions", "MiniMax-M4")
+        case .minimaxIntl:
+            ("https://api.minimax.io/v1/chat/completions", "MiniMax-M4")
         case .baichuan:
-            return "Baichuan4-Turbo"
+            ("https://api.baichuan-ai.com/v1/chat/completions", "Baichuan4-Turbo")
         case .qwen:
-            return "qwen-plus"
+            ("https://YOUR-WORKSPACE-ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen-plus")
+        case .qwenIntl:
+            ("https://YOUR-WORKSPACE-ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen-plus")
+        case .qianfan:
+            ("https://qianfan.baidubce.com/v2/chat/completions", "ernie-5.1")
+        case .hunyuan:
+            ("https://api.hunyuan.cloud.tencent.com/v1/chat/completions", "hunyuan-turbos-latest")
         case .ollama:
-            return "qwen2.5:7b"
+            ("http://127.0.0.1:11434/v1/chat/completions", "qwen2.5:7b")
+        case .lmStudio:
+            ("http://127.0.0.1:1234/v1/chat/completions", "")
         case .vllm:
-            return "Qwen/Qwen2.5-7B-Instruct"
+            ("http://127.0.0.1:8000/v1/chat/completions", "Qwen/Qwen2.5-7B-Instruct")
+        case .custom:
+            ("", "")
         }
     }
 
@@ -130,6 +144,24 @@ enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var defaultHeaderPrefix: String {
         self == .azureOpenAI ? "" : "Bearer "
+    }
+
+    var defaultParameters: [AIModelParameterDefinition] {
+        var parameters = AIModelParameterDefinition.defaultTemplates()
+        // These presets target models with fixed sampling. Removing the field
+        // also keeps older Agents' temperature sliders out of their requests.
+        switch self {
+        case .azureOpenAI, .gemini, .minimax, .minimaxIntl, .moonshot, .moonshotIntl, .together:
+            parameters.removeAll { $0.key == "temperature" }
+        default:
+            break
+        }
+        // Azure identifies the deployment by its user-defined name, so model
+        // family detection cannot select the right token parameter at runtime.
+        if self == .azureOpenAI, let index = parameters.firstIndex(where: { $0.key == "max_tokens" }) {
+            parameters[index].key = "max_completion_tokens"
+        }
+        return parameters
     }
 }
 
@@ -199,8 +231,18 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        providerKind = try container.decode(AIProviderKind.self, forKey: .providerKind)
+        let kind = try container.decode(String.self, forKey: .providerKind)
         displayName = try container.decode(String.self, forKey: .displayName)
+        if kind == "CLIProxyAPI" {
+            // Preserve the instance, its endpoint-bound key and Agent references.
+            providerKind = .custom
+            if displayName == kind { displayName = AIProviderKind.custom.rawValue }
+        } else if let known = AIProviderKind(rawValue: kind) {
+            providerKind = known
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .providerKind, in: container,
+                                                  debugDescription: "Unknown provider kind")
+        }
         baseURL = try container.decode(String.self, forKey: .baseURL)
         apiKey = try container.decodeIfPresent(String.self, forKey: .apiKey) ?? ""
         credential = try container.decodeIfPresent(CredentialReference.self, forKey: .credential)
@@ -263,15 +305,17 @@ struct AIServiceConfig: Identifiable, Codable, Hashable, Sendable {
             model: kind.defaultModel,
             isEnabled: false,
             priority: priority,
-            supportsStructuredOutput: kind != .claude,
-            streamResponses: kind != .minimax,
+            supportsStructuredOutput: kind == .openAI,
+            streamResponses: true,
             apiKeyHeaderName: kind.defaultHeaderName,
             apiKeyPrefix: kind.defaultHeaderPrefix,
-            modelParameters: AIModelParameterDefinition.defaultTemplates()
+            modelParameters: kind.defaultParameters
         )
     }
 
-    static let defaultPresets: [AIServiceConfig] = AIProviderKind.allCases.enumerated().map { index, kind in
-        preset(kind: kind, priority: index)
+    static var defaultPresets: [AIServiceConfig] {
+        AIProviderKind.presets.enumerated().map { index, kind in
+            preset(kind: kind, priority: index)
+        }
     }
 }
