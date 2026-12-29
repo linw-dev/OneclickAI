@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.8.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.8.0) · Fan menu and searchable settings · 扇形菜单与设置搜索 · 2026-12-29
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- Select text and click the menu bar sparkle to open the fan. Click an action or drag to it and release. Type to find an Agent or workflow. Right-click the sparkle for the detailed controls.
+- Press **⌘K** in Settings to find a setting, app, model or workflow. In **Apps**, check the preferred Agent, providers and result action. Use **⌥⌘P** to preview with sample text. The new app icon connects a line of text to a mint sparkle.
+- 选中文字后，单击菜单栏星光图标打开扇形菜单。点选扇叶，或按住图标拖到目标后松开。直接打字可找 Agent 和工作流。右键点星光图标打开详情面板。
+- 在设置中按 **⌘K** 查找设置项、应用、模型或工作流。在「应用」页查看首选 Agent、供应商及完成动作，按 **⌥⌘P** 用例文预览。新图标「文流」让一行文字自然延伸成薄荷绿星光。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.7.1...v1.8.0)
+
 ## [1.7.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.7.1) · Smaller menu and Input Monitoring guide · 精简菜单与输入监控引导 · 2026-12-29
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
