@@ -29,12 +29,16 @@ body:
       label: Where would you use it? · 使用位置
       multiple: true
       options:
-        - Downloaded offline reviewer · 下载的单文件离线版
-        - Browser demo · 网页演示
-        - Selection, panel or write-back · 选区、浮窗或写回
-        - Menu or shortcuts · 菜单或快捷键
+        - Mac menu or shortcuts · Mac 菜单或快捷键
+        - Mac selection, panel or write-back · Mac 选区、浮窗或写回
+        - Installation or permissions · 安装或授权引导
+        - History or settings · 历史或设置
         - Providers or Agents · 供应商或 Agent
         - HTTP workflow · HTTP 工作流
+        - Mac demo in browser · 网页里的 Mac 演示
+        - HTML reviewer samples online · 网页里的 HTML 审阅示例
+        - Downloaded offline HTML reviewer · 下载的离线 HTML 审阅页
+        - CLI-generated review page · 命令行生成的审阅页
         - oneclick CLI · 命令行
         - OneclickCore · Swift 文本工具库
         - OneclickReview · Swift 草稿对比库

@@ -4,7 +4,7 @@
   const db = JSON.parse(el("bench").textContent)
   const labels = {
     core:["Swift 库","Swift libraries"],pipe:["CLI 管道","CLI pipe"],file:["CLI 文件重定向","CLI file redirect"],
-    stream:["本地解码","Local decoder"],replace:["Mac 换稿","Mac import"],preview:["Mac 预览","Mac preview"]
+    stream:["本地解码","Local decoder"],replace:["旧工作台换稿","Legacy import"],preview:["旧工作台预览","Legacy preview"]
   }
   const names = {
     front:["开头改字","Edit near start"],quarter:["四分之一处改字","Edit one quarter in"],
@@ -54,9 +54,9 @@
     stream_large_delta:["256 × 8 KiB 纯文本","256 × 8 KiB of plain text"]
   }
   const words = {
-    back:["← 试用 OneclickAI","← Try OneclickAI"],about:["计时方法","Method"],
-    title:["新旧版各用了多长时间？","How long did each task take?"],
-    intro:["同一台 Mac 上的 v1.5.0 与 v1.6.0 候选版。选一项查看分轮读数与原始数据。","Compare v1.5.0 with the v1.6.0 candidate on one Mac. Choose a task to see the round medians or individual Mac timings."],
+    back:["← Mac 演示","← Mac demo"],about:["计时方法","Method"],
+    title:["历史性能数据","Historical benchmarks"],
+    intro:["同一台 Mac 上的 v1.5.0 与 v1.6.0 候选版对比。换稿和预览数据来自已在 v1.7.0 移除的文本工作台。这组测试不含当前菜单操作和 AI 响应耗时。","We compared v1.5.0 with the v1.6.0 candidate on one Mac. Import and preview timings cover the workbench removed in v1.7.0. These tests exclude the current menu and AI response times."],
     "section-label":["测量范围","Suite"],"order-label":["显示顺序","Sort by"],"query-label":["搜索名称或编号","Search tasks and IDs"],
     reset:["重置","Reset"],"results-label":["耗时（毫秒）","Time in milliseconds"],
     "case-label":["操作","Task"],"change-label":["变化","Change"],"to-list":["返回列表","Back to list"],
@@ -70,7 +70,7 @@
   }
   const groupNames = {all:["全部六组","All six suites"],...labels}
   const orders = {key:["代表样例优先","Examples first"],high:["增加时间最多","Time added"],
-    low:["节省时间最多","Time saved"],slow:["新版耗时最长","Slowest v1.6.0"],raw:["按原始记录","CSV order"]}
+    low:["节省时间最多","Time saved"],slow:["候选版耗时最长","Slowest candidate"],raw:["按原始记录","CSV order"]}
   const first = [
     ["review_link_unicode_start"],["cli_review_link_unicode_start"],["cli_review_link_short"],
     ["review_price_percent"],["join_mixed_digits"],["stream_held_2"],["front",262144],
@@ -108,7 +108,8 @@
   const titles = new Map(db.rows.map(r=>[r,[title(r,false),title(r,true)]]))
   const search = new Map(db.rows.map(r=>[r,[
     ...titles.get(r),r.id,r.key,...labels[r.group],r.input,r.input.toLocaleString("en-US"),
-    r.group==="preview"?"json":"", r.key.includes("_link_")?"url links 网址":""
+    r.group==="preview"?"json Mac 预览 Mac preview":"", r.group==="replace"?"Mac 换稿 Mac import":"",
+    r.key.includes("_link_")?"url links 网址":""
   ].join(" ").toLowerCase()]))
   const address = r => "#"+(english?"en":"zh")+(r?"/"+r.id:"")
   // Filters and queries belong only to this tab. An explicit choice can
@@ -189,7 +190,7 @@
   }
   function translate() {
     document.documentElement.lang=english?"en":"zh-Hans"
-    document.title="OneclickAI · "+t("性能对照","Timing comparison")
+    document.title="OneclickAI · "+txt(words.title)
     for(const [key,values] of Object.entries(words))set(key,txt(values))
     set("lang",t("English","简体中文"))
     el("lang").hidden=false
@@ -273,7 +274,7 @@
     const area=el("secondary")
     area.replaceChildren()
     function explain(value) {area.append(create("p",value,"quiet"))}
-    if(native(r))explain(t("每版 18 个样本。旧 / 新为 ","18 observations per version. Old / new is ")+ratio(r.ratio))
+    if(native(r))explain(t("Mac 工作台已于 v1.7.0 移除。每版 18 个样本。旧 / 新为 ","Mac workbench removed in v1.7.0. 18 observations per version. Old / new is ")+ratio(r.ratio))
     else {
       explain(t("五轮耗时比中位数（旧 / 新）","Median paired ratio (old / new)  ")+ratio(r.ratio))
       const ties=5-r.wins-r.losses

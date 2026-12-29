@@ -2,8 +2,8 @@
 
 const labels = {
   en: {
-    title: "OneclickAI · Try draft review",
-    language: "中文", build: "Mac app",
+    title: "OneclickAI · Standalone draft reviewer",
+    language: "中文", build: "Install guide",
     download: "Download offline reviewer", shortDownload: "Download",
     offline: "Download offline reviewer for desktop browsers (HTML)",
     checksum: "Download SHA-256 checksum for the offline reviewer",
@@ -48,8 +48,8 @@ const labels = {
     }
   },
   zh: {
-    title: "OneclickAI · 试用草稿审阅",
-    language: "EN", build: "Mac 应用",
+    title: "OneclickAI · 独立审阅页",
+    language: "EN", build: "安装指南",
     download: "下载离线版", shortDownload: "下载离线版",
     offline: "下载离线版（HTML 审阅页，供桌面浏览器使用）",
     checksum: "下载离线审阅页的 SHA-256 校验文件",
@@ -215,7 +215,7 @@ function choice(edit, i) {
 
 // A link names a language and a fictional example. Choices stay in memory.
 function fragment(language) {
-  return "#" + language + (topic === "meeting" ? "" : "/" + topic);
+  return "#" + language + "/" + topic;
 }
 
 function select(next) {
@@ -273,7 +273,18 @@ function localize() {
   preparePhrases("goal", Object.values(copy.cases).map(row => row[0]));
   preparePhrases("hint", Object.values(copy.cases).flatMap(row => row.slice(1)));
   const match = route && tabs.find(tab => tab.id === route[2]);
-  select((match || tabs[0]).id);
+  const review = Boolean(match);
+  document.documentElement.classList.toggle("mac-page", !review);
+  for (const id of ["tour", "offline", "home"]) byId(id).hidden = !review;
+  for (const id of ["mac", "mac-download", "mac-checksum", "review-link"]) byId(id).hidden = review;
+  byId("home").href = "#" + lang;
+  byId("review-link").href = "#" + lang + "/meeting";
+  macDemo.localize(lang);
+  if (!review) {
+    toggle.href = lang === "zh" ? "#en" : "#zh";
+    return;
+  }
+  select(match.id);
 
   // History restores the page scroll separately from the dialog's return focus.
   if (document.activeElement === finish && finish.matches(":focus-visible")) {
@@ -413,9 +424,3 @@ if (typeof editor.showModal === "function") {
     if (event.shiftKey ? canRedo : session.saved !== null) toggleSentence();
   });
 }
-
-window.addEventListener("hashchange", localize);
-document.querySelector('link[rel="icon"]').href = byId("logo").src;
-localize();
-byId("language").hidden = false;
-byId("tour").hidden = false;

@@ -12,18 +12,18 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#14181e" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#eaf3fc" media="(prefers-color-scheme: light)">
-  <title>OneclickAI · Try draft review</title>
-  <meta name="description" content="Try OneclickAI on five sample drafts. Keep the wording and catch a changed time, price or link. Download a single HTML file to review your own text offline.">
+  <title>OneclickAI · AI in your Mac menu bar</title>
+  <meta name="description" content="Select text, choose Translate, Polish or Summarize from the Mac menu bar and preview the result before writing it back. Try it with sample text.">
   <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
   <link rel="icon" href="data:,">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://linw-dev.github.io/OneclickAI/">
-  <meta property="og:title" content="Try OneclickAI · 试用草稿审阅">
-  <meta property="og:description" content="Keep the new wording and the original 15:00 start. 采用新措辞，保留原时间。">
+  <meta property="og:title" content="OneclickAI · AI in your Mac menu bar · 选中文字，一键交给 AI">
+  <meta property="og:description" content="Try the fan menu and preview a translation. 试用扇形菜单，预览译文并回填。">
   <meta property="og:image" content="https://linw-dev.github.io/OneclickAI/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="OneclickAI review with the meeting time kept at 15:00.">
+  <meta property="og:image:alt" content="OneclickAI for Mac with two sample results and Copy, Append and Replace actions.">
   <meta name="twitter:card" content="summary_large_image">
   <style>@@STYLE@@</style>
 </head>
@@ -47,9 +47,16 @@
   <header>
     <div class="brand"><img id="logo" src="data:image/png;base64,@@ICON@@" alt="" width="80" height="80">OneclickAI</div>
     <nav>
-      <a id="language" href="#zh" lang="zh-Hans" hidden>中文</a>
+      <a id="guide" href="https://github.com/linw-dev/OneclickAI/blob/main/README.md#mac-app" target="_blank" rel="noreferrer">
+        <span data-label="build">Install guide</span><svg aria-hidden="true"><use href="#external"/></svg>
+      </a>
       <a href="https://github.com/linw-dev/OneclickAI" target="_blank" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
-      <a id="offline" href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-offline.html" rel="noreferrer" download
+      <a id="language" href="#zh" lang="zh-Hans" hidden>中文</a>
+      <a id="mac-download" href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-macOS-universal-adhoc.dmg" rel="noreferrer" download>
+        <svg aria-hidden="true"><use href="#download"/></svg><span data-mac="download">Download for Mac</span>
+      </a>
+      <a id="home" href="#en" data-mac="home" hidden></a>
+      <a id="offline" hidden href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-offline.html" rel="noreferrer" download
          aria-label="Download offline reviewer for desktop browsers (HTML)">
         <svg aria-hidden="true"><use href="#download"/></svg>
         <span class="long" data-label="download">Download offline reviewer</span><span class="short" data-label="shortDownload">Download</span>
@@ -60,12 +67,73 @@
   <main>
     <noscript>
       <section class="intro">
-        <h1>Keep the wording. <span>Keep the time.</span></h1>
-        <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#mac-app">try the Mac app</a>.</p>
-        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README_ZH.md#mac-应用">查看 Mac 应用安装指南</a>。</p>
+        <h1>AI in your Mac menu bar</h1>
+        <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/main/README.md#mac-app">try the Mac app</a>.</p>
+        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/main/README_ZH.md#mac-应用">查看 Mac 应用安装指南</a>。</p>
       </section>
     </noscript>
+    <div id="mac" hidden>
+      <svg id="waves" viewBox="0 0 1440 360" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="mac-intro">
+        <h1 data-mac="headline"></h1>
+        <p id="instruction" aria-live="polite"></p>
+      </div>
+      <section class="mac-window" aria-labelledby="example-name">
+        <div class="titlebar">
+          <span class="lights" aria-hidden="true"></span>
+          <h2 id="example-name"></h2>
+          <button id="mac-reset"><svg aria-hidden="true"><use href="#restart"/></svg><span data-label="reset"></span></button>
+        </div>
+        <div class="mac-body">
+          <div class="draft">
+            <div id="mail" aria-live="polite">
+              <p id="greeting"></p>
+              <p><mark id="selection"></mark></p>
+              <p id="signature"></p>
+            </div>
+            <button id="next-sample" data-mac="switchSample"></button>
+          </div>
+          <div class="commands">
+            <div id="wheel">
+              <svg id="fan" role="group" viewBox="0 0 420 215" aria-describedby="instruction">
+                <defs>
+                  <linearGradient id="glass" x2="0" y2="1">
+                    <stop class="glass-top"/><stop class="glass-base" offset="1"/>
+                  </linearGradient>
+                  <linearGradient id="sea" x2="0.8" y2="1">
+                    <stop stop-color="#008390"/><stop offset="1" stop-color="#005371"/>
+                  </linearGradient>
+                  <symbol id="code-icon" viewBox="0 0 28 28"><path d="m8 7-7 7 7 7m12-14 7 7-7 7M17 4l-6 20"/></symbol>
+                  <symbol id="polish-icon" viewBox="0 0 28 28"><path d="M3 25l2-6L19 5l4 4L9 23ZM21 3l4 4" fill="currentColor"/></symbol>
+                  <symbol id="translate-icon" viewBox="0 0 28 28"><path d="M7 21H6a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-9l-6 5ZM10 17l4-10 4 10M12 14h4"/></symbol>
+                  <symbol id="summary-icon" viewBox="0 0 28 28"><path d="M3 5h22M3 11h14M3 17h22M3 23h11"/></symbol>
+                  <symbol id="more-icon" viewBox="0 0 28 28"><path d="M5 14h.1m9 0h.1m9 0h.1" stroke-width="4.5"/></symbol>
+                </defs>
+              </svg>
+              <div class="hub" aria-hidden="true"><img id="hub-icon" alt="" draggable="false"><span>TextEdit<small data-mac="preview"></small></span></div>
+            </div>
+            <div id="actions" hidden></div>
+            <div id="answer" hidden>
+              <div class="answer-head">
+                <button id="mac-back"><svg aria-hidden="true"><use href="#back"/></svg><span data-mac="back"></span></button>
+                <h2 id="answer-title"></h2>
+              </div>
+              <p id="answer-text"></p>
+              <div class="answer-actions">
+                <button id="simulate-copy" data-mac="copy"></button>
+                <button id="append" data-mac="append"></button>
+                <button id="replace" data-mac="replace"></button>
+                <button id="undo-mac" data-label="undo" hidden></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <p class="demo-note"><svg aria-hidden="true"><use href="#shield"/></svg><span data-mac="privacy"></span></p>
+      <p class="mac-notice" data-mac="notice"></p>
+    </div>
     <div id="tour" hidden>
+      <p class="review-label" data-mac="review"></p>
       <div class="intro">
         <h1><span id="action"></span> <span id="goal"></span></h1>
         <p id="hint"></p>
@@ -111,7 +179,7 @@
         <div class="privacy">
           <p><svg aria-hidden="true"><use href="#shield"/></svg><span data-label="privacy"></span></p>
           <div class="resources">
-            <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/Portable/README.md" target="_blank" rel="noreferrer">
+            <a href="https://github.com/linw-dev/OneclickAI/blob/main/Portable/README.md" target="_blank" rel="noreferrer">
               <span data-label="explain"></span><svg aria-hidden="true"><use href="#external"/></svg>
             </a>
             <a id="checksum" href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-offline.html.sha256" rel="noreferrer" download>
@@ -127,13 +195,14 @@
     <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v@@VERSION@@" target="_blank" rel="noreferrer">
       OneclickAI v@@VERSION@@<svg aria-hidden="true"><use href="#external"/></svg>
     </a>
-    <a id="guide" href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#mac-app" target="_blank" rel="noreferrer">
-      <span data-label="build">Mac app</span><svg aria-hidden="true"><use href="#external"/></svg>
+    <a id="review-link" href="#en/meeting" data-mac="review" hidden></a>
+    <a id="mac-checksum" href="https://github.com/linw-dev/OneclickAI/releases/download/v@@VERSION@@/OneclickAI-@@VERSION@@-macOS-universal-adhoc.dmg.sha256" rel="noreferrer" download>
+      DMG SHA-256<svg aria-hidden="true"><use href="#download"/></svg>
     </a>
-    <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/CLI.md#offline-review--离线审阅" target="_blank" rel="noreferrer">
+    <a class="review-only" href="https://github.com/linw-dev/OneclickAI/blob/main/docs/CLI.md#offline-review--离线审阅" target="_blank" rel="noreferrer">
       CLI<svg aria-hidden="true"><use href="#external"/></svg>
     </a>
-    <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/docs/PERFORMANCE.md" target="_blank" rel="noreferrer">
+    <a class="review-only" href="https://github.com/linw-dev/OneclickAI/blob/main/docs/PERFORMANCE.md" target="_blank" rel="noreferrer">
       <span data-label="benchmarks">Benchmarks</span><svg aria-hidden="true"><use href="#external"/></svg>
     </a>
   </footer>

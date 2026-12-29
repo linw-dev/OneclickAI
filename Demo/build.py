@@ -1,4 +1,4 @@
-"""Build the self-contained review tour with local Swift sources and the Python standard library."""
+"""Build the self-contained Mac demo and review tour with local Swift sources and the Python standard library."""
 import argparse
 import base64
 import hashlib
@@ -47,8 +47,12 @@ def main():
     license_text = (ROOT / "LICENSE").read_text(encoding="utf-8").strip()
     if "--" in license_text or OUT.resolve() != OUT:
         raise SystemExit("Check the license comment and Build/Demo output path.")
-    css = (DEMO / "review.css").read_text(encoding="utf-8")
-    js = (DEMO / "review.js").read_text(encoding="utf-8")
+    def bundle(extension):
+        return "\n".join((DEMO / f"{name}.{extension}").read_text(encoding="utf-8")
+                         for name in ("review", "mac"))
+
+    css = bundle("css")
+    js = bundle("js")
     html = (DEMO / "index.html.in").read_text(encoding="utf-8")
     values = {
         "STYLE": css, "SCRIPT": js, "STYLE_HASH": digest(css), "SCRIPT_HASH": digest(js),

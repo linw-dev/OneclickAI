@@ -6,11 +6,13 @@ A workflow can show a short explanation in the result panel and insert a differe
 
 ## Try it offline · 先在本机试用
 
-1. Open **Workflows**. With no saved workflows, the right pane shows a working example. Change the sample response or a field and select **Offline preview**. **Use template** saves the template and field paths with an empty URL. It leaves out the test input and response.
-2. If you already have workflows, choose **Add workflow → Test workflow**. Leave the URL empty, put `The design review is on Friday.` in **Test input** and select **Insert sample response**. Choose `summary`, `text` and `error` for the three fields. Press **Offline preview**.
-3. Read the rendered request, display and write-back values. A blank sample response previews just the request body. The sample editor can be cleared or replaced without sending anything.
+1. Open **Workflows**. If you have no saved workflows, **Try a workflow offline** runs a local preview automatically. Change the sample response or a field, then click **Offline preview** again. Only **Use template** creates a workflow. It saves the template and field paths with an empty URL. The test input and response stay out of settings.
+2. If you already have workflows, choose **Add workflow → Test workflow** and keep **Offline preview** selected. Leave the URL empty. Enter `The design review is on Friday.` in **Test input** and choose **Insert sample response**. Select `summary`, `text` and `error` for the three fields. Click **Offline preview**. Field choices in a saved workflow update its configuration.
+3. Check the rendered request, display value and write-back value. Clear the sample response to preview just the request body. The screenshots show **Test workflow** on a saved workflow. Only saved workflows offer **Live request**.
 
-首次进入**工作流**，右侧就有一个可编辑的临时示例。点击**本地预览**查看请求体与映射结果。**从模板创建**只保存模板和路径，地址仍然留空。已有工作流时可用**新增工作流 → 测试工作流**，填写测试文本后点击**填入示例响应**。下拉选择 `summary`、`text` 和 `error`，再点**本地预览**。在已保存的工作流中选择路径会更新配置。
+1. 打开**工作流**。还没有保存过工作流时，**试用离线示例**会自动运行一次本地预览。修改示例响应或字段后，点**本地预览**重试。点**从模板创建**才会把示例存为工作流，只保存模板和字段路径，地址留空，不保存测试文本或响应。
+2. 已有工作流时，点**新增工作流 → 测试工作流**，保持选中**本地预览**，地址留空。在**测试文本**中输入「本周五进行设计评审。」，点**填入示例响应**。依次选择 `summary`、`text` 和 `error`，再点**本地预览**。已保存的工作流会记住你选的字段路径。
+3. 核对渲染后的请求体、显示字段和写回字段。清空示例响应即可只检查请求体。下图展示已保存工作流的**测试工作流**页。保存工作流后才会出现**实际请求**选项。
 
 <p align="center">
   <img src="images/mapping.png" width="620" alt="Offline preview maps summary to Design review and text to Friday at 3 pm. No request was sent.">

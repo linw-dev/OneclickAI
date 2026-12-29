@@ -48,10 +48,11 @@ def check_demo(library, version):
 
     digests = []
     # The first script holds JSON samples. Only the archived JavaScript may run.
-    for element, name, count in (("style", "review.css", 1), ("script", "review.js", 2)):
-        text = (library / "Demo" / name).read_text(encoding="utf-8")
+    for element, extension, count in (("style", "css", 1), ("script", "js", 2)):
+        text = "\n".join((library / "Demo" / f"{name}.{extension}").read_text(encoding="utf-8")
+                         for name in ("review", "mac"))
         if len(re.findall(fr"<{element}\b", page)) != count or f"<{element}>{text}</{element}>" not in page:
-            raise SystemExit(f"Demo page differs from the archived {name}")
+            raise SystemExit(f"Demo page differs from the archived {extension} sources")
         digest = base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii")
         digests.append(f"{element}-src 'sha256-{digest}'")
     policy = "default-src 'none'; img-src data:; " + "; ".join(digests) + "; base-uri 'none'; form-action 'none'"
@@ -69,8 +70,10 @@ def check_demo(library, version):
     controls = DemoControls()
     controls.feed(page)
     controls.close()
-    if controls.checkboxes != 1 or controls.downloads != {"offline": reviewer, "checksum": reviewer + ".sha256"}:
-        raise SystemExit("Check the demo checkbox and versioned reviewer downloads")
+    downloads = {"offline": reviewer, "checksum": reviewer + ".sha256",
+                 "mac-download": dmg, "mac-checksum": dmg + ".sha256"}
+    if controls.checkboxes != 1 or controls.downloads != downloads:
+        raise SystemExit("Check the demo checkbox and versioned Mac and reviewer downloads")
     routes = {
         "README.md": ("en", "mac-app"),
         "README_ZH.md": ("zh", "mac-应用"),
@@ -86,9 +89,9 @@ def check_demo(library, version):
         raise SystemExit("Demo tabs and bilingual samples must agree")
 
     links = set(re.findall(r'<a\b[^>]*\bhref="([^"]+)"', page))
-    expected = {f"{repo}/blob/{tag}/{file}" + ("#" + anchor if anchor else "")
+    expected = {f"{repo}/blob/main/{file}" + ("#" + anchor if anchor else "")
                 for file, (_, anchor) in routes.items()}
-    expected.update({repo, release, f"{repo}/blob/{tag}/docs/PERFORMANCE.md", "#zh", reviewer, reviewer + ".sha256"})
+    expected.update({repo, release, f"{repo}/blob/main/docs/PERFORMANCE.md", "#zh", "#en", "#en/meeting", *downloads.values()})
     if links != expected or f"OneclickAI {tag}" not in page:
         raise SystemExit(f"Check the {tag} demo links to the release, quick starts and offline review")
 

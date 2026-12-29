@@ -1,10 +1,10 @@
 # Compare your own drafts offline · 离线对比两份草稿
 
-**[Download the reviewer · 下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html.sha256) · [Try a fictional meeting · 试用虚构会议通知](https://linw-dev.github.io/OneclickAI/#en)
+**[Download the reviewer · 下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html.sha256) · [Try a fictional meeting](https://linw-dev.github.io/OneclickAI/#en/meeting) · [试用虚构会议通知](https://linw-dev.github.io/OneclickAI/#zh/meeting)
 
-Save the HTML file and [verify it](#check-the-download--核对下载文件). Open it from disk in a current desktop browser. It works offline, with no account, model, server or installation. The public [demo](../Demo/README.md) accepts only preset actions on fictional text.
+Use this standalone HTML file to compare your own drafts. Save it, [verify it](#check-the-download--核对下载文件) and open it from disk in a current desktop browser. It works offline, with no account, model, server or installation. The online examples offer only preset actions on fictional text. To process selected text in another app with AI, use the [Mac app](../README.md#mac-app).
 
-下载 HTML 并[核对文件](#check-the-download--核对下载文件)，用新版桌面浏览器从本机打开。断网可用，无需账号、模型、服务器或安装。公开[演示页](https://linw-dev.github.io/OneclickAI/#zh)只提供虚构示例和预设操作。
+要对比自己的两份草稿，请下载这个独立的 HTML 文件，[核对文件](#check-the-download--核对下载文件)后用新版桌面浏览器从本机打开。断网可用，无需账号、模型、服务器或安装。在线示例只提供虚构文字和预设操作。要用 AI 处理其他应用里的选中文字，请安装 [Mac 应用](../README_ZH.md#mac-应用)。
 
 ## One minute with the sample · 一分钟试用
 

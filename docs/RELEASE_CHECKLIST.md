@@ -1,6 +1,6 @@
 # Release checklist · 发布前检查
 
-v1.8.0 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.8.0 is a pre-release with an unnotarized universal Mac DMG, a standalone offline HTML reviewer and a source ZIP. Each download has a SHA-256 file. The hosted page opens with a Mac menu simulation and offers separate HTML reviewer samples. Both use only fictional text and preset actions. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
@@ -80,14 +80,21 @@ make screenshots-portable
 
 ## Try the browser demo · 网页演示
 
-- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. On a Mac, run `make check-demo` to exercise the actual page in WebKit. Check the [offline examples](../Demo/README.md) at desktop and phone widths, with keyboard and touch controls. Test both language links, Undo, Redo and Reset. Check all 60 combinations of choices across five examples in each of two languages. The demo should make no further requests while reviewing samples.
+- [ ] Run `make demo` twice from a clean checkout. Compare the HTML bytes. On a Mac, run `make check-demo` to exercise the actual page in WebKit. Check [both demos](../Demo/README.md) in light and dark mode at desktop and phone widths, with large fonts, keyboard and touch controls. Sample actions must never accept private input, access the clipboard, call a model or make network requests.
+- [ ] Open the page without a fragment, then with `#en` and `#zh`. Each should show the Mac selection and fan menu first. Try translation, polishing, summarization and code explanation. Check the floating result, simulated copy, replacement and append. Undo a change and try another action. Check the universal DMG link, installation instructions in both languages and the ad hoc signing notice.
+- [ ] Open `#en/meeting` and `#zh/meeting` directly. Confirm that the five examples are identified as a separate HTML reviewer. Test Undo, Redo and Reset. Check all 60 combinations of choices across the two languages. Verify the offline HTML download and checksum.
 - [ ] Set the default font to 32 px and the viewport to 320 px wide. Switch from **Tasks** to **Link**, then back again. Check that all five tabs keep their positions even if the row wraps. Repeat with the arrow keys and check the underline in forced colors.
 - [ ] Open **Edit final text**. At phone width and with a larger default font, check for both actions, full text and a visible focus indicator. Switch the reference, add the sample line, undo it and redo it. Return with Esc or the button and verify focus, choices and review history. Resume the saved edit. Return again, change a checkbox and try **Restore choices** and **Discard edit** separately. With native dialogs unavailable the review itself should still work.
 - [ ] Open `#en/tasks` and `#zh/tasks` in turn. Uncheck **09:00**. A single warning should say that **Seating** is missing and **Lights** appears twice. Choose **Check 09:00** or **核对 09:00**. Verify that focus returns to the unchecked box without changing any choice. Press Space to restore all three tasks, then reset.
 - [ ] Open `#en/units` and `#zh/units` directly. Verify that changing languages preserves independent choices. An example link must contain only the language and sample name.
-- [ ] After the release files are public, publish only `index.html`, `.nojekyll`, `social-preview.png` and `benchmarks/index.html` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare the live page with the local file, then check links to the matching release and both guides.
+- [ ] Check the benchmark page in both languages. Label v1.5.0 and v1.6.0 candidate data as historical. Identify import and preview as measurements of the Mac workbench retired in v1.7.0. Keep the original data links pinned to v1.6.0.
+- [ ] After the release files are public, publish only `index.html`, `.nojekyll`, `social-preview.png` and `benchmarks/index.html` from `Build/Demo` to the Pages branch. Leave private test results and local builds out. Compare both live pages with their local files, then check links to the matching release and both guides.
 
-检查十组中英文示例的 60 种勾选组合。在 320 像素宽、默认字号 32 像素的窗口中切换调序和链接，确认英文标签不会跳行。用手机宽度和大字号试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，取消勾选 **09:00**。确认同一条提示指出「灯光」重复和「座位」缺失。点**核对 09:00**，焦点应回到仍未勾选的复选框。按空格，三个任务应各出现一次。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。核对线上页面与本地构建一致，演示链接能返回指定版本的源码与当前语言的 Mac 安装指南。
+确认默认入口、`#zh` 和 `#en` 都先展示 Mac 选区和扇形菜单。在两种外观、手机宽度和大字号下检查翻译、润色、总结、代码解释、浮窗、模拟复制、回填替换、增添和撤销。演示期间不接收用户文本，不访问剪贴板，不联网或调用模型。核对通用 DMG、临时签名提示和当前语言的安装指南。
+
+从 `#zh/meeting` 和 `#en/meeting` 进入独立 HTML 审阅器示例，检查两种语言共 60 种勾选组合。在 320 像素宽、默认字号 32 像素的窗口中切换调序和链接，确认英文标签位置稳定。试用微调成稿，核对切换对照、撤销和重做示例句、返回后的焦点和审阅记录。打开调序示例，取消勾选 **09:00**。确认同一条提示指出「灯光」重复和「座位」缺失。点**核对 09:00**，焦点应回到仍未勾选的复选框。按空格，三个任务应各出现一次。切换语言并用浏览器返回，确认选择留在原来的语言和示例内。
+
+核对性能页标明历史版本，已移除的 Mac 工作台测量归入历史数据。确认线上两页与本地构建一致，并检查独立 HTML 下载和校验文件。
 
 ## Test the source archive · 源码复核
 

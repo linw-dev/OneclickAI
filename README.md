@@ -9,15 +9,15 @@
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
   <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.8.0">v1.8.0 preview</a> ·
-  <a href="#offline-reviewer">Offline HTML</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
-  <a href="https://linw-dev.github.io/OneclickAI/benchmarks/#en">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
+  <a href="https://linw-dev.github.io/OneclickAI/#en"><strong>Try the fan menu online</strong></a> ·
+  <a href="PRIVACY.md">Privacy</a>
 </p>
 
-Select a paragraph in your editor and run an Agent or HTTP workflow from the menu bar or a shortcut. Preview the result beside your text, then copy it, append it or replace the selection.
+Select a paragraph in your editor. Click the menu bar sparkle and choose **Translate** or **Polish**. With **Preview only**, you can read the answer beside the original, then copy it, append it or replace the selection. You can also run a saved HTTP workflow or use a shortcut.
 
-**Try it without permissions or an API key.** Open **General → Result panel → Try a sample**. Switch between two answers with **⌥↑ / ⌥↓**, press **Space** to choose one and hold **⌘** for shortcuts.
+<p align="center"><img src="docs/images/fan.png" width="378" alt="Fan menu with the target app, result action and five shortcuts."> <img src="docs/images/commands-dark.png" width="378" alt="Keyboard search for Agents and workflows."></p>
 
-<p align="center"><img src="docs/images/keyboard-sample.png" width="460" alt="The practice panel shows two sample answers and keyboard shortcuts for Copy, Append and Replace."></p>
+**Try it in your browser.** [Choose a segment and apply a sample result](https://linw-dev.github.io/OneclickAI/#en). The simulation uses built-in text and answers. It never reads your selection, calls a model, changes your clipboard or writes to another app.
 
 ## Start here
 
@@ -25,15 +25,22 @@ Select a paragraph in your editor and run an Agent or HTTP workflow from the men
 
 **[Download for macOS v1.8.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
 
-**This preview is not notarized.** The app uses an ad hoc signature and has no Developer ID. Expect macOS to block the first launch. Upgrading? Save your drafts, quit OneclickAI and read the [migration notes](PRIVACY.md#what-is-stored). The app shares settings with the standard source build. For two-draft review, use the [offline HTML](#offline-reviewer) or [CLI](#terminal-and-swift).
+**This preview is not notarized.** The app uses an ad hoc signature and has no Developer ID. Expect macOS to block the first launch.
+
+**Upgrading from an earlier version?** Save your drafts and quit the old app first. The DMG shares settings with the standard source build. Check [saved rules and history](PRIVACY.md#what-is-stored) before your first run.
+
+- **v1.7.0** removed the text workbench, its file and draft tools, Apple’s on-device model mode and the Service for importing selections. Start in your editor and use the menu bar. For two drafts, use the separate [offline reviewer](#offline-reviewer).
+- **v1.7.1** removed **Selection tools** and its four local actions from the Mac app. The [CLI and Swift libraries](#terminal-and-swift) remain available separately.
+
+**Install and open the app**
 
 1. Check the source of the download and verify the file. Open the DMG and drag **OneclickAI** to **Applications**.
 2. Eject the disk image and open **OneclickAI** from Applications. First launch opens **General**. To return, click the sparkle in the menu bar and click the gear at the bottom of the fan.
 3. If macOS only says it cannot verify the developer or check for malicious software, dismiss the alert. If you trust this copy and your Mac allows it, go to **System Settings → Privacy & Security**, find OneclickAI and choose **Open Anyway**. Follow the confirmation prompt. [Apple’s guidance](https://support.apple.com/en-us/102445)
 
-Stop if macOS reports damage, malware or a risk of harm, or if device policy blocks the app. Keep Gatekeeper enabled. You can also use the [offline reviewer](#offline-reviewer).
+Stop if macOS reports damage, malware or a risk of harm, or if device policy blocks the app. Keep Gatekeeper enabled.
 
-**Accessibility is required to read or change selected text in other apps.** Choose **Skip for now** or press **Esc** in the first-launch guide to try the sample first. Return to **General → Permissions & status** when ready. Standard keyboard combinations need no Input Monitoring access.
+**Accessibility is required to read or change selected text in other apps.** Choose **Skip for now** or press **Esc** in the first-launch guide to [try the sample first](#smart-docking-and-keyboard-controls). Return to **General → Permissions & status** when ready. Standard keyboard combinations need no Input Monitoring access.
 
 <details>
 <summary><strong>Use selected text in other apps</strong></summary>
@@ -43,16 +50,19 @@ Stop if macOS reports damage, malware or a risk of harm, or if device policy blo
   <img src="docs/images/first-launch.png" width="496" alt="First launch gives you two choices, Skip for now and Request Accessibility.">
 </picture>
 
-Choose **Request Accessibility**. If no prompt appears, click **Open System Settings**. The floating OneclickAI guide appears beside System Settings and hides when you switch apps.
+Choose **Request Accessibility** in the first-launch guide, or **Request access** under **General → Permissions & status → Accessibility**. If no prompt appears, click **Open System Settings**. The floating OneclickAI guide appears beside System Settings and hides when you switch apps.
 
 - **macOS 27.3 and later**. In System & App Protection Override, open OneclickAI or add it with **+ → Recently Requested → OneclickAI**. Use **Choose Apps** to allow just the editors you use. If OneclickAI is missing, click **Choose App…** and drag the icon into the file picker. You can also click **Copy App Path**, press ⇧⌘G in the picker and paste.
 - **Earlier versions**. Turn on OneclickAI in Accessibility. If missing, drag its icon from the guide into the list. If the list rejects the drop, use **+** to select the app.
 
 <img src="docs/images/coach-modern.png" width="300" alt="Add OneclickAI from Recently Requested and choose editors."> <img src="docs/images/coach-legacy.png" width="300" alt="Drag the icon into Accessibility on older systems.">
 
-**Switch on but access still off?** After an ad hoc update, macOS may retain a [permission entry for an older copy](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Save any pending edits, right-click the menu bar sparkle and quit and reopen OneclickAI from Applications. If necessary, quit again, eject the installer and remove only **OneclickAI** from the Accessibility list with **−**. Click **+**, press **⇧⌘G**, enter `/Applications/OneclickAI.app` and enable that copy. Reopen the app and check **General → Permissions & status**.
+Confirm access in macOS and return to OneclickAI. It checks again automatically. You can also select **Check again**.
 
-Confirm access in macOS. OneclickAI checks again when you return. You can also click **Check again**.
+**Still no access?** Save any edits first. To restart OneclickAI, right-click the menu bar sparkle, choose **Quit** and reopen it from Applications.
+
+- **macOS 27.3 and later**. Check that **Choose Apps** includes the editor you want to use. After a change, return to the editor. If access still fails, quit and reopen OneclickAI.
+- **Earlier versions**. After an ad hoc update, macOS may retain a [permission entry for an older copy](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). If the switch is on but restarting doesn’t help, quit OneclickAI, eject the installer and remove only **OneclickAI** from the Accessibility list with **−**. Click **+**, press **⇧⌘G**, enter `/Applications/OneclickAI.app` and enable that copy. Reopen it and check **General → Permissions & status**.
 
 </details>
 
@@ -96,9 +106,34 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 </details>
 
+### Menu bar shortcuts
+
+**Click the sparkle for the fan. Right-click for the details panel.** Clicking the app icon in the center of the fan also opens details. Search lists Agents and workflows that pass local configuration checks. Test the connection separately.
+
+- **Mouse**　Click a segment or drag from the sparkle and release over an action. Release in a gap or back on the sparkle to cancel. The middle segment opens setup if a provider is missing.
+- **Keyboard**　Use left and right to choose a segment, then Return to run. Type, press **/** or **⌘F**, or choose **More** to search. Use up and down, then Return, or press a displayed **⌘number** shortcut. **Esc** returns to the fan and a second press closes it.
+- **Stable positions**　Use the details panel to set an app’s preferred Agent. A one-off run leaves the layout unchanged. Choose HTTP workflows explicitly in the list. Opening the menu and searching never reads or sends selected text.
+- **History and settings**　The clock opens History. A crossed-out eye means recording is paused. Right-click the sparkle to toggle history, inspect trends, change result handling or quit.
+
+### Stay in your editor
+
+<img align="right" src="docs/images/menu-empty.png" width="235" alt="The right-click details panel before provider setup, with history off.">
+
+1. For **Translate** or **Polish**, [configure and enable a provider](#providers-and-workflows) and make sure the Agent can use it. An [HTTP workflow](docs/WORKFLOWS.md) uses its own URL and headers and needs no AI provider.
+2. Select text in a supported app and right-click the menu bar sparkle to open the details panel. Check **App**, **After AI runs** and history before running anything. New installations default to **Preview only**. Upgrades keep your saved rules.
+3. Run the current Agent with the main button, or click **…** to choose another Agent or a saved workflow. You can also assign a shortcut. A changed target, editor or selection can block write-back.
+
+**No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
+
+In **General → Appearance & menu bar**, select **System**, **Light** or **Dark** to change the theme immediately. Changing the interface language takes effect after relaunch. Use **⌘K** to find a setting, app, Agent, model or workflow. Use **↑↓** to select, **Return** to open and **Esc** to dismiss. **⌘F** searches the current list.
+
+<br clear="right">
+
 ### Smart docking and keyboard controls
 
 Open **General → Result panel → Try a sample**. No permissions, provider or API key required. Copy updates the clipboard. The sample simulates follow-ups, Replace and Append.
+
+<p align="center"><img src="docs/images/keyboard-sample.png" width="460" alt="The practice panel shows two sample answers and keyboard shortcuts for Copy, Append and Replace."></p>
 
 - Smart docking picks an edge when the panel opens. Choose the nearest button per Agent or select a bottom bar or left column in **General → Result panel → Action layout**.
 - Press **⌃⇧J** to focus a visible panel. Enable **Keyboard first** for automatic focus when a shortcut opens a preview. Hold **⌘** for hints.
@@ -112,31 +147,6 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 <p align="center"><img src="docs/images/result-settings.png" width="100%" alt="Result panel settings for keyboard focus, shortcuts and the local practice panel."></p>
 
 </details>
-
-### Menu bar shortcuts
-
-**Click the menu bar sparkle to open the fan.** Right-click the sparkle or click the app icon at the center to open the details panel shown below.
-
-<p align="center"><img src="docs/images/fan.png" width="378" alt="Fan menu with the target app, result action and five shortcuts."> <img src="docs/images/commands-dark.png" width="378" alt="Keyboard search for Agents and workflows."></p>
-
-- **Mouse**　Click a segment or drag from the sparkle and release over an action. Release in a gap or back on the sparkle to cancel. The center action opens setup if a provider is missing.
-- **Keyboard**　Use left and right to choose a segment, then Return to run. Type, press **/** or **⌘F**, or choose **More** to search. Use up and down, then Return, or press a displayed **⌘number** shortcut. **Esc** returns to the fan and a second press closes it.
-- **Stable positions**　Use the details panel to set an app’s preferred Agent. A one-off run leaves the layout unchanged. Choose HTTP workflows explicitly in the list. Opening the menu and searching never reads or sends selected text.
-- **History and settings**　The clock opens History. A crossed-out eye means recording is paused. Right-click the sparkle to toggle history, inspect trends, change result handling or quit.
-
-### Stay in your editor
-
-<img align="right" src="docs/images/menu-empty.png" width="235" alt="The menu before provider setup, with history off.">
-
-1. For **Translate** or **Polish**, enable a provider in **Providers** and make sure the Agent can use it. An [HTTP workflow](docs/WORKFLOWS.md) uses its own URL and headers and needs no AI provider.
-2. Select text in a supported app and right-click the menu bar sparkle to open the details panel. Check **App**, **After AI runs** and history before running anything. New installations default to **Preview only**. Upgrades keep your saved rules.
-3. Run the current Agent with the main button, or click **…** to choose another Agent or a saved workflow. You can also assign a shortcut. A changed target, editor or selection can block write-back.
-
-**No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
-
-In **General → Appearance & menu bar**, select **System**, **Light** or **Dark** to change the theme immediately. Changing the interface language takes effect after relaunch. Use **⌘K** to find a setting, app, Agent, model or workflow. Use **↑↓** to select, **Return** to open and **Esc** to dismiss. **⌘F** searches the current list.
-
-<br clear="right">
 
 ### Where does my text go?
 
@@ -175,9 +185,9 @@ For a workflow with two fields, **Copy** uses the visible tab. **Append** and **
 
 ## History and privacy
 
-<img align="right" src="docs/images/menu.png" width="196" alt="Menu bar actions with optional history enabled and sample activity.">
+<img align="right" src="docs/images/menu.png" width="196" alt="The right-click details panel with history enabled and seven days of sample activity.">
 
-History is off on new installs. When enabled, it retains up to 100 successful cross-app Agent or workflow runs, including source and output. Search the entries and copy either the original text or the result. Pausing keeps earlier entries. Pausing or clearing also stops pending requests from adding records.
+Right-click the menu bar sparkle and look for **History off** or **History on** at the top of the details panel. History is off on new installs. When enabled, it retains up to 100 successful cross-app Agent or workflow runs, including source and output. Search the entries and copy either the original text or the result. Pausing keeps earlier entries. Pausing or clearing also stops pending requests from adding records.
 
 Large histories save in the background. Quit normally to finish pending writes. A force quit can lose recent additions.
 
@@ -187,43 +197,22 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 ## Other tools
 
+These tools run separately from the Mac app. You can use them without installing OneclickAI.
+
 ### Offline reviewer
 
-**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html.sha256)
+**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en/meeting)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html.sha256)
 
-The live demo uses fictional text. To compare your own drafts, open the standalone HTML on your computer. It runs the Swift comparison engine from `OneclickReview` through WebAssembly. No installation, account, server, model or API key required.
-
-1. [Verify the download](Portable/README.md#check-the-download--核对下载文件). Open the HTML file from disk in a current desktop browser. You can disconnect first.
-2. Choose **Load example**, then **Review changes**. To use your own drafts, paste text into each side or use the file buttons. You can also drop one UTF-8 text file on each side.
-3. **All edits start checked.** In the sample, choose **Keep flagged originals** for the four flags. Look for the new wording, **15:00** and **20°C** in both languages. Flags can miss changes. With your own text, check each edit even if there are no flags.
-4. Choose **Edit final text**, add a sentence and press **⌘S** or **Ctrl+S**. Check your downloads for `oneclick-edited.txt` before closing.
-
-**Replacing the entire edited copy?** Select all and type over it. In Chrome 158 on macOS, deleting everything first can leave the editor blank after undo and redo. If you see “The edited copy is empty,” cancel the download and check the text. [What you can still save](Portable/README.md#replacing-the-entire-copy--整篇替换)
-
-**Back in review?** Saving here gives you `oneclick-final.txt` with the checkbox choices alone. Choose **Resume editing** to save the sentence you added. If you changed any checkboxes, choose **Check edits → Save earlier edit** to save your copy and keep the new choices.
-
-<details>
-<summary><strong>See the two drafts and the edited copy</strong></summary>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/portable-dark.png">
-  <img src="docs/images/portable.png" width="100%" alt="The two notices differ in wording, time and temperature unit. Each draft has an Open file button and byte count.">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/edit-dark.png">
-  <img src="docs/images/edit.png" width="100%" alt="The reference on the left says 16:00 and 20°F. The edited copy keeps 15:00 and 20°C and adds a reminder about sketches.">
-</picture>
-
-Press **Esc** to check your choices. After a change, **Restore earlier choices** lets you keep writing. **Use current preview** asks before discarding your typing.
-
-</details>
-
-Each input can be up to **128 KiB**. The file makes no network requests and keeps no draft history. Reloading or closing ends the session. Downloads are unencrypted. [Keyboard shortcuts, line endings and troubleshooting](Portable/README.md)
+The two web examples use fictional drafts. To compare your own texts, [verify the downloaded HTML](Portable/README.md#check-the-download--核对下载文件) and open it from disk in a desktop browser. Each input can be up to 128 KiB. The file makes no network requests and keeps no draft history. All edits start checked. Flags can miss changes, so review each edit. Downloads are unencrypted. Check that your work was saved before closing or reloading. [Guide and troubleshooting](Portable/README.md)
 
 ### Terminal and Swift
 
-You'll need Swift 6 and Make on macOS or Linux. Download the [v1.8.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
+Use Swift 6 and Make on macOS or Linux. [CLI guide](docs/CLI.md) · [SwiftPM setup](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [Example source](Examples/OfflineDemo.swift)
+
+<details>
+<summary>Get the source and run the two-file example</summary>
+
+Download the [v1.8.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip.sha256). [Verify the ZIP](docs/CLI.md#get-the-source--获取源码), extract it and run these commands in the folder containing `Makefile`.
 
 ```sh
 make cli &&
@@ -232,18 +221,9 @@ Build/bin/oneclick review --html "$review_page" --files Demo/original.txt Demo/r
 printf 'Created %s\n' "$review_page"
 ```
 
-Open `Build/review.html` in a browser only after you see `Created Build/review.html`. The command leaves an existing file in place. For another run, set `review_page` to a new path.
+Open the file only after you see `Created Build/review.html`. Choose a new output path for another run. The HTML contains both full drafts, including rejected edits, without encryption. Keep it private and do not share it. Reloading resets your choices. [File safety](docs/CLI.md#offline-review--离线审阅)
 
-Choose **Keep flagged originals** to keep **15:00** and **20°C** in both languages. Inspect the other two edits and choose **Save final text** to download `oneclick-final.txt`. No server is needed.
-
-**For your own drafts**, replace the two paths after `--files` with the original and revision, each in quotes. Pick a new `.html` path in a private folder. The page contains both complete drafts, including rejected text, without encryption. Reloading resets the choices. [Offline controls and file safety](docs/CLI.md#offline-review--离线审阅)
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/offline-dark.png">
-  <img src="docs/images/offline.png" width="100%" alt="Private browser review after keeping four flagged originals. The preview uses share and 分享 while both notices still say 15:00 and 20°C.">
-</picture>
-
-To save the mixed result directly, choose a new `.txt` path. The first command creates `Build/final.txt` and refuses to overwrite it. The second prints `Share the draft at 15:00.`.
+You can also export text, pipe in two drafts or clean up spacing. The first command refuses to overwrite an existing file. Check for partial output after an interruption.
 
 ```sh
 Build/bin/oneclick review --keep-flagged --output Build/final.txt --files Demo/original.txt Demo/revision.txt
@@ -251,27 +231,13 @@ printf '%s' '["Send the draft at 15:00.","Share the draft at 16:00."]' | Build/b
 printf '\n'
 printf ' green   tea\ngreen tea\n茶\n' | Build/bin/oneclick clean-spacing unique-lines
 printf 'green tea\n' | Build/bin/oneclick --check clean-spacing
-swift run --package-path Examples OfflineDemo
 ```
 
-`review` reports ranges and flags in JSON without excerpts. Supply two files explicitly with `--files`, or pipe in a pair of strings. `--keep-flagged` writes a complete draft and keeps the original at **whole** flagged edits. With `--output`, inspect the file after an interruption. It may be incomplete. Check the result for missed changes or adjacent words. `--check` writes nothing and exits with 0 for the clean spacing sample. [`--check review --flagged`](docs/CLI.md#check-for-flags--只检查标记) can tell a script whether the comparison found any number or link flags. [File safety and exit codes](docs/CLI.md#read-two-text-files--读取两份文本文件)
-
-In Swift, add `OneclickCore` for text tools or `OneclickReview` for grouping, flags and preview ranges. Check for dropped and repeated tasks with [`taskMoves`](docs/CLI.md#check-moved-tasks--核对调序任务). [SwiftPM setup](docs/CLI.md#use-swift-package-manager--接入-swift-项目) · [Example source](Examples/OfflineDemo.swift)
+</details>
 
 ## Measured on Apple Silicon
 
-| Local task | v1.5.0 (ms) | v1.6.0 (ms) | Old / new |
-| --- | ---: | ---: | ---: |
-| Compare a long link with Chinese at the start of its path | 16.118 | 2.202 | 7.37× |
-| Same drafts through a CLI pipe, keeping the original link | 20.595 | 6.483 | 3.17× |
-| Short link through a CLI pipe | 2.824 | 2.797 | 1.01× |
-| Compare a price and percentage as separate choices in v1.6.0 | 0.00796 | 0.01313 | 0.62× |
-| Keep 45,000 list items with mixed digits in Swift | 7.781 | 5.481 | 1.41× |
-| Decode 16,384 events with two previous previews held | 102.70 | 36.35 | 2.83× |
-
-The **7.37×** comparison uses a 120,045-byte stress case with 讲义 near the start of a long URL. Including CLI startup and I/O, the ratio was **3.17×**. Both short-link commands took about 2.8 ms. Splitting a price and percentage into two choices cost about 5 µs. In the streaming test the process peak rose from 16.4 to 17.1 MiB.
-
-One Apple M6 Mac, synthetic inputs. Timings exclude network, model and drawing time. The table shows medians from five paired rounds of 21 trials, including the median of the five ratios. [Explore all 208 measurements](https://linw-dev.github.io/OneclickAI/benchmarks/#en) · [Raw data and reproduction steps](docs/PERFORMANCE.md)
+The [historical benchmarks](https://linw-dev.github.io/OneclickAI/benchmarks/#en) compare local tasks in v1.5.0 and v1.6.0, including the former workbench. They exclude network and model time and cannot predict response times in the current Mac app. [Raw data and reproduction steps](docs/PERFORMANCE.md)
 
 ## Build and contribute
 

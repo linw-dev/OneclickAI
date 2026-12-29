@@ -19,6 +19,8 @@ Demo/Samples.swift
 Demo/build.py
 Demo/check.js
 Demo/index.html.in
+Demo/mac.css
+Demo/mac.js
 Demo/original.txt
 Demo/review.css
 Demo/review.js
