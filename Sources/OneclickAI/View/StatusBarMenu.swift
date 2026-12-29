@@ -51,14 +51,7 @@ struct StatusBarMenu: View {
     }
 
     private var menuAgent: AIAgent? {
-        let agents = agentManager.agents
-        guard let preset = currentManagedPreset else { return agents.first }
-        if let id = hotkeyManager.preferredAgentID(for: preset),
-           let selected = agents.first(where: { $0.id == id }) { return selected }
-        if let latest = historyStore.items.first(where: { $0.bundleIdentifier == preset.bundleIdentifier }),
-           let recent = agents.first(where: { $0.name == latest.agentName }) { return recent }
-        let firstID = currentEffectiveAssignments.first?.agentID
-        return agents.first(where: { $0.id == firstID }) ?? agents.first
+        StatusCommandCatalog.menuAgent(for: currentApplication, agents: agentManager.agents, hotkeys: hotkeyManager)
     }
 
     private var displayedAgentAssignment: AgentShortcutAssignment? {
@@ -106,7 +99,6 @@ struct StatusBarMenu: View {
 
     var body: some View {
         let size = Self.menuSize(hasHistory: !historyStore.items.isEmpty)
-        let statistics = historyStore.statistics(for: trendRange)
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
@@ -145,6 +137,7 @@ struct StatusBarMenu: View {
                             Text(tr("先在其他应用中选中文本，再选择操作。")).foregroundStyle(.secondary).font(.callout)
                         }
                     } else {
+                        let statistics = historyStore.statistics(for: trendRange)
                         overviewStrip(statistics.total)
                         agentStatisticsSection(statistics.total)
                         trendSection(statistics)

@@ -57,6 +57,8 @@ docs/images/*
 !docs/images/download-macos.svg
 !docs/images/provider.png
 !docs/images/menu.png
+!docs/images/fan.png
+!docs/images/commands-dark.png
 !docs/images/menu-empty.png
 !docs/images/workflow-display.png
 !docs/images/workflow-write.png
@@ -81,6 +83,8 @@ docs/images/zh/*
 !docs/images/zh/download-macos.svg
 !docs/images/zh/provider.png
 !docs/images/zh/menu.png
+!docs/images/zh/fan.png
+!docs/images/zh/commands-dark.png
 !docs/images/zh/menu-empty.png
 !docs/images/zh/workflow-display.png
 !docs/images/zh/workflow-write.png

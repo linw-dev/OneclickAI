@@ -118,6 +118,9 @@ Sources/OneclickAI/Service/UI/PermissionCoachController.swift
 Sources/OneclickAI/Service/UI/PermissionGuideWindowController.swift
 Sources/OneclickAI/Service/UI/SettingsWindowController.swift
 Sources/OneclickAI/Service/UI/StatusBarController.swift
+Sources/OneclickAI/Service/UI/StatusCommand.swift
+Sources/OneclickAI/Service/UI/StatusLauncherInput.swift
+Sources/OneclickAI/Service/UI/StatusLauncherPanel.swift
 Sources/OneclickAI/Service/UserDefaultsStore.swift
 Sources/OneclickAI/Service/Workflow/CSSSelectorTranslator.swift
 Sources/OneclickAI/Service/Workflow/CustomWorkflowManager.swift
@@ -163,6 +166,8 @@ Sources/OneclickAI/View/Settings/WorkflowTestView.swift
 Sources/OneclickAI/View/Shared/NativeTextPane.swift
 Sources/OneclickAI/View/Shared/TextSnapshot.swift
 Sources/OneclickAI/View/StatusBarMenu.swift
+Sources/OneclickAI/View/StatusFanView.swift
+Sources/OneclickAI/View/StatusSearchView.swift
 Sources/OneclickCLI/Oneclick.swift
 Sources/OneclickCLI/ReviewCommand.swift
 Sources/OneclickCLI/ReviewPage.swift
@@ -220,6 +225,10 @@ Tests/OneclickAITests/SelectionPlanTests.swift
 Tests/OneclickAITests/SelectionTests.swift
 Tests/OneclickAITests/SettingsRequestGuidanceTests.swift
 Tests/OneclickAITests/StandaloneCompletionTests.swift
+Tests/OneclickAITests/StatusCommandTests.swift
+Tests/OneclickAITests/StatusFanTests.swift
+Tests/OneclickAITests/StatusLauncherTests.swift
+Tests/OneclickAITests/StatusMenuBenchmark.swift
 Tests/OneclickAITests/StructuredEnvelopeTests.swift
 Tests/OneclickAITests/StructuredPreviewTests.swift
 Tests/OneclickAITests/TextPaneTests.swift
@@ -308,10 +317,12 @@ docs/images/app-icon.png
 docs/images/coach-input.png
 docs/images/coach-legacy.png
 docs/images/coach-modern.png
+docs/images/commands-dark.png
 docs/images/comparison.png
 docs/images/download-macos.svg
 docs/images/edit-dark.png
 docs/images/edit.png
+docs/images/fan.png
 docs/images/first-launch-dark.png
 docs/images/first-launch.png
 docs/images/keyboard-sample.png
@@ -330,10 +341,12 @@ docs/images/workflow-write.png
 docs/images/zh/coach-input.png
 docs/images/zh/coach-legacy.png
 docs/images/zh/coach-modern.png
+docs/images/zh/commands-dark.png
 docs/images/zh/comparison.png
 docs/images/zh/download-macos.svg
 docs/images/zh/edit-dark.png
 docs/images/zh/edit.png
+docs/images/zh/fan.png
 docs/images/zh/first-launch-dark.png
 docs/images/zh/first-launch.png
 docs/images/zh/keyboard-sample.png

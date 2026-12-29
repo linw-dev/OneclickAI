@@ -550,7 +550,7 @@
 "操作按钮布局" = "Action layout";
 "菜单栏" = "Menu bar";
 "显示 Agent 图标" = "Show Agent icons";
-"关闭后，BarMenu 中的 Agent 图标将隐藏，仅保留文字。" = "Turn off to show Agent names without icons.";
+"关闭后，菜单中的 Agent 仅显示名称。" = "Turn off to show Agent names without icons.";
 "默认时间范围" = "Default date range";
 "默认趋势指标" = "Default metric";
 "默认图表样式" = "Default chart";
@@ -809,3 +809,21 @@
 "在「输入监控」或「监控键盘输入」中打开 OneclickAI 旁的开关。列表中没有它？拖入下方图标再开启。" = "Turn on OneclickAI in Input Monitoring. If it’s missing, drag the icon below into the list first.";
 "拖入「输入监控」列表" = "Drag into Input Monitoring";
 "若系统提示，请退出并重新打开 OneclickAI。" = "If prompted, quit and reopen OneclickAI.";
+
+/* Menu bar shortcuts */
+"仅预览" = "Preview only";
+"搜索 Agent 或工作流" = "Search Agents or workflows";
+"打开菜单详情" = "Show menu details";
+"更多" = "More";
+"详情" = "Details";
+"设置" = "Settings";
+"权限" = "Access";
+"配置 Agent" = "Set up Agent";
+"配置服务" = "Set up AI";
+"配置工作流" = "Workflows";
+"选择" = "Select";
+"运行" = "Run";
+"没有匹配的操作" = "No matching actions";
+"返回扇形菜单" = "Back to shortcuts";
+"单击打开快捷菜单，右键查看详情" = "Click for shortcuts or right-click for details";
+"点星光图标打开扇形菜单，也可以按住图标滑向操作后松开。直接输入以搜索，右键查看详情和历史趋势。" = "Click the sparkle or drag from it and release on an action. Type to search. Right-click the sparkle for details and history trends.";

@@ -728,14 +728,15 @@ final class AppState: ObservableObject {
     }
 
     func processSelectionFromStatusMenu(
-        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget?, recorder: HistoryStore.Recorder?
+        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget?, recorder: HistoryStore.Recorder?,
+        fromKeyboard: Bool = false
     ) async {
         StatusBarController.shared.closePopover()
         guard let target else {
             floatingPanel.showHint(text: tr("请先在其他应用中选中文本"))
             return
         }
-        await processSelection(in: target, triggerTarget: trigger, recorder: recorder)
+        await processSelection(in: target, triggerTarget: trigger, recorder: recorder, fromShortcut: fromKeyboard)
     }
 
     func applyAppearancePreference() {

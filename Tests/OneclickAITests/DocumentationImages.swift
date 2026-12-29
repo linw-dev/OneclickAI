@@ -80,6 +80,34 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    let menuOnly = ProcessInfo.processInfo.environment["ONECLICK_MENU_ONLY"] == "1"
+    var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
+    service.isEnabled = true
+    service.baseURL = "https://example.invalid/v1"
+    let catalog = StatusCommandCatalog(agents: AIAgent.defaults, services: [service])
+    let empty = StatusCommandCatalog(agents: AIAgent.defaults, services: [])
+    let mode = tr("仅预览")
+    for dark in [false, true] {
+        let suffix = dark ? "-dark" : ""
+        for setup in [false, true] {
+            let fan = StatusFanView(
+                commands: setup ? empty.fan : catalog.fan, highlighted: 2,
+                application: "TextEdit", mode: mode, historyCount: setup ? 0 : 78,
+                recording: !setup, appIcon: app.applicationIconImage,
+                onHoverIndex: { _ in }, onActivate: { _ in }, onSearch: {},
+                onHistory: {}, onSettings: {}, onDetails: {}
+            )
+            let size = StatusFanGeometry.size
+            try await capture(fan, name: (setup ? "fan-setup" : "fan") + suffix,
+                              width: size.width, height: size.height, dark: dark)
+        }
+        let size = StatusSearchView.size
+        let search = StatusSearchView(state: StatusSearchState(catalog: catalog), application: "TextEdit",
+                                      mode: mode, appIcon: app.applicationIconImage, activate: { _ in }, back: {})
+        try await capture(search, name: "commands" + suffix, width: size.width, height: size.height, dark: dark)
+    }
+    if menuOnly { return }
+
     let previewOnly = ProcessInfo.processInfo.environment["ONECLICK_RESULT_PREVIEW"] == "1"
     let coachOnly = ProcessInfo.processInfo.environment["ONECLICK_COACH_ONLY"] == "1"
     if previewOnly || !coachOnly {

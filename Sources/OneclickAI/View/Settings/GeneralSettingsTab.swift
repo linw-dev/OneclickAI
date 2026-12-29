@@ -388,8 +388,11 @@ private struct GeneralAppearanceDetailView: View {
             }
 
             Section(tr("菜单栏")) {
+                Text(tr("点星光图标打开扇形菜单，也可以按住图标滑向操作后松开。直接输入以搜索，右键查看详情和历史趋势。"))
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle(tr("显示 Agent 图标"), isOn: $showAgentIcons)
-                Text(tr("关闭后，BarMenu 中的 Agent 图标将隐藏，仅保留文字。"))
+                Text(tr("关闭后，菜单中的 Agent 仅显示名称。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Picker(tr("默认时间范围"), selection: $statusMenuTrendRange) {

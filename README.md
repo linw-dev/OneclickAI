@@ -113,6 +113,17 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 
 </details>
 
+### Menu bar shortcuts (current source)
+
+**The v1.7.1 download still has the original menu.** Build this branch to open the fan with a click on the menu bar sparkle. Right-click the sparkle or click the app icon at the center to open the details panel shown below.
+
+<p align="center"><img src="docs/images/fan.png" width="378" alt="Fan menu with the target app, result action and five shortcuts."> <img src="docs/images/commands-dark.png" width="378" alt="Keyboard search for Agents and workflows."></p>
+
+- **Mouse**　Click a segment or drag from the sparkle and release over an action. Release in a gap or back on the sparkle to cancel. The center action opens setup if a provider is missing.
+- **Keyboard**　Use left and right to choose a segment, then Return to run. Type, press **/** or **⌘F**, or choose **More** to search. Use up and down, then Return, or press a displayed **⌘number** shortcut. **Esc** returns to the fan and a second press closes it.
+- **Stable positions**　Use the details panel to set an app’s preferred Agent. A one-off run leaves the layout unchanged. Choose HTTP workflows explicitly in the list. Opening the menu and searching never reads or sends selected text.
+- **History and settings**　The clock opens History. A crossed-out eye means recording is paused. Right-click the sparkle to toggle history, inspect trends, change result handling or quit.
+
 ### Stay in your editor
 
 <img align="right" src="docs/images/menu-empty.png" width="235" alt="The menu before provider setup, with history off.">
