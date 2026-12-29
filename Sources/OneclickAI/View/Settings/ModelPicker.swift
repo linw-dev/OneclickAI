@@ -82,7 +82,7 @@ struct ModelPicker: View {
                                         .multilineTextAlignment(.leading)
                                     Spacer(minLength: 0)
                                     if selected {
-                                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                        Image(systemName: "checkmark").foregroundStyle(Color.settingsAccent)
                                     }
                                 }
                                 .padding(.vertical, 5).padding(.horizontal, 8)

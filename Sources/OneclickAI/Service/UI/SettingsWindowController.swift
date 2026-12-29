@@ -44,6 +44,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.setFrameAutosaveName("OneclickAI.SettingsWindow")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor(Color.settingsSidebar)
             window.delegate = self
             window.contentView = NSHostingView(rootView:
                 SettingsView()

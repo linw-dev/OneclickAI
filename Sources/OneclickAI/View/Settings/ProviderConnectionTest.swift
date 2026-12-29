@@ -48,9 +48,9 @@ struct ProviderConnectionTest: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                status.font(.headline)
+                status.font(.system(size: 13, weight: .medium))
                 Text(tr("仅向 \(address) 发送一次固定的 ping 请求。使用已保存的凭据，可能产生费用。"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -58,12 +58,12 @@ struct ProviderConnectionTest: View {
                 Button(tr("取消测试"), action: reset)
             } else {
                 Button(tr("测试连接"), action: test)
-                    .buttonStyle(.borderedProminent)
+                    .fixedSize()
+                    .buttonStyle(SettingsActionStyle(prominent: true))
                     .disabled(service.setupIssue != nil || hasCredentialDraft)
             }
         }
-        .padding(14)
-        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, 14)
         .onChange(of: service.connectionTestInputs) { _ in reset() }
         .onChange(of: hasCredentialDraft) { _ in reset() }
         .onDisappear { reset() }
@@ -85,7 +85,10 @@ struct ProviderConnectionTest: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         } else {
-            Label(tr("尚未测试"), systemImage: "circle.dotted")
+            HStack(spacing: 9) {
+                Image(systemName: "waveform.path.ecg").foregroundStyle(Color.settingsAccent).frame(width: 18)
+                Text(tr("尚未测试"))
+            }
         }
     }
 

@@ -113,9 +113,9 @@ struct ResultKeyBindingRows: View {
                 }
             }
             Text(tr("这三个快捷键仅在结果窗口聚焦时生效。录制时按 Esc 取消。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if let warning { Text(warning).font(.caption).foregroundStyle(.orange) }
+                .font(.system(size: 12))
+                .foregroundStyle(Color.settingsMuted)
+            if let warning { Text(warning).font(.system(size: 12)).foregroundStyle(.orange) }
             Button(tr("恢复默认快捷键")) {
                 stop()
                 warning = nil

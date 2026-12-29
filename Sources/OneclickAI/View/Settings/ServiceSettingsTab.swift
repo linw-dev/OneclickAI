@@ -3,17 +3,22 @@ import SwiftUI
 struct ServiceSettingsTab: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var serviceRegistry: AIServiceRegistry
+    @ViewState private var showingProviders = false
     @ViewState private var confirmReset = false
     @ViewState private var confirmDelete = false
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
-            Divider()
             if let service = selectedService {
+                SettingsPageHeader(.services) {
+                    providerSelector(service)
+                } actions: {
+                    actions
+                }
                 ServiceConfigurationDetailView(service: binding(for: service))
                     .id(service.id)
             } else {
+                SettingsPageHeader(.services) { actions }
                 SettingsEmptyStateView(
                     title: tr("暂无供应商配置"), systemImage: "network",
                     message: tr("点「新增供应商」添加预置或自定义接口。")
@@ -42,36 +47,57 @@ struct ServiceSettingsTab: View {
         .onChange(of: serviceRegistry.services.map(\.id)) { _ in reconcileSelection() }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 12) {
-            Text(tr("供应商")).font(.title3.weight(.semibold))
-            Spacer()
-            Menu {
-                Button(tr("自定义兼容接口")) { addService(.custom) }
-                Divider()
-                ForEach(AIProviderKind.presets.sorted { $0.rawValue < $1.rawValue }) { kind in
-                    Button(kind.rawValue) { addService(kind) }
-                }
-            } label: {
-                Label(tr("新增供应商"), systemImage: "plus")
+    private func providerSelector(_ service: AIServiceConfig) -> some View {
+        Button { showingProviders = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "server.rack")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color.settingsAccent)
+                Text(ProviderSettingsList.name(of: service))
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.settingsMuted)
             }
-            .fixedSize()
-            Menu {
-                Button(tr("删除当前供应商"), role: .destructive) { confirmDelete = true }
-                    .disabled(selectedService == nil)
-                Divider()
-                Button(tr("恢复默认预置"), role: .destructive) { confirmReset = true }
-            } label: {
-                Label(tr("更多"), systemImage: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .labelStyle(.iconOnly)
-            .fixedSize()
-            .help(tr("更多"))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 24)
-        .frame(height: 50)
+        .buttonStyle(.plain)
+        .keyboardShortcut("f", modifiers: .command)
+        .help(tr("切换供应商或调整优先级 (⌘F)"))
+        .popover(isPresented: $showingProviders, arrowEdge: .bottom) {
+            ProviderPicker(selectedID: service.id) { id in
+                showingProviders = false
+                appState.selectedProviderSettingsID = id
+            }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Menu {
+            Button(tr("自定义兼容接口")) { addService(.custom) }
+            Divider()
+            ForEach(AIProviderKind.presets.sorted { $0.rawValue < $1.rawValue }) { kind in
+                Button(kind.rawValue) { addService(kind) }
+            }
+        } label: {
+            Label(tr("新增供应商"), systemImage: "plus")
+        }
+        .menuStyle(.button)
+        .fixedSize()
+        Menu {
+            Button(tr("删除当前供应商"), role: .destructive) { confirmDelete = true }
+                .disabled(selectedService == nil)
+            Divider()
+            Button(tr("恢复默认预置"), role: .destructive) { confirmReset = true }
+        } label: {
+            Label(tr("更多"), systemImage: "ellipsis.circle")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .labelStyle(.iconOnly)
+        .fixedSize()
+        .help(tr("更多"))
     }
 
     private var selectedService: AIServiceConfig? {
@@ -172,7 +198,7 @@ private struct ProviderPicker: View {
                 }
             }
             Text(list.isFiltering ? tr("清空搜索后可调整优先级。") : tr("拖拽供应商可调整优先级。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
         }
         .padding(14)
         .frame(width: 365, height: 390)
@@ -184,17 +210,17 @@ private struct ProviderPicker: View {
             choose(service.id)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                Image(systemName: "checkmark").foregroundStyle(Color.settingsAccent)
                     .opacity(selected ? 1 : 0).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ProviderSettingsList.name(of: service)).font(.headline)
                     Text(service.model.isEmpty ? service.providerKind.rawValue : service.model)
-                        .truncationMode(.middle).font(.caption).foregroundStyle(.secondary)
+                        .truncationMode(.middle).font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 }
                 Spacer(minLength: 2)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(service.isEnabled ? tr("已启用") : tr("未启用"))
-                        .foregroundStyle(service.isEnabled ? Color.accentColor : .secondary)
+                        .foregroundStyle(service.isEnabled ? Color.settingsAccent : .secondary)
                     Text(tr("优先级 \(service.displayPriority)")).foregroundStyle(.secondary)
                 }
                 .font(.caption).fixedSize()
@@ -205,7 +231,7 @@ private struct ProviderPicker: View {
             }
             .lineLimit(1)
             .padding(7)
-            .background(Color.teal.opacity(highlighted ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .background(highlighted ? Color.settingsSelection : .clear, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -235,99 +261,41 @@ private struct ServiceConfigurationDetailView: View {
     @EnvironmentObject private var agentManager: AIAgentManager
     @Binding var service: AIServiceConfig
 
-    @ViewState private var showingProviders = false
     @ViewState private var showingAgents = false
     @ViewState private var showingAdvanced = false
     @ViewState private var hasCredentialDraft = false
     @ViewState private var credentialRevision = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            providerHeader.padding(.horizontal, 24)
-            Divider().padding(.horizontal, 24)
-            fields
-        }
-    }
-
-    private var fields: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                settingsRow("API Key", symbol: "key") {
-                    CredentialEditor(
-                        title: "API Key", reference: service.credential, endpoint: service.endpointURLString,
-                        isPendingMigration: serviceRegistry.isPendingMigration(service.credential),
-                        draftChanged: { hasCredentialDraft = $0 }
-                    ) { value in
-                        let saved = try await serviceRegistry.setAPIKey(value, for: service.id)
-                        // Replacing a key on the same host keeps its public reference.
-                        // Discard both old responses, even if the config compares equal.
-                        if saved { credentialRevision += 1 }
-                        return saved
-                    }
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    configurationTitle
+                    connectionFields
                 }
-                Divider()
-                settingsRow(tr("模型"), symbol: "cube") {
-                    ModelPicker(service: $service, hasCredentialDraft: hasCredentialDraft)
-                        .id(credentialRevision)
-                    modelGuidance
+                VStack(spacing: 0) {
+                    linkedAgents
+                    Color.settingsLine.frame(height: 1)
+                    advanced
                 }
-                Divider()
-                settingsRow(tr("请求地址"), symbol: "link") {
-                    TextField("Base URL", text: $service.baseURL)
-                    if let issue = service.chatEndpointIssue {
-                        SettingsRequestWarning(message: issue)
-                    } else {
-                        EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
-                    }
-                }
-                ProviderConnectionTest(service: service, hasCredentialDraft: hasCredentialDraft)
-                    .id(credentialRevision)
-                    .padding(.vertical, 10)
-                Divider().padding(.top, 6)
-                linkedAgents
-                Divider()
-                advanced
-                Divider()
+                .padding(.horizontal, 16)
+                .settingsSurface()
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 20)
+            .padding(.vertical, 20)
             .textFieldStyle(.roundedBorder)
         }
     }
 
-    private var providerHeader: some View {
+    private var configurationTitle: some View {
         HStack(spacing: 12) {
-            Button {
-                showingProviders = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "server.rack")
-                        .font(.system(size: 23, weight: .medium))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 46, height: 46)
-                        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            Text(ProviderSettingsList.name(of: service))
-                                .font(.system(size: 21, weight: .semibold)).lineLimit(1)
-                            Image(systemName: "chevron.down").font(.headline)
-                        }
-                        Text(tr("优先级 \(service.displayPriority)"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut("f", modifiers: .command)
-            .help(tr("切换供应商或调整优先级 (⌘F)"))
-            .popover(isPresented: $showingProviders, arrowEdge: .bottom) {
-                ProviderPicker(selectedID: service.id) { id in
-                    showingProviders = false
-                    appState.selectedProviderSettingsID = id
-                }
-            }
+            Text(tr("基础配置")).font(.system(size: 14, weight: .semibold))
             Spacer()
+            Text(tr("优先级 \(service.displayPriority)"))
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(Color.settingsMuted)
+                .help(tr("切换供应商或调整优先级 (⌘F)"))
+            Color.settingsLine.frame(width: 1, height: 14)
             Toggle(service.isEnabled ? tr("已启用") : tr("未启用"), isOn: Binding(
                 get: { service.isEnabled },
                 set: { serviceRegistry.setEnabled($0, for: service.id) }
@@ -336,23 +304,58 @@ private struct ServiceConfigurationDetailView: View {
             .fixedSize()
             .accessibilityLabel(tr("启用此供应商"))
         }
-        .padding(.vertical, 17)
+    }
+
+    private var connectionFields: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            settingsRow("API Key", symbol: "key") {
+                CredentialEditor(
+                    title: "API Key", reference: service.credential, endpoint: service.endpointURLString,
+                    isPendingMigration: serviceRegistry.isPendingMigration(service.credential),
+                    draftChanged: { hasCredentialDraft = $0 }
+                ) { value in
+                    let saved = try await serviceRegistry.setAPIKey(value, for: service.id)
+                    // Replacing a key on the same host keeps its public reference.
+                    // Discard both old responses, even if the config compares equal.
+                    if saved { credentialRevision += 1 }
+                    return saved
+                }
+            }
+            Color.settingsLine.frame(height: 1)
+            settingsRow(tr("模型"), symbol: "cube") {
+                ModelPicker(service: $service, hasCredentialDraft: hasCredentialDraft)
+                    .id(credentialRevision)
+                modelGuidance
+            }
+            Color.settingsLine.frame(height: 1)
+            settingsRow(tr("请求地址"), symbol: "link") {
+                TextField("Base URL", text: $service.baseURL)
+                if let issue = service.chatEndpointIssue {
+                    SettingsRequestWarning(message: issue)
+                } else {
+                    EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+            }
+            Color.settingsLine.frame(height: 1)
+            ProviderConnectionTest(service: service, hasCredentialDraft: hasCredentialDraft)
+                .id(credentialRevision)
+        }
+        .buttonStyle(SettingsActionStyle())
+        .padding(.horizontal, 16)
+        .settingsSurface()
     }
 
     private func settingsRow<Content: View>(
         _ title: String, symbol: String, @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Label {
-                Text(title).font(.body.weight(.medium))
-            } icon: {
-                Image(systemName: symbol).frame(width: 20)
-            }
-            .frame(width: 136, height: 22, alignment: .leading)
+            optionLabel(title, symbol: symbol)
+                .frame(width: 140, alignment: .leading)
+                .frame(minHeight: 26)
             VStack(alignment: .leading, spacing: 6, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
     }
 
     @ViewBuilder private var modelGuidance: some View {
@@ -367,11 +370,19 @@ private struct ServiceConfigurationDetailView: View {
                 Button(tr("文本翻译使用 gpt-5.4-mini")) { service.model = AIProviderKind.openAI.defaultModel }
                     .controlSize(.small)
             } else {
-                Text(tr("可用于文本翻译")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("可用于文本翻译")).font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
             }
         } else if service.providerKind == .azureOpenAI {
-            Text(tr("Model 请填写 Azure 部署名称。")).font(.caption).foregroundStyle(.secondary)
+            Text(tr("Model 请填写 Azure 部署名称。")).font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
         }
+    }
+
+    private func optionLabel(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol).foregroundStyle(Color.settingsMuted).frame(width: 18)
+            Text(title).font(.system(size: 13, weight: .medium))
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var linkedAgents: some View {
@@ -403,16 +414,15 @@ private struct ServiceConfigurationDetailView: View {
             }
         } label: {
             HStack {
-                Label(tr("允许使用此供应商的 Agent"), systemImage: "person.2")
-                    .fixedSize()
+                optionLabel(tr("允许使用此供应商的 Agent"), symbol: "person.2").fixedSize()
                 Spacer(minLength: 10)
                 Text(agentManager.isDamaged ? tr("无法读取 Agent") :
                         (names.isEmpty ? tr("无") : names.joined(separator: " · ")))
-                    .foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(Color.settingsMuted).lineLimit(1)
             }
         }
         .disabled(agents.isEmpty)
-        .padding(.vertical, 15)
+        .padding(.vertical, 16)
     }
 
     private var advanced: some View {
@@ -422,35 +432,37 @@ private struct ServiceConfigurationDetailView: View {
                     settingsRow(tr("显示名称"), symbol: "pencil") {
                         TextField(tr("显示名称"), text: $service.displayName)
                         Text(tr("供应商类型") + " · " + service.providerKind.rawValue)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     }
-                    Divider()
+                    Color.settingsLine.frame(height: 1)
                     settingsRow(tr("Header 名称"), symbol: "textformat") {
                         TextField(tr("Header 名称"), text: $service.apiKeyHeaderName)
                     }
+                    Color.settingsLine.frame(height: 1)
                     settingsRow(tr("Header 前缀"), symbol: "textformat") {
                         TextField(tr("Header 前缀"), text: $service.apiKeyPrefix)
                     }
+                    Color.settingsLine.frame(height: 1)
                     HStack(spacing: 24) {
                         Toggle("Structured Output", isOn: $service.supportsStructuredOutput)
                         Toggle(tr("流式输出"), isOn: $service.streamResponses)
                     }
                     .padding(.vertical, 10)
-                    Divider()
+                    Color.settingsLine.frame(height: 1)
                     settingsRow(tr("Endpoint 预览"), symbol: "link") {
                         Text(service.endpointURLString.isEmpty ? tr("未填写") : service.endpointURLString)
                             .textSelection(.enabled)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Divider()
+                    Color.settingsLine.frame(height: 1)
                     parameterTemplates
                 }
             } label: {
                 HStack {
-                    Label(tr("高级设置"), systemImage: "slider.horizontal.3")
+                    optionLabel(tr("高级设置"), symbol: "slider.horizontal.3")
                     Spacer()
-                    Text(tr("请求头与参数")).foregroundStyle(.secondary)
+                    Text(tr("请求头与参数")).foregroundStyle(Color.settingsMuted)
                 }
             }
             if let issue = service.authorizationHeaderIssue {
@@ -460,7 +472,7 @@ private struct ServiceConfigurationDetailView: View {
                 SettingsRequestWarning(message: tr("默认参数冲突。\(issue)"))
             }
         }
-        .padding(.vertical, 15)
+        .padding(.vertical, 16)
     }
 
     private var parameterTemplates: some View {

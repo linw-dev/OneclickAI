@@ -155,7 +155,7 @@ struct SettingsPickerList<Item: Identifiable, Row: View>: View {
                                 HStack(spacing: 8) { row(item) }
                                     .padding(.horizontal, 10)
                                     .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
-                                    .background(Color.teal.opacity(active ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 7))
+                                    .background(Color.settingsSelection.opacity(active ? 1 : 0), in: RoundedRectangle(cornerRadius: 7))
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -242,12 +242,12 @@ struct SettingsObjectHeader<Item: Identifiable, Icon: View, Row: View, Actions: 
     @ViewState private var expanded = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        SettingsPageHeader(section) {
             Button { expanded = true } label: {
                 HStack(spacing: 9) {
                     icon()
-                    Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1)
-                    Image(systemName: "chevron.down").foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.settingsMuted)
                 }
                 .contentShape(Rectangle())
             }
@@ -260,14 +260,8 @@ struct SettingsObjectHeader<Item: Identifiable, Icon: View, Row: View, Actions: 
                     choose(item)
                 }, close: { expanded = false }, row: row)
             }
-            if title != section.title {
-                Divider().frame(height: 20)
-                Text(section.title).font(.title3).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+        } actions: {
             actions()
         }
-        .padding(.horizontal, 22)
-        .frame(height: 66)
     }
 }

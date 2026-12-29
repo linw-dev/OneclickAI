@@ -25,50 +25,111 @@ struct HistorySettingsTab: View {
     }
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                controls
+        VStack(spacing: 0) {
+            SettingsPageHeader(.history) {
+                if historyStore.isDamaged || !historyStore.items.isEmpty {
+                    if !historyStore.isDamaged {
+                        Button(role: .destructive, action: removeSelectedHistory) {
+                            Label(tr("删除"), systemImage: "trash")
+                        }
+                        .disabled(selected == nil || searching)
+                    }
+                    clearButton
+                    Divider().frame(height: 18)
+                }
+                Toggle(tr("保存本机历史"), isOn: $historyStore.isRecording)
+                    .toggleStyle(.switch)
+                    .tint(Color.settingsAccent)
+                    .disabled(historyStore.isDamaged)
+                    .help(tr("切换本机历史记录，不影响已有内容"))
+            }
+
+            if historyStore.saveFailed {
+                HStack(spacing: 12) {
+                    Label(tr("最近的更改尚未保存。本机仍保留上次保存的历史。"), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button(tr("重试保存")) { historyStore.flushPendingWrites() }
+                        .buttonStyle(SettingsActionStyle())
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+            }
+
+            if historyStore.isDamaged {
+                SettingsEmptyStateView(title: tr("无法读取本机历史，已暂停记录。"),
+                                       systemImage: "exclamationmark.triangle",
+                                       message: tr("原数据仍在本机。请先检查备份和版本。清空全部会永久删除原记录。"))
+            } else if historyStore.items.isEmpty {
+                SettingsEmptyStateView(
+                    title: tr("暂无历史记录"), systemImage: "clock.arrow.circlepath",
+                    message: historyStore.isRecording
+                        ? tr("通过其他应用选区成功运行的 Agent 和工作流会记录在这里。")
+                        : tr("开启本机历史后，可在这里搜索选区和结果，并在菜单栏查看使用趋势。")
+                )
+                retentionNote.padding(.horizontal, 24).padding(.bottom, 20)
+            } else {
+                browser
+            }
+        }
+        .task(id: query) { await filter(query) }
+    }
+
+    private var retentionNote: some View {
+        Label(historyStore.isRecording
+              ? tr("保存最近 100 条原文与结果。")
+              : tr("不保存新记录。已有内容会保留，直至你手动删除。"),
+              systemImage: "lock")
+            .font(.system(size: 12))
+            .foregroundStyle(Color.settingsMuted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var clearButton: some View {
+        Button(tr("清空全部"), role: .destructive) { confirmClear = true }
+            .alert(tr("永久删除全部历史记录？"), isPresented: $confirmClear) {
+                Button(tr("清空全部"), role: .destructive) {
+                    historyStore.clear()
+                    searchText = ""
+                    matches = nil
+                    selectedHistoryID = nil
+                }
+                Button(tr("取消"), role: .cancel) {}
+            }
+    }
+
+    private var browser: some View {
+        let rows = visible
+        return HSplitView {
+            VStack(alignment: .leading, spacing: 10) {
                 SettingsSidebarSearchField(
                     placeholder: tr("搜索应用、Agent、原文或结果"), text: $searchText
                 )
-                .disabled(historyStore.items.isEmpty)
-                let rows = visible
                 List(selection: $selectedHistoryID) {
                     ForEach(rows) { item in
                         HistoryRow(item: item, selected: selectedHistoryID == item.id)
                             .tag(item.id)
                     }
                 }
-                .overlay {
-                    if !searching && !historyStore.items.isEmpty && rows.isEmpty {
-                        SettingsEmptyStateView(title: tr("没有匹配的历史记录"), systemImage: "magnifyingglass",
-                                               message: tr("请尝试调整搜索关键词。"))
-                    }
-                }
+                .scrollContentBackground(.hidden)
+                retentionNote.padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
             }
+            .padding(.vertical, 20)
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
             .frame(minWidth: 248, idealWidth: 278, maxWidth: 316)
 
             Group {
-                if historyStore.isDamaged {
-                    SettingsEmptyStateView(title: tr("无法读取本机历史，已暂停记录。"),
-                                           systemImage: "exclamationmark.triangle",
-                                           message: tr("原数据仍在本机。请先检查备份和版本。清空全部会永久删除原记录。"))
-                } else if searching {
+                if searching {
                     ProgressView(tr("正在搜索历史记录…"))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if !query.text.isEmpty && visible.isEmpty && !historyStore.items.isEmpty {
+                } else if rows.isEmpty {
                     SettingsEmptyStateView(title: tr("没有匹配的历史记录"), systemImage: "magnifyingglass",
                                            message: tr("请尝试调整搜索关键词。"))
                 } else if let selected {
                     HistoryRecordDetailView(item: selected, onDelete: removeSelectedHistory)
                         .id(selected.id)
-                } else if historyStore.items.isEmpty {
-                    SettingsEmptyStateView(
-                        title: tr("暂无历史记录"), systemImage: "clock.arrow.circlepath",
-                        message: historyStore.isRecording
-                            ? tr("通过其他应用选区成功运行的 Agent 和工作流会记录在这里。")
-                            : tr("开启本机历史后，可在这里搜索选区和结果，并在菜单栏查看使用趋势。")
-                    )
                 } else {
                     SettingsEmptyStateView(
                         title: tr("请选择历史记录"), systemImage: "sidebar.left",
@@ -78,47 +139,6 @@ struct HistorySettingsTab: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task(id: query) { await filter(query) }
-    }
-
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                Button(tr("清空全部")) { confirmClear = true }
-                    .disabled(historyStore.items.isEmpty && !historyStore.isDamaged)
-                    .alert(tr("永久删除全部历史记录？"), isPresented: $confirmClear) {
-                        Button(tr("清空全部"), role: .destructive) {
-                            historyStore.clear()
-                            searchText = ""
-                            matches = nil
-                            selectedHistoryID = nil
-                        }
-                        Button(tr("取消"), role: .cancel) {}
-                    }
-                Spacer()
-                Button(role: .destructive, action: removeSelectedHistory) {
-                    Label(tr("删除"), systemImage: "trash")
-                }
-                .disabled(selected == nil || searching)
-            }
-            Toggle(tr("保存本机历史"), isOn: $historyStore.isRecording)
-                .toggleStyle(.switch)
-                .disabled(historyStore.isDamaged)
-            if historyStore.saveFailed {
-                Label(tr("最近的更改尚未保存。本机仍保留上次保存的历史。"), systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(tr("重试保存")) { historyStore.flushPendingWrites() }
-            }
-            Text(historyStore.isRecording
-                 ? tr("保存最近 100 条原文与结果。")
-                 : tr("不保存新记录。已有内容会保留，直至你手动删除。"))
-                .foregroundStyle(.secondary)
-                .font(.caption)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
     }
 
     private func filter(_ requested: HistorySearch.Query) async {
@@ -182,28 +202,33 @@ private struct HistoryRecordDetailView: View {
     enum Part { case source, output }
 
     var body: some View {
-        Form {
-            Section {
+        SettingsForm {
+            SettingsGroup {
                 DisclosureGroup(isExpanded: $showDetails) {
-                    LabeledContent(tr("时间")) { Text(item.createdAt.formatted(date: .abbreviated, time: .standard)) }
-                    LabeledContent(tr("应用名称")) { Text(item.applicationName) }
-                    LabeledContent("Bundle Identifier") {
-                        Text(item.bundleIdentifier).textSelection(.enabled).multilineTextAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Divider()
+                        LabeledContent(tr("时间")) { Text(item.createdAt.formatted(date: .abbreviated, time: .standard)) }
+                        LabeledContent(tr("应用名称")) { Text(item.applicationName) }
+                        LabeledContent("Bundle Identifier") {
+                            Text(item.bundleIdentifier).textSelection(.enabled).multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent("Agent") { Text(item.agentName) }
+                        LabeledContent(tr("所选供应商")) { Text(item.serviceName) }
+                        LabeledContent(tr("语言")) { Text(item.detectedLanguage) }
+                        LabeledContent(tr("已确认自动写回")) { Text(item.autoApplied ? tr("是") : tr("否")) }
+                        if !item.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            LabeledContent(tr("备注")) { Text(item.notes).multilineTextAlignment(.trailing) }
+                        }
                     }
-                    LabeledContent("Agent") { Text(item.agentName) }
-                    LabeledContent(tr("所选供应商")) { Text(item.serviceName) }
-                    LabeledContent(tr("语言")) { Text(item.detectedLanguage) }
-                    LabeledContent(tr("已确认自动写回")) { Text(item.autoApplied ? tr("是") : tr("否")) }
-                    if !item.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        LabeledContent(tr("备注")) { Text(item.notes).multilineTextAlignment(.trailing) }
-                    }
+                    .font(.system(size: 12))
+                    .padding(.top, 8)
                 } label: {
                     HStack {
                         Text(item.agentName).font(.headline).lineLimit(1)
-                        Text(item.serviceName).foregroundStyle(.secondary).lineLimit(1)
+                        Text(item.serviceName).foregroundStyle(Color.settingsMuted).lineLimit(1)
                         Spacer()
                         Text(item.createdAt.formatted(date: .numeric, time: .shortened))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     }
                 }
                 .help(tr("记录信息"))
@@ -211,8 +236,8 @@ private struct HistoryRecordDetailView: View {
             textSection(.output)
             textSection(.source)
             Button(tr("删除这条记录"), role: .destructive, action: onDelete)
+                .buttonStyle(SettingsActionStyle())
         }
-        .formStyle(.grouped)
         .task(id: copied) {
             guard copied != nil else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -225,11 +250,13 @@ private struct HistoryRecordDetailView: View {
         let output = part == .output
         let label = output ? tr("结果") : tr("原文")
         let value = output ? item.outputText : item.sourceText
-        return Section {
+        return SettingsGroup {
             NativeTextPane(text: value, monospaced: false, label: label, pointSize: 14,
                            inset: NSSize(width: 0, height: 5))
                 .frame(height: output ? 130 : 100)
+        } header: {
             HStack {
+                Text(label)
                 Spacer()
                 Button {
                     if PasteboardManager.shared.copy(value) { copied = part }
@@ -238,10 +265,9 @@ private struct HistoryRecordDetailView: View {
                     Label(copied == part ? tr("已复制") : (output ? tr("复制结果") : tr("复制原文")),
                           systemImage: copied == part ? "checkmark" : "doc.on.doc")
                 }
+                .buttonStyle(SettingsActionStyle())
                 .disabled(value.isEmpty)
             }
-        } header: {
-            Text(label)
         }
     }
 }

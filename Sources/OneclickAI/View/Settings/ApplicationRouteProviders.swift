@@ -5,24 +5,11 @@ struct ApplicationRouteProviders: View {
     @EnvironmentObject private var registry: AIServiceRegistry
     let agent: AIAgent?
     let route: ApplicationRoute
-    let spacious: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(tr("供应商与模型")).font(.system(size: spacious ? 20 : 17, weight: .bold))
-                    Spacer()
-                    action
-                        .font(.system(size: 14, weight: .semibold))
-                        .controlSize(.large)
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color(red: 0.02, green: 0.49, blue: 0.43))
-                }
-                .padding(.vertical, spacious ? 20 : 16)
-
+        SettingsForm {
+            SettingsGroup {
                 if let agent, let first = route.targets.first {
-                    Divider()
                     if route.targets.count == 1 {
                         details(first, agent: agent)
                     } else {
@@ -30,14 +17,18 @@ struct ApplicationRouteProviders: View {
                     }
                     if route.duplicateCount > 0 {
                         Text(tr("已合并 \(route.duplicateCount) 个重复服务配置"))
-                            .font(.callout).foregroundStyle(.secondary)
-                            .padding(.vertical, 8)
+                            .font(.callout).foregroundStyle(Color.settingsMuted)
                     }
                 } else {
                     SettingsRequestWarning(message: reason)
                 }
+            } header: {
+                HStack {
+                    Text(tr("供应商与模型"))
+                    Spacer()
+                    action.buttonStyle(SettingsActionStyle())
+                }
             }
-            .padding(.bottom, 16)
         }
     }
 
@@ -64,7 +55,7 @@ struct ApplicationRouteProviders: View {
         Text(route.compares
              ? tr("并发比较，最多同时请求 \(route.limit) 个供应商。首个成功的回复作为主结果。")
              : tr("按优先级依次尝试，收到首个成功回复后停止。"))
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout).foregroundStyle(Color.settingsMuted)
             .padding(.vertical, 12)
         ForEach(route.targets) { target in
             Divider()
@@ -77,9 +68,9 @@ struct ApplicationRouteProviders: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                     Text(target.name).font(.headline)
-                    Text(target.model).foregroundStyle(.secondary)
+                    Text(target.model).foregroundStyle(Color.settingsMuted)
                     Spacer()
-                    Text(target.host ?? "—").foregroundStyle(.secondary)
+                    Text(target.host ?? "—").foregroundStyle(Color.settingsMuted)
                 }
                 .lineLimit(1)
                 .frame(minHeight: 43)
@@ -105,26 +96,24 @@ struct ApplicationRouteProviders: View {
             appState.showSettingsProvider(target.id)
         }
         Divider()
-        if spacious { Divider().padding(.top, 18) }
         row(tr("参数覆盖"), "", target.overrideCount == 0 ? tr("使用默认值") : tr("\(target.overrideCount) 项参数模板")) {
             appState.showSettingsAgent(agent.id, provider: target.id)
         }
-        Divider()
     }
 
     private func row(_ label: String, _ value: String, _ hint: String, symbol: String = "chevron.right",
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Text(label).fontWeight(.medium).frame(width: spacious ? 130 : 120, alignment: .leading).layoutPriority(2)
+                Text(label).fontWeight(.medium).frame(width: 122, alignment: .leading).layoutPriority(2)
                 Text(value)
                 Spacer(minLength: 0)
-                Text(hint).foregroundStyle(Color.primary.opacity(0.74)).frame(maxWidth: 230, alignment: .trailing)
-                Image(systemName: symbol).foregroundStyle(.secondary).font(.callout.weight(.medium))
+                Text(hint).font(.system(size: 12)).foregroundStyle(Color.settingsMuted).frame(maxWidth: 230, alignment: .trailing)
+                Image(systemName: symbol).foregroundStyle(Color.settingsMuted).font(.system(size: 11, weight: .medium))
             }
-            .font(.system(size: spacious ? 16 : 15))
+            .font(.system(size: 13))
             .lineLimit(1)
-            .frame(minHeight: 47)
+            .frame(minHeight: 27)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

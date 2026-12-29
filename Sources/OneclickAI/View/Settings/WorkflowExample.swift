@@ -30,19 +30,28 @@ struct WorkflowExampleView: View {
     @ViewState private var started = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(tr("试用离线示例"), systemImage: "doc.text.magnifyingglass")
-                    .font(.title3.weight(.semibold))
-                Spacer()
-                Button(tr("从模板创建")) { create(draft) }
-                    .help(tr("仅保存模板和字段路径。测试文本和响应不会保存。"))
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
+                    Label {
+                        Text(tr("试用离线示例")).font(.system(size: 15, weight: .semibold))
+                    } icon: {
+                        Image(systemName: "doc.text.magnifyingglass").foregroundStyle(Color.settingsAccent)
+                    }
+                    Spacer(minLength: 0)
+                    Button(tr("从模板创建")) { create(draft) }
+                        .buttonStyle(SettingsActionStyle(prominent: true))
+                        .help(tr("仅保存模板和字段路径。测试文本和响应不会保存。"))
+                }
+                Text(tr("示例仅供本地试用。创建时只保留模板和字段路径，地址留空。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(tr("示例仅供本地试用。创建时只保留模板和字段路径，地址留空。"))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
             WorkflowTestView(workflow: $draft, model: tester)
         }
-        .padding(.horizontal, 14)
         .onAppear {
             guard !started else { return }
             started = true

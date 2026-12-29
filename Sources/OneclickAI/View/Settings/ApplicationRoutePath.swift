@@ -4,8 +4,6 @@ import SwiftUI
 enum ApplicationRouteStation { case application, agent, provider, result }
 
 struct ApplicationRoutePath: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let spacious: Bool
     let application: KnownApplicationPreset
     let icon: NSImage?
@@ -14,10 +12,6 @@ struct ApplicationRoutePath: View {
     let route: ApplicationRoute
     @Binding var station: ApplicationRouteStation
     @ViewState private var hovering: ApplicationRouteStation?
-
-    private var accent: Color {
-        scheme == .dark ? Color(red: 0.30, green: 0.96, blue: 0.84) : Color(red: 0.02, green: 0.43, blue: 0.44)
-    }
 
     private var result: (String, String, String) {
         switch mode {
@@ -49,7 +43,14 @@ struct ApplicationRoutePath: View {
 
     var body: some View {
         let node = provider
-        VStack(spacing: spacious ? 25 : 14) {
+        VStack(spacing: 14) {
+            HStack {
+                Text(tr("调用路径")).font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Label(tr("本地推演 · 不发送文本"), systemImage: "lock")
+                    .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
+            }
+            .padding(.horizontal, 16)
             HStack(alignment: .top, spacing: 0) {
                 item(.application, application.displayName, tr("当前应用"), "app.dashed")
                 item(.agent, agent?.name.nonEmptyRouteName ?? tr("未配置"), tr("首选 Agent"), agentSymbol)
@@ -61,66 +62,47 @@ struct ApplicationRoutePath: View {
                     let gap = size.width / 4
                     for i in 1...3 {
                         let center = CGFloat(i) * gap
-                        let half = max(7, gap / 2 - 51)
+                        let half = max(7, gap / 2 - 38)
                         let end = center + half
                         var path = Path()
-                        path.move(to: CGPoint(x: center - half, y: 40))
-                        path.addLine(to: CGPoint(x: end, y: 40))
-                        path.move(to: CGPoint(x: end - 5, y: 35))
-                        path.addLine(to: CGPoint(x: end, y: 40))
-                        path.addLine(to: CGPoint(x: end - 5, y: 45))
-                        context.stroke(path, with: .color(accent), lineWidth: 1.5)
+                        path.move(to: CGPoint(x: center - half, y: 27))
+                        path.addLine(to: CGPoint(x: end, y: 27))
+                        path.move(to: CGPoint(x: end - 5, y: 23))
+                        path.addLine(to: CGPoint(x: end, y: 27))
+                        path.addLine(to: CGPoint(x: end - 5, y: 31))
+                        context.stroke(path, with: .color(Color.settingsAccent.opacity(0.58)), lineWidth: 1.2)
                     }
                 }
             }
-            Label(tr("本地推演 · 不发送文本"), systemImage: "lock")
-                .font(.system(size: spacious ? 14 : 12))
-                .foregroundStyle(Color.primary.opacity(0.72))
-                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.top, spacious ? 34 : 29)
-        .padding(.bottom, spacious ? 22 : 18)
-        .background {
-            Canvas { context, size in
-                var points = Path()
-                for x in stride(from: 4.0, to: size.width, by: 14.0) {
-                    for y in stride(from: 9.0, to: size.height - 40, by: 14.0) {
-                        points.addEllipse(in: CGRect(x: x, y: y, width: 1.25, height: 1.25))
-                    }
-                }
-                context.fill(points, with: .color(.secondary.opacity(0.33)))
-            }
-        }
+        .padding(.vertical, spacious ? 21 : 15)
+        .settingsSurface()
     }
 
     private func item(_ value: ApplicationRouteStation, _ title: String, _ subtitle: String,
                       _ symbol: String) -> some View {
         let selected = station == value
         let highlighted = hovering == value
-        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-        let tile = scheme == .dark ? Color(red: 0.08, green: 0.13, blue: 0.17) : Color.white
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Button { station = value } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 Group {
                     if value == .application, let icon {
-                        Image(nsImage: icon).resizable().frame(width: 51, height: 51)
+                        Image(nsImage: icon).resizable().frame(width: 38, height: 38)
                     } else {
                         Image(systemName: symbol)
-                            .font(.system(size: 36, weight: .medium))
-                            .foregroundStyle(value == .agent ? accent : Color.primary)
+                            .font(.system(size: 24, weight: .medium))
+                            .foregroundStyle(selected ? Color.settingsOnAccent : .settingsMuted)
                     }
                 }
-                .frame(width: 80, height: 80)
-                .background(shape.fill(tile).shadow(color: accent.opacity(selected && !reduceTransparency
-                                                                      ? (scheme == .dark ? 0.48 : 0.17) : 0), radius: 14))
-                .overlay {
-                    shape.fill(accent.opacity(selected ? 0.10 : (highlighted ? 0.065 : 0)))
-                    shape.strokeBorder(selected || highlighted ? accent : Color.secondary.opacity(0.36),
-                                       lineWidth: selected ? 2 : 1)
-                }
-                .padding(.bottom, 4)
-                Text(title).font(.system(size: spacious ? 18 : 16, weight: .bold))
-                Text(subtitle).font(.system(size: 14)).foregroundStyle(Color.primary.opacity(0.72))
+                .frame(width: 54, height: 54)
+                .background(selected ? Color.settingsAccent : highlighted ? .settingsSelection : .settingsCanvas,
+                            in: shape)
+                .overlay(shape.strokeBorder(selected || highlighted ? Color.settingsAccent : .settingsLine))
+                .padding(.bottom, 3)
+                Text(title).font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(selected ? Color.settingsAccent : .primary)
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
             }
             .lineLimit(1)
             .padding(.horizontal, 5)

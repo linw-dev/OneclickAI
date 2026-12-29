@@ -162,6 +162,7 @@ Sources/OneclickAI/View/Settings/ResultKeyBinding.swift
 Sources/OneclickAI/View/Settings/ServiceSettingsTab.swift
 Sources/OneclickAI/View/Settings/SettingsComponents.swift
 Sources/OneclickAI/View/Settings/SettingsSearch.swift
+Sources/OneclickAI/View/Settings/SettingsStyle.swift
 Sources/OneclickAI/View/Settings/SettingsView.swift
 Sources/OneclickAI/View/Settings/ShortcutRuleRows.swift
 Sources/OneclickAI/View/Settings/WorkflowExample.swift

@@ -9,47 +9,54 @@ struct CustomWorkflowSettingsTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsObjectHeader(title: selectedWorkflow?.resolvedName ?? tr("工作流"), section: .workflows,
-                                 currentID: selectedWorkflow?.id, placeholder: tr("搜索工作流名称、URL 或响应路径"), matches: filteredWorkflows,
-                                 choose: { appState.selectedWorkflowSettingsID = $0.id }) {
-                Image(systemName: "square.3.layers.3d").font(.title2).foregroundStyle(.teal)
-            } row: { workflow in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(workflow.resolvedName).lineLimit(1)
-                    Text(endpointSummary(for: workflow)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                if let shortcut = hotkeyManager.globalWorkflowShortcut(for: workflow.id) {
-                    Text(hotkeyManager.shortcutDescription(for: shortcut)).foregroundStyle(.secondary)
-                }
-                if selectedWorkflow?.id == workflow.id { Image(systemName: "checkmark").accessibilityHidden(true) }
-            } actions: {
-                Button {
-                    create(CustomWorkflow(name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")))
-                } label: {
-                    Label(tr("新增工作流"), systemImage: "plus")
-                }
-                Button(role: .destructive) { confirmDelete = true } label: {
-                    Label(tr("删除"), systemImage: "trash").labelStyle(.iconOnly)
-                }
-                .disabled(selectedWorkflow == nil)
-                .help(tr("删除"))
-                .alert(tr("删除当前工作流？"), isPresented: $confirmDelete) {
-                    Button(tr("删除"), role: .destructive, action: removeSelectedWorkflow)
-                    Button(tr("取消"), role: .cancel) {}
-                } message: {
-                    Text(tr("同时移除相关快捷键和钥匙串中保存的请求头。"))
-                }
-            }
             if let binding = selectedWorkflowBinding {
+                workflowHeader(binding.wrappedValue)
                 CustomWorkflowConfigurationDetailView(workflow: binding)
                     .id(binding.wrappedValue.id)
-                    .scrollContentBackground(.hidden)
             } else {
-                WorkflowExampleView(create: create).padding(.bottom, 12)
+                SettingsPageHeader(.workflows) { newWorkflow }
+                WorkflowExampleView(create: create)
             }
         }
         .modifier(CredentialStatus(store: customWorkflowManager))
+    }
+
+    private func workflowHeader(_ workflow: CustomWorkflow) -> some View {
+        SettingsObjectHeader(title: workflow.resolvedName, section: .workflows,
+                             currentID: workflow.id, placeholder: tr("搜索工作流名称、URL 或响应路径"), matches: filteredWorkflows,
+                             choose: { appState.selectedWorkflowSettingsID = $0.id }) {
+            Image(systemName: "square.3.layers.3d").font(.system(size: 16)).foregroundStyle(Color.settingsAccent)
+        } row: { option in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(option.resolvedName).lineLimit(1)
+                Text(endpointSummary(for: option)).font(.system(size: 12)).foregroundStyle(Color.settingsMuted).lineLimit(1)
+            }
+            Spacer()
+            if let shortcut = hotkeyManager.globalWorkflowShortcut(for: option.id) {
+                Text(hotkeyManager.shortcutDescription(for: shortcut)).foregroundStyle(.secondary)
+            }
+            if workflow.id == option.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+        } actions: {
+            newWorkflow
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label(tr("删除"), systemImage: "trash").labelStyle(.iconOnly)
+            }
+            .help(tr("删除"))
+            .alert(tr("删除当前工作流？"), isPresented: $confirmDelete) {
+                Button(tr("删除"), role: .destructive, action: removeSelectedWorkflow)
+                Button(tr("取消"), role: .cancel) {}
+            } message: {
+                Text(tr("同时移除相关快捷键和钥匙串中保存的请求头。"))
+            }
+        }
+    }
+
+    private var newWorkflow: some View {
+        Button {
+            create(CustomWorkflow(name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")))
+        } label: {
+            Label(tr("新增工作流"), systemImage: "plus")
+        }
     }
 
     private func create(_ workflow: CustomWorkflow) {
@@ -117,18 +124,10 @@ private struct CustomWorkflowConfigurationDetailView: View {
     @ViewState private var insertFailed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker(tr("工作流"), selection: $testing) {
-                Text(tr("基础配置")).tag(false)
-                Text(tr("测试工作流")).tag(true)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 340)
-            .padding(.horizontal, 14)
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsTabs(selection: $testing, items: [(false, tr("基础配置")), (true, tr("测试工作流"))])
             if testing {
                 WorkflowTestView(workflow: $workflow, model: tester)
-                    .padding(.horizontal, 14)
             } else {
                 configuration
             }
@@ -139,8 +138,8 @@ private struct CustomWorkflowConfigurationDetailView: View {
     }
 
     private var configuration: some View {
-        Form {
-            Section {
+        SettingsForm {
+            SettingsGroup {
                 if let globalShortcutAssignment {
                     WorkflowGlobalShortcutRuleRow(
                         assignment: globalShortcutAssignment,
@@ -149,8 +148,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                     }
                 } else {
                     Text(tr("可直接从菜单栏使用此工作流。全局快捷键和针对某个应用的快捷键均为可选。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 }
             } header: {
                 SettingsSectionActionHeader(
@@ -163,51 +161,54 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             }
 
-            Section(tr("基础配置")) {
-                TextField(tr("工作流名称"), text: $workflow.name)
-                TextField(tr("请求 URL"), text: $workflow.endpointURL)
-                Picker(tr("请求方法"), selection: $workflow.httpMethod) {
+            SettingsGroup(tr("基础配置")) {
+                SettingsTextField(tr("工作流名称"), text: $workflow.name)
+                Divider()
+                SettingsTextField(tr("请求 URL"), text: $workflow.endpointURL)
+                EndpointNotice(address: workflow.trimmedEndpointURL)
+                if workflow.requiresFullText {
+                    Label(tr("模板引用了全文。调用时会尝试读取并发送当前输入框的全部内容或相应字段。"), systemImage: "doc.text.magnifyingglass")
+                        .font(.system(size: 12)).foregroundStyle(.orange)
+                }
+                Divider()
+                SettingsPicker(tr("请求方法"), selection: $workflow.httpMethod) {
                     ForEach(CustomWorkflowHTTPMethod.allCases, id: \.self) { method in
                         Text(method.displayName).tag(method)
                     }
                 }
-                Picker(tr("请求体类型"), selection: $workflow.requestBodyMode) {
+                Divider()
+                SettingsPicker(tr("请求体类型"), selection: $workflow.requestBodyMode) {
                     ForEach(CustomWorkflowRequestBodyMode.allCases, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Picker(tr("响应解析方式"), selection: $workflow.responseBodyMode) {
+                Divider()
+                SettingsPicker(tr("响应解析方式"), selection: $workflow.responseBodyMode) {
                     ForEach(CustomWorkflowResponseBodyMode.allCases, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Toggle(tr("允许不安全 TLS（跳过证书校验）"), isOn: $workflow.allowsInsecureTLS)
-                EndpointNotice(address: workflow.trimmedEndpointURL)
-                if workflow.requiresFullText {
-                    Label(tr("模板引用了全文。调用时会尝试读取并发送当前输入框的全部内容或相应字段。"), systemImage: "doc.text.magnifyingglass")
-                        .font(.caption).foregroundStyle(.orange)
-                }
+                Divider()
+                SettingsToggle(tr("允许不安全 TLS（跳过证书校验）"), isOn: $workflow.allowsInsecureTLS)
                 if workflow.allowsInsecureTLS {
                     Label(tr("无法验证服务器身份。选区和凭据可能泄露，请仅在受信任的测试环境使用。"), systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange)
+                        .font(.system(size: 12)).foregroundStyle(.orange)
                 }
 
                 Text(tr("工作流不绑定供应商，会直接把请求发往上方 URL。若需要鉴权或其他请求头，请在下方自定义请求头中自行添加；完成动作遵循通用页 / 应用页中的规则。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 Text(tr("这些配置项决定了工作流如何发请求、如何解释响应：可覆盖 GET / POST、JSON / 纯文本 / Form URL Encoded、纯文本提取方式，以及是否允许连接自签名证书接口。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
             }
 
-            Section {
+            SettingsGroup {
                 if workflow.customHeaders.isEmpty {
                     Text(tr("当前未配置自定义请求头。若目标接口需要 Authorization、Cookie、Origin 或其他 Header，请在这里自行添加。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(workflow.customHeaders) { header in
+                            if header.id != workflow.customHeaders.first?.id { Divider() }
                             WorkflowHeaderRow(header: $workflow.customHeaders.element(header),
                                               workflowID: workflow.id, endpoint: workflow.trimmedEndpointURL)
                         }
@@ -225,7 +226,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                 }
             }
 
-            Section(tr("请求体模板")) {
+            SettingsGroup(tr("请求体模板")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Menu {
@@ -243,7 +244,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         .fixedSize()
                         Spacer()
                         if insertFailed {
-                            Text(tr("请先完成输入，再插入变量。")).font(.caption).foregroundStyle(.orange)
+                            Text(tr("请先完成输入，再插入变量。")).font(.system(size: 12)).foregroundStyle(.orange)
                         }
                     }
                     NativeTextPane(text: workflow.requestBodyTemplate, monospaced: true, label: tr("请求体模板"),
@@ -253,30 +254,28 @@ private struct CustomWorkflowConfigurationDetailView: View {
                     }
                     .frame(minHeight: 150)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.15)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.settingsLine))
                     Text(tr("在光标处插入，或替换选中的内容。点击变量内部可以更换变量。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     Text(requestBodyTemplatePrimaryHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     Text(requestBodyTemplateSecondaryHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 }
             }
 
-            Section(tr("响应映射")) {
+            SettingsGroup(tr("响应映射")) {
                 if workflow.responseBodyMode == .json {
-                    TextField(tr("结果窗口显示字段路径（留空则显示整包 JSON）"), text: $workflow.responseDisplayPath)
-                    TextField(tr("写回 / 增添字段路径（留空则沿用显示字段）"), text: $workflow.responseApplyPath)
-                    TextField(tr("错误字段路径（可选）"), text: $workflow.responseErrorPath)
+                    SettingsTextField(tr("结果窗口显示字段路径（留空则显示整包 JSON）"), text: $workflow.responseDisplayPath)
+                    Divider()
+                    SettingsTextField(tr("写回 / 增添字段路径（留空则沿用显示字段）"), text: $workflow.responseApplyPath)
+                    Divider()
+                    SettingsTextField(tr("错误字段路径（可选）"), text: $workflow.responseErrorPath)
 
                     Text(tr("路径支持 `data.answer`、`result.output.text`、`choices[0].message.content` 这类点路径与数组下标写法。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 } else {
-                    Picker(tr("纯文本提取方式"), selection: $workflow.responseTextExtractionMode) {
+                    SettingsPicker(tr("纯文本提取方式"), selection: $workflow.responseTextExtractionMode) {
                         ForEach(CustomWorkflowTextExtractionMode.allCases, id: \.self) { mode in
                             Text(mode.displayName).tag(mode)
                         }
@@ -284,17 +283,18 @@ private struct CustomWorkflowConfigurationDetailView: View {
 
                     if workflow.responseTextExtractionMode == .fullText {
                         Text(tr("当前会直接使用整段响应文本；结果窗口显示、写回和错误提示都不再配置单独表达式。"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     } else {
-                        TextField(responseDisplayExpressionPlaceholder, text: $workflow.responseDisplayPath)
-                        TextField(responseApplyExpressionPlaceholder, text: $workflow.responseApplyPath)
-                        TextField(responseErrorExpressionPlaceholder, text: $workflow.responseErrorPath)
+                        Divider()
+                        SettingsTextField(responseDisplayExpressionPlaceholder, text: $workflow.responseDisplayPath)
+                        Divider()
+                        SettingsTextField(responseApplyExpressionPlaceholder, text: $workflow.responseApplyPath)
+                        Divider()
+                        SettingsTextField(responseErrorExpressionPlaceholder, text: $workflow.responseErrorPath)
                     }
 
                     Text(responseTextExtractionHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                 }
             }
 
@@ -303,8 +303,8 @@ private struct CustomWorkflowConfigurationDetailView: View {
             } label: {
                 Label(tr("打开本地预览"), systemImage: "play.circle")
             }
+            .buttonStyle(SettingsActionStyle())
         }
-        .formStyle(.grouped)
     }
 
     private var globalShortcutAssignment: WorkflowShortcutAssignment? {
@@ -418,21 +418,24 @@ private struct WorkflowHeaderRow: View {
     @ViewState private var confirmDelete = false
 
     var body: some View {
-        SettingsRuleCard {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    TextField(tr("Header 名称"), text: $header.name)
-                    Button(role: .destructive) { confirmDelete = true } label: {
-                        Image(systemName: "trash")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SettingsTextField(tr("Header 名称"), text: $header.name)
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("删除请求头"))
+                .alert(tr("删除请求头和已保存的值？"), isPresented: $confirmDelete) {
+                    Button(tr("删除"), role: .destructive) {
+                        Task { await manager.removeHeader(header.id, from: workflowID) }
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(tr("删除请求头"))
-                    .alert(tr("删除请求头和已保存的值？"), isPresented: $confirmDelete) {
-                        Button(tr("删除"), role: .destructive) {
-                            Task { await manager.removeHeader(header.id, from: workflowID) }
-                        }
-                        Button(tr("取消"), role: .cancel) {}
-                    }
+                    Button(tr("取消"), role: .cancel) {}
+                }
+            }
+            HStack(spacing: 16) {
+                if !manager.isPendingMigration(header.credential) {
+                    Text(tr("Header 值"))
                 }
                 CredentialEditor(
                     title: tr("Header 值"), reference: header.credential, endpoint: endpoint,
@@ -440,13 +443,13 @@ private struct WorkflowHeaderRow: View {
                 ) { value in
                     try await manager.setHeaderValue(value, headerID: header.id, workflowID: workflowID)
                 }
-                if let issue = header.setupIssue {
-                    SettingsRequestWarning(message: issue)
-                }
-                if header.trimmedName.lowercased() == "authorization" {
-                    Text(tr("请输入完整值，含所需前缀，如 Bearer 和一个空格。"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+            }
+            if let issue = header.setupIssue {
+                SettingsRequestWarning(message: issue)
+            }
+            if header.trimmedName.lowercased() == "authorization" {
+                Text(tr("请输入完整值，含所需前缀，如 Bearer 和一个空格。"))
+                    .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
             }
         }
     }

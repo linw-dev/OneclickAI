@@ -61,7 +61,7 @@ Confirm access in macOS. OneclickAI checks again when you return. You can also c
 
 Only a shortcut that uses **Fn by itself** may need this permission. With an Fn rule enabled, go to **General → Permissions & status → Input Monitoring**.
 
-1. If access is missing, choose **Request Input Monitoring** or **Open Input Monitoring settings**. A floating guide appears beside System Settings.
+1. If access is missing, choose **Request access** or **Open System Settings**. A floating guide appears beside System Settings.
 2. Turn on **OneclickAI** in the Input Monitoring list. If it’s missing, drag the app icon from the guide into the list. If macOS rejects the drop, click **Copy App Path** in the guide, click **+** in System Settings, press **⇧⌘G** and paste the path. Add the app and enable its switch.
 3. Confirm any macOS prompt. The app refreshes its status automatically. If macOS asks you to quit and reopen the app, follow that prompt.
 
@@ -134,7 +134,7 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 
 **No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
 
-Choose English or Simplified Chinese in **General → Appearance & menu bar → Interface language**, then relaunch. Use **⌘K** to find a setting, app, Agent, model or workflow. Use **↑↓** to select, **Return** to open and **Esc** to dismiss. **⌘F** searches the current list.
+In **General → Appearance & menu bar**, select **System**, **Light** or **Dark** to change the theme immediately. Changing the interface language takes effect after relaunch. Use **⌘K** to find a setting, app, Agent, model or workflow. Use **↑↓** to select, **Return** to open and **Esc** to dismiss. **⌘F** searches the current list.
 
 <br clear="right">
 
@@ -155,8 +155,8 @@ Click **Preview** or press **⌥⌘P** to try the menu and result panel. Changes
 
 1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 33 editable presets start disabled.
 2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. The picker omits conflicting Unicode spellings. You can enter the exact model ID manually. **Test connection** sends a fixed `ping` once and may be billable.
-3. Turn on the switch next to the provider name. **Enabled** makes it eligible for requests. The connection test has its own status. New Agents include all enabled providers by default.
-4. To limit where text goes, open **Agent** and select the Agent. Under **Providers and parameter overrides**, select the provider and click **Only this provider**. Newly enabled providers stay out until you add them. Check the routing before using a shortcut.
+3. Turn on the switch beside **Configuration**. **Enabled** makes it eligible for requests. The connection test has its own status. New Agents include all enabled providers by default.
+4. To limit where text goes, open **Agent** and select the Agent. Under **Providers and parameter overrides**, choose **Only this provider** for the intended provider. If only one is enabled, its controls appear directly. Newly enabled providers stay out until you add them. Check the routing before using a shortcut.
 
 **For text translation with OpenAI**, set Base URL to `https://api.openai.com/v1` and Model to `gpt-5.4-mini`. `gpt-transcribe` requires audio input. For a 404, check the model ID, Chat Completions support and project access.
 

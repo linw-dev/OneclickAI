@@ -16,15 +16,13 @@ struct AgentFormSections: View {
 
     var body: some View {
         Group {
-            Section(tr("基础信息")) {
-                TextField(tr("Agent 名称"), text: $draft.name)
+            SettingsGroup(tr("基础信息")) {
+                SettingsTextField(tr("Agent 名称"), text: $draft.name)
 
+                Divider()
+                SettingsTextField(tr("Agent 图标（1-2 个字符或 Emoji）"), text: iconBinding)
                 HStack(spacing: 10) {
-                    TextField(tr("Agent 图标（1-2 个字符或 Emoji）"), text: iconBinding)
-                    AgentIconBadgeView(imageData: draft.iconImagePNGData, text: draft.resolvedIconText, size: 34)
-                }
-
-                HStack(spacing: 10) {
+                    AgentIconBadgeView(imageData: draft.iconImagePNGData, text: draft.resolvedIconText, size: 32)
                     Button(tr("上传 PNG 图标")) {
                         isImportingPNGIcon = true
                     }
@@ -35,21 +33,22 @@ struct AgentFormSections: View {
                         }
                     }
                 }
-
+                .buttonStyle(SettingsActionStyle())
                 Text(tr("示例：译、润、总、码、✨、🌐。上传 PNG 后将优先显示图片；留空时会自动使用默认或名称首字符。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
             }
 
-            Section(tr("系统 Prompt")) {
+            SettingsGroup(tr("系统 Prompt")) {
                 TextEditor(text: $draft.systemPrompt)
                     .font(.system(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 260)
             }
 
             if showsDefaultModelParameters {
-                Section(tr("默认模型参数")) {
-                    Toggle(tr("启用温度参数"), isOn: $draft.temperatureEnabled)
+                SettingsGroup(tr("默认模型参数")) {
+                    SettingsToggle(tr("启用温度参数"), isOn: $draft.temperatureEnabled)
 
                     HStack(alignment: .center, spacing: 12) {
                         Text(tr("温度"))
@@ -65,7 +64,7 @@ struct AgentFormSections: View {
                     }
                     .opacity(draft.temperatureEnabled ? 1 : 0.5)
 
-                    Toggle(tr("启用最大 Token 参数"), isOn: $draft.maxTokensEnabled)
+                    SettingsToggle(tr("启用最大 Token 参数"), isOn: $draft.maxTokensEnabled)
 
                     Stepper(value: $draft.maxTokens, in: 128 ... 8192, step: 128) {
                         HStack {
@@ -80,8 +79,8 @@ struct AgentFormSections: View {
                     .opacity(draft.maxTokensEnabled ? 1 : 0.5)
 
                     Text(tr("这里的值会作为 Agent 的默认参数；若在下方按供应商单独覆盖，则会以供应商覆盖值为准。关闭后，请求体中不会携带对应参数。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.settingsMuted)
                 }
             }
         }
@@ -124,7 +123,7 @@ struct AgentIconBadgeView: View {
         .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
         .background(
             RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                .fill(Color.accentColor.opacity(0.12))
+                .fill(Color.settingsSelection)
         )
     }
 }
@@ -161,10 +160,9 @@ struct AgentEditorView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Form {
+            SettingsForm {
                 AgentFormSections(draft: $draft)
             }
-            .formStyle(.grouped)
 
             if let validationMessage {
                 HStack {

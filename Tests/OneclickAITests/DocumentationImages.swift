@@ -95,13 +95,23 @@ func renderDocumentationImages() async throws {
             state.selectedSettingsTab = page
             try await capture(environment(SettingsView()), name: "settings-" + page.rawValue,
                               width: 870, height: 560, dark: false)
-            if page == .applications || page == .services {
-                try await capture(environment(SettingsView()), name: "settings-" + page.rawValue + "-dark",
-                                  width: 1036, height: 700, dark: true)
-            }
+            try await capture(environment(SettingsView()), name: "settings-" + page.rawValue + "-dark",
+                              width: 1036, height: 700, dark: true)
         }
         state.selectedSettingsTab = .general
-        try await capture(environment(SettingsView()), name: "settings-keyboard", width: 946, height: 810, dark: false)
+        try await capture(environment(SettingsView()), name: "settings-keyboard",
+                          width: 946, height: english ? 874 : 868, dark: false)
+        for section in [GeneralSettingsSection.permissions, .appearance, .workflow] {
+            state.generalSection = section
+            for dark in [false, true] {
+                let name = "settings-" + section.rawValue + (dark ? "-dark" : "")
+                try await capture(environment(SettingsView()), name: name,
+                                  width: dark ? 1036 : 870, height: dark ? 700 : 560, dark: dark)
+            }
+        }
+        state.selectedSettingsTab = .agents
+        state.agentSettingsSection = .profile
+        try await capture(environment(SettingsView()), name: "settings-profile", width: 870, height: 560, dark: false)
         for result in [false, true] {
             try await capture(environment(ApplicationSettingsPreview(application: app, showingResult: .constant(result))),
                               name: result ? "settings-result" : "settings-fan", width: 474, height: 414, dark: result)
@@ -116,6 +126,28 @@ func renderDocumentationImages() async throws {
         state.showingApplicationPreview = false
         registry.setEnabled(false, for: provider.id)
         try await capture(environment(SettingsView()), name: "settings-unconfigured", width: 870, height: 560, dark: true)
+        state.selectedSettingsTab = .workflows
+        workflows.upsert(WorkflowExample.template)
+        try await capture(environment(SettingsView()), name: "settings-workflow-editor", width: 870, height: 560, dark: false)
+        state.selectedSettingsTab = .history
+        history.isRecording = true
+        var item = HistoryFixture().item(1, at: .now)
+        item.applicationName = app.displayName
+        item.bundleIdentifier = app.bundleIdentifier
+        item.agentName = translator.name
+        item.serviceName = "OpenAI"
+        item.sourceText = "Share the updated prototype before Friday’s design review."
+        item.outputText = "请在周五评审前分享最新原型。"
+        history.add(item)
+        try await capture(environment(SettingsView()), name: "settings-recorded", width: 870, height: 560, dark: false)
+        state.selectedSettingsTab = .agents
+        state.agentSettingsSection = .shortcuts
+        try await capture(environment(SettingsView()), name: "settings-shortcuts", width: 870, height: 560, dark: false)
+        registry.setEnabled(true, for: provider.id)
+        let second = try #require(registry.services.first { $0.id != provider.id })
+        registry.setEnabled(true, for: second.id)
+        state.agentSettingsSection = .bindings
+        try await capture(environment(SettingsView()), name: "settings-multiple", width: 870, height: 560, dark: false)
         try #require(fixture.backend.accessCount == 0)
         return
     }

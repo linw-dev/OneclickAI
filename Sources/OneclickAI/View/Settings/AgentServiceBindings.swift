@@ -15,13 +15,15 @@ struct AgentServiceBindingsSplitView: View {
                     systemImage: "exclamationmark.triangle",
                     message: issue.localizedDescription
                 )
-            } else if sidebarItems.isEmpty {
+            } else if enabledServices.isEmpty {
                 SettingsEmptyStateView(
                     title: tr("暂无已启用供应商"),
                     systemImage: "shippingbox",
                     message: tr("当前没有可用的已启用供应商。你可以先去供应商页启用供应商，再回到这里为各供应商配置参数覆盖。")
                 )
-            } else if geometry.size.width < 560 {
+            } else if enabledServices.count == 1 {
+                detail
+            } else if geometry.size.width < 580 {
                 VStack(alignment: .leading, spacing: 10) {
                     actions
                     Picker(tr("所选供应商"), selection: $selectedServiceID) {
@@ -43,10 +45,11 @@ struct AgentServiceBindingsSplitView: View {
                             }
                         }
                         .scrollContentBackground(.hidden)
+                        .tint(Color.settingsAccent)
                     }
-                    .frame(minWidth: 215, idealWidth: 230, maxWidth: 260)
+                    .frame(minWidth: 210, idealWidth: 222, maxWidth: 246)
                     detail
-                        .padding(.leading, 8)
+                        .padding(.leading, 14)
                         .frame(minWidth: 320)
                 }
             }
@@ -77,22 +80,25 @@ struct AgentServiceBindingsSplitView: View {
         }
     }
 
+    private var includeAllButton: some View {
+        Button {
+            agent.includeAllProviders()
+        } label: {
+            Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
+        }
+        .buttonStyle(SettingsActionStyle())
+        .disabled(agent.excludedServiceIDs.isEmpty && agent.allowedServiceIDs == nil)
+        .help(tr("允许此 Agent 使用全部已启用及以后启用的供应商"))
+    }
+
     private var actions: some View {
-        HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-            Button {
-                includeAllServices()
-            } label: {
-                Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
-            }
-            .controlSize(.small)
-            .disabled(agent.excludedServiceIDs.isEmpty && agent.allowedServiceIDs == nil)
-            .help(tr("允许此 Agent 使用全部已启用及以后启用的供应商"))
-
+        HStack(spacing: 8) {
+            includeAllButton
             Spacer(minLength: 0)
-
             Text(tr("参与中 \(includedEnabledServicesCount)/\(enabledServices.count)"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(Color.settingsMuted)
         }
     }
 
@@ -112,7 +118,10 @@ struct AgentServiceBindingsSplitView: View {
                     onKeepOnly: {
                         keepOnly(selectedService)
                     }
-                )
+                ) {
+                    if enabledServices.count == 1 { includeAllButton }
+                }
+                .id(selectedService.id)
             } else {
                 SettingsEmptyStateView(
                     title: tr("请选择已启用供应商"),
@@ -136,20 +145,14 @@ struct AgentServiceBindingsSplitView: View {
 
                 HStack(spacing: 6) {
                     Text(item.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.settingsMuted)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Text(item.trailingBadgeText)
-                        .font(.caption2.weight(.medium))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(item.isIncluded ? Color.settingsAccent : Color.settingsMuted)
                         .fixedSize()
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(item.isIncluded ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.10))
-                        )
-                        .foregroundStyle(item.isIncluded ? Color.accentColor : .secondary)
                 }
             }
         }
@@ -179,8 +182,9 @@ struct AgentServiceBindingsSplitView: View {
     }
 
     private var selectedService: AIServiceConfig? {
-        guard let selectedServiceID else { return nil }
-        return enabledServices.first(where: { $0.id == selectedServiceID })
+        let services = enabledServices
+        if services.count == 1 { return services.first }
+        return services.first(where: { $0.id == selectedServiceID })
     }
 
     private func bindingForService(_ service: AIServiceConfig) -> Binding<AgentServiceBinding> {
@@ -202,10 +206,6 @@ struct AgentServiceBindingsSplitView: View {
 
     private func existingBinding(for serviceID: UUID) -> AgentServiceBinding? {
         agent.serviceBindings.first(where: { $0.serviceID == serviceID })
-    }
-
-    private func includeAllServices() {
-        agent.includeAllProviders()
     }
 
     private func toggleInclusion(for service: AIServiceConfig) {
@@ -293,7 +293,7 @@ private struct AgentServiceSidebarItem: Identifiable {
     var id: UUID { serviceID }
 }
 
-private struct AgentServiceDetailView: View {
+private struct AgentServiceDetailView<RestoreAction: View>: View {
     let service: AIServiceConfig
     @Binding var binding: AgentServiceBinding
     let setupIssue: String?
@@ -303,35 +303,12 @@ private struct AgentServiceDetailView: View {
     let onToggleInclusion: () -> Void
     let onKeepOnly: () -> Void
 
+    @ViewBuilder let restoreAction: () -> RestoreAction
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                SettingsRuleCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Text(service.displayName)
-                                .font(.headline)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .help(service.displayName)
-                            Spacer(minLength: 0)
-                            participationBadge.fixedSize()
-                        }
-
-                        if isIncluded, let setupIssue {
-                            SettingsRequestWarning(message: setupIssue)
-                        } else {
-                            Text(statusDescription)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        actionButtons
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
+            VStack(alignment: .leading, spacing: 18) {
+                providerSummary
                 if service.modelParameters.isEmpty {
                     SettingsEmptyStateView(
                         title: tr("暂无参数模板"),
@@ -339,23 +316,72 @@ private struct AgentServiceDetailView: View {
                         message: tr("当前供应商还没有配置模型参数模板。你可以先去供应商页为该供应商补充参数模板。")
                     )
                 } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(service.modelParameters) { definition in
-                            SettingsRuleCard {
-                                AgentServiceParameterOverrideRow(
-                                    definition: definition,
-                                    override: overrideBinding(for: definition)
-                                )
-                            }
-                        }
-                    }
+                    overrides
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 2)
-            .padding(.vertical, 1)
+            .padding(.bottom, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var providerSummary: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "server.rack")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.settingsAccent)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(service.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .help(service.displayName)
+                    if !service.model.isEmpty {
+                        Text(service.model)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(Color.settingsMuted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(service.model)
+                    }
+                }
+                Spacer(minLength: 0)
+                participationStatus.fixedSize()
+            }
+            if isIncluded, let setupIssue {
+                SettingsRequestWarning(message: setupIssue)
+            } else {
+                Text(statusDescription)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            actionButtons
+        }
+        .padding(16)
+        .settingsSurface()
+    }
+
+    private var overrides: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("参数覆盖"))
+                .font(.system(size: 14, weight: .semibold))
+            VStack(spacing: 0) {
+                ForEach(service.modelParameters) { definition in
+                    if definition.id != service.modelParameters.first?.id {
+                        Color.settingsLine.frame(height: 1)
+                    }
+                    AgentServiceParameterOverrideRow(
+                        definition: definition,
+                        override: overrideBinding(for: definition)
+                    )
+                    .padding(.vertical, 10)
+                }
+            }
+            .padding(.horizontal, 16)
+            .settingsSurface()
+        }
     }
 
     private var statusDescription: String {
@@ -375,51 +401,44 @@ private struct AgentServiceDetailView: View {
             HStack(spacing: 8) {
                 inclusionButton
                 keepOnlyButton
+                Spacer(minLength: 0)
+                restoreAction()
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 inclusionButton
                 keepOnlyButton
+                restoreAction()
             }
         }
     }
 
     private var inclusionButton: some View {
-        Button(isIncluded ? tr("解绑此供应商") : tr("重新启用")) {
-            onToggleInclusion()
-        }
-        .controlSize(.small)
+        Button(isIncluded ? tr("解绑此供应商") : tr("重新启用"), action: onToggleInclusion)
+            .buttonStyle(SettingsActionStyle(prominent: !isIncluded))
     }
 
     private var keepOnlyButton: some View {
-        Button(tr("仅保留此供应商")) {
-            onKeepOnly()
-        }
-        .controlSize(.small)
-        .disabled(isOnlySelection)
-        .help(tr("仅向这个配置发送内容。新增的供应商默认不参与。"))
+        Button(tr("仅保留此供应商"), action: onKeepOnly)
+            .buttonStyle(SettingsActionStyle())
+            .disabled(isOnlySelection)
+            .help(tr("仅向这个配置发送内容。新增的供应商默认不参与。"))
     }
 
-    private var participationBadge: some View {
-        if isIncluded, setupIssue != nil {
-            return statusBadge(text: tr("需修正"), tint: .orange)
+    @ViewBuilder private var participationStatus: some View {
+        Group {
+            if isIncluded, setupIssue != nil {
+                Label(tr("需修正"), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else if isIncluded {
+                Label(tr("参与请求"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Color.settingsAccent)
+            } else {
+                Label(tr("已解绑"), systemImage: "minus.circle")
+                    .foregroundStyle(Color.settingsMuted)
+            }
         }
-        return statusBadge(
-            text: isIncluded ? tr("参与请求") : tr("已解绑"),
-            tint: isIncluded ? .accentColor : .secondary
-        )
-    }
-
-    private func statusBadge(text: String, tint: Color) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(tint.opacity(0.10))
-            )
-            .foregroundStyle(tint)
+        .font(.system(size: 12, weight: .medium))
     }
 
     private func overrideBinding(for definition: AIModelParameterDefinition) -> Binding<AgentServiceParameterOverride> {
@@ -468,16 +487,20 @@ private struct AgentServiceParameterOverrideRow: View {
         Toggle(isOn: $override.isEnabled) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(definition.effectiveDisplayName)
+                    .font(.system(size: 13, weight: .medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(definition.sanitizedKey)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                if definition.sanitizedKey != definition.effectiveDisplayName {
+                    Text(definition.sanitizedKey)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(Color.settingsMuted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .toggleStyle(.checkbox)
+        .tint(Color.settingsAccent)
         .help(definition.effectiveDisplayName + " · " + definition.sanitizedKey)
     }
 

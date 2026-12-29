@@ -16,7 +16,7 @@ struct ApplicationPreviewEditor: View {
             HStack(alignment: .top, spacing: 16) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(tr("应用专属设置")).font(.title3.weight(.semibold))
+                        Text(tr("应用专属设置")).font(.system(size: 14, weight: .semibold))
                         field(tr("首选 Agent"), symbol: "sparkles") {
                             Picker(tr("首选 Agent"), selection: $preferred) {
                                 Text(tr("自动选择")).tag(nil as UUID?)
@@ -33,7 +33,7 @@ struct ApplicationPreviewEditor: View {
                             }
                         }
                         Divider()
-                        Text(tr("所有应用")).font(.title3.weight(.semibold))
+                        Text(tr("所有应用")).font(.system(size: 14, weight: .semibold))
                         field(tr("操作按钮布局"), symbol: "rectangle.split.3x1") {
                             Picker(tr("操作按钮布局"), selection: $layout) {
                                 ForEach(ResultWindowActionLayout.allCases) { option in
@@ -53,7 +53,8 @@ struct ApplicationPreviewEditor: View {
                     .frame(maxHeight: 560)
             }
         }
-        .padding(.vertical, 16)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
         .onChange(of: preferred) { _ in showingResult = false }
         .onChange(of: handling) { _ in showingResult = true }
         .onChange(of: layout) { _ in showingResult = true }
@@ -61,7 +62,7 @@ struct ApplicationPreviewEditor: View {
 
     private func field<Control: View>(_ label: String, symbol: String, @ViewBuilder content: () -> Control) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(label, systemImage: symbol).foregroundStyle(.secondary)
+            Label(label, systemImage: symbol).foregroundStyle(Color.settingsMuted)
             content().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -80,6 +81,7 @@ struct ApplicationSettingsPreview: View {
 
     @Binding var showingResult: Bool
     @ViewState private var simulatedAgentID: UUID?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let target = application.routeTarget
@@ -117,8 +119,11 @@ struct ApplicationSettingsPreview: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.teal.opacity(0.18)))
+        .background(alignment: .bottom) {
+            if !reduceTransparency { SettingsContours().frame(height: 125).opacity(0.32) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .settingsSurface()
         .onChange(of: showingResult) { visible in
             if !visible { simulatedAgentID = nil }
         }

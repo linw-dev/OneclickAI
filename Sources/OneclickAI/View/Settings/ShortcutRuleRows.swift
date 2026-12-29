@@ -270,7 +270,7 @@ struct ApplicationGlobalAgentShortcutRow: View {
 
                 Text(isEnabledForApplication ? tr("已启用") : tr("已关闭"))
                     .font(.caption)
-                    .foregroundStyle(isEnabledForApplication ? Color.accentColor : .secondary)
+                    .foregroundStyle(isEnabledForApplication ? Color.settingsAccent : .secondary)
                     .frame(width: 54, alignment: .center)
 
                 Button(isEnabledForApplication ? tr("停用") : tr("启用")) {
@@ -461,7 +461,7 @@ struct ApplicationGlobalWorkflowShortcutRow: View {
 
                 Text(isEnabledForApplication ? tr("已启用") : tr("已关闭"))
                     .font(.caption)
-                    .foregroundStyle(isEnabledForApplication ? Color.accentColor : .secondary)
+                    .foregroundStyle(isEnabledForApplication ? Color.settingsAccent : .secondary)
                     .frame(width: 54, alignment: .center)
 
                 Button(isEnabledForApplication ? tr("停用") : tr("启用")) {

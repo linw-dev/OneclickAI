@@ -24,13 +24,13 @@ struct ResultFocusShortcutRow: View {
         }
         if let message = recordingError ?? manager.resultFocusBinding.conflict?.message {
             Text(message)
-                .font(.caption)
+                .font(.system(size: 12))
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(tr("仅在结果窗口显示时生效。清除组合键可停用。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.settingsMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

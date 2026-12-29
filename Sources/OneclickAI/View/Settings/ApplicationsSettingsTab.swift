@@ -24,23 +24,21 @@ struct ApplicationsSettingsTab: View {
         VStack(spacing: 0) {
             if let application = selectedApplication {
                 header(application)
-                Divider()
                 ApplicationConfigurationDetailView(application: application, appIcon: appIcon, station: $station,
                                                    showingPreview: appState.showingApplicationPreview, resultPreview: $resultPreview) {
                     confirmingRemoval = true
                 }
                 .id(application.id)
             } else {
+                SettingsPageHeader(.applications) {
+                    Button { addingApp = true } label: { Label(tr("添加应用"), systemImage: "plus") }
+                }
                 SettingsEmptyStateView(
                     title: tr("暂无应用配置"), systemImage: "app.dashed",
                     message: tr("点击“添加应用”，从当前电脑已安装的应用中加入并配置独立规则。")
                 )
-                Button(tr("添加应用")) { addingApp = true }
-                    .buttonStyle(.borderedProminent)
-                    .padding(.bottom, 24)
             }
         }
-        .padding(.horizontal, 26)
         .task(id: selectedApplication?.id) {
             appIcon = selectedApplication.flatMap {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleIdentifier)
@@ -62,16 +60,17 @@ struct ApplicationsSettingsTab: View {
     }
 
     private func header(_ application: KnownApplicationPreset) -> some View {
-        HStack(spacing: 16) {
+        SettingsPageHeader(.applications) {
             Button { choosingApp.toggle() } label: {
                 HStack(spacing: 9) {
                     if let appIcon {
-                        Image(nsImage: appIcon).resizable().frame(width: 38, height: 38)
+                        Image(nsImage: appIcon).resizable().frame(width: 27, height: 27)
                     } else {
-                        Image(systemName: "app.dashed").font(.title)
+                        Image(systemName: "app.dashed").font(.title2).foregroundStyle(Color.settingsAccent)
                     }
-                    Text(application.displayName).font(.system(size: 21, weight: .bold))
-                    Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                    Text(application.displayName).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.settingsMuted)
                 }
                 .contentShape(Rectangle())
             }
@@ -87,26 +86,17 @@ struct ApplicationsSettingsTab: View {
                     addingApp = true
                 }
             }
-
-            Divider().frame(height: 19)
-            Text(appState.showingApplicationPreview ? tr("本地预览") : tr("调用路径")).font(.system(size: 19, weight: .semibold)).fixedSize()
-            Spacer(minLength: 0)
+        } actions: {
             Button {
                 if !appState.showingApplicationPreview { resultPreview = station == .result }
                 appState.showingApplicationPreview.toggle()
             } label: {
                 Label(appState.showingApplicationPreview ? tr("返回调用路径") : tr("预览"),
                       systemImage: appState.showingApplicationPreview ? "arrow.uturn.backward" : "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.horizontal, 5)
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
             .help(tr("切换预览 (⌥⌘P)"))
-            .controlSize(.large)
-            .fixedSize()
         }
-        .lineLimit(1)
-        .frame(height: 68)
     }
 
     private func remove(_ application: KnownApplicationPreset) {
@@ -211,11 +201,12 @@ private struct ApplicationConfigurationDetailView: View {
         VStack(spacing: 0) {
             ApplicationRoutePath(spacious: spacious, application: application, icon: appIcon, agent: agent,
                                  mode: mode, route: route, station: $station)
-            Divider()
+                .padding(.horizontal, 24)
+                .padding(.top, 20)
             if station == .provider {
-                ApplicationRouteProviders(agent: agent, route: route, spacious: spacious)
+                ApplicationRouteProviders(agent: agent, route: route)
             } else {
-                Form {
+                SettingsForm {
                     switch station {
                     case .application:
                         selectionRules
@@ -230,19 +221,17 @@ private struct ApplicationConfigurationDetailView: View {
                         EmptyView()
                     }
                 }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
                 .id(station)
             }
         }
     }
 
     private func preferredAgent(_ agent: AIAgent?) -> some View {
-        Section(tr("首选 Agent")) {
-            Picker(tr("菜单栏默认操作"), selection: preferredAgentID) {
+        SettingsGroup(tr("首选 Agent")) {
+            SettingsPicker(tr("菜单栏默认操作"), selection: preferredAgentID) {
                 Text(tr("自动选择")).tag(nil as UUID?)
                 ForEach(agentManager.agents) { item in
-                    Text(item.name.isEmpty ? tr("未命名 Agent") : item.name).tag(Optional(item.id))
+                    Text(item.name.isEmpty ? tr("未命名 Agent") : item.name).lineLimit(1).tag(Optional(item.id))
                 }
             }
             .disabled(agentManager.agents.isEmpty)
@@ -250,8 +239,8 @@ private struct ApplicationConfigurationDetailView: View {
                 Button(tr("编辑 Agent")) { appState.showSettingsAgent(agent.id, section: .profile) }
             }
             Text(tr("自动选择会优先使用本应用的首条有效 Agent 规则，否则选用列表首项。各快捷键仍按自己的规则执行。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.settingsMuted)
         }
     }
 
@@ -266,7 +255,7 @@ private struct ApplicationConfigurationDetailView: View {
     }
 
     private var applicationDetails: some View {
-        Section(tr("应用信息")) {
+        SettingsGroup(tr("应用信息")) {
             LabeledContent("Bundle Identifier") {
                 Text(application.bundleIdentifier).textSelection(.enabled)
             }
@@ -280,17 +269,17 @@ private struct ApplicationConfigurationDetailView: View {
     }
 
     private var shortcuts: some View {
-        Section {
+        SettingsGroup {
             if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
                 Text(tr("当前应用里所有可新增的 Agent / 工作流都已配置完成。若要继续调整，可关闭某条全局规则，或修改现有应用专属规则。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
             }
 
             if effectiveApplicationShortcuts.isEmpty {
                 Text(tr("当前应用暂无可用快捷键。可先去 Agent / 工作流页启用全局快捷键，或在这里新增应用专属规则。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(effectiveApplicationShortcuts) { item in
@@ -323,7 +312,6 @@ private struct ApplicationConfigurationDetailView: View {
                     }
                 }
                 .padding(.vertical, 2)
-                .listRowSeparator(.hidden)
             }
         } header: {
             HStack(spacing: 8) {
@@ -365,28 +353,28 @@ private struct ApplicationConfigurationDetailView: View {
     }
 
     private var selectionRules: some View {
-        Section(tr("无选区自动选中")) {
-            Picker(tr("自动选中行为"), selection: autoSelectionBinding) {
+        SettingsGroup(tr("无选区自动选中")) {
+            SettingsPicker(tr("自动选中行为"), selection: autoSelectionBinding) {
                 ForEach(AutoSelectionAppOption.allCases) { option in
                     Text(option.title(globalMode: autoSelectionManager.defaultMode)).tag(option)
                 }
             }
             Text(tr("当该应用内没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.settingsMuted)
         }
     }
 
     private var resultRules: some View {
-        Section(tr("AI 完成后动作")) {
-            Picker(tr("完成动作"), selection: resultHandlingBinding) {
+        SettingsGroup(tr("AI 完成后动作")) {
+            SettingsPicker(tr("完成动作"), selection: resultHandlingBinding) {
                 ForEach(AIResultHandlingAppOption.allCases) { option in
                     Text(option.title(globalMode: resultHandlingManager.defaultMode)).tag(option)
                 }
             }
             Text(tr("可为当前应用单独指定处理完成后的默认动作：回填、增添，或仅显示结果浮窗。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.settingsMuted)
         }
     }
 

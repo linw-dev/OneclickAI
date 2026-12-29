@@ -23,6 +23,9 @@ struct SettingsSidebarSelectableContainer<Content: View>: View {
             .padding(.vertical, SettingsSidebarMetrics.rowVerticalPadding)
             .background(Color.primary.opacity(hovering && !isSelected ? 0.05 : 0),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .leading) {
+                if isSelected { Capsule().fill(Color.settingsAccent).frame(width: 3, height: 16) }
+            }
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .listRowInsets(
@@ -77,11 +80,11 @@ struct SettingsSidebarSearchField: View {
         .padding(.vertical, SettingsSidebarMetrics.rowVerticalPadding)
         .background(
             RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(Color.settingsSurface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous)
-                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
+                .strokeBorder(Color.settingsLine)
         )
         .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
     }
@@ -105,11 +108,11 @@ struct SettingsRuleCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     private var strokeColor: Color {
-        isError ? Color.red.opacity(0.42) : Color.secondary.opacity(0.12)
+        isError ? Color.red.opacity(0.42) : Color.settingsLine
     }
 
     private var fillColor: Color {
-        isError ? Color.red.opacity(0.045) : Color(nsColor: .controlBackgroundColor)
+        isError ? Color.red.opacity(0.045) : Color.settingsSurface
     }
 
     var body: some View {
@@ -228,10 +231,10 @@ private struct SettingsSectionActionButtonStyle: ButtonStyle {
     private func foregroundColor(isPressed: Bool) -> Color {
         guard isEnabled else { return .secondary.opacity(0.75) }
         if isPressed {
-            return Color(nsColor: .controlAccentColor).opacity(0.92)
+            return Color.settingsAccent.opacity(0.92)
         }
         if isHovered {
-            return Color(nsColor: .controlAccentColor).opacity(0.84)
+            return Color.settingsAccent.opacity(0.84)
         }
         return .secondary
     }
@@ -239,10 +242,10 @@ private struct SettingsSectionActionButtonStyle: ButtonStyle {
     private func backgroundColor(isPressed: Bool) -> Color {
         guard isEnabled else { return Color.secondary.opacity(0.035) }
         if isPressed {
-            return Color(nsColor: .controlAccentColor).opacity(0.16)
+            return Color.settingsAccent.opacity(0.16)
         }
         if isHovered {
-            return Color(nsColor: .controlAccentColor).opacity(0.10)
+            return Color.settingsAccent.opacity(0.10)
         }
         return Color.secondary.opacity(0.05)
     }
@@ -250,10 +253,10 @@ private struct SettingsSectionActionButtonStyle: ButtonStyle {
     private func borderColor(isPressed: Bool) -> Color {
         guard isEnabled else { return Color.secondary.opacity(0.075) }
         if isPressed {
-            return Color(nsColor: .controlAccentColor).opacity(0.28)
+            return Color.settingsAccent.opacity(0.28)
         }
         if isHovered {
-            return Color(nsColor: .controlAccentColor).opacity(0.20)
+            return Color.settingsAccent.opacity(0.20)
         }
         return Color.secondary.opacity(0.10)
     }
@@ -267,13 +270,20 @@ struct SettingsEmptyStateView: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: systemImage)
-                .font(.system(size: 26))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 27, weight: .medium))
+                .foregroundStyle(Color.settingsAccent)
+                .frame(width: 62, height: 62)
+                .background(Color.settingsSelection, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
             Text(title)
-                .font(.headline)
+                .font(.system(size: 17, weight: .semibold))
             Text(message)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.settingsMuted)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 340)
                 .multilineTextAlignment(.center)
         }
         .padding(24)

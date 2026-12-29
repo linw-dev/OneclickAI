@@ -3,15 +3,18 @@ import SwiftUI
 import Testing
 @testable import OneclickAI
 
-// Exercise the same grouped Form as the Agent tab. Its insets and automatic
-// labels affect how much space is actually available to the nested editor.
+// Exercise the actual editor at its available width after the page insets.
 @MainActor
-@Test(arguments: [450, 640, 800])
-func agentOverridesStayInsideTheirPane(width: Int) async throws {
+@Test(arguments: [450, 644, 800], [false, true])
+func agentOverridesStayInsideTheirPane(width: Int, multiple: Bool) async throws {
     _ = NSApplication.shared
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }
     let registry = fixture.registry()
+    if multiple {
+        let other = registry.addCustomService()
+        registry.setEnabled(true, for: other.id)
+    }
     var service = registry.addService(kind: .openAI)
     service.isEnabled = true
     service.displayName = String(repeating: "International 供应商 ", count: 6)
@@ -20,13 +23,12 @@ func agentOverridesStayInsideTheirPane(width: Int) async throws {
                                          stringValue: String(repeating: "text", count: 30)))
     registry.update(service)
 
-    let form = Form {
-        Section(tr("供应商与参数覆盖")) {
-            AgentServiceBindingsSplitView(agent: .constant(AIAgent.defaults[0]))
-        }
-    }.formStyle(.grouped).environmentObject(registry)
-    let host = NSHostingView(rootView: form)
-    let frame = NSRect(x: 0, y: 0, width: width, height: 460)
+    // With two providers the preferred second provider owns the third field.
+    let editor = AgentServiceBindingsSplitView(
+        agent: .constant(AIAgent.defaults[0]), preferredServiceID: service.id
+    ).environmentObject(registry)
+    let host = NSHostingView(rootView: editor)
+    let frame = NSRect(x: 0, y: 0, width: width, height: 420)
     let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     defer { window.close() }
@@ -50,8 +52,10 @@ func agentOverridesStayInsideTheirPane(width: Int) async throws {
         #expect(abs(rect.maxX - rects[0].maxX) <= 1)
     }
     let split = descendants(host).compactMap { $0 as? NSSplitView }.first
-    if width == 450 { #expect(split == nil) }
-    if width == 800 { #expect(split != nil) }
+    let expectsSplit = multiple && width != 450
+    #expect((split != nil) == expectsSplit)
+    let paneInHost = detail.convert(detail.bounds, to: host)
+    #expect(paneInHost.minX >= -1 && paneInHost.maxX <= frame.width + 1)
     if let split {
         let pane = detail.convert(detail.bounds, to: split)
         #expect(pane.maxX <= split.bounds.maxX + 1)
