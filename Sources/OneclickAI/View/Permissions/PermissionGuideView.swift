@@ -1,6 +1,13 @@
 import SwiftUI
 
 struct PermissionGuideView: View {
+    static var recoveryInstructions: String {
+        if AccessibilityHelper.supportsTargetedAccess {
+            return tr("请确认已选取要访问的应用。若仍未生效，保存草稿后退出并重新打开 OneclickAI。")
+        }
+        return tr("开关已打开？保存草稿，退出并重新打开 OneclickAI。仍未生效时，在辅助功能列表中只移除 OneclickAI，再从「应用程序」添加当前版本并启用。")
+    }
+
     let firstLaunch: Bool
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var hotkeyManager: HotkeyManager
@@ -189,7 +196,7 @@ struct FirstLaunchPermissionView: View {
                      ? tr("在「系统与App保护覆盖」中选择 OneclickAI，只允许需要处理文字的应用。")
                      : tr("前往「系统设置 → 隐私与安全性 → 辅助功能」，打开 OneclickAI 旁的开关。返回后会自动检查权限。"))
                 note(step == .checked
-                    ? tr("尚未检测到授权。如果开关已打开，请退出并重新打开 OneclickAI。")
+                    ? tr("开关已打开？退出再重开。若仍无效，在系统设置中移除 OneclickAI，再添加当前版本。")
                     : tr("没看到系统提示？点「打开系统设置」，跟随浮窗完成设置。"))
             }
 

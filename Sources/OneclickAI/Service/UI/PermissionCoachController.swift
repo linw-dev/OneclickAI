@@ -11,31 +11,52 @@ final class PermissionCoachController: NSObject {
     private var lookupAttempts = 0
     private var lastPlacement: CGRect?
 
-    func start(
-        modern: Bool, isGranted: @escaping @MainActor () -> Bool,
-        onGranted: @escaping @MainActor () -> Void
-    ) {
-        stop()
+    private func observeActivation() {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(appChanged(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil
         )
+    }
+
+    func start(
+        modern: Bool, isGranted: @escaping @MainActor () -> Bool,
+        onGranted: @escaping @MainActor () -> Void,
+        settingsInFront: @escaping @MainActor () -> pid_t? = { PermissionCoachController.settingsPID },
+        interval: Duration = .milliseconds(450)
+    ) {
+        stop()
+        observeActivation()
         tracking = Task { [weak self] in
             let deadline = ContinuousClock.now + .seconds(120)
+            var previouslyGranted = false
             while !Task.isCancelled, self != nil, ContinuousClock.now < deadline {
-                if let pid = Self.settingsPID {
-                    let granted = isGranted()
-                    self?.show(modern: modern, granted: granted, pid: pid)
-                    if granted {
-                        try? await Task.sleep(for: .seconds(1))
-                        guard !Task.isCancelled, let self else { return }
-                        self.stop()
-                        if isGranted() { onGranted() }
-                        return
+                // A system sheet or a fast switch back to the workbench can take
+                // focus before macOS publishes the new grant. Only UI needs focus.
+                let granted = isGranted()
+                guard !Task.isCancelled else { return }
+                if granted && previouslyGranted {
+                    guard let self else { return }
+                    let wasVisible = self.panel?.isVisible == true
+                    self.stop()
+                    onGranted()
+                    // Closing the guide also stops tracking. Show the checkmark
+                    // only after publishing the result, so dismissing it is safe.
+                    if wasVisible, self.tracking == nil, let pid = settingsInFront() {
+                        self.observeActivation()
+                        self.show(modern: modern, granted: true, pid: pid)
+                        self.tracking = Task { [weak self] in
+                            try? await Task.sleep(for: .seconds(1))
+                            if !Task.isCancelled { self?.stop() }
+                        }
                     }
+                    return
+                }
+                previouslyGranted = granted
+                if let pid = settingsInFront() {
+                    self?.show(modern: modern, granted: false, pid: pid)
                 } else {
                     self?.hide()
                 }
-                try? await Task.sleep(for: .milliseconds(450))
+                try? await Task.sleep(for: interval)
             }
             if !Task.isCancelled { self?.stop() }
         }

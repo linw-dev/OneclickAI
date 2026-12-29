@@ -390,7 +390,8 @@
 "在「辅助功能」中开启 OneclickAI" = "Turn on OneclickAI in Accessibility";
 "前往「系统设置 → 隐私与安全性 → 辅助功能」，打开 OneclickAI 旁的开关。返回后会自动检查权限。" = "Go to System Settings → Privacy & Security → Accessibility and turn on OneclickAI. We’ll check access when you return.";
 "如果列表中没有 OneclickAI，点「+」从「应用程序」中添加。" = "If OneclickAI isn’t listed, click + and add it from Applications.";
-"尚未检测到授权。如果开关已打开，请退出并重新打开 OneclickAI。" = "Access is still off. If the switch is on, quit and reopen OneclickAI.";
+"请确认已选取要访问的应用。若仍未生效，保存草稿后退出并重新打开 OneclickAI。" = "Check that you chose the apps you need. If access is still off, save drafts, quit and reopen OneclickAI.";
+"开关已打开？保存草稿，退出并重新打开 OneclickAI。仍未生效时，在辅助功能列表中只移除 OneclickAI，再从「应用程序」添加当前版本并启用。" = "Switch already on? Save drafts, quit and reopen OneclickAI. If needed, remove only OneclickAI from Accessibility, add the current copy from Applications and turn it on.";
 "工作台的本地工具无需联网或授权。通过 macOS 服务导入选区也无需授权。" = "The workbench’s local tools run offline. You can use them and import text through macOS Services without granting these permissions.";
 "通过菜单栏或快捷键读取其他应用的选区并定位浮窗。按你的设置或操作，可替换选区或追加结果。" = "Read selected text from another app using the menu bar or a shortcut. Show a panel, replace the selection or append a result, depending on your settings.";
 "请求权限" = "Request access";
@@ -1049,3 +1050,4 @@
 "也可复制路径，在文件选择器中按 ⇧⌘G 后粘贴。" = "You can also copy the path, press ⇧⌘G in the file picker, then paste.";
 "无法识别目标应用。请将文字粘贴到工作台。" = "Couldn’t identify the app. Paste the text into the workbench.";
 "目标应用拒绝访问。请检查系统设置中的权限，或将文字粘贴到工作台。" = "The app denied access. Check permissions in System Settings or paste the text into the workbench.";
+"开关已打开？退出再重开。若仍无效，在系统设置中移除 OneclickAI，再添加当前版本。" = "Switch on? Quit and reopen. If needed, remove OneclickAI from System Settings and add the current copy again.";

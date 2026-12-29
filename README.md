@@ -87,6 +87,8 @@ Choose **Request Accessibility**. If no prompt appears, click **Open System Sett
 
 <img src="docs/images/coach-modern.png" width="300" alt="Add OneclickAI from Recently Requested and choose editors."> <img src="docs/images/coach-legacy.png" width="300" alt="Drag the icon into Accessibility on older systems.">
 
+**Switch on but access still off?** After an ad hoc update, macOS may retain a [permission entry for an older copy](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Save your drafts, quit from the menu bar and reopen OneclickAI from Applications. If necessary, quit again, eject the installer and remove only **OneclickAI** from the Accessibility list with **−**. Click **+**, press **⇧⌘G**, enter `/Applications/OneclickAI.app` and enable that copy. Reopen the app and check **General → Permissions & status**.
+
 Confirm access in macOS. OneclickAI checks again when you return. You can also click **Check again**. Local tools work without access. Input Monitoring is only relevant for shortcuts that use Fn alone.
 
 </details>

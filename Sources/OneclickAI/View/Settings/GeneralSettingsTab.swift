@@ -123,6 +123,7 @@ private struct SettingsSidebarNavigationRow: View {
 }
 
 private struct GeneralPermissionsDetailView: View {
+    @ViewState private var checkedAccess = false
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var hotkeyManager: HotkeyManager
 
@@ -144,13 +145,27 @@ private struct GeneralPermissionsDetailView: View {
                     Button(tr("打开系统辅助功能设置")) {
                         appState.openAccessibilitySettingsFromGuide()
                     }
-                    Button(tr("刷新快捷键注册")) {
-                        hotkeyManager.refreshRegistration()
+                    Button(tr("重新检查")) {
+                        appState.recheckPermissionsFromGuide()
+                        checkedAccess = true
+                    }
+                }
+                if checkedAccess && !appState.hasAccessibilityPermission {
+                    Text(PermissionGuideView.recoveryInstructions)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let url = PermissionCoachView.installedURL {
+                        Button(tr("在访达中显示")) {
+                            NSWorkspace.shared.activateFileViewerSelecting([url])
+                        }
                     }
                 }
             }
 
             Section(tr("监控键盘输入")) {
+                Button(tr("刷新快捷键注册")) {
+                    hotkeyManager.refreshRegistration()
+                }
                 if hotkeyManager.requiresFnEventTap {
                     LabeledContent(tr("当前状态")) {
                         Label(
@@ -186,6 +201,7 @@ private struct GeneralPermissionsDetailView: View {
 
         }
         .formStyle(.grouped)
+        .onAppear { appState.refreshPermissionsOnActivation() }
     }
 
     private var inputMonitoringTint: Color {

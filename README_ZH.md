@@ -87,6 +87,8 @@
 
 <img src="docs/images/zh/coach-modern.png" width="300" alt="新版系统中从最近请求添加，再选择允许访问的应用。"> <img src="docs/images/zh/coach-legacy.png" width="300" alt="较早系统中将图标拖入辅助功能列表。">
 
+**开关已开，仍显示未授权？** 升级临时签名版后，macOS 可能仍保留旧副本的[授权记录](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。先保存草稿，从菜单栏的星光图标点「退出应用」，再从「应用程序」启动。若仍未授权，再次退出，推出安装磁盘映像。在「辅助功能」列表中选中 **OneclickAI**，点 **−** 移除该条目。点 **＋**，按 **⇧⌘G**，输入 `/Applications/OneclickAI.app`，添加并打开开关。重新打开应用，查看「通用 → 权限与状态」。无需重置其他应用的权限。
+
 请在系统中确认授权。返回 OneclickAI 会自动检查，也可点**重新检查**。本地工具不需要授权。仅使用单键 Fn 时才可能需要输入监控。
 
 </details>

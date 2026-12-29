@@ -101,6 +101,10 @@ final class AppState: ObservableObject {
         let allowed = accessibilityHelper.refreshPermission(
             prompt: prompt, targetBundleIdentifier: permissionTarget?.bundleIdentifier
         )
+        publishAccessibilityStatus(allowed: allowed)
+    }
+
+    private func publishAccessibilityStatus(allowed: Bool) {
         hasAccessibilityPermission = accessibilityHelper.isTrusted
         hasFullAccessibility = accessibilityHelper.isTrustedForAllApplications
         if allowed { permissionTarget = nil }
@@ -136,7 +140,12 @@ final class AppState: ObservableObject {
             return self.accessibilityHelper.refreshPermission(prompt: false, targetBundleIdentifier: target)
         }, onGranted: { [weak self] in
             guard let self else { return }
-            self.refreshPermissionStatus(reloadHotkeyRegistration: true)
+            // The coach just confirmed this exact target on the main actor.
+            // Do not re-read a potentially different permission before updating UI.
+            guard self.permissionTarget?.bundleIdentifier == target else { return }
+            self.publishAccessibilityStatus(allowed: true)
+            self.inputMonitoringPermissionStatus = self.inputMonitoringHelper.refreshStatus()
+            self.hotkeyManager.refreshRegistration()
             if !self.needsPermissionGuide {
                 self.lastStatusMessage = tr("已授权")
                 PermissionGuideWindowController.shared.close()
@@ -182,7 +191,12 @@ final class AppState: ObservableObject {
 
     func recheckPermissionsFromGuide() {
         refreshPermissionStatus(reloadHotkeyRegistration: true)
-        presentPermissionGuideIfNeeded()
+        if needsPermissionGuide {
+            lastStatusMessage = permissionGuideStatusMessage
+        } else {
+            lastStatusMessage = accessibilityStatus
+            PermissionGuideWindowController.shared.close()
+        }
     }
 
     func refreshPermissionsOnActivation() {

@@ -77,3 +77,42 @@ func permissionCoachPanelNeverTakesFocus(granted: Bool) {
     try await waitForAppState { retained == nil }
     #expect(!invoked)
 }
+
+// Model a delayed grant after leaving System Settings, including one
+// transient positive read. No real app activation or system permissions.
+@MainActor
+@Test func coachWaitsForStableGrantAfterLeavingSettings() async throws {
+    let controller = PermissionCoachController()
+    defer { controller.stop() }
+    let readings = [false, true, false, false, true, true]
+    var samples = 0
+    var completions = 0
+    controller.start(modern: false, isGranted: {
+        defer { samples += 1 }
+        return readings[min(samples, readings.count - 1)]
+    }, onGranted: {
+        completions += 1
+        #expect(samples == readings.count)
+        // Closing the original guide also dismisses its coach.
+        controller.stop()
+    }, settingsInFront: { nil }, interval: .milliseconds(5))
+    try await waitForAppState { completions > 0 }
+    #expect(completions == 1)
+    #expect(samples == readings.count)
+}
+
+@MainActor
+@Test func coachDismissalCancelsUnconfirmedGrant() async throws {
+    let controller = PermissionCoachController()
+    defer { controller.stop() }
+    var samples = 0
+    var granted = false
+    controller.start(modern: true, isGranted: {
+        samples += 1
+        controller.stop()
+        return true
+    }, onGranted: { granted = true }, settingsInFront: { nil }, interval: .milliseconds(5))
+    try await waitForAppState { samples > 0 }
+    #expect(samples == 1)
+    #expect(!granted)
+}
