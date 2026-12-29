@@ -23,16 +23,6 @@ def samples():
                         DEMO / "Samples.swift", *sources, "-o", binary], check=True)
         data = json.loads(subprocess.check_output([binary]))
 
-    # Keep the first demo in sync with the invitation visitors will see on Mac.
-    app = ROOT / "Sources/OneclickAI"
-    pair = (app / "View/Workbench/DraftComparison.swift").read_text(encoding="utf-8")
-    english = (app / "Resources/en.lproj/Localizable.strings").read_text(encoding="utf-8")
-    for endpoint in (0, -1):
-        def quoted(locale):
-            text = data[locale]["meeting"]["previews"][endpoint]["text"]
-            return json.dumps(text, ensure_ascii=False)
-        if quoted("zh") not in pair or f'{quoted("zh")} = {quoted("en")};' not in english:
-            raise SystemExit("Update the meeting example to match the app in both languages.")
     payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return payload.replace("<", r"\u003c")
 

@@ -58,7 +58,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     var isVisible: Bool { window?.isVisible == true }
 
     func yieldForPermissionPrompt() {
-        // Keep the instructions above the workbench if macOS suppresses a repeat prompt.
+        // Keep the instructions above settings if macOS suppresses a repeat prompt.
         window?.level = .normal
     }
 }

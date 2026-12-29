@@ -111,11 +111,13 @@ struct ResultPanelModel {
     var onAgentSelected: ((UUID) -> Void)? = nil
     var inlinePromptPlaceholder: String? = nil
     var onInlinePromptSubmit: ((String, String) -> Void)? = nil
+    // Nil means a non-writing action, such as dismissing an error.
+    var primaryWriteMode: AIResultHandlingMode? = nil
+    var dockAction: ResultDockAction = .copy
     var primaryActionTitle: String
     var onPrimaryAction: ((String) -> Void)? = nil
     var secondaryActionTitle: String?
     var onSecondaryAction: ((String) -> Void)?
-    var onCompare: ((String) -> Void)? = nil
     var isPinned: Bool = false
     var onPinnedChange: ((Bool) -> Void)? = nil
     var onClose: () -> Void
@@ -160,6 +162,7 @@ final class ResultPanelState: ObservableObject {
     static let completedSummaryMinimumHeight: CGFloat = 36
     static let completedGroupMinimumTextHeight: CGFloat = 30
     static let completedStreamingGroupMinimumTextHeight: CGFloat = 34
+    static let actionRailSidebarInset: CGFloat = 4
     static let actionRailButtonWidth: CGFloat = 80
     static let actionRailButtonHeight: CGFloat = 34
     static let actionRailButtonSpacing: CGFloat = 4
@@ -194,6 +197,10 @@ final class ResultPanelState: ObservableObject {
     @Published private(set) var writeBackOutcome: WriteBackOutcome?
     @Published var inlinePromptText = ""
     @Published var inlinePromptPlaceholder: String?
+    @Published var keyboard = ResultKeyboardState()
+    @Published var pendingWrite: WriteTarget?
+    @Published private(set) var primaryWriteMode: AIResultHandlingMode?
+    private(set) var dockAction: ResultDockAction = .copy
     @Published var primaryActionTitle = ""
     @Published var secondaryActionTitle: String?
     @Published var serviceGroups: [ResultPanelServiceGroup] = []
@@ -207,13 +214,13 @@ final class ResultPanelState: ObservableObject {
     private(set) var snapshotID = UUID()
     var onPrimaryAction: ((String) -> Void)?
     var onSecondaryAction: ((String) -> Void)?
-    private var onCompare: ((String) -> Void)?
     var onPinnedChange: ((Bool) -> Void)?
     var onClose: () -> Void = {}
     var onActionExecuted: (() -> Void)?  // 当用户执行操作时调用，用于取消正在进行的请求
 
     var preferredWidth: CGFloat = 520
     var maxPanelHeight: CGFloat = 520
+    private(set) var actionDock: ResultActionDock?
     var actionRailPreferredCenterYFromTop: CGFloat = 112
 
     private var serviceOrder: [UUID: Int] = [:]
@@ -245,7 +252,7 @@ final class ResultPanelState: ObservableObject {
     /// A native menu can outlive the result for which it was opened. Never
     /// run its command against a newer selection, even for the same Agent.
     func runAgent(_ id: UUID, from menuID: UUID) {
-        guard phase == .completed, menuID == snapshotID, selectedAgentID != nil,
+        guard phase == .completed, pendingWrite == nil, menuID == snapshotID, selectedAgentID != nil,
               selectedAgentID != id, agentOptions.contains(where: { $0.id == id }) else { return }
         onAgentSelected?(id)
     }
@@ -257,7 +264,7 @@ final class ResultPanelState: ObservableObject {
         let target = writeTarget
         return Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled, phase == .completed,
-                  target == writeTarget else { return }
+                  target == writeTarget, pendingWrite == nil else { return }
             await run()
         }
     }
@@ -279,15 +286,8 @@ final class ResultPanelState: ObservableObject {
         return activeResultText
     }
 
-    var canCompare: Bool {
-        guard phase == .completed, onCompare != nil, actionsEnabled else { return false }
-        if serviceGroups.isEmpty { return true }
-        guard let group = activeServiceGroup else { return false }
-        return !group.isStreaming && !group.keptPartial
-    }
-
-    enum Command {
-        case primary, secondary, copy, compare, submit, stop, adopt(UUID)
+    enum Command: Equatable {
+        case primary, secondary, copy, submit, stop, pin, close, toggleField, adopt(UUID)
     }
 
     /// Tie each rendered button to its request, active provider and field.
@@ -301,12 +301,16 @@ final class ResultPanelState: ObservableObject {
             case .primary: performPrimaryAction()
             case .secondary: performSecondaryAction()
             case .copy: copyActiveResult()
-            case .compare:
-                if canCompare { onCompare?(activeActionText) }
             case .submit:
                 if showsInlinePromptEditor { submitInlinePrompt() }
             case .stop:
                 if phase == .loading && actionsEnabled { onActionExecuted?() }
+            case .pin:
+                isPinned.toggle()
+                onPinnedChange?(isPinned)
+            case .close: onClose()
+            case .toggleField:
+                preview(previewField == .display ? .writeBack : .display)
             case .adopt(let id): adoptServiceGroup(id: id)
             }
         }
@@ -320,7 +324,7 @@ final class ResultPanelState: ObservableObject {
         self.previewField = field
     }
 
-    var actionRailSidebarWidth: CGFloat { Self.actionRailButtonWidth + 8 }
+    var actionRailSidebarWidth: CGFloat { Self.actionRailButtonWidth + 2 * Self.actionRailSidebarInset }
 
     var primaryButtonTitle: String? { buttonTitle(primaryActionTitle, action: onPrimaryAction) }
     var secondaryButtonTitle: String? { buttonTitle(secondaryActionTitle, action: onSecondaryAction) }
@@ -336,18 +340,29 @@ final class ResultPanelState: ObservableObject {
     }
 
     // A retry at the same point must not hit Append or Replace when feedback expires.
-    static let horizontalCopyButtonWidth = [tr("复制"), tr("已复制"), tr("复制失败")]
-        .map { estimatedHorizontalActionButtonWidth(for: $0, weight: .medium) }.max() ?? 0
+    var visibleCopyTitle: String {
+        phase == .loading && copyTitle == tr("复制") ? tr("复制部分") : copyTitle
+    }
 
-    var horizontalActionBarContentWidth: CGFloat {
-        var width = Self.horizontalCopyButtonWidth + Self.horizontalActionBarHorizontalPadding * 2
+    static let horizontalCopyButtonWidth = [tr("复制"), tr("已复制"), tr("复制失败"), tr("复制部分")]
+        .map { estimatedHorizontalActionButtonWidth(for: $0, weight: .semibold) }.max() ?? 0
+
+    // Match both stacks in ResultPanelView: Copy, optional secondary, optional primary.
+    private var horizontalActionWidths: [CGFloat] {
+        var widths = [Self.horizontalCopyButtonWidth]
         if let title = secondaryButtonTitle {
-            width += Self.horizontalActionBarSpacing + Self.estimatedHorizontalActionButtonWidth(for: title, weight: .medium)
+            widths.append(Self.estimatedHorizontalActionButtonWidth(for: title, weight: isProminent(.secondary) ? .semibold : .medium))
         }
         if let title = primaryButtonTitle {
-            width += Self.horizontalActionBarSpacing + Self.estimatedHorizontalActionButtonWidth(for: title, weight: .semibold)
+            widths.append(Self.estimatedHorizontalActionButtonWidth(for: title, weight: isProminent(.primary) ? .semibold : .medium))
         }
-        return width
+        return widths
+    }
+
+    var horizontalActionBarContentWidth: CGFloat {
+        let widths = horizontalActionWidths
+        return widths.reduce(0, +) + Self.horizontalActionBarHorizontalPadding * 2
+            + CGFloat(widths.count - 1) * Self.horizontalActionBarSpacing
     }
 
     var usesCompletedChromeMetrics: Bool {
@@ -463,6 +478,10 @@ final class ResultPanelState: ObservableObject {
 
     func clearContent() {
         snapshotID = UUID()
+        pendingWrite = nil
+        keyboard = ResultKeyboardState()
+        primaryWriteMode = nil
+        dockAction = .copy
         clearAdoptionState()
         previewField = nil
         writeBackOutcome = nil
@@ -475,12 +494,12 @@ final class ResultPanelState: ObservableObject {
         serviceOrder = [:]
         onPrimaryAction = nil
         onSecondaryAction = nil
-        onCompare = nil
         resetCopyFeedback()
         onInlinePromptSubmit = nil
         onAgentSelected = nil
         onPinnedChange = nil
         onClose = {}
+        actionDock = nil
     }
 
     func configureLoading(
@@ -491,6 +510,8 @@ final class ResultPanelState: ObservableObject {
         statusText: String,
         isPinned: Bool,
         actionLayout: ResultWindowActionLayout,
+        primaryWriteMode: AIResultHandlingMode? = nil,
+        dockAction: ResultDockAction = .copy,
         primaryActionTitle: String? = nil,
         secondaryActionTitle: String? = nil,
         preferredWidth: CGFloat,
@@ -515,6 +536,10 @@ final class ResultPanelState: ObservableObject {
         statusSymbol = "sparkles"
         inlinePromptText = ""
         inlinePromptPlaceholder = nil
+        pendingWrite = nil
+        keyboard.resetNavigation()
+        self.primaryWriteMode = primaryWriteMode
+        self.dockAction = dockAction
         self.primaryActionTitle = primaryActionTitle ?? ""
         self.secondaryActionTitle = secondaryActionTitle
         serviceGroups = []
@@ -529,7 +554,6 @@ final class ResultPanelState: ObservableObject {
         onInlinePromptSubmit = nil
         onPrimaryAction = nil
         onSecondaryAction = nil
-        onCompare = nil
         resetCopyFeedback()
     }
 
@@ -567,7 +591,7 @@ final class ResultPanelState: ObservableObject {
             let previous = serviceGroups[index]
             // Growing non-ASCII strings can compare the whole shared prefix.
             // Check exact bytes first, including canonically equivalent edits.
-            if previousOrder == order, WorkbenchText.equal(previous.contentText, contentText),
+            if previousOrder == order, TextSnapshot.equal(previous.contentText, contentText),
                previous == next { return }
             serviceGroups[index] = next
             if previous.isPrimary != isPrimary || previousOrder != order { sortGroups() }
@@ -612,7 +636,7 @@ final class ResultPanelState: ObservableObject {
         selectedAgentID = snapshot.selectedAgentID
         text = snapshot.text
         actionText = snapshot.actionText ?? snapshot.text
-        previewField = snapshot.serviceGroups.isEmpty && !actionText.isEmpty && !WorkbenchText.equal(text, actionText)
+        previewField = snapshot.serviceGroups.isEmpty && !actionText.isEmpty && !TextSnapshot.equal(text, actionText)
             ? .display : nil
         statusText = snapshot.statusText
         statusSymbol = snapshot.statusSymbol
@@ -621,11 +645,14 @@ final class ResultPanelState: ObservableObject {
         inlinePromptText = ""
         inlinePromptPlaceholder = snapshot.inlinePromptPlaceholder
         onInlinePromptSubmit = snapshot.onInlinePromptSubmit
+        pendingWrite = nil
+        keyboard.resetNavigation()
+        primaryWriteMode = snapshot.primaryWriteMode
+        dockAction = snapshot.dockAction
         primaryActionTitle = snapshot.primaryActionTitle
         secondaryActionTitle = snapshot.secondaryActionTitle
         onPrimaryAction = snapshot.onPrimaryAction
         onSecondaryAction = snapshot.onSecondaryAction
-        onCompare = snapshot.onCompare
         resetCopyFeedback()
         onPinnedChange = snapshot.onPinnedChange
         onClose = snapshot.onClose
@@ -641,49 +668,42 @@ final class ResultPanelState: ObservableObject {
         syncPrimaryMetadataFromActiveGroup()
     }
 
-    func setActionLayout(_ layout: ResultWindowActionLayout) {
-        actionLayout = layout
-    }
-
-    func setActionLayout(
-        _ layout: ResultWindowActionLayout,
-        panelFrame: CGRect?,
-        mouseLocation: CGPoint = NSEvent.mouseLocation
-    ) {
-        actionLayout = layout
-        actionRailEdge = resolvedActionRailEdge(for: layout, panelFrame: panelFrame, mouseLocation: mouseLocation)
-        updateHorizontalActionBarAnchor(panelFrame: panelFrame, mouseLocation: mouseLocation)
-    }
-
-    func setActionLayout(
-        _ layout: ResultWindowActionLayout,
-        resolvedEdge: ResultPanelActionRailEdge
-    ) {
+    func setActionLayout(_ layout: ResultWindowActionLayout, resolvedEdge: ResultPanelActionRailEdge = .leading) {
+        actionDock = nil
         actionLayout = layout
         actionRailEdge = layout == .followMouse ? resolvedEdge : .leading
     }
 
-    func updateHorizontalActionBarAnchor(
-        panelFrame: CGRect?,
-        mouseLocation: CGPoint = NSEvent.mouseLocation
+    func setActionLayout(
+        _ layout: ResultWindowActionLayout,
+        panelFrame: CGRect,
+        visibleFrame: CGRect,
+        mouseLocation: CGPoint
     ) {
-        guard let panelFrame else { return }
-        actionBarPreferredCenterXFromLeading = min(
-            max(mouseLocation.x - panelFrame.minX, 0),
-            panelFrame.width
-        )
-    }
-
-    func preferredActionEdge(
-        for layout: ResultWindowActionLayout,
-        panelFrame: CGRect?,
-        mouseLocation: CGPoint = NSEvent.mouseLocation
-    ) -> ResultPanelActionRailEdge {
-        resolvedActionRailEdge(for: layout, panelFrame: panelFrame, mouseLocation: mouseLocation)
+        guard layout == .followMouse else {
+            setActionLayout(layout)
+            actionBarPreferredCenterXFromLeading = min(max(mouseLocation.x - panelFrame.minX, 0), panelFrame.width)
+            actionRailPreferredCenterYFromTop = panelFrame.maxY - mouseLocation.y
+            return
+        }
+        let widths = horizontalActionWidths
+        let index = switch preferredDockCommand {
+        case .primary where primaryButtonTitle != nil: widths.count - 1
+        case .secondary where secondaryButtonTitle != nil: 1
+        default: 0
+        }
+        let dock = ResultActionDock(frame: panelFrame, visibleFrame: visibleFrame, pointer: mouseLocation,
+                                    widths: widths, preferredIndex: index)
+        actionDock = dock
+        actionLayout = layout
+        actionRailEdge = dock.edge
     }
 
     func preferredHorizontalActionBarLeadingOffset(for containerWidth: CGFloat, contentWidth: CGFloat) -> CGFloat {
         let safeInset = Self.unifiedHorizontalEdgeInset
+        if let actionDock {
+            return max(safeInset, min(actionDock.barLeading, containerWidth - contentWidth - safeInset))
+        }
         let halfWidth = contentWidth * 0.5
         let clampedCenter = min(
             max(actionBarPreferredCenterXFromLeading, safeInset + halfWidth),
@@ -694,7 +714,7 @@ final class ResultPanelState: ObservableObject {
 
     func submitInlinePrompt() {
         let trimmed = inlinePromptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, pendingWrite == nil else { return }
         onInlinePromptSubmit?(trimmed, activeResultText)
         inlinePromptText = ""
     }
@@ -708,12 +728,8 @@ final class ResultPanelState: ObservableObject {
     }
 
     private func performWrite(_ action: ((String) -> Void)?) {
-        guard actionsEnabled, let action else { return }
-        let target = writeTarget
-        let text = activeActionText
-        if phase == .loading { onActionExecuted?() }
-        guard target == writeTarget else { return }
-        action(text)
+        guard canUseActionButtons, let action else { return }
+        action(activeActionText)
     }
 
     func copyActiveResult() {
@@ -734,11 +750,12 @@ final class ResultPanelState: ObservableObject {
     }
 
     func adoptServiceGroup(id: UUID) {
-        guard phase == .completed else { return }
+        guard phase == .completed, pendingWrite == nil else { return }
         guard let selectedGroup = serviceGroups.first(where: { $0.id == id }), selectedGroup.hasOutput else {
             return
         }
 
+        keyboard.target = nil
         if activeServiceGroup?.id != id { snapshotID = UUID() }
         resetCopyFeedback()
         adoptionHighlightTask?.cancel()
@@ -790,32 +807,15 @@ final class ResultPanelState: ObservableObject {
         }
     }
 
-    private func resolvedActionRailEdge(
-        for layout: ResultWindowActionLayout,
-        panelFrame: CGRect?,
-        mouseLocation: CGPoint
-    ) -> ResultPanelActionRailEdge {
-        switch layout {
-        case .bottomBar, .leadingRail:
-            return .leading
-        case .followMouse:
-            guard let panelFrame else { return .leading }
-            let distances: [(ResultPanelActionRailEdge, CGFloat)] = [
-                (.leading, abs(mouseLocation.x - panelFrame.minX)),
-                (.trailing, abs(panelFrame.maxX - mouseLocation.x)),
-                (.top, abs(panelFrame.maxY - mouseLocation.y)),
-                (.bottom, abs(mouseLocation.y - panelFrame.minY)),
-            ]
-            return distances.min(by: { $0.1 < $1.1 })?.0 ?? .leading
-        }
-    }
-
     func preferredActionRailTopOffset(for containerHeight: CGFloat) -> CGFloat {
         let visualSafetyInset = actionRailVisualSafetyInset
         let baseTop = Self.actionRailTopInset + visualSafetyInset
         let railHeight = actionRailHeight
         let maxTop = max(baseTop, containerHeight - Self.actionRailBottomInset - visualSafetyInset - railHeight)
         guard maxTop > baseTop else { return baseTop }
+        if let actionDock {
+            return min(max(actionDock.railTop(height: containerHeight), baseTop), maxTop)
+        }
 
         let desiredTop = min(
             max(actionRailPreferredCenterYFromTop - railHeight * 0.5, baseTop),

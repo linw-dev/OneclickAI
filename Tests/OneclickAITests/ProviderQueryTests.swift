@@ -196,18 +196,6 @@ func comparisonLimitsConcurrencyAndKeepsPriorityOrder(configured: Int) async thr
 }
 
 @MainActor
-@Test func workbenchCannotSendToAProviderOutsideTheAgentsAllowedList() async throws {
-    let transport = MockTransport([])
-    let service = transport.provider()
-    var agent = AIAgent.defaults[0]
-    agent.useOnly([UUID()], among: [])
-    let model = WorkbenchModel()
-    model.select(WorkbenchModel.Mode.agent)
-    model.run(agent: agent, service: service, session: transport.session)
-    #expect(!model.isRunning && transport.calls.isEmpty)
-}
-
-@MainActor
 private final class DelayedProviderPreview {
     var send: OpenAICompatibleService.Preview?
     func retain(_ preview: @escaping OpenAICompatibleService.Preview) { send = preview }

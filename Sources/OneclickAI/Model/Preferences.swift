@@ -9,7 +9,6 @@ extension KeyedDecodingContainer {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    case workbench
     case general
     case services
     case agents
@@ -157,6 +156,18 @@ enum ResultWindowMaxHeightOption: Int, CaseIterable, Codable, Identifiable, Send
     }
 }
 
+enum ResultDockAction: String, Codable, CaseIterable, Sendable {
+    case copy, append, replace
+
+    var title: String {
+        switch self {
+        case .copy: tr("复制")
+        case .append: tr("增添到原文后")
+        case .replace: tr("替换原文")
+        }
+    }
+}
+
 enum ResultWindowActionLayout: String, CaseIterable, Codable, Identifiable, Sendable {
     case bottomBar
     case leadingRail
@@ -180,7 +191,7 @@ enum ResultWindowActionLayout: String, CaseIterable, Codable, Identifiable, Send
         case .leadingRail:
             return tr("左侧竖排")
         case .followMouse:
-            return tr("跟随鼠标")
+            return tr("智能停靠")
         }
     }
 
@@ -191,7 +202,7 @@ enum ResultWindowActionLayout: String, CaseIterable, Codable, Identifiable, Send
         case .leadingRail:
             return tr("将操作按钮固定在窗口左侧并竖向排列，鼠标更容易快速命中。")
         case .followMouse:
-            return tr("根据鼠标落在结果窗口的左侧或右侧，自动把操作按钮贴到对应边缘。")
+            return tr("按唤起时的指针位置选择最近的一边。生成和追问时保持停靠位置。")
         }
     }
 }

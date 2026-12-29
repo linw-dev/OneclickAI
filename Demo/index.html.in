@@ -62,7 +62,7 @@
       <section class="intro">
         <h1>Keep the wording. <span>Keep the time.</span></h1>
         <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README.md#mac-app">try the Mac app</a>.</p>
-        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README_ZH.md#mac-应用">在 Mac 上离线审阅</a>。</p>
+        <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/v@@VERSION@@/README_ZH.md#mac-应用">查看 Mac 应用安装指南</a>。</p>
       </section>
     </noscript>
     <div id="tour" hidden>

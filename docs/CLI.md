@@ -1,16 +1,16 @@
 # oneclick, OneclickCore & OneclickReview · 命令行与 Swift 库
 
-The `oneclick` command uses the same four tools and draft review engine as the Mac app. Use `OneclickCore` for text tools and `OneclickReview` to compare drafts in your own code. Both libraries and the CLI run offline on macOS 13+ and Linux with Swift 6.
+The `oneclick` command shares four text tools with the Mac app and a draft review engine with the standalone HTML reviewer. Use `OneclickCore` for text tools and `OneclickReview` to compare drafts in your own code. Both libraries and the CLI run offline on macOS 13+ and Linux with Swift 6.
 
-命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具和 `OneclickReview` 的双稿对比功能。Swift 项目可以分别引入这两个库。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
+命令行与 Mac 应用共用 `OneclickCore` 的四种本地工具，与独立离线审阅页共用 `OneclickReview` 的双稿对比功能。Swift 项目可以分别引入这两个库。两个库和命令行均使用 Swift 6，支持 macOS 13+ 和 Linux，处理时无需界面、凭据、网络或模型。
 
 [Standalone HTML · 单文件离线版](../Portable/README.md) · [Private HTML export · 导出私用审阅页](#offline-review--离线审阅) · [Compare files · 对比文件](#read-two-text-files--读取两份文本文件) · [Swift API](#use-swift-package-manager--接入-swift-项目) · [Task order · 调序](#check-moved-tasks--核对调序任务)
 
 ## Get the source · 获取源码
 
-Download the [v1.6.3 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip) and its [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip.sha256) into the same folder. Before unpacking, run `shasum -a 256 -c OneclickAI-1.6.3-source.zip.sha256` on macOS or `sha256sum -c OneclickAI-1.6.3-source.zip.sha256` on Linux. Check for `OK`. Unzip the archive and open a terminal in the folder with `Makefile`. You need Swift 6 and Make.
+Download the [v1.7.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip) and its [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip.sha256) into the same folder. Before unpacking, run `shasum -a 256 -c OneclickAI-1.7.0-source.zip.sha256` on macOS or `sha256sum -c OneclickAI-1.7.0-source.zip.sha256` on Linux. Check for `OK`. Unzip the archive and open a terminal in the folder with `Makefile`. You need Swift 6 and Make.
 
-将 [v1.6.3 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-source.zip.sha256) 放到同一目录。在该目录运行上方对应系统的校验命令，确认结果为 `OK` 后解压。在终端进入含 `Makefile` 的目录，准备好 Swift 6 和 Make。
+将 [v1.7.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip.sha256) 放到同一目录。在该目录运行上方对应系统的校验命令，确认结果为 `OK` 后解压。在终端进入含 `Makefile` 的目录，准备好 Swift 6 和 Make。
 
 ## Try a pipe · 管道示例
 
@@ -42,15 +42,13 @@ export PATH="$HOME/.local/bin:$PATH" &&
 oneclick --version
 ```
 
-The workbench’s **Combine → Copy shell command** copies just `oneclick` and the tool names. You can substitute the built path. 工作台的**组合 → 复制命令行指令**只复制命令和工具名，不复制正文。
-
-**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.6.3 alongside an existing installation, use a separate prefix.
+**Already installed the CLI?** Compare `oneclick --version` with `Build/bin/oneclick --version`. To try v1.7.0 alongside an existing installation, use a separate prefix.
 
 **已安装过命令行工具？** 先对照 `oneclick --version` 和 `Build/bin/oneclick --version`。用下面的命令将新版装到单独的目录，保留原有安装。
 
 ```sh
-make install-cli PREFIX="$HOME/oneclick-1.6.3" &&
-"$HOME/oneclick-1.6.3/bin/oneclick" --version
+make install-cli PREFIX="$HOME/oneclick-1.7.0" &&
+"$HOME/oneclick-1.7.0/bin/oneclick" --version
 ```
 
 | Tool | Behavior |
@@ -60,11 +58,11 @@ make install-cli PREFIX="$HOME/oneclick-1.6.3" &&
 | `unique-lines` | Keep the first spelling of each line in order. Swift treats canonically equivalent Unicode strings as equal. 按首次出现顺序去重，保留首个原始写法。 |
 | `format-json` | Validate one JSON value and indent with two spaces. Retain key order, duplicate keys, escapes and number tokens. 校验一份 JSON，保留键序、重复键、转义与数字写法。 |
 
-Tools run left to right. The workbench and CLI keep `format-json` separate because a spacing pass can alter the **contents** of JSON strings. The formatter accepts one leading UTF-8 BOM and omits it from formatted output. It rejects malformed escapes, invalid surrogate pairs and nesting over 512 levels, and limits generated whitespace to 64 MiB. Formatting preserves duplicate keys but does not resolve how downstream parsers interpret them.
+Tools run left to right. The CLI keeps `format-json` separate because a spacing pass can alter the **contents** of JSON strings. The formatter accepts one leading UTF-8 BOM and omits it from formatted output. It rejects malformed escapes, invalid surrogate pairs and nesting over 512 levels, and limits generated whitespace to 64 MiB. Formatting preserves duplicate keys but does not resolve how downstream parsers interpret them.
 
 The four text tools read up to **64 MiB** of UTF-8 from standard input into memory. They write only the result to stdout with no extra trailing newline. Use a different output path. The shell truncates an output file before the filter can read it. Use files or pipes for private text instead of putting it into shell history.
 
-四个工具从标准输入读取最多 64 MiB 的 UTF-8 文本，按从左到右的顺序处理，不额外追加末尾换行。请写到另一个文件，避免 Shell 在读取前清空原文件。工作台与命令行要求单独使用 `format-json`，避免后续工具改动字符串值。允许一个开头的 UTF-8 BOM，格式化输出会移除它。嵌套最多 512 层，新增缩进等空白上限 64 MiB。
+四个工具从标准输入读取最多 64 MiB 的 UTF-8 文本，按从左到右的顺序处理，不额外追加末尾换行。请写到另一个文件，避免 Shell 在读取前清空原文件。命令行要求单独使用 `format-json`，避免后续工具改动字符串值。允许一个开头的 UTF-8 BOM，格式化输出会移除它。嵌套最多 512 层，新增缩进等空白上限 64 MiB。
 
 **Full-width list markers · 全角列表符号**
 
@@ -360,13 +358,13 @@ To use a release, put [OfflineDemo.swift](../Examples/OfflineDemo.swift) beside 
 
 在项目根目录或源码包解压目录运行上面的命令即可离线体验，最后一行会保留原来的 15:00。要验证发布版本，在空目录放入 [OfflineDemo.swift](../Examples/OfflineDemo.swift) 和下面的 `Package.swift`，运行 `swift run OfflineDemo`。SwiftPM 会从 GitHub 拉取依赖。请显式声明 macOS 13 或更高版本。示例依赖两个产品，自己的项目可按需选择。
 
-**Which version will SwiftPM select?** GitHub marks this release as a preview. SwiftPM reads the Git tag `v1.6.3` as version 1.6.3. A fresh resolution of `from: "1.5.0"` can also pick it. To test only this tag, replace `from: "1.6.3"` with `exact: "1.6.3"` in the example.
+**Which version will SwiftPM select?** GitHub marks this release as a preview. SwiftPM reads the Git tag `v1.7.0` as version 1.7.0. A fresh resolution of `from: "1.5.0"` can also pick it. To test only this tag, replace `from: "1.7.0"` with `exact: "1.7.0"` in the example.
 
-**SwiftPM 会选择哪个版本？** GitHub 上的预览标记不影响 SwiftPM。它会把 Git 标签 `v1.6.3` 解析为版本 1.6.3。即使下限是 `from: "1.5.0"`，重新解析依赖也可能选到本版。若只想试用这个版本，可把示例中的 `from: "1.6.3"` 换成 `exact: "1.6.3"`。
+**SwiftPM 会选择哪个版本？** GitHub 上的预览标记不影响 SwiftPM。它会把 Git 标签 `v1.7.0` 解析为版本 1.7.0。即使下限是 `from: "1.5.0"`，重新解析依赖也可能选到本版。若只想试用这个版本，可把示例中的 `from: "1.7.0"` 换成 `exact: "1.7.0"`。
 
-**Upgrading from an earlier version?** A normal build can reuse an older `Package.resolved`. To select this release or later, set the minimum to `from: "1.6.3"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.6.3. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
+**Upgrading from an earlier version?** A normal build can reuse an older `Package.resolved`. To select this release or later, set the minimum to `from: "1.7.0"` and run `swift package resolve` in your app. Update any exact pin or upper bound that excludes 1.7.0. If your constraints already allow the release, `swift package update oneclickai` can also select a newer compatible version. Check the resolved version and commit the refreshed lockfile if your app tracks it, especially before running CI with `--force-resolved-versions`.
 
-**从旧版升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。若要选用本版或更新的兼容版本，请把最低版本改为 `from: "1.6.3"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.6.3，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
+**从旧版升级时**，普通构建可能继续使用 `Package.resolved` 中的旧版。若要选用本版或更新的兼容版本，请把最低版本改为 `from: "1.7.0"`，在应用项目中运行 `swift package resolve`。若精确版本或上限排除了 1.7.0，也要同步调整。原有约束已允许新版时，也可以用 `swift package update oneclickai` 更新到兼容版本。核对实际解析到的版本。应用若跟踪锁文件，请提交更新后的文件，尤其是 CI 使用 `--force-resolved-versions` 时。
 
 ```swift
 // swift-tools-version: 6.0
@@ -376,7 +374,7 @@ let package = Package(
     name: "OfflineDemo",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.6.3")
+        .package(url: "https://github.com/linw-dev/OneclickAI.git", from: "1.7.0")
     ],
     targets: [
         .executableTarget(
@@ -481,8 +479,8 @@ do {
 
 Core transformations are synchronous and check for cancellation during long scans. Run large transformations away from the main actor. An empty `TextPipeline` returns its input. Keep JSON formatting separate from text cleanup. If you run another step first, error offsets refer to the text that step produced.
 
-`JSONIssue` reports a one-based line and grapheme column, plus zero-based UTF-8 and UTF-16 offsets in the input. These point to where parsing failed. For `[1,]`, that is the closing bracket. The workbench can locate and remove the preceding comma. The CLI reports the error without printing an input excerpt.
+`JSONIssue` reports a one-based line and grapheme column, plus zero-based UTF-8 and UTF-16 offsets in the input. These point to where parsing failed. For `[1,]`, that is the closing bracket. The CLI reports the error without printing an input excerpt.
 
-`OneclickCore` 为同步接口，长任务可响应取消，建议在主线程之外处理大文本。请单独格式化 JSON。若先执行其他步骤，错误偏移以传给格式化器的中间文本为准。错误行号和字素列号从 1 开始，输入中的 UTF-8 字节与 UTF-16 码元偏移从 0 开始。以 `[1,]` 为例，解析器读到右方括号才发现错误，工作台会向前定位到多余的逗号。命令行的报错不包含原文片段。
+`OneclickCore` 为同步接口，长任务可响应取消，建议在主线程之外处理大文本。请单独格式化 JSON。若先执行其他步骤，错误偏移以传给格式化器的中间文本为准。错误行号和字素列号从 1 开始，输入中的 UTF-8 字节与 UTF-16 码元偏移从 0 开始。以 `[1,]` 为例，解析器读到右方括号才发现错误。命令行的报错不包含原文片段。
 
 [CLI checks](../Scripts/check_cli.py) · [Core tests](../Tests/OneclickCoreTests) · [Review tests](../Tests/OneclickReviewTests) · [Benchmarks · 性能](PERFORMANCE.md)

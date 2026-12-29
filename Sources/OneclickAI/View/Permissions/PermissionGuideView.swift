@@ -3,9 +3,9 @@ import SwiftUI
 struct PermissionGuideView: View {
     static var recoveryInstructions: String {
         if AccessibilityHelper.supportsTargetedAccess {
-            return tr("请确认已选取要访问的应用。若仍未生效，保存草稿后退出并重新打开 OneclickAI。")
+            return tr("请确认已选取要访问的应用。若仍未生效，退出并重新打开 OneclickAI。")
         }
-        return tr("开关已打开？保存草稿，退出并重新打开 OneclickAI。仍未生效时，在辅助功能列表中只移除 OneclickAI，再从「应用程序」添加当前版本并启用。")
+        return tr("开关已打开？退出并重新打开 OneclickAI。仍未生效时，在辅助功能列表中只移除 OneclickAI，再从「应用程序」添加当前版本并启用。")
     }
 
     let firstLaunch: Bool
@@ -50,7 +50,7 @@ struct PermissionGuideView: View {
             Text(tr("在其他应用中使用 OneclickAI"))
                 .font(.title2.weight(.semibold))
 
-            Text(tr("工作台的本地工具无需联网或授权。通过 macOS 服务导入选区也无需授权。"))
+            Text(tr("无需授权即可试用结果窗口。稍后可在「通用 → 权限与状态」中授权。"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -109,8 +109,10 @@ struct PermissionGuideView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack {
-                Button(tr("打开工作台")) { open(.workbench) }
-                Button(tr("打开设置页")) { open(.general) }
+                Button(tr("打开设置页")) {
+                    PermissionGuideWindowController.shared.close()
+                    appState.openSettings(.general)
+                }
 
                 Spacer()
 
@@ -126,11 +128,6 @@ struct PermissionGuideView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-    }
-
-    private func open(_ tab: SettingsTab) {
-        PermissionGuideWindowController.shared.close()
-        appState.openSettings(tab)
     }
 
     private var inputMonitoringStatusText: String {
@@ -190,7 +187,7 @@ struct FirstLaunchPermissionView: View {
 
             if step == .welcome {
                 Text(tr("授予辅助功能权限后，你可以通过菜单栏或快捷键读取其他应用中的选中文字，并将处理结果写回原处。"))
-                note(tr("本地工具和草稿对比无需授权。稍后可在「通用 → 权限与状态」中开启。"))
+                note(tr("无需授权即可试用结果窗口。稍后可在「通用 → 权限与状态」中授权。"))
             } else {
                 Text(AccessibilityHelper.supportsTargetedAccess
                      ? tr("在「系统与App保护覆盖」中选择 OneclickAI，只允许需要处理文字的应用。")

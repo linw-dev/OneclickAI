@@ -1,5 +1,4 @@
 import AppKit
-import OneclickReview
 import SwiftUI
 import Testing
 @testable import OneclickAI
@@ -44,8 +43,7 @@ func renderDocumentationImages() async throws {
             .defaultAppStorage(fixture.defaults)
     }
 
-    func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool,
-                          prepare: (@MainActor (NSWindow) async throws -> Void)? = nil) async throws {
+    func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool) async throws {
         let size = NSSize(width: width, height: height)
         let frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -65,11 +63,9 @@ func renderDocumentationImages() async throws {
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         try await Task.sleep(for: .milliseconds(250))
-        // Workbench refreshes permission status on appearance. Illustrate
-        // a fresh installation without showing the rendering Mac's state.
+        // Illustrate a fresh installation without showing the rendering Mac's permission state.
         state.hasAccessibilityPermission = false
         state.inputMonitoringPermissionStatus = .unknown
-        try await prepare?(window)
         try await Task.sleep(for: .milliseconds(150))
         host.layoutSubtreeIfNeeded()
         try #require(!window.isVisible && !state.hasAccessibilityPermission)
@@ -84,6 +80,53 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    let previewOnly = ProcessInfo.processInfo.environment["ONECLICK_RESULT_PREVIEW"] == "1"
+    let coachOnly = ProcessInfo.processInfo.environment["ONECLICK_COACH_ONLY"] == "1"
+    if previewOnly || !coachOnly {
+        let sample = ResultPanelState()
+        var snapshot = ResultPanelModel(
+            title: tr("翻译"), subtitle: "Local", providerName: "Ollama",
+            agentOptions: ResultPanelAgentOption.options(for: AIAgent.defaults), selectedAgentID: AIAgent.translateID,
+            text: english ? "Please send the updated proposal before the meeting. I’ll check the budget." :
+                "请在会前把更新后的方案发给我，我会核对预算。",
+            statusText: tr("结果"), statusSymbol: "sparkles", onAgentSelected: { _ in },
+            inlinePromptPlaceholder: english ? "Refine translation…" : "继续调整翻译…", onInlinePromptSubmit: { _, _ in },
+            primaryWriteMode: .replaceSelection,
+            primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in }, secondaryActionTitle: tr("增添"),
+            onSecondaryAction: { _ in }, onClose: {})
+        sample.apply(snapshot: snapshot)
+        let sides: [ResultPanelActionRailEdge] = [.leading, .trailing, .bottom, .top]
+        for (index, side) in sides.enumerated() {
+            sample.preferredWidth = index == 0 ? 560 : 460
+            sample.setActionLayout(.followMouse, resolvedEdge: side)
+            sample.keyboard.focused = index != 0
+            sample.keyboard.showsHints = index == 1
+            sample.keyboard.target = index == 2 ? .copy : nil
+            try await capture(environment(ResultPanelView(model: sample)), name: "docked-\(index)",
+                              width: sample.preferredWidth, height: sample.preferredHeight(), dark: index % 2 == 1)
+        }
+        snapshot.serviceGroups = [
+            .init(serviceName: "Local", contentText: snapshot.text, isPrimary: true),
+            .init(serviceName: "Cloud", contentText: english ? "Send me the latest plan. I’ll review the budget." :
+                    "会前请把最新方案发给我，预算由我来核对。")
+        ]
+        sample.apply(snapshot: snapshot)
+        sample.setActionLayout(.followMouse, resolvedEdge: .leading)
+        sample.keyboard.target = .adopt(snapshot.serviceGroups[1].id)
+        try await capture(environment(ResultPanelView(model: sample)), name: "docked-compare",
+                          width: 460, height: sample.preferredHeight(), dark: false)
+        sample.apply(snapshot: .keyboardExample(feedback: { _ in }, close: {}))
+        sample.keyboard.target = nil
+        sample.keyboard.focused = true
+        sample.keyboard.showsHints = true
+        sample.setActionLayout(.followMouse, resolvedEdge: .trailing)
+        try await capture(environment(ResultPanelView(model: sample)), name: "keyboard-sample",
+                          width: 460, height: sample.preferredHeight(), dark: true)
+        try await capture(environment(GeneralResultWindowDetailView()), name: "result-settings",
+                          width: 450, height: 720, dark: false)
+        if previewOnly { return }
+    }
+
     for modern in [false, true] {
         let card = PermissionCoachView(modern: modern, granted: false,
                                        applicationURL: URL(fileURLWithPath: "/Applications/OneclickAI.app")) {}
@@ -93,128 +136,13 @@ func renderDocumentationImages() async throws {
             try await capture(card, name: name, width: size.width, height: size.height, dark: dark)
         }
     }
-    if ProcessInfo.processInfo.environment["ONECLICK_COACH_ONLY"] == "1" { return }
+    if coachOnly { return }
     let guide = FirstLaunchPermissionView(request: {}, openSettings: {}, recheck: {}, skip: {})
     try await capture(guide, name: "first-launch", width: 496, height: 257, dark: false)
     try await capture(guide, name: "first-launch-dark", width: 496, height: 257, dark: true)
-    try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench", width: 935, height: 490, dark: false)
-    try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "workbench-dark", width: 935, height: 490, dark: true)
-    let pipeline = WorkbenchModel()
-    pipeline.setSteps([.cleanSpacing, .uniqueLines])
-    try await capture(environment(WorkbenchView(model: pipeline)), name: "pipeline", width: 935, height: 490, dark: false)
-    try await capture(environment(WorkbenchView(model: WorkbenchModel())), name: "compact", width: 790, height: 435, dark: false)
-    let compare = WorkbenchModel()
-    compare.select(.compare)
-    let draft = compare.comparison.pair.original
-    let proposal = compare.comparison.pair.revision
-    let compareView = environment(WorkbenchView(model: compare))
-    try await capture(compareView, name: "drafts", width: 935, height: 490, dark: false)
-    try await capture(compareView, name: "drafts-dark", width: 935, height: 490, dark: true)
-    try await capture(compareView, name: "drafts-compact", width: 790, height: 435, dark: false)
-    compare.comparison.clear()
-    try await capture(compareView, name: "drafts-empty", width: 790, height: 435, dark: true)
-    compare.comparison.edit(String(repeating: "Example 🌿\n", count: 14_000), side: .original)
-    try await capture(compareView, name: "drafts-large", width: 790, height: 435, dark: false)
-    // Use the same controls as a reader following the walkthrough. These
-    // in-memory events go only to the hidden sheet, never to the system.
-    @MainActor func press(_ window: NSWindow, _ code: UInt16, _ characters: String,
-                          _ flags: NSEvent.ModifierFlags) async throws {
-        let key = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, characters: characters,
-            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
-        let event = try #require(key)
-        try #require(window.performKeyEquivalent(with: event))
-        try await Task.sleep(for: .milliseconds(125))
-    }
-
-    @MainActor func textViews(in view: NSView) -> [NSTextView] {
-        if let text = view as? NSTextView { return [text] }
-        return view.subviews.flatMap { textViews(in: $0) }
-    }
-
-    let edits = try await DraftReview.compare(draft, proposal)
-    let sampleReview = try #require(edits)
-    let time = try #require(sampleReview.edits.first { $0.original == "15:00" && $0.proposed == "16:00" })
-    let expected = proposal.replacingOccurrences(of: "16:00", with: "15:00")
-    try #require(sampleReview.edits.count == (english ? 3 : 2))
-    try #require(sampleReview.edits.filter { !$0.details.isEmpty }.map(\.id) == [time.id])
-    try #require(sampleReview.preview(rejecting: [time.id]).text.utf8.elementsEqual(expected.utf8))
-    for (name, dark) in [("review", true), ("review", false), ("final", true), ("final", false)] {
-        let sheet = DraftReviewSheet(input: draft, result: proposal, monospaced: false,
-                                     workbenchInput: compare.input) { _ in }
-        try await capture(sheet, name: dark ? name + "-dark" : name, width: 752, height: 448, dark: dark) { window in
-            for _ in 0..<time.id { try await press(window, 125, "\u{F701}", [.command, .option, .function, .numericPad]) }
-            try await press(window, 40, "k", .command)
-            let root = try #require(window.contentView)
-            let reviewed = textViews(in: root)
-            try #require(reviewed.contains { !$0.isEditable && $0.string.utf8.elementsEqual(expected.utf8) })
-            guard name == "final" else { return }
-
-            try await press(window, 14, "e", [.command, .shift])
-            let panes = textViews(in: root)
-            let writer = try #require(panes.first { $0.isEditable })
-            let reader = try #require(panes.first { !$0.isEditable })
-            try #require(writer.string.utf8.elementsEqual(expected.utf8))
-            let note = english ? "Please bring your latest sketches." : "请带上最新的草图。"
-            let end = NSRange(location: expected.utf16.count, length: 0)
-            writer.insertText("\n\n" + note, replacementRange: end)
-            writer.breakUndoCoalescing()
-            try await Task.sleep(for: .milliseconds(120))
-            try #require(writer.string.utf8.elementsEqual((expected + "\n\n" + note).utf8))
-            try #require(reader.string.utf8.elementsEqual(proposal.utf8))
-            writer.setSelectedRange(NSRange(location: end.location + 2, length: note.utf16.count))
-        }
-    }
-    // Match the public demo. Uncheck the 09:00 proposal, then locate
-    // the next warning without changing any of the three decisions.
-    let tasks = english ? ["Lights", "Sound", "Seating"] : ["灯光", "音响", "座位"]
-    func schedule(_ order: [Int]) -> String {
-        zip(["09:00", "10:00", "11:00"], order).map { $0 + " " + tasks[$1] }.joined(separator: "\n")
-    }
-    let original = schedule([0, 1, 2]), revision = schedule([2, 0, 1])
-    let rotated = try await DraftReview.compare(original, revision)
-    let checked = try #require(rotated)
-    let issues = checked.taskMoves.compactMap { $0.conflict(rejecting: [0]) }
-    try #require(issues == [.duplicate, .missing])
-    let mixed = schedule([0, 0, 1])
-    try #require(checked.preview(rejecting: [0]).text == mixed)
-    for dark in [false, true] {
-        let sheet = DraftReviewSheet(input: original, result: revision, monospaced: false) { _ in }
-        try await capture(sheet, name: dark ? "tasks-dark" : "tasks", width: 752, height: 448, dark: dark) { window in
-            try await press(window, 40, "k", .command)
-            try await press(window, 38, "j", [.command, .option])
-            let root = try #require(window.contentView)
-            try #require(textViews(in: root).contains { !$0.isEditable && $0.string == mixed })
-        }
-    }
-    let many = DraftReviewSheet(input: String(repeating: "15:00 start\n", count: DraftReview.groupLimit),
-                                result: String(repeating: "16:00 start\n", count: DraftReview.groupLimit),
-                                monospaced: false) { _ in }
-    try await capture(many, name: "review-many", width: 752, height: 448, dark: false)
-    let common = String(repeating: "reference/", count: 7)
-    let links = try await DraftReview.compare("https://example.invalid/\(common)original?time=15",
-                                              "https://example.invalid/\(common)revision?time=16")
-    let detail = try #require(links?.edits.first)
-    try await capture(ReviewDetailView(edit: detail, monospaced: false),
-                      name: "review-detail", width: 448, height: 306, dark: true)
-    let invalid = WorkbenchModel()
-    invalid.select(.formatJSON)
-    invalid.edit("{\n  \"items\": [1,2,]\n}")
-    try await capture(environment(WorkbenchView(model: invalid)), name: "json-error", width: 790, height: 435, dark: false)
     try await capture(environment(ServiceSettingsTab().padding(14)), name: "provider", width: 1020, height: 690, dark: false)
     try await capture(environment(ServiceSettingsTab().padding(12)), name: "provider-compact", width: 800, height: 470, dark: false)
-    let device = WorkbenchModel()
-    device.select(WorkbenchModel.Mode.onDevice)
-    try await capture(environment(WorkbenchView(model: device)), name: "device", width: 790, height: 435, dark: true)
-    let external = WorkbenchModel()
-    external.select(WorkbenchModel.Mode.agent)
-    try await capture(environment(WorkbenchView(model: external)), name: "no-providers", width: 790, height: 435, dark: false)
     try await capture(environment(HistorySettingsTab().padding(12)), name: "history-empty", width: 800, height: 470, dark: false)
-    let longResult = String(repeating: "提案 👋 draft\n", count: 4_000)
-    try await capture(NativeTextPane(text: longResult, monospaced: false),
-                      name: "long-result", width: 420, height: 270, dark: true)
-
     let demo = FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit", processIdentifier: -1)
     func menu() -> some View { environment(StatusBarMenu(currentApplication: demo)) }
     try await capture(menu(), name: "menu-empty", width: 318, height: 390, dark: false)
@@ -248,7 +176,6 @@ func renderDocumentationImages() async throws {
     latest.outputText = english ? "Share the updated prototype before Friday’s design review." : "请在周五评审前，把更新后的原型分享给团队。"
     history.add(latest)
     try await capture(environment(HistorySettingsTab().padding(12)), name: "history", width: 800, height: 470, dark: true)
-    try await capture(environment(WorkbenchView(model: external)), name: "provider-mode", width: 790, height: 435, dark: false)
     workflows.upsert(CustomWorkflow(name: english ? "Review a draft" : "评审草稿",
                                    endpointURL: "https://example.invalid/review",
                                    responseDisplayPath: "summary", responseApplyPath: "text"))
@@ -284,11 +211,13 @@ func renderDocumentationImages() async throws {
         selectedAgentID: AIAgent.translateID, text: first.contentText,
         statusText: english ? "Done · 2 results" : "已完成 · 2 个结果", statusSymbol: "checkmark.circle.fill",
         onAgentSelected: { _ in }, inlinePromptPlaceholder: english ? "Refine the translation…" : "继续调整翻译…", onInlinePromptSubmit: { _, _ in },
+        primaryWriteMode: .replaceSelection,
         primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in }, secondaryActionTitle: tr("增添"),
-        onSecondaryAction: { _ in }, onCompare: { _ in }, onClose: {}, serviceGroups: [first, second]))
+        onSecondaryAction: { _ in }, onClose: {}, serviceGroups: [first, second]))
     panel.preferredWidth = 566
-    panel.actionBarPreferredCenterXFromLeading = panel.preferredWidth / 2
-    try await capture(environment(ResultPanelView(model: panel)), name: "comparison", width: 566, height: 262, dark: true)
+    panel.setActionLayout(.followMouse, resolvedEdge: .trailing)
+    try await capture(environment(ResultPanelView(model: panel)), name: "comparison",
+                      width: panel.preferredWidth, height: panel.preferredHeight(), dark: true)
 
     let mapped = try #require(tester.response)
     let workflowPanel = ResultPanelState()
@@ -297,9 +226,9 @@ func renderDocumentationImages() async throws {
     workflowPanel.apply(snapshot: .init(
         title: example.resolvedName, subtitle: example.resolvedName, providerName: tr("工作流调用"),
         text: mapped.displayText, actionText: mapped.applyText,
-        statusText: tr("仅浮窗显示"), statusSymbol: "sparkles",
+        statusText: tr("仅浮窗显示"), statusSymbol: "sparkles", primaryWriteMode: .replaceSelection,
         primaryActionTitle: tr("回填替换"), onPrimaryAction: { _ in },
-        secondaryActionTitle: tr("增添"), onSecondaryAction: { _ in }, onCompare: { _ in }, onClose: {}))
+        secondaryActionTitle: tr("增添"), onSecondaryAction: { _ in }, onClose: {}))
     try #require(workflowPanel.previewField == .display)
     try await capture(environment(ResultPanelView(model: workflowPanel)), name: "workflow-display",
                       width: 460, height: workflowPanel.preferredHeight(), dark: false)
@@ -327,9 +256,9 @@ func renderDocumentationImages() async throws {
     try await capture(environment(ResultPanelView(model: panel)), name: "comparison-many",
                       width: 460, height: panel.preferredHeight(), dark: true)
 
-    let review = try #require(NSImage(contentsOf: folder.appendingPathComponent("review-dark.png")))
+    let result = try #require(NSImage(contentsOf: folder.appendingPathComponent("comparison.png")))
     let icon = try #require(NSImage(contentsOf: root.appendingPathComponent("docs/images/app-icon.png")))
-    let cover = RepositoryPreview(icon: icon, review: review, english: english)
+    let cover = RepositoryPreview(icon: icon, result: result, english: english)
     let renderer = ImageRenderer(content: cover)
     renderer.isOpaque = true
     let image = try #require(renderer.cgImage)
@@ -342,7 +271,7 @@ func renderDocumentationImages() async throws {
 /// Fixed pixel dimensions keep the repository artwork independent of the display scale.
 private struct RepositoryPreview: View {
     let icon: NSImage
-    let review: NSImage
+    let result: NSImage
     let english: Bool
     private let mint = Color(red: 0.43, green: 0.95, blue: 0.85)
 
@@ -366,20 +295,21 @@ private struct RepositoryPreview: View {
                     Text("OneclickAI")
                         .font(.system(size: 74, weight: .bold))
                         .foregroundStyle(.white).padding(.top, 12)
-                    Text(english ? "Review drafts offline" : "离线对比，逐处审阅")
+                    Text(english ? "AI in your menu bar" : "菜单栏里的 AI 助手")
                         .font(.system(size: 35, weight: .semibold)).foregroundStyle(mint)
                         .padding(.top, 6)
-                    Text(english ? "Accept the new wording.\nKeep the meeting at 15:00." :
-                         "采用更自然的措辞，\n会议仍在 15:00 开始。")
+                    Text(english ? "Select text. Run an Agent.\nChoose what to write back." :
+                         "选中文字，调用 Agent。\n挑选合适的结果，写回原处。")
                         .font(.system(size: 27, weight: .medium)).lineSpacing(6)
                         .foregroundStyle(.white.opacity(0.92)).padding(.top, 26)
-                    Text(english ? "HTML file  ·  Mac app  ·  CLI  ·  Swift" : "离线网页  ·  Mac 应用  ·  命令行  ·  Swift 库")
+                    Text(english ? "Mac app  ·  Offline HTML  ·  CLI  ·  Swift" : "Mac 应用  ·  离线网页  ·  命令行  ·  Swift 库")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72)).padding(.top, 32)
                 }
                 .fixedSize()
-                Image(nsImage: review).resizable().interpolation(.high)
-                    .frame(width: 752, height: 448)
+                Image(nsImage: result).resizable().interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 728)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.25)))
                     .shadow(color: .black.opacity(0.4), radius: 34, y: 18)

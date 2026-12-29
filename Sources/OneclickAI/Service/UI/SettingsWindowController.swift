@@ -6,16 +6,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     static let shared = SettingsWindowController()
 
     private var windowController: NSWindowController?
-    private var workbench: WorkbenchModel?
 
-    var hasAttachedSheet: Bool { windowController?.window?.attachedSheet != nil }
-
-    func openOffline(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
-        show()
-        // An open review or file picker owns its drafts until dismissed.
-        guard !hasAttachedSheet, let workbench else { return false }
-        return workbench.openOffline(destination)
-    }
+    private var hasAttachedSheet: Bool { windowController?.window?.attachedSheet != nil }
 
     private override init() {
         super.init()
@@ -34,20 +26,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         )
     }
 
-    // A menu command can switch tabs and trigger WorkbenchView.onDisappear.
-    // Keep the active editor in front until the user finishes or cancels.
-    static func canNavigate(hasSheet: Bool, leaving workbench: WorkbenchModel?) -> Bool {
-        guard !hasSheet else { return false }
-        guard let workbench else { return true }
-        return !workbench.isRunning && workbench.comparison.readingFile == nil && workbench.readyForAction()
-    }
-
-    @discardableResult
-    func show(leavingWorkbench: Bool = false, preparing navigate: () -> Void = {}) -> Bool {
+    func show(preparing navigate: () -> Void) {
         // Menu bar actions remain reachable while the window has a sheet.
         // Bring the dialog forward without changing its tab or selection.
-        let allowed = Self.canNavigate(hasSheet: hasAttachedSheet, leaving: leavingWorkbench ? workbench : nil)
-        if allowed { navigate() }
+        if !hasAttachedSheet { navigate() }
         if windowController == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 1_036, height: 700),
@@ -62,10 +44,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.setFrameAutosaveName("OneclickAI.SettingsWindow")
             window.titlebarAppearsTransparent = true
             window.delegate = self
-            let model = WorkbenchModel()
-            workbench = model
             window.contentView = NSHostingView(rootView:
-                SettingsView(workbench: model)
+                SettingsView()
                     .environmentObject(AppState.shared)
                     .environmentObject(AIAgentManager.shared)
                     .environmentObject(ManagedApplicationsStore.shared)
@@ -83,7 +63,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         windowController?.showWindow(nil)
         windowController?.window?.makeKeyAndOrderFront(nil)
-        return allowed
     }
 
     var isVisible: Bool {
@@ -92,9 +71,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        // Drop the in-memory workbench input and any credential editor when the window closes.
-        workbench?.stop()
-        workbench = nil
+        // Drop any in-memory credential editor when the window closes.
         windowController = nil
         DispatchQueue.main.async { [weak self] in
             if self?.isVisible != true { self?.syncActivationPolicy(showDockIcon: false) }

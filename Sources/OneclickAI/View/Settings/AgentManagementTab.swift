@@ -212,6 +212,16 @@ private struct AgentConfigurationDetailView: View {
 
             AgentFormSections(draft: $agent, showsDefaultModelParameters: false)
 
+            Section(tr("结果窗口")) {
+                Picker(tr("智能停靠优先靠近"), selection: $agent.dockAction) {
+                    ForEach(ResultDockAction.allCases, id: \.self) { action in
+                        Text(action.title).tag(action)
+                    }
+                }
+                Text(tr("仅影响按钮位置，不会自动写回。可在「通用 → 外观与菜单栏」选择智能停靠。"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section(tr("供应商与参数覆盖")) {
                 AgentServiceBindingsSplitView(agent: $agent)
             }

@@ -31,9 +31,9 @@ body:
       options:
         - Downloaded offline reviewer · 下载的单文件离线版
         - Browser demo · 网页演示
-        - macOS workbench · 工作台
+        - Selection, panel or write-back · 选区、浮窗或写回
         - Menu or shortcuts · 菜单或快捷键
-        - Provider or on-device model · 供应商或本机模型
+        - Providers or Agents · 供应商或 Agent
         - HTTP workflow · HTTP 工作流
         - oneclick CLI · 命令行
         - OneclickCore · Swift 文本工具库

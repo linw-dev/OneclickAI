@@ -323,33 +323,14 @@ struct StatusBarMenu: View {
     }
 
     private var localActions: some View {
-        let inWorkbench = !appState.hasAccessibilityPermission || currentApplication == nil
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(inWorkbench ? tr("工作台工具") : tr("选区工具"), systemImage: "lock.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    StatusBarController.shared.closePopover()
-                    appState.openWorkbench(.compare)
-                } label: {
-                    Label(tr("对比草稿"), systemImage: "rectangle.split.2x1")
-                        .font(.callout)
-                }
-                .buttonStyle(.link)
-                .keyboardShortcut("2", modifiers: [.command])
-                .help(tr("打开本地对比，不读取其他应用的选区。"))
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Label(tr("选区工具"), systemImage: "lock.fill")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                 ForEach(LocalTextAction.allCases) { action in
                     Button {
-                        if inWorkbench {
-                            StatusBarController.shared.closePopover()
-                            appState.openWorkbench(.tool(action))
-                        } else {
-                            Task { await appState.processSelectionFromStatusMenu(in: currentApplication, localAction: action) }
-                        }
+                        Task { await appState.processSelectionFromStatusMenu(in: currentApplication, localAction: action) }
                     } label: {
                         HStack(spacing: 7) {
                             Image(systemName: action.icon).foregroundStyle(.tint).frame(width: 15)
@@ -362,8 +343,8 @@ struct StatusBarMenu: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(inWorkbench ? tr("在工作台使用此工具，不读取其他应用的选区。") : tr("在本机处理其他应用的选区，先预览结果。"))
-                    .disabled(!inWorkbench && appState.isProcessing)
+                    .help(tr("在本机处理其他应用的选区，先预览结果。"))
+                    .disabled(appState.isProcessing)
                 }
             }
         }
@@ -532,18 +513,6 @@ struct StatusBarMenu: View {
 
     private var footer: some View {
         HStack(spacing: StatusMenuStyle.compactSpacing) {
-            Button {
-                StatusBarController.shared.closePopover()
-                appState.openSettings(.workbench)
-            } label: {
-                Label(tr("工作台"), systemImage: "rectangle.split.2x1")
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .statusMenuSmallButtonSurface()
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut("1", modifiers: [.command])
-            Spacer()
             Button {
                 StatusBarController.shared.closePopover()
                 appState.openSettings(.general)

@@ -18,13 +18,10 @@ import Testing
 @Test func EnglishAndChineseResourcesKeepInterpolatedTextOutOfKeys() {
     let en = InterfaceLanguage.english.bundle
     let zh = InterfaceLanguage.simplifiedChinese.bundle
-    #expect(String(localized: "文本工作台", bundle: en) == "Text workbench")
-    #expect(String(localized: "文本工作台", bundle: zh) == "文本工作台")
+    #expect(String(localized: "结果窗口", bundle: en) == "Result panel")
+    #expect(String(localized: "结果窗口", bundle: zh) == "结果窗口")
     #expect(String(localized: "progress.processing", bundle: zh) == "处理中")
     #expect(String(localized: "progress.processing", bundle: en) == "Processing")
-    let start = 6, end = 3
-    #expect(String(localized: "\(start) 行 → \(end) 行", bundle: zh) == "6 行 → 3 行")
-    #expect(String(localized: "\(start) 行 → \(end) 行", bundle: en) == "6 → 3 lines")
     let name = "100% 🌏 %lld"
     #expect(String(localized: "\(name) 已完成", bundle: en) == name + " finished")
     #expect(String(localized: "\(name) · 1 项", bundle: en) == name + " · 1 item")
@@ -34,20 +31,6 @@ import Testing
     let status: Int32 = -10
     let failure = String(localized: "无法访问登录钥匙串（\(status)）。请解锁钥匙串或允许访问后重试。", bundle: en)
     #expect(failure.contains("Keychain (-10)"))
-}
-
-@MainActor
-@Test func characterAndLineCountsFollowTheVisibleResult() async throws {
-    let english = InterfaceLanguage.current == .english
-    #expect(WorkbenchView.characterCountLabel(0) == (english ? "0 characters" : "0 字符"))
-    #expect(WorkbenchView.characterCountLabel(1) == (english ? "1 character" : "1 字符"))
-    #expect(WorkbenchView.characterCountLabel(2) == (english ? "2 characters" : "2 字符"))
-    let model = WorkbenchModel()
-    defer { model.stop() }
-    model.select(.uniqueLines)
-    model.replaceInput(with: "👩🏽‍💻\r\n👩🏽‍💻")
-    try await waitForAppState { model.hasCompletedResult }
-    #expect(model.resultCount == 1 && model.changeSummary == (english ? "2 → 1 line" : "2 行 → 1 行"))
 }
 
 @MainActor

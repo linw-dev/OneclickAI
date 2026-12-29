@@ -56,6 +56,9 @@ struct PanelTests {
         #expect(state.actionsEnabled)
         state.onActionExecuted = { [weak state] in state?.keepPartialResult() }
         state.performPrimaryAction()
+        #expect(applied == nil && state.phase == .loading)
+        state.command(.stop)()
+        state.performPrimaryAction()
         #expect(applied == "partial")
         #expect(state.phase == .completed)
         #expect(state.serviceGroups.count == 1)

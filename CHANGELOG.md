@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.7.0) · Menu bar and result panel · 菜单栏与结果浮窗 · 2026-12-29
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- Save any open drafts before quitting the previous version. The Mac app now opens General on first launch. The text workbench, its file and draft tools, Apple model mode, selection import Service and links from History and the floating panel have been removed. The independent offline reviewer, CLI and Swift libraries remain available.
+- The result panel places actions near the pointer. Focus it with **⌃⇧J** and hold **⌘** for shortcuts. Practice in **General → Result panel → Try a sample** with no provider or permission.
+- Adds provider presets, clearer text-model errors and a better fit for Agent overrides. Accessibility status refreshes after switching apps. If access stays off after upgrading, check for a stale entry for OneclickAI in System Settings.
+- 升级前请保存未完成的草稿并退出旧版。Mac 首次启动进入「通用」。移除文本工作台、专属的文件与草稿工具、Apple 本机模型模式、选区导入服务，以及历史记录和浮窗中的相关入口。独立离线审阅页、命令行和 Swift 库继续提供。
+- 结果浮窗的操作按钮就近停靠。按 **⌃⇧J** 聚焦，按住 **⌘** 查看快捷键。可在**通用 → 结果窗口 → 用示例试一试**中练习，无需供应商或辅助功能权限。
+- 增加供应商预设，改进文本模型错误提示，修复 Agent 参数区布局。切换应用后刷新辅助功能授权状态。若升级后开关已开但授权仍未生效，请检查系统设置中是否有 OneclickAI 的旧记录。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.6.3...v1.7.0)
+
 ## [1.6.3](https://github.com/linw-dev/OneclickAI/releases/tag/v1.6.3) · Mac startup fix · 修复 Mac 启动闪退 · 2026-12-28
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。

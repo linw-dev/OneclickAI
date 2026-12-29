@@ -69,7 +69,7 @@ private enum GeneralSettingsSection: String, CaseIterable, Identifiable {
         case .workflow:
             return tr("无选区自动选中、默认动作与服务策略")
         case .resultWindow:
-            return tr("结果窗口位置、时长与置顶")
+            return tr("窗口位置、键盘操作与自动关闭")
         case .appearance:
             return tr("界面语言、外观、操作按钮与统计图表")
         }
@@ -263,7 +263,10 @@ private struct GeneralWorkflowDetailView: View {
     }
 }
 
-private struct GeneralResultWindowDetailView: View {
+struct GeneralResultWindowDetailView: View {
+    @EnvironmentObject private var appState: AppState
+    @ViewState private var exampleBlocked = false
+    @AppStorage(PreferenceKeys.resultKeyboardFirst) private var keyboardFirst = false
     @AppStorage(PreferenceKeys.resultFloatingDisplayDuration) private var resultFloatingDisplayDuration = 6.0
     @AppStorage(PreferenceKeys.resultWindowPositionMode) private var resultWindowPositionMode = ResultWindowPositionMode.mouseRight.rawValue
     @AppStorage(PreferenceKeys.pinResultWindowWhenDisplayed) private var pinResultWindowWhenDisplayed = false
@@ -284,6 +287,26 @@ private struct GeneralResultWindowDetailView: View {
                         Text(option.displayName).tag(option.rawValue)
                     }
                 }
+            }
+
+            Section(tr("键盘操作")) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Button(tr("用示例试一试")) { exampleBlocked = !appState.tryResultKeyboard() }
+                        .disabled(appState.isProcessing)
+                    if exampleBlocked {
+                        Text(tr("请先结束当前任务并关闭已有结果窗口。"))
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    Text(tr("无需授权或配置供应商。复制会更新剪贴板，追问和写回仅作演示。"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle(tr("键盘优先"), isOn: $keyboardFirst)
+                Text(tr("用快捷键调用 Agent 或工作流时，选取文字后立即聚焦浮窗。关闭时可继续在原应用输入。"))
+                    .font(.caption).foregroundStyle(.secondary)
+                ResultFocusShortcutRow()
+                ResultKeyBindingRows()
+                Text(tr("按住 ⌘ 查看提示。Tab 选择，空格执行，/ 追问。⌥↑↓ 浏览不同结果，空格采用。Esc 收起追问或退出浮窗，置顶时保留窗口。"))
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section(tr("服务分组")) {
@@ -324,7 +347,7 @@ private struct GeneralAppearanceDetailView: View {
     @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.system.rawValue
     @AppStorage(PreferenceKeys.appearancePreference) private var appearancePreference = AppearancePreference.system.rawValue
     @AppStorage(PreferenceKeys.showAgentIcons) private var showAgentIcons = true
-    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.bottomBar.rawValue
+    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.followMouse.rawValue
     @AppStorage(PreferenceKeys.statusMenuTrendRange) private var statusMenuTrendRange = StatusMenuTrendRange.days7.rawValue
     @AppStorage(PreferenceKeys.statusMenuTrendMetric) private var statusMenuTrendMetric = StatusMenuTrendMetric.invocations.rawValue
     @AppStorage(PreferenceKeys.statusMenuChartStyle) private var statusMenuChartStyle = StatusMenuChartStyle.line.rawValue
@@ -359,7 +382,7 @@ private struct GeneralAppearanceDetailView: View {
                     }
                 }
 
-                Text((ResultWindowActionLayout(rawValue: resultWindowActionLayout) ?? .bottomBar).descriptionText)
+                Text((ResultWindowActionLayout(rawValue: resultWindowActionLayout) ?? .followMouse).descriptionText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

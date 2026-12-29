@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import NaturalLanguage
-import OneclickReview
 import Testing
 @testable import OneclickAI
 
@@ -145,22 +144,6 @@ func benchmarkHistorySearch() async throws {
                  original, samples.sorted()[5], retained))
 }
 
-/// The v1.2 workbench used to re-check the entire UTF-8 prefix on each
-/// snapshot. Distinct buffers avoid giving the fast path a pointer shortcut.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
-func benchmarkWorkbenchText() {
-    let original = String(repeating: "文档 设计提案 英文版👋  draft\n", count: 30_000)
-    let copy = String(decoding: Array(original.utf8), as: UTF8.self)
-    let longer = copy + "more"
-    let reference = medianTime(iterations: 5, expected: true) { longer.utf8.starts(with: original.utf8) }
-    let current = medianTime(iterations: 100, expected: true) { WorkbenchText.hasPrefix(longer, prefix: original) }
-    let previousLines = medianTime(iterations: 2, expected: 30_001) {
-        original.reduce(into: 1) { if $1.isNewline { $0 += 1 } }
-    }
-    let currentLines = medianTime(iterations: 5, expected: 30_001) { WorkbenchText.lineCount(original) }
-    print(String(format: "Draft %d bytes | prefix check %.2f → %.2f µs | count lines %.2f → %.2f µs",
-                 original.utf8.count, reference, current, previousLines, currentLines))
-}
 
 /// Measure one edit snapshot and the next unchanged AppKit update. The
 /// v1.2.0 coordinator held view.string directly. Depending on the OS and
@@ -190,63 +173,18 @@ func benchmarkTextKitEdit() throws {
         for index in 0..<12 {
             for bulk in [index.isMultiple(of: 2), !index.isMultiple(of: 2)] {
                 let start = DispatchTime.now().uptimeNanoseconds
-                let draft = bulk ? WorkbenchText.snapshot(view.string) : view.string
+                let draft = bulk ? TextSnapshot.snapshot(view.string) : view.string
                 coordinator.rendered = draft
                 NativeTextPane(text: draft, monospaced: false, editor: editor)
                     .apply(to: scroll, coordinator: coordinator)
                 let elapsed = DispatchTime.now().uptimeNanoseconds - start
-                precondition(WorkbenchText.equal(draft, input) && view.selectedRange() == selection)
+                precondition(TextSnapshot.equal(draft, input) && view.selectedRange() == selection)
                 guard index > 0 else { continue }
                 if bulk { current.append(elapsed) } else { baseline.append(elapsed) }
             }
         }
         print("TextKit \(script) \(input.utf8.count) bytes, contiguous \(contiguous) | capture + refresh, median of 11 | "
               + "direct \(Double(baseline.sorted()[5]) / 1e6) ms | snapshot \(Double(current.sorted()[5]) / 1e6) ms")
-    }
-}
-
-/// Time the TextKit update, including temporary highlights. The control
-/// performs the same full redraw used for a batch of choices. Neither side
-/// includes the initial comparison, scrolling or rendering a window.
-@MainActor
-@Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_BENCHMARK"] == "1"))
-func benchmarkChoosingOneEdit() async throws {
-    for (script, line) in [("English", "Please check the draft.\n"),
-                           ("Chinese", "这是第十个例子，请仔细审阅。\n"),
-                           ("Mixed", "↳ 👩🏽‍💻 café cafe\u{301}\r\n")] {
-        let text = String(repeating: line, count: 119_000 / 64 / line.utf8.count)
-        let original = String(repeating: "Starts at 15:00\n" + text, count: 64)
-        let revision = String(repeating: "Starts at 16:00\n" + text, count: 64)
-        let review = try await DraftReview.compare(original, revision)
-        var session = DraftReviewSession(try #require(review))
-        precondition(session.review.edits.count == 64)
-        // The review pane defers a reveal by storing the latest range.
-        // A generic, unmounted pane would accumulate attachment listeners.
-        let scroll = NativeTextPane.makeScrollView(ReviewTextPane.ReviewScroll(frame: .zero))
-        scroll.frame = NSRect(x: 0, y: 0, width: 440, height: 280)
-        let view = try #require(scroll.documentView as? NSTextView)
-        let coordinator = ReviewTextPane.Coordinator()
-        func render() {
-            ReviewTextPane(preview: session.preview, excluded: session.excluded, focus: session.focus,
-                           reveal: session.reveal, monospaced: false).apply(to: scroll, coordinator: coordinator)
-        }
-        render()
-        var full = [UInt64](), single = [UInt64]()
-        for index in 0...11 {
-            for redraw in [index.isMultiple(of: 2), !index.isMultiple(of: 2)] {
-                session.toggleFocused()
-                if redraw { coordinator.preview = nil }
-                let start = DispatchTime.now().uptimeNanoseconds
-                render()
-                let duration = DispatchTime.now().uptimeNanoseconds - start
-                precondition(WorkbenchText.equal(WorkbenchText.snapshot(view.string), session.preview.text))
-                if index == 0 { continue }
-                if redraw { full.append(duration) } else { single.append(duration) }
-            }
-            session.move(.next)
-        }
-        print("Review \(script) \(original.utf8.count) bytes, 64 edits | TextKit update, median of 11 | "
-              + "full \(Double(full.sorted()[5]) / 1e6) ms | one choice \(Double(single.sorted()[5]) / 1e6) ms")
     }
 }
 

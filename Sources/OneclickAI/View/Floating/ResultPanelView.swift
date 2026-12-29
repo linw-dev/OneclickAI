@@ -5,9 +5,9 @@ struct ResultPanelView: View {
     @ObservedObject var model: ResultPanelState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.bottomBar.rawValue
+    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.followMouse.rawValue
     @AppStorage(PreferenceKeys.resultWindowExpandGroupsByDefault) private var resultWindowExpandGroupsByDefault = true
-    @FocusState private var isInlinePromptFocused: Bool
+    private var isInlinePromptFocused: Bool { model.keyboard.editing && model.keyboard.focused }
     @ViewState private var hoveredHeaderAgentID: UUID?
     @Namespace private var adoptedBadgeNamespace
     @Namespace private var headerAgentSelectionNamespace
@@ -27,18 +27,19 @@ struct ResultPanelView: View {
             .overlay(alignment: .top, content: topHighlight)
             .overlay(content: panelBorder)
             .clipShape(outerPanelShape)
-            .shadow(color: .black.opacity(reduceMotion ? 0.08 : 0.12), radius: 14, y: 6)
             .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.88), value: model.serviceGroups.map(\.id))
             .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.9), value: model.isLoadingExpanded)
             .onAppear(perform: handleAppear)
             .onHover { FloatingPanel.shared.setResultHovering($0) }
+            .onChange(of: model.previewField) { _ in
+                FloatingPanel.shared.refreshResultLayout(animated: !reduceMotion)
+            }
             .onChange(of: isInlinePromptFocused) { FloatingPanel.shared.setPromptFocused($0) }
             .onChange(of: resultWindowActionLayout, perform: handleActionLayoutChange)
             .onChange(of: resultWindowExpandGroupsByDefault, perform: handleExpandGroupsChange)
     }
 
     private func handleAppear() {
-        FloatingPanel.shared.applyResultActionLayoutPreference(animated: false)
         if model.phase == .completed {
             model.applyCompletedGroupExpansionPreference()
         }
@@ -66,7 +67,10 @@ struct ResultPanelView: View {
     }
 
     private func panelBorder() -> some View {
-        outerPanelShape.strokeBorder(Color.white.opacity(0.09), lineWidth: 0.8)
+        outerPanelShape.strokeBorder(
+            model.keyboard.focused ? Color.accentColor.opacity(0.62) : Color.primary.opacity(0.14),
+            lineWidth: model.keyboard.focused ? 1.5 : 0.8
+        ).allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -120,10 +124,6 @@ struct ResultPanelView: View {
 
     private var usesBottomActionBar: Bool {
         showsExpandedBody && model.usesBottomActionBarLayout
-    }
-
-    private var currentActionLayout: ResultWindowActionLayout {
-        ResultWindowActionLayout(rawValue: resultWindowActionLayout) ?? .bottomBar
     }
 
     private func actionChromeTransition(for edge: ResultPanelActionRailEdge) -> AnyTransition {
@@ -215,25 +215,47 @@ struct ResultPanelView: View {
         )
     }
 
+    private var promptButton: some View {
+        Button { model.beginPrompt() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "square.and.pencil")
+                Text(model.inlinePromptText.isEmpty ? (model.inlinePromptPlaceholder ?? "") : model.inlinePromptText)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if model.keyboard.focused {
+                    Text("/").font(.caption.monospaced())
+                } else {
+                    ResultFocusKeyHint()
+                }
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: ResultPanelState.topAccessoryRowHeight, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .background(Color.primary.opacity(0.045), in: topAccessoryShape)
+        .disabled(model.pendingWrite != nil)
+        .resultFocus(model.keyboard.target == .submit)
+        .help(tr("聚焦浮窗后按 / 追问，按 Esc 收起并保留草稿。"))
+    }
+
     private var inlinePromptEditor: some View {
-        let submit = model.command(.submit)
+        let send = model.command(.submit)
+        let submit = {
+            guard !model.inlinePromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            send()
+            model.keyboard.editing = false
+        }
         return HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "square.and.pencil")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(isInlinePromptFocused ? Color.accentColor.opacity(0.88) : Color.secondary)
 
-                TextField(
-                    "",
-                    text: $model.inlinePromptText,
-                    prompt: Text(model.inlinePromptPlaceholder ?? "")
-                        .foregroundColor(.secondary.opacity(0.82))
-                )
-                .textFieldStyle(.plain)
-                .font(.system(size: 12.5))
-                .focused($isInlinePromptFocused)
-                .accessibilityLabel(tr("修改或更正生成结果"))
-                .onSubmit { submit() }
+                ResultPromptField(text: $model.inlinePromptText, placeholder: model.inlinePromptPlaceholder, submit: submit)
+                    .frame(maxWidth: .infinity, minHeight: 20)
 
                 Button(action: submit) {
                     Image(systemName: "arrow.up.circle.fill")
@@ -336,7 +358,7 @@ struct ResultPanelView: View {
                 .id(field)
                 .background(
                     RoundedRectangle(cornerRadius: ResultPanelState.contentContainerCornerRadius, style: .continuous)
-                        .fill(Color.black.opacity(0.12))
+                        .fill(Color.primary.opacity(0.05))
                 )
         } else if model.serviceGroups.isEmpty {
             textBlock(model.text, emptyFallback: model.phase == .loading ? tr("正在等待首个服务响应…") : tr("暂无结果"))
@@ -386,6 +408,7 @@ struct ResultPanelView: View {
         LazyVStack(alignment: .leading, spacing: 6) {
             ForEach(model.serviceGroups) { group in
                 serviceGroupSection(group)
+                    .resultFocus(model.keyboard.target == .adopt(group.id), inset: 1)
                     .id(group.id)
             }
         }
@@ -410,7 +433,7 @@ struct ResultPanelView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: ResultPanelState.contentContainerCornerRadius, style: .continuous)
-                .fill(Color.black.opacity(0.12))
+                .fill(Color.primary.opacity(0.05))
         )
     }
 
@@ -419,7 +442,7 @@ struct ResultPanelView: View {
         fillsAvailableHeight: Bool = false
     ) -> some View {
         let isExpanded = model.expandedServiceGroupIDs.contains(group.id)
-        let canAdopt = model.phase == .completed && group.hasOutput
+        let canAdopt = model.phase == .completed && model.pendingWrite == nil && group.hasOutput
         let isFreshlyAdopted = model.recentlyAdoptedGroupID == group.id
 
         return VStack(alignment: .leading, spacing: 4) {
@@ -560,7 +583,7 @@ struct ResultPanelView: View {
             .scaleEffect(isFreshlyAdopted && !reduceMotion ? 1.05 : 1)
         } else if canAdopt {
             Button(action: model.command(.adopt(group.id))) {
-                Text(tr("采用此结果"))
+                Text(model.keyboard.target == .adopt(group.id) ? tr("按空格采用") : tr("采用此结果"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -583,8 +606,9 @@ struct ResultPanelView: View {
     @ViewBuilder
     private var primaryAction: some View {
         if let title = model.primaryButtonTitle {
-            ResultActionButton(title: title, prominent: true, inColumn: usesSideActionColumn,
-                               enabled: model.actionsEnabled, action: model.command(.primary))
+            ResultActionButton(title: title, prominent: model.isProminent(.primary), inColumn: usesSideActionColumn,
+                               enabled: model.canUseActionButtons, action: model.command(.primary))
+                .resultFocus(model.keyboard.target == .primary)
                 .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
         }
     }
@@ -592,23 +616,25 @@ struct ResultPanelView: View {
     @ViewBuilder
     private var secondaryAction: some View {
         if let title = model.secondaryButtonTitle {
-            ResultActionButton(title: title, inColumn: usesSideActionColumn,
-                               enabled: model.actionsEnabled, action: model.command(.secondary))
+            ResultActionButton(title: title, prominent: model.isProminent(.secondary), inColumn: usesSideActionColumn,
+                               enabled: model.canUseActionButtons, action: model.command(.secondary))
+                .resultFocus(model.keyboard.target == .secondary)
                 .accessibilityHint(model.previewField == .display ? tr("替换与增添使用写回内容") : "")
         }
     }
 
     private var copyAction: some View {
-        ResultActionButton(title: model.copyTitle, inColumn: usesSideActionColumn,
+        ResultActionButton(title: model.visibleCopyTitle, prominent: model.isProminent(.copy), inColumn: usesSideActionColumn,
                            horizontalWidth: ResultPanelState.horizontalCopyButtonWidth,
                            enabled: model.canCopy, action: model.command(.copy))
+            .resultFocus(model.keyboard.target == .copy)
     }
 
     private var actionRail: some View {
         VStack(spacing: ResultPanelState.actionRailButtonSpacing) {
-            primaryAction
-            secondaryAction
             copyAction
+            secondaryAction
+            primaryAction
         }
     }
 
@@ -664,24 +690,26 @@ struct ResultPanelView: View {
                 writeBackStatus(outcome)
             }
             Group {
-                if model.showsInlinePromptEditor {
-                    inlinePromptEditor
+                if model.keyboard.showsHints && !model.keyboard.editing && model.displayedActionEdge != nil
+                    && model.previewField == nil && model.writeBackOutcome != .unconfirmed {
+                    shortcutHints
+                        .frame(maxWidth: .infinity, minHeight: ResultPanelState.topAccessoryRowHeight)
+                } else if model.showsInlinePromptEditor {
+                    if model.keyboard.editing { inlinePromptEditor } else { promptButton }
                 } else if model.previewField != nil {
                     HStack(spacing: 6) {
                         statusBadge.help(badgeText)
                         Spacer(minLength: 0)
                         Picker(tr("预览字段"), selection: Binding(
                             get: { model.previewField ?? .display },
-                            set: {
-                                model.preview($0)
-                                FloatingPanel.shared.refreshResultLayout(animated: !reduceMotion)
-                            }
+                            set: { model.preview($0) }
                         )) {
                             Text(tr("展示内容")).tag(ResultPanelState.OutputField.display)
                             Text(tr("写回内容")).tag(ResultPanelState.OutputField.writeBack)
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
+                        .resultFocus(model.keyboard.target == .toggleField)
                         .controlSize(.small)
                         .fixedSize()
                         .help(tr("复制当前显示的字段。替换和增添始终使用写回字段。"))
@@ -708,6 +736,28 @@ struct ResultPanelView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
+    private var shortcutHints: some View {
+        HStack(spacing: 12) {
+            ForEach([ResultPanelState.Command.copy, .secondary, .primary].compactMap(model.keyBinding), id: \.self) { binding in
+                if !HotkeyManager.shared.conflictsWithGlobalShortcut(binding.shortcut)
+                    && (binding == .copy || model.canUseActionButtons) {
+                    HStack(spacing: 4) {
+                        Text(binding == .copy ? tr("复制") : binding == .replace ? tr("回填替换") : tr("增添"))
+                        Text(binding.shortcut.description)
+                            .fontWeight(.semibold)
+                    }
+                }
+            }
+        }
+        .lineLimit(1)
+        .font(.system(size: 11))
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: 24)
+        .background(Color.accentColor.opacity(0.09), in: topAccessoryShape)
+        .allowsHitTesting(false)
+    }
+
     private var horizontalActionButtons: some View {
         HStack(spacing: ResultPanelState.horizontalActionBarSpacing) {
             copyAction
@@ -730,8 +780,8 @@ struct ResultPanelView: View {
 
             ZStack(alignment: horizontalActionBarAlignment(for: edge)) {
                 horizontalActionButtons
-                    .frame(width: contentWidth, alignment: .leading)
                     .padding(.horizontal, ResultPanelState.horizontalActionBarHorizontalPadding)
+                    .frame(width: contentWidth, alignment: .leading)
                     .padding(.vertical, ResultPanelState.horizontalActionBarVerticalInset)
                     .offset(x: leadingOffset)
                     .transition(actionChromeTransition(for: edge))
@@ -766,7 +816,7 @@ struct ResultPanelView: View {
                 .font(.system(size: 10, weight: .medium))
         }
         .foregroundStyle(active ? Color.accentColor : Color.secondary)
-        .help(active ? tr("复制、替换或增添时，只会使用已收到的文字。") : tr("响应中"))
+        .help(active ? tr("生成中只能复制已收到的文字。停止生成后可写回。") : tr("响应中"))
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .background(
@@ -787,30 +837,32 @@ struct ResultPanelView: View {
             )
     }
 
+    private var closeTitle: String {
+        if model.isPinned { return tr("关闭") }
+        return model.phase == .loading ? tr("取消并关闭 (Esc)") : tr("关闭 (Esc)")
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            headerAgentSwitcher
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if model.canCompare {
-                Button(action: model.command(.compare)) {
-                    Label(model.previewField == nil ? tr("对比") : tr("对比回填内容"), systemImage: "rectangle.split.2x1")
-                        .font(.caption).fixedSize()
+            Group {
+                if model.keyboard.showsHints && !model.keyboard.editing
+                    && (model.previewField != nil || model.writeBackOutcome == .unconfirmed) {
+                    shortcutHints.frame(height: 24)
+                } else {
+                    headerAgentSwitcher
                 }
-                .help(tr("在工作台对比原文和将要回填的内容，不修改原应用。"))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if model.phase == .loading, model.actionsEnabled {
                 Button(action: model.command(.stop)) {
                     Label(tr("停止"), systemImage: "stop.fill").font(.caption)
                 }
+                .resultFocus(model.keyboard.target == .stop)
                 .help(tr("停止生成，保留当前结果"))
             }
 
-            Button {
-                model.isPinned.toggle()
-                model.onPinnedChange?(model.isPinned)
-            } label: {
+            Button(action: model.command(.pin)) {
                 Image(systemName: model.isPinned ? "pin.fill" : "pin")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(model.isPinned ? Color.accentColor : Color.secondary)
@@ -818,6 +870,7 @@ struct ResultPanelView: View {
                     .background(Color.white.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
+            .resultFocus(model.keyboard.target == .pin)
             .accessibilityLabel(model.isPinned ? tr("取消置顶") : tr("置顶窗口"))
             .help(model.isPinned ? tr("取消置顶") : tr("置顶窗口"))
 
@@ -829,9 +882,9 @@ struct ResultPanelView: View {
                     .background(Color.white.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel(model.phase == .loading ? tr("取消并关闭 (Esc)") : tr("关闭 (Esc)"))
-            .help(model.phase == .loading ? tr("取消并关闭 (Esc)") : tr("关闭 (Esc)"))
+            .resultFocus(model.keyboard.target == .close)
+            .accessibilityLabel(closeTitle)
+            .help(closeTitle)
         }
         .padding(.horizontal, 8)
         .padding(.top, model.headerTopInset)
@@ -878,7 +931,7 @@ struct ResultPanelView: View {
                         .lineLimit(1)
                         .help(headerAgentDisplayName)
                         .accessibilityAddTraits(.isSelected)
-                    Menu(usesSideActionColumn && model.canCompare ? tr("换用…") : tr("换个 Agent 运行")) {
+                    Menu(tr("换个 Agent 运行")) {
                         ForEach(model.agentOptions) { option in
                             if option.id != selectedAgentID {
                                 Button(option.name) { model.runAgent(option.id, from: menuID) }
@@ -970,5 +1023,34 @@ struct ResultPanelView: View {
             return Color.accentColor.opacity(0.18)
         }
         return Color.white.opacity(0.06)
+    }
+}
+
+private struct ResultFocusKeyHint: View {
+    @ObservedObject private var manager = HotkeyManager.shared
+
+    var body: some View {
+        if let key = manager.resultFocusShortcutDescription {
+            Text(tr("聚焦")).font(.caption)
+            Text(key).font(.caption.monospaced()).fixedSize()
+        }
+    }
+}
+
+private extension View {
+    func resultFocus(_ active: Bool, inset: CGFloat = -2) -> some View {
+        overlay {
+            if active {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .inset(by: inset)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1)
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

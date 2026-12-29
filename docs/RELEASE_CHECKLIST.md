@@ -1,11 +1,11 @@
 # Release checklist · 发布前检查
 
-v1.6.3 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.7.0 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
-- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.6.3, verify `CFBundleShortVersionString` is `1.6.3` and `CFBundleVersion` is `163`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
+- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.7.0, verify `CFBundleShortVersionString` is `1.7.0` and `CFBundleVersion` is `170`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
@@ -13,7 +13,7 @@ v1.6.3 is a pre-release with a standalone offline reviewer, a source ZIP and an 
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.6.2 --check
+git diff v1.6.3 --check
 make verify integration check-replays check-package verify-source test-portable
 ./script/build_and_run.sh --verify
 make universal
@@ -29,14 +29,10 @@ python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --cli-file "$old/Build/
 python3 Scripts/benchmark_workbench.py --summary Build/files.csv
 python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --stream --rounds 5 > Build/stream.csv
 python3 Scripts/benchmark_workbench.py --summary Build/stream.csv
-python3 Scripts/benchmark_draft.py --baseline v1.6.0 > Build/draft.csv
-python3 Scripts/benchmark_draft.py --summary Build/draft.csv
-python3 Scripts/benchmark_draft.py --baseline v1.6.0 --preview > Build/preview.csv
-python3 Scripts/benchmark_draft.py --summary Build/preview.csv
 swift run --package-path Examples OfflineDemo
 ```
 
-On Linux run `make test check-cli check-replays check-package verify-source test-portable`. On a Mac, the optional `make device-check` reports system availability. On an eligible Mac it also runs one synthetic prompt locally. A successful availability check can report an unsupported device. The [example](../Examples/OfflineDemo.swift) uses **both** public products and ends with `Share the draft at 15:00.`.
+On Linux run `make test check-cli check-replays check-package verify-source test-portable`. The [example](../Examples/OfflineDemo.swift) uses **both** public products and ends with `Share the draft at 15:00.`.
 
 For an extended offline run, use `make exercise-text EXERCISE_SECONDS=43260` and `make exercise-review EXERCISE_SECONDS=43260` in separate terminals. Record the revision, elapsed time and final `PASS` for each. Report the actual snapshot tested when the candidate changes.
 
@@ -65,41 +61,20 @@ make screenshots-portable
 
 使用同版本的 Swift 编译器与 Wasm SDK 连续构建两次，对比页面和校验值。将原生结果与嵌入的引擎逐项核对，用虚构样例检查文件、换行、切换语言、撤销、下载与关闭。记录实测平台、浏览器和未测项目。比较新稿时应新建线程和实例，只复用编译后的程序。
 
-## Try the workbench · 试用工作台
+## Test the menu bar app · 检查菜单栏应用
 
-Run the launch check in a Mac desktop session. It starts and stops a temporary menu bar process with a fresh app identity. Use `./script/build_and_run.sh --preview` for interactive checks. This separate preview keeps its own settings and restarts when you rerun the command. Save any drafts first.
-
-- [ ] On an Apple Silicon Mac running macOS 27.2.1, check a fresh launch and an upgrade from v1.6.2. Verify the process stays running without Accessibility access and that the workbench opens from the menu bar. Repeat on macOS 27.3 or later. Record the actual OS versions tested.
-- [ ] With fresh settings and no Accessibility access, expect the optional guide in front of the workbench. Confirm there is no system request or Input Monitoring card. Try **Skip for now**, Esc and the close button on separate runs. Check that the workbench remains usable and the welcome guide does not repeat on relaunch. Already authorized users should see the workbench directly. Check for a blank Settings window behind the workbench or on a menu-only relaunch, especially on macOS 15 and later.
-- [ ] Check the floating guide in both languages and appearances. Test Finder, copying a path, closing the panel, switching displays and the two-minute timeout. Test a drop into Accessibility on older systems. On macOS 27.3+ test Recently Requested and the file picker. Allow editor A only, check editor B stays untouched, then revoke A before write-back.
-- [ ] In a disposable account, choose **Request Accessibility**. Check the manual settings route if the system skips its prompt. Return with access off, then on. A grant closes the guide and a dismissed guide must stay closed. Check shortcut guidance separately, including Fn alone.
-- [ ] After dismissing the guide, press ⌘2. Compare should already show two meeting drafts. If you see other text, save it before choosing **Load sample**. Open review with ⇧⌘D. Keep the original time, undo and redo. Check the new wording with **15:00** in each language.
-- [ ] In review, close with Esc and resume with ⇧⌘D. Check focus, choices, undo and redo. Change or reimport a draft. Verify the previous review no longer applies.
-- [ ] Save with ⌘S in review and then in the final editor. Choose different filenames in a private local folder and compare each copy with its own text. Verify mode `0600` and unchanged sources. Try Cancel, an existing name and a file larger than the 128 KiB import limit. Check that the oversized result saves in full. Record whether the system panel or an injected chooser was used.
-- [ ] Return to Tools and enter a different note. Reopen Compare and review the original pair. Check for **Replace workbench input**, press ⌥⌘↩ and restore the note with ⌥⌘Z. Revisit both drafts. Use a separate pair with a long edit to check ⌘I.
-- [ ] Use **Edit final text** (⇧⌘E) to add a sentence, select part of it and switch the reference. Press Esc and copy the checked preview. Resume with ⇧⌘E and verify the text and selection. Replace the selection with a word. Press ⌘Z to restore the selected text, then ⌘Z again to restore the checked preview. Redo twice. In an isolated test, target the previous editor and its undo manager after resuming. Confirm the active text stays unchanged. Copy the edited text. Both copies should match the visible view.
-- [ ] Return with Esc, change a checkbox, then try to resume. Cancel once, restore the earlier choices and resume, then repeat and discard. Type a new edit and press Esc. Try closing and cancel. Try using a preview that differs from the Tools input. Both actions should ask first. In an isolated test, verify that old commands cannot act on a new review or export during a warning.
-- [ ] Run `Build/bin/oneclick review --files Demo/original.txt Demo/revision.txt`. Expect six edits and four flags. Add `--keep-flagged` immediately after `review` to restore 15:00 and 20°C twice. Both files should be unchanged.
-- [ ] Run `Build/bin/oneclick --check review --flagged --files Demo/original.txt Demo/revision.txt`. Expect exit 1 and empty stdout. Compare `Do not send.` with `Do send.` and expect exit 0 despite the change in meaning. Run `review --keep-flagged --output` with a new `.txt` path, compare the saved bytes with stdout from the same review without `--output`, then repeat the export to the same path and expect 74.
-- [ ] Follow the [private HTML walkthrough](CLI.md#offline-review--离线审阅) in a new directory. Verify both languages, undo and redo, the original and revision tabs, the confirmation before downloading from a reference view and the UTF-8 bytes of `oneclick-final.txt`. Check that the page itself makes no requests, reloading resets choices and a second export to the same path fails with code 74. Keep all private files out of the release.
-- [ ] In the same HTML file, toggle a checkbox near the end and press Home. Undo, then press Space. Verify the highlighted row, focused checkbox and edited text still agree. Repeat with Redo and the flagged filter. In a separate example with `a\u2060b` versus `ab` as JSON strings, keep the original. Verify the `U+2060` label and the downloaded bytes `61 E2 81 A0 62`.
-- [ ] On a long offline review, press End from a checkbox and shrink the window to landscape phone size. Check that the last checkbox, its focus outline and the current choice stay visible. Scroll away with the wheel and resize again. The page should let you keep reading. Press Home, then resize and check the first decision. Try **Locate in preview** and resize without pressing another key.
-- [ ] At a narrow width, increase text alone to 200% and 300%. Try both HTML reviewers in both languages. Find the first and last changes by keyboard. Check both sides of 15:00 → 16:00, Undo, Redo and Flagged. In the downloaded reviewer, open and close Help, select a file, compare, type a hand edit and save. Check the actual control bounds on the left as well as horizontal page scrolling.
-- [ ] With forced colors active, use the keyboard to move through a selected filter and then the decisions. Check that keyboard focus is distinct from the active filter. The legend and preview should both use a single underline for changes from the revision and a double one for the original. Try empty and invisible changes too.
-- [ ] Change "Send" to "Share" and "20°C" to "68°F" in the same note. Keep just the flagged edit. Check for "Share" and "20°C", then undo, redo and reject all. Repeat with "20°F" as the proposal. The number and unit must stay together. Check that the copy confirmation clears on a new decision.
-- [ ] Use the [three-task example](CLI.md#check-moved-tasks--核对调序任务). Uncheck 09:00. Lights should appear twice and Seating should be missing. From the first row, press ⌥⌘J to reach 11:00, then ⌥⌘L to reach 09:00. Press ⌥⌘B twice to visit 11:00 and return to 09:00. Verify that navigation preserves all choices. Press ⌘K to restore the first checkbox. The warnings should clear and all three time labels should stay in place.
-- [ ] Open two synthetic UTF-8 files with ⌘O and ⇧⌘O. Include CRLF, emoji and combining marks. Verify exact output, unchanged source files and recoverable errors for unsupported or oversized files. Try cancelling the picker and changing an input during a delayed read.
-- [ ] Format `{"items":[1,2,]}`, click **Go to error**, then **Remove comma** and press ⌘Z. Select the second `"tea"` in `["tea","tea"]`, click **Use as input**, then press ⌥⌘Z. Verify the second value remains selected after each step. Check a long non-ASCII paste, active input method composition, narrow windows and a second launch.
-- [ ] In both languages, use VoiceOver to review repeated 15:00 → 16:00 edits. Check that the location button identifies the edit and line and leaves the checkbox alone. Select part of the preview, enter the editor with ⇧⌘E, then press Esc. Verify that ⌘C copies the selection and ⇧⌘C copies the entire preview.
-- [ ] Scroll a long Tools or Compare input to the end and resize the workbench to its minimum size. The last line should stay visible. Scroll up, resize again and confirm it does not pull you back to the end. Repeat with an offscreen selection.
-- [ ] Check complete dimensions next to a separate time or price. Compare `2 × 3 ft` with `2 × 3 in`, then keep the flagged original. Test a long JSON value with changes near the middle and the end, with and without a selection. Check mixed right-to-left text and scroll back to verify the result.
-- [ ] With fixtures, stop a provider midstream. Check that unfinished workbench output cannot replace the input. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied, compared and applied. Check that new destinations cannot receive a request from an old selection.
+- [ ] Run `./script/build_and_run.sh --verify` to check an isolated launch. Use `--preview` for interactive checks. The preview uses separate settings and restarts its own process.
+- [ ] On a new installation, check that General opens, the optional Accessibility guide appears at most once and no blank window is visible. Try Skip, Esc and closing the guide. Reopen from Finder and the menu. Check a v1.6.3 upgrade with existing settings, including an enabled shortcut.
+- [ ] Confirm all six settings tabs open. Check the menu, History and floating panel for stale actions and ensure that the app bundle has no text import Service.
+- [ ] Use General → Result panel → Try a sample without a provider or Accessibility access. Check candidate navigation, keyboard focus, copy, simulated write-back, prompt drafts and shortcut conflicts. Inspect all four panel edges, both languages and appearances.
+- [ ] Check permission guidance with a new installation and after replacing an old build. In a test account, allow one editor on macOS 27.3+, revoke access before write-back, then verify the warning. Test the drag and file picker routes on older systems.
+- [ ] With fixtures, stop a provider midstream. Check that write-back requires a completed result or an explicit stop. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied and applied. Check that new destinations cannot receive a request from an old selection.
 - [ ] Confirm the panel distinguishes an edit that was never sent from one that was sent but unconfirmed. Simulate an unconfirmed append, switch workflow fields and block a retry. **Last edit unconfirmed** should persist. Switch answers and back before a queued action starts. Check that the old action stays cancelled.
 - [ ] In a floating result with a simulated copy failure, check that **Copy** stays in place when the retry message clears. Check both languages with and without an adjacent action.
 - [ ] Test a synthetic upgrade with no saved history setting or write-back choice. Verify **History off** and **Preview only** on the first and second launch. Repeat with stored choices, legacy auto-replace and app-specific overrides. Preserve existing records and saved values.
 - [ ] With fictional history, change the search while results are pending. Check that the details and Delete command apply only to a current match.
 
-分别试用英文和简体中文示例。新窗口按 ⌘2 应直接出现两份会议通知。保留原定会议时间，撤销后重做，核对导入文件未被改写，检查替换工作台原文与撤销、调序时的缺失和重复提醒、微调后返回再继续、恢复的手改能否整组撤销和重做、复制的内容和按钮位置、JSON 修复、输入法和窄窗口。用旁白核对重复改动的序号、行号、勾选与定位。长稿滚到末行再缩窗，主动上滚后再次缩窗。用合成旧配置核对默认行为和已有设置在二次启动后是否保留。用虚构文件核对离线 HTML 的文件权限、下载内容和重复导出保护。用键盘跳到末项再缩窗，检查勾选框和焦点轮廓。用滚轮上翻或在预览中定位后再缩窗，应能继续阅读。用合成数据确认未完成的回复不能覆盖原稿，工作流的展示字段和写回字段没有混用。记录未运行的人工检查。
+核对首次启动、升级、菜单栏、六个设置页和权限引导。用虚构数据确认浮窗快捷键、选区工具、停止生成、工作流字段切换和写回前检查。记录实测系统版本和未覆盖的场景。
 
 ## Try the browser demo · 网页演示
 
@@ -138,36 +113,36 @@ make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.6.3 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.6.3-source.zip*' --pattern 'OneclickAI-1.6.3-offline.html*'
-python3 Scripts/verify_source.py --ref v1.6.3 "$downloads/OneclickAI-1.6.3-source.zip"
-make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.6.3-offline.html"
+gh release download v1.7.0 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.7.0-source.zip*' --pattern 'OneclickAI-1.7.0-offline.html*'
+python3 Scripts/verify_source.py --ref v1.7.0 "$downloads/OneclickAI-1.7.0-source.zip"
+make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.7.0-offline.html"
 ```
 
 - [ ] Compare these four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
 
 ## Mac preview · Mac 预览版
 
-Keep earlier assets and tags intact. Match the DMG name, file size and SHA-256 in the [English](../README.md#mac-app) and [Chinese](../README_ZH.md#mac-应用) installation instructions to the verified image.
+Keep earlier assets and tags intact. Match the DMG and checksum links in the [English](../README.md#mac-app) and [Chinese](../README_ZH.md#mac-应用) installation instructions to the verified image.
 
 - [ ] Build with `make universal` in a fresh checkout of the tag. Check the version, identifier, deployment targets, code signatures, localizations and licenses with `bash Scripts/verify_bundle.sh Build/Universal/OneclickAI.app`.
 - [ ] Check that the image contains only the verified app and a link to `/Applications`. Inspect both architectures, compare the app with the local build and record the Gatekeeper assessment. For this ad hoc preview, expect rejection. State the absence of Developer ID and notarization next to the download. Keep system protections enabled.
 - [ ] Retrieve the public pair into an empty directory. Compare both files byte for byte with the reviewed copies. Check the digest against the release record before mounting the image read-only. Eject it after checking the bundle.
 
 ```sh
-dmg=OneclickAI-1.6.3-macOS-universal-adhoc.dmg
+dmg=OneclickAI-1.7.0-macOS-universal-adhoc.dmg
 images="$(mktemp -d)"
-gh release download v1.6.3 --repo linw-dev/OneclickAI --dir "$images" \
+gh release download v1.7.0 --repo linw-dev/OneclickAI --dir "$images" \
   --pattern "$dmg" --pattern "$dmg.sha256"
 (cd "$images" && shasum -a 256 -c "$dmg.sha256" && hdiutil verify "$dmg")
 ```
 
 ## Before a notarized Mac release · 发行公证版前
 
-- [ ] Run `./script/build_and_run.sh --preview` in both appearances and languages. Verify keyboard navigation, input methods, undo, review, workflows, small windows and a second display.
-- [ ] In a disposable test account, use the standard app identity to test upgrades and macOS Services. With fictional text and authorization, check Accessibility, ordinary shortcuts, single-Fn rules, secure fields and unsupported editors. Switch target or selection before write-back and confirm the original remains untouched.
+- [ ] Run `./script/build_and_run.sh --preview` in both appearances and languages. Verify keyboard navigation, input methods, undo, selections, workflows, small windows and a second display.
+- [ ] In a disposable test account, use the standard app identity to test upgrades and menu commands. With fictional text and authorization, check Accessibility, ordinary shortcuts, single-Fn rules, secure fields and unsupported editors. Switch target or selection before write-back and confirm the original remains untouched.
 - [ ] Test a disposable login Keychain credential across upgrades, denied access, migration, origin changes and removal. Back up older preferences privately before upgrading.
-- [ ] Use controlled endpoints to test streaming, cancellation, fallback, comparison and workflow side effects. Verify real Foundation Models generation on an eligible Mac and confirm no remote fallback. Verify history disabled, enabled and cleared.
+- [ ] Use controlled endpoints to test streaming, cancellation, fallback, comparison and workflow side effects. Verify history disabled, enabled and cleared.
 - [ ] Inspect arm64 and x86_64 slices, then run the app on each supported architecture and the oldest claimed system. Building a slice alone does not test its runtime.
 - [ ] Use Developer ID signing, hardened runtime, timestamping, notarization and stapling. Require Gatekeeper acceptance and test a browser download on a clean Mac before describing a build as ready for standard installation.
 

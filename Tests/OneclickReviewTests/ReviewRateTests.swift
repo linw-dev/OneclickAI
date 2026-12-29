@@ -2,7 +2,7 @@ import Foundation
 import OneclickReview
 import Testing
 
-// Exercise the same bulk choice as the workbench, then every manual
+// Exercise the same bulk choice as the offline reviewer, then every manual
 // combination. Keeping a price must not change the adjoining sentence.
 private func reviewParts(
     _ old: [String], _ new: [String], details: [ReviewDetails], separator: String = " "

@@ -1,9 +1,11 @@
 import AppKit
+import Combine
 import Foundation
 import KeyboardShortcuts
 
 extension KeyboardShortcuts.Name {
     static let oneclickAITrigger = Self("oneclickAITrigger")
+    static let oneclickAIFocusResult = Self("oneclickAIFocusResult", default: .init(.j, modifiers: [.control, .shift]))
 
     static func oneclickAIAppTrigger(bundleIdentifier: String) -> Self {
         Self("oneclickAITrigger.\(bundleIdentifier)")
@@ -26,6 +28,7 @@ final class HotkeyManager: ObservableObject {
     @Published private(set) var lastRegistrationMessage = tr("快捷键未初始化")
     @Published private(set) var shortcutConflictMessages: [UUID: String] = [:]
     @Published private(set) var configuredShortcuts = ShortcutSetup()
+    @Published private(set) var resultFocusBinding = ResultFocusBinding()
 
     // A newly added keyboard rule is only a placeholder until a key is recorded.
     struct ShortcutSetup: Equatable {
@@ -134,6 +137,7 @@ final class HotkeyManager: ObservableObject {
     }
 
     var onTrigger: ((ExecutionTriggerTarget, FrontmostApplicationInfo) -> Void)?
+    private var resultFocusHandler: (() -> Void)?
 
     private var fnMonitor: FnKeyEventTap?
     private var registeredAgentShortcutIDs = Set<UUID>()
@@ -184,9 +188,25 @@ final class HotkeyManager: ObservableObject {
 
         resetLegacyPrimaryTriggers(from: legacyAssignments)
         sanitizeStoredKeyboardShortcuts()
+        KeyboardShortcuts.onKeyUp(for: .oneclickAIFocusResult) { [weak self] in
+            guard let self, self.resultFocusBinding.availableShortcut != nil else { return }
+            self.resultFocusHandler?()
+        }
         refreshShortcutState()
         syncAgentKeyboardShortcutHandlers()
         syncWorkflowKeyboardShortcutHandlers()
+        // The bundled recorder pauses callbacks but Carbon still intercepts
+        // assigned keys. Release them so the recorder can report conflicts.
+        recorderObservation = NotificationCenter.default.publisher(
+            for: Notification.Name("KeyboardShortcuts_recorderActiveStatusDidChange")
+        )
+        .compactMap { $0.userInfo?["isActive"] as? Bool }
+        .removeDuplicates()
+        .sink { [weak self] active in
+            guard let self, self.recordingGlobal != active else { return }
+            self.recordingGlobal = active
+            self.syncRecorderRegistration()
+        }
     }
 
     var currentMode: ShortcutMode {
@@ -207,6 +227,105 @@ final class HotkeyManager: ObservableObject {
 
     func start() {
         refreshRegistration()
+    }
+
+    var resultFocusShortcutDescription: String? {
+        resultFocusBinding.availableShortcut?.description
+    }
+
+    private var localFocusMonitor: Any?
+
+    func setResultFocusHandler(_ handler: (() -> Void)?) {
+        resultFocusHandler = handler
+        syncResultFocusRegistration()
+        if handler == nil, let localFocusMonitor {
+            NSEvent.removeMonitor(localFocusMonitor)
+            self.localFocusMonitor = nil
+        } else if handler != nil, localFocusMonitor == nil {
+            // App-directed events can bypass Carbon. Handle the same shortcut
+            // in our own windows, respecting sheets, recorders and marked text.
+            localFocusMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, !self.isRecording, let window = event.window, window.isKeyWindow,
+                      window.attachedSheet == nil, window.sheetParent == nil,
+                      let shortcut = self.resultFocusBinding.availableShortcut,
+                      KeyboardShortcuts.Shortcut(event: event) == shortcut,
+                      (window.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
+                if !event.isARepeat { self.resultFocusHandler?() }
+                return nil
+            }
+        }
+    }
+
+    private var triggerNames: [KeyboardShortcuts.Name] {
+        resolvedRules.filter { $0.mode == .keyboardShortcut }.map { keyboardShortcutName(for: $0) }
+    }
+
+    var configuredGlobalKeys: Set<KeyboardShortcuts.Shortcut> {
+        Set((triggerNames + [.oneclickAIFocusResult]).compactMap { $0.shortcut })
+    }
+
+    func conflictsWithGlobalShortcut(_ shortcut: KeyboardShortcuts.Shortcut) -> Bool {
+        configuredGlobalKeys.contains(shortcut)
+    }
+
+    private func focusBinding(for shortcut: KeyboardShortcuts.Shortcut?) -> ResultFocusBinding {
+        ResultFocusBinding(
+            shortcut,
+            assigned: Set(triggerNames.compactMap { $0.shortcut }),
+            matchesAction: shortcut.map { ResultKeyBinding.matchesAny($0) } ?? false
+        )
+    }
+
+    func updateResultFocusShortcut(_ shortcut: KeyboardShortcuts.Shortcut?) -> String? {
+        let name = KeyboardShortcuts.Name.oneclickAIFocusResult
+        let candidate = focusBinding(for: shortcut)
+        // Recorder saves before notifying us. Restore the previous binding on conflict.
+        let accepted = candidate.conflict == nil ? shortcut : resultFocusBinding.shortcut
+        if name.shortcut != accepted { name.shortcut = accepted }
+        refreshResultFocusShortcut()
+        return candidate.conflict?.message
+    }
+
+    private var recorderObservation: AnyCancellable?
+    private var recordingGlobal = false
+    private var recordingResultAction = false
+    private var isRecording: Bool { recordingGlobal || recordingResultAction }
+
+    func setRecordingResultAction(_ recording: Bool) {
+        recordingResultAction = recording
+        syncRecorderRegistration()
+    }
+
+    private func syncRecorderRegistration() {
+        if isRecording {
+            KeyboardShortcuts.disable(triggerNames + [.oneclickAIFocusResult])
+        } else {
+            refreshResultFocusShortcut()
+        }
+    }
+
+    func syncResultFocusRegistration() {
+        guard !isRecording else { return }
+        let visible = resultFocusHandler != nil && NSApp?.isHidden != true
+        if resultFocusBinding.needsRegistration(panelVisible: visible) {
+            KeyboardShortcuts.enable(.oneclickAIFocusResult)
+        } else {
+            KeyboardShortcuts.disable(.oneclickAIFocusResult)
+        }
+    }
+
+    private func resetTriggerShortcuts(_ names: [KeyboardShortcuts.Name]) {
+        KeyboardShortcuts.reset(names)
+        refreshResultFocusShortcut()
+    }
+
+    func refreshResultFocusShortcut() {
+        // Recording or clearing a shared key unregisters the combination for
+        // every name. Re-enable affected triggers even after rejected recordings.
+        if !isRecording { KeyboardShortcuts.enable(triggerNames) }
+        let binding = focusBinding(for: KeyboardShortcuts.Name.oneclickAIFocusResult.shortcut)
+        if resultFocusBinding != binding { resultFocusBinding = binding }
+        syncResultFocusRegistration()
     }
 
     func refreshRegistration() {
@@ -511,7 +630,7 @@ final class HotkeyManager: ObservableObject {
         shortcutConflictMessages[assignmentID] = nil
         agentShortcutAssignments[index].mode = mode
         if mode == .fnKey {
-            KeyboardShortcuts.reset(keyboardShortcutName(for: assignment))
+            resetTriggerShortcuts([keyboardShortcutName(for: assignment)])
         }
     }
 
@@ -528,7 +647,7 @@ final class HotkeyManager: ObservableObject {
         shortcutConflictMessages[assignmentID] = nil
         workflowShortcutAssignments[index].mode = mode
         if mode == .fnKey {
-            KeyboardShortcuts.reset(keyboardShortcutName(for: assignment))
+            resetTriggerShortcuts([keyboardShortcutName(for: assignment)])
         }
     }
 
@@ -538,7 +657,7 @@ final class HotkeyManager: ObservableObject {
         shortcutConflictMessages.removeValue(forKey: assignmentID)
         suppressedRecorderResetAssignmentIDs.remove(assignmentID)
         if clearShortcut || KeyboardShortcuts.getShortcut(for: keyboardShortcutName(for: assignment)) != nil {
-            KeyboardShortcuts.reset(keyboardShortcutName(for: assignment))
+            resetTriggerShortcuts([keyboardShortcutName(for: assignment)])
         }
     }
 
@@ -551,7 +670,7 @@ final class HotkeyManager: ObservableObject {
             suppressedRecorderResetAssignmentIDs.remove(assignment.id)
         }
         if clearShortcut {
-            matchingAssignments.forEach { KeyboardShortcuts.reset(keyboardShortcutName(for: $0)) }
+            resetTriggerShortcuts(matchingAssignments.map { keyboardShortcutName(for: $0) })
         }
     }
 
@@ -565,7 +684,7 @@ final class HotkeyManager: ObservableObject {
             suppressedRecorderResetAssignmentIDs.remove(assignment.id)
         }
         if clearShortcut {
-            matchingAssignments.forEach { KeyboardShortcuts.reset(keyboardShortcutName(for: $0)) }
+            resetTriggerShortcuts(matchingAssignments.map { keyboardShortcutName(for: $0) })
         }
     }
 
@@ -575,7 +694,7 @@ final class HotkeyManager: ObservableObject {
         shortcutConflictMessages.removeValue(forKey: assignmentID)
         suppressedRecorderResetAssignmentIDs.remove(assignmentID)
         if clearShortcut || KeyboardShortcuts.getShortcut(for: keyboardShortcutName(for: assignment)) != nil {
-            KeyboardShortcuts.reset(keyboardShortcutName(for: assignment))
+            resetTriggerShortcuts([keyboardShortcutName(for: assignment)])
         }
     }
 
@@ -587,7 +706,7 @@ final class HotkeyManager: ObservableObject {
             suppressedRecorderResetAssignmentIDs.remove(assignment.id)
         }
         if clearShortcut {
-            matchingAssignments.forEach { KeyboardShortcuts.reset(keyboardShortcutName(for: $0)) }
+            resetTriggerShortcuts(matchingAssignments.map { keyboardShortcutName(for: $0) })
         }
     }
 
@@ -600,7 +719,7 @@ final class HotkeyManager: ObservableObject {
             suppressedRecorderResetAssignmentIDs.remove(assignment.id)
         }
         if clearShortcut {
-            matchingAssignments.forEach { KeyboardShortcuts.reset(keyboardShortcutName(for: $0)) }
+            resetTriggerShortcuts(matchingAssignments.map { keyboardShortcutName(for: $0) })
         }
     }
 
@@ -751,10 +870,15 @@ final class HotkeyManager: ObservableObject {
 
         shortcutConflictMessages[assignmentID] = nil
 
-        guard rule.mode == .keyboardShortcut,
-              let shortcut,
-              let conflictMessage = keyboardShortcutConflictMessage(for: rule, shortcut: shortcut)
-        else {
+        guard rule.mode == .keyboardShortcut, let shortcut else { return }
+        let conflictMessage: String
+        if let message = keyboardShortcutConflictMessage(for: rule, shortcut: shortcut) {
+            conflictMessage = message
+        } else if resultFocusBinding.availableShortcut == shortcut {
+            conflictMessage = tr("该组合键已用于聚焦结果，请改用其他快捷键。")
+        } else if ResultFocusBinding.fixedPanelKeys.contains(shortcut) || ResultKeyBinding.matchesAny(shortcut) {
+            conflictMessage = tr("该组合键已用于结果窗口操作，请改用其他快捷键。")
+        } else {
             return
         }
 
@@ -1002,6 +1126,7 @@ final class HotkeyManager: ObservableObject {
 
         if configuredShortcuts != setup { configuredShortcuts = setup }
         if updateConflicts { shortcutConflictMessages = nextMessages }
+        refreshResultFocusShortcut()
     }
 
     private func resetRemovedShortcuts(from original: [AgentShortcutAssignment], keeping sanitized: [AgentShortcutAssignment]) {

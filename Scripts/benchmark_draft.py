@@ -1,15 +1,10 @@
-"""Measure native import or JSON preview latency against a pinned release. Summaries need only a CSV."""
+"""Validate and summarize archived native draft import and JSON preview timings through v1.6."""
 import argparse
 import csv
-import os
 from pathlib import Path
 import re
 from statistics import median
-import subprocess
-import sys
-import tempfile
 
-TEST = "Tests/OneclickAITests/NativeDraftBenchmarkTests.swift"
 HEADER = ["batch", "commit", "fixture", "source_utf16", "target_utf16", "sample", "elapsed_ns"]
 ORDER = (0, 1, 1, 0)
 CASES = [("switch_short", 14), ("same_short", 14), ("switch_equal", 66_012)]
@@ -22,7 +17,6 @@ IMPORT_RELEASES = {
     "v1.3.0": "df6ebe516b6ea51e0d45f6fe62714ac5940be677",
     **PREVIEW_RELEASES,
 }
-PREVIEW_TEST = "Tests/OneclickAITests/NativePreviewBenchmarkTests.swift"
 LEGACY_HEADER = ["batch", "commit", "fixture", "input_bytes", "sample", "elapsed_ns", "reused"]
 LEGACY_CASES = [(name, str(n)) for n in (65_536, 262_144) for name in ("front", "middle", "tail", "selected")]
 PREVIEW_HEADER = LEGACY_HEADER + ["layout_reused"]
@@ -86,58 +80,6 @@ def validate_preview(rows, header=PREVIEW_HEADER):
     return version, cases, groups
 
 
-def measure(preview, version):
-    if sys.platform != "darwin":
-        raise SystemExit("Measuring the SwiftUI editor requires macOS. Use --summary to read existing results.")
-    from verify_source import tree
-
-    # Use trusted, committed packages. Never extract a downloaded archive.
-    baseline, test, selector, marker, header, check = (
-        (PREVIEW_RELEASES[version], PREVIEW_TEST, "benchmarkJSONPreviewUpdate", "JSONPreview", PREVIEW_HEADER, validate_preview)
-        if preview else (IMPORT_RELEASES[version], TEST, "benchmarkNativeDraftImport", "NativeDraft", HEADER, validate)
-    )
-    revisions = [tree(baseline), tree("HEAD")]
-    if baseline == revisions[1][0] or test not in revisions[1][1]:
-        raise SystemExit(f"Commit {test} before running this comparison")
-    rows = []
-    with tempfile.TemporaryDirectory(prefix="oneclick-draft-") as tmp:
-        work = Path(tmp).resolve()
-        home = work / "home"
-        home.mkdir()
-        env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(work),
-                   ONECLICK_BENCHMARK="1", GIT_ALLOW_PROTOCOL="", GIT_NO_LAZY_FETCH="1")
-        args = ["swift", "test", "--disable-automatic-resolution", "--disable-index-store", "-j", "2",
-                "--disable-xctest", "-c", "release", "--no-parallel", "--filter", selector]
-
-        def command(commit):
-            if preview and commit == PREVIEW_RELEASES["v1.3.1"]:
-                return args + ["-Xswiftc", "-DLEGACY_JSON_PREVIEW"]
-            return args
-
-        for commit, files in revisions:
-            print(f"Building and warming {commit}", file=sys.stderr)
-            package = work / commit
-            files[test] = revisions[1][1][test]
-            for name, (_, contents) in files.items():
-                if name != "Package.swift" and not name.startswith(("Sources/", "Tests/", "Vendor/")):
-                    continue
-                if ".." in Path(name).parts:
-                    raise SystemExit("Invalid source path")
-                target = package / name
-                target.parent.mkdir(exist_ok=True, parents=True)
-                target.write_bytes(contents)
-            subprocess.run(command(commit), cwd=package, env=env, check=True, stdout=subprocess.DEVNULL)
-        for batch, side in enumerate(ORDER, 1):
-            commit = revisions[side][0]
-            result = subprocess.check_output(command(commit) + ["--skip-build"], cwd=work / commit, env=env, text=True)
-            report = [line.split(",")[1:] for line in result.splitlines() if line.startswith(marker + ",")]
-            if not report or report[0] != header[2:]:
-                raise SystemExit(f"Missing {marker} output in batch {batch}")
-            rows.extend([str(batch), commit, *sample] for sample in report[1:])
-    check(rows)
-    csv.writer(sys.stdout, lineterminator="\n").writerows([header, *rows])
-
-
 def summarize(path):
     with path.open(encoding="utf-8", newline="") as file:
         reader = csv.reader(file)
@@ -166,20 +108,10 @@ def summarize(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--summary", type=Path, metavar="CSV", help="summarize either saved comparison without building")
-    mode.add_argument("--preview", action="store_true", help="compare local JSON preview updates (default baseline v1.4.0)")
-    parser.add_argument("--baseline", choices=IMPORT_RELEASES,
-                        help="pinned release (default v1.3.0 for imports, v1.4.0 for --preview)")
+    parser.add_argument("--summary", type=Path, metavar="CSV", required=True,
+                        help="validate and summarize an archived comparison")
     options = parser.parse_args()
-    if options.summary and options.baseline:
-        parser.error("--summary reads the baseline from the CSV")
-    if options.preview and options.baseline and options.baseline not in PREVIEW_RELEASES:
-        parser.error("JSON preview comparisons require v1.3.1 or later")
     try:
-        if options.summary:
-            summarize(options.summary)
-        else:
-            measure(options.preview, options.baseline or ("v1.4.0" if options.preview else "v1.3.0"))
-    except (OSError, UnicodeError, csv.Error, subprocess.CalledProcessError) as error:
+        summarize(options.summary)
+    except (OSError, UnicodeError, csv.Error) as error:
         parser.error(str(error))

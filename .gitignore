@@ -30,7 +30,7 @@ __pycache__/
 *.[hH][tT][mM][lL]
 oneclick-final*.txt
 oneclick-edited*.txt
-# Default Mac review and final editor exports in both interface languages.
+# Legacy Mac review and final editor exports in both interface languages.
 OneclickAI Preview.txt
 OneclickAI Final.txt
 OneclickAI 预览.txt
@@ -43,24 +43,14 @@ docs/images/*
 !docs/images/coach-legacy.png
 !docs/images/first-launch.png
 !docs/images/first-launch-dark.png
-!docs/images/workbench.png
-!docs/images/workbench-dark.png
-!docs/images/drafts.png
-!docs/images/drafts-dark.png
-!docs/images/review.png
-!docs/images/review-dark.png
-!docs/images/tasks.png
-!docs/images/tasks-dark.png
-!docs/images/final.png
-!docs/images/final-dark.png
+!docs/images/result-settings.png
+!docs/images/keyboard-sample.png
 !docs/images/offline.png
 !docs/images/portable.png
 !docs/images/portable-dark.png
 !docs/images/edit.png
 !docs/images/edit-dark.png
 !docs/images/offline-dark.png
-!docs/images/pipeline.png
-!docs/images/json-error.png
 !docs/images/mapping.png
 !docs/images/comparison.png
 !docs/images/download-macos.svg
@@ -76,24 +66,14 @@ docs/images/zh/*
 !docs/images/zh/coach-legacy.png
 !docs/images/zh/first-launch.png
 !docs/images/zh/first-launch-dark.png
-!docs/images/zh/workbench.png
-!docs/images/zh/workbench-dark.png
-!docs/images/zh/drafts.png
-!docs/images/zh/drafts-dark.png
-!docs/images/zh/review.png
-!docs/images/zh/review-dark.png
-!docs/images/zh/tasks.png
-!docs/images/zh/tasks-dark.png
-!docs/images/zh/final.png
-!docs/images/zh/final-dark.png
+!docs/images/zh/result-settings.png
+!docs/images/zh/keyboard-sample.png
 !docs/images/zh/offline.png
 !docs/images/zh/portable.png
 !docs/images/zh/portable-dark.png
 !docs/images/zh/edit.png
 !docs/images/zh/edit-dark.png
 !docs/images/zh/offline-dark.png
-!docs/images/zh/pipeline.png
-!docs/images/zh/json-error.png
 !docs/images/zh/mapping.png
 !docs/images/zh/comparison.png
 !docs/images/zh/download-macos.svg

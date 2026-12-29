@@ -72,6 +72,20 @@ SOURCES_15 = {
     "Sources/OneclickReview/ReviewRegion.swift": "449a92a596942776edd6367299efb3c3d30c89e39c4cdaddc82adfc4a46dc535",
     "Sources/OneclickReview/ReviewRows.swift": "961a10c78d21845d6496ae3a506c6d5c5bdc655195a40be81c9f1ccd4c37442b",
 }
+SOURCES_16 = {
+    **SOURCES_15,
+    "Sources/OneclickCore/JSONFormatter.swift": "08f9b407f6da51b647cddef17a936e014a961460e6cf0861f70d4ad1759c3152",
+    "Sources/OneclickCore/TextLines.swift": "73fb5909b943934588fb9e905ccdbc004a9de27627b6c65f8c4eb27bd9e6aed8",
+    "Sources/OneclickReview/DraftReview.swift": "eddfb6b9cd05e2c07870cde85a9148a77d42d7e4826b5371b2fe51a8f6f35cd7",
+    "Sources/OneclickReview/ReviewBindings.swift": "1afdf6c4c314793a332d7259442076a9c4623ccab7a532a72114914b36a1c020",
+    "Sources/OneclickReview/ReviewDetails.swift": "a8c480bccb8d5b5e483de8bcdfdc82bb1f7ce0d81c187e3a2dc0088c0c34670b",
+    "Sources/OneclickReview/ReviewFields.swift": "7b8c1fee19bcc3fd185a138f56baa16f8cbcf54da9ca68971b2558e8cc221c37",
+    "Sources/OneclickReview/ReviewModifiers.swift": "d8e1e2daff9baf771a8e613986805c66800a4d1a97d5f37e907c9f03977c5395",
+    "Sources/OneclickReview/ReviewRegion.swift": "85f8a083c6d12f6662d6e20e6dcdbd052ecd8177a6dcebfc4fe9099132642c1d",
+    "Sources/OneclickReview/ReviewRows.swift": "c6c7fc1f98bdaa82dd492e35546088d8ca0eb33de2c2ee8bde16ed26116e97eb",
+    "Sources/OneclickReview/ReviewValues.swift": "60848c3723f4af2a6e8f8d12e70e9e8383314353889f17cf0903acf6d0e9d452",
+    "Sources/OneclickReview/ReviewWrittenClock.swift": "db8fbb4ee823f3ecc7c14363e7a7b254d049b4c35aae236a027e53fb5cd3d278",
+}
 STREAM_14 = {
     "Sources/OneclickAI/Service/AI/CompletionStream.swift": "f1e76ab6139631c20d9014fcfbbd51e93c1814153fb381f6c4204dbecfa0fbd6",
     "Sources/OneclickAI/Service/AI/StructuredPreview.swift": "6ee0eec818c60d82f4e66734a732f0ae14a9c3d34d7a7ceb6ac48beccef8140e",
@@ -80,13 +94,18 @@ STREAM_15 = {
     "Sources/OneclickAI/Service/AI/CompletionStream.swift": "3ff376ac8f6c8962749131678c2d48f2b883d8ab6953616854d42afc17bc601c",
     "Sources/OneclickAI/Service/AI/StructuredPreview.swift": "2d0b1818c735162fd96c9d9148c770ed46ae9724db23cabb3c4590cfd25483ed",
 }
-STREAM_BASELINES = {"v1.4.0": STREAM_14, "v1.5.0": STREAM_15}
+STREAM_16 = {
+    "Sources/OneclickAI/Service/AI/CompletionStream.swift": "95c3df8dc0c79f545ea4feb0eb31bd95eb5f4db4fd82eaef2d542e1af1325de8",
+    "Sources/OneclickAI/Service/AI/StructuredPreview.swift": "d602adc8ff6844a27186981947c202a5f8e304f38dfc9ce31bf82792d4a30b14",
+}
+STREAM_BASELINES = {"v1.4.0": STREAM_14, "v1.5.0": STREAM_15, "v1.6.0": STREAM_16}
 BASELINES = {
     "v1.2.0": ("020e02555bf82844eb2ab2e84cf58f5b43796b0c", SOURCES_12),
     "v1.3.0": ("df6ebe516b6ea51e0d45f6fe62714ac5940be677", SOURCES_13),
     "v1.3.1": ("bb1af36742e40e1503c99f00751b6c7d117e2881", SOURCES_131),
     "v1.4.0": ("7253cd02f57fd3748dff475aa71ce2b8f2d22b3d", SOURCES_14),
     "v1.5.0": ("5839e6214f97e5cb113988daa4187e50039bfd89", SOURCES_15),
+    "v1.6.0": ("ab761083a76cd6869edbc8c3d98796331892f069", SOURCES_16),
 }
 
 
@@ -120,12 +139,9 @@ def baseline(folder, label, stream=False):
     return files
 
 
-def current(folder):
-    # Compile both versions as one module with the same optimization settings.
-    selection = folder / Path(SELECTION).name
-    selection.write_bytes((ROOT / SELECTION).read_bytes().replace(b"import OneclickCore\n", b""))
+def current():
     return [*sorted((ROOT / "Sources/OneclickCore").glob("*.swift")),
-            *sorted((ROOT / "Sources/OneclickReview").glob("*.swift")), selection]
+            *sorted((ROOT / "Sources/OneclickReview").glob("*.swift"))]
 
 
 def paragraph_cases(include_editor):
@@ -154,7 +170,7 @@ def paragraph_cases(include_editor):
 
 def review_cases(label):
     """Use the same pair and keep-flagged answer for the CLI and library."""
-    if label != "v1.5.0":
+    if label not in ("v1.5.0", "v1.6.0"):
         return
     # False scheme starts and non-ASCII runs near either end exercise
     # different scanning paths. Only the escaped control includes digits.
@@ -211,7 +227,7 @@ def filter_cases(controls=False, label=None):
     yield "clean_paste", "clean-spacing", "\t  Draft  8   提案   🚀   \r\n" * 40_000, "Draft 8 提案 🚀\n" * 40_000
     yield "clean_short", "clean-spacing", "  Draft   8 / 上海   \n", "Draft 8 / 上海\n"
 
-    if label == "v1.5.0":
+    if label in ("v1.5.0", "v1.6.0"):
         yield from paragraph_cases(include_editor=controls)
     numbered = [f"{i}. Design review" for i in range(1, 40_001)]
     yield ("join_numbered", "join-lines", "".join(f" {s}\r\n notes\n" for s in numbered),
@@ -247,7 +263,7 @@ def cli_cases(label, regular_file):
     """Yield arguments, stdin, expected stdout and the independent --check status."""
     for name, tool, source, expected in filter_cases(controls=True, label=label):
         yield name, [tool], source.encode(), expected.encode(), int(source != expected)
-    if label in ("v1.4.0", "v1.5.0"):
+    if label in ("v1.4.0", "v1.5.0", "v1.6.0"):
         gap = " parcel. " + "Please confirm delivery by Friday. 如需改期，请联系门店。\r\n" * 1_500 + " Report: "
         for name, body, before, after in (
             ("meeting", " the draft at ", "15:00", "16:00"),
@@ -331,13 +347,15 @@ def measure(folder, rounds, version, extended, stream=False):
     if not files:
         print(f"Local {version} history unavailable. Measuring current sources only.", file=sys.stderr)
     binaries = []
-    latest = [ROOT / name for name in STREAM_BASELINES[version]] if stream else current(folder)
+    latest = [ROOT / name for name in STREAM_BASELINES[version]] if stream else current()
     harness = ROOT / ("Scripts/BenchmarkStream.swift" if stream else "Scripts/BenchmarkWorkbench.swift")
     for label, sources in [(version, files), ("current", latest)]:
         if not sources:
             continue
         binary = folder / label
         flags = ["-D", "LEGACY_GROUPED_REVIEW"] if label == "v1.2.0" else []
+        if not stream and label != "current":
+            flags += ["-D", "HISTORICAL_JSON_SELECTION"]
         if label in ("v1.2.0", "v1.3.0", "v1.3.1"):
             flags += ["-D", "LEGACY_VALUE_GROUPS"]
         subprocess.run(["swiftc", "-swift-version", "6", "-O", "-whole-module-optimization", *flags,
@@ -460,7 +478,7 @@ if __name__ == "__main__":
     if options.stream:
         options.baseline = options.baseline or "v1.4.0"
         if sys.platform != "darwin" or options.baseline not in STREAM_BASELINES:
-            parser.error("--stream requires macOS and supports --baseline v1.4.0 or v1.5.0")
+            parser.error("--stream requires macOS and supports --baseline " + ", ".join(STREAM_BASELINES))
     build = ROOT / ".build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="workbench-", dir=build) as scratch:

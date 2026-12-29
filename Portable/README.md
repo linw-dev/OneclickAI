@@ -1,6 +1,6 @@
 # Compare your own drafts offline · 离线对比两份草稿
 
-**[Download the reviewer · 下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.6.3/OneclickAI-1.6.3-offline.html.sha256) · [Try a fictional meeting · 试用虚构会议通知](https://linw-dev.github.io/OneclickAI/#en)
+**[Download the reviewer · 下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-offline.html.sha256) · [Try a fictional meeting · 试用虚构会议通知](https://linw-dev.github.io/OneclickAI/#en)
 
 Save the HTML file and [verify it](#check-the-download--核对下载文件). Open it from disk in a current desktop browser. It works offline, with no account, model, server or installation. The public [demo](../Demo/README.md) accepts only preset actions on fictional text.
 
@@ -96,13 +96,13 @@ Keep the HTML and its `.sha256` file together under their original names. Open a
 **macOS**
 
 ```sh
-shasum -a 256 -c OneclickAI-1.6.3-offline.html.sha256
+shasum -a 256 -c OneclickAI-1.7.0-offline.html.sha256
 ```
 
 **Linux**
 
 ```sh
-sha256sum -c OneclickAI-1.6.3-offline.html.sha256
+sha256sum -c OneclickAI-1.7.0-offline.html.sha256
 ```
 
 **Windows PowerShell**
@@ -114,7 +114,7 @@ Paste the whole block, including the braces. Stop if you see an error or the blo
 ```powershell
 & {
     $ErrorActionPreference = "Stop"
-    $name = "OneclickAI-1.6.3-offline.html"
+    $name = "OneclickAI-1.7.0-offline.html"
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
     $expected = (Get-Content -Raw -LiteralPath "$name.sha256").Trim()
     if ($hash -and $expected -eq "$hash  $name") { "OK" }
@@ -141,8 +141,8 @@ Downloads are unencrypted. Browsers, extensions, clipboard tools, input methods 
 Use a clean, trusted checkout at the same tag. Put the pair in `Build/Portable` or pass the path to the HTML as `PORTABLE_HTML`. Make uses the path literally after shell expansion. The first command needs Swift 6, Python 3 and Make. It checks the sidecar, decompresses the bounded data, verifies the engine against [the committed hash](engine.sha256) and reconstructs the entire HTML from local sources. It never executes the download.
 
 ```sh
-make verify-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.3-offline.html"
-make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.3-offline.html" PORTABLE_CASES=50000
+make verify-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.7.0-offline.html"
+make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.7.0-offline.html" PORTABLE_CASES=50000
 ```
 
 The second command also needs a recent Node.js with WebAssembly and `DecompressionStream`. It runs the fast tests, checks the same engine hash again before compilation, then compares the embedded module with native Swift. It exercises positions, flags, moved tasks, invalid UTF-8 and size limits. Differences in Swift Unicode tables or the host's currency list can affect results. The default is 20,000 pairs. Run `node Portable/Tests/parity.mjs --help` for the options to replay a single case by ID and seed. If a `currency-prefix` sample differs, check the named code in `Locale.Currency.isoCurrencies` on both hosts. Report the replay ID, seed and toolchain versions. Keep personal drafts private.
@@ -154,7 +154,7 @@ On macOS with Swift 6 and recent WebKit, you can also run the fictional example 
 在配备 Swift 6 和新版 WebKit 的 macOS 上，还可以运行离屏测试。命令先核对文件，再打开临时副本，以虚构示例检查勾选、微调、撤销与下载字节。中英文的浅色和深色截图保存在 `.build/screenshots/{en,zh-Hans}/`。
 
 ```sh
-make screenshots-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.6.3-offline.html"
+make screenshots-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.7.0-offline.html"
 ```
 
 ## Build the reviewer · 构建离线版
@@ -168,14 +168,14 @@ make portable
 make test-portable
 ```
 
-[build.py](build.py) uses the same [Swift sources](../Sources/OneclickReview) as the app. [Export.swift](Export.swift) exports the host's ISO currency list and the CLI's review UI. [Engine.swift](Engine.swift) returns numeric UTF-16 ranges, flags and move pairs to [engine.js](engine.js). Each comparison uses a fresh worker and a fresh instance with its own linear memory, limited to 128 MiB. This excludes other browser memory. For another comparison in the same tab, the page can reuse the compiled program for up to a minute after a successful review. It drops this reference on **Clear both** or when the tab is hidden. If the browser can’t pass the program between workers and the page, the worker compiles the embedded bytes again. The UI builds text nodes from the selected slices. [Runtime licenses](NOTICE.txt) are available offline under **Help**.
+[build.py](build.py) uses the same [Swift sources](../Sources/OneclickReview) as the CLI. [Export.swift](Export.swift) exports the host's ISO currency list and the CLI's review UI. [Engine.swift](Engine.swift) returns numeric UTF-16 ranges, flags and move pairs to [engine.js](engine.js). Each comparison uses a fresh worker and a fresh instance with its own linear memory, limited to 128 MiB. This excludes other browser memory. For another comparison in the same tab, the page can reuse the compiled program for up to a minute after a successful review. It drops this reference on **Clear both** or when the tab is hidden. If the browser can’t pass the program between workers and the page, the worker compiles the embedded bytes again. The UI builds text nodes from the selected slices. [Runtime licenses](NOTICE.txt) are available offline under **Help**.
 
 The result and checksum are under `Build/Portable`. The release SDK archive has SHA-256 `01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734`. The release used 308 currency identifiers from a macOS host. A different host, code change, compiler or compression library can change the bytes. `make test-portable` runs Python and Node tests without the SDK or a built page. For an engine you've just built from trusted local modifications, run the differential tool directly without the release pin.
 
 ```sh
-node Portable/Tests/parity.mjs --source . --html Build/Portable/OneclickAI-1.6.3-offline.html
+node Portable/Tests/parity.mjs --source . --html Build/Portable/OneclickAI-1.7.0-offline.html
 ```
 
-只有构建独立离线页才需要 Swift.org 编译器和同版本 Wasm SDK。指定工具链和解包目录后运行 `make portable`，文件和校验值在 `Build/Portable`。本版使用 Swift 6.4.4、macOS 提供的 308 个货币标识和与 Mac 应用相同的 Swift 审阅代码。每次对比都新建后台线程与实例，各自使用独立的线性内存，上限为 128 MiB，浏览器其他开销另计。成功对比后的一分钟内，同一标签页可复用已编译的程序。点击**清空**或隐藏标签页会释放页面持有的程序引用。若浏览器不支持传递程序，后台线程会从文件内的字节重新编译。许可文本已嵌入**帮助**。
+只有构建独立离线页才需要 Swift.org 编译器和同版本 Wasm SDK。指定工具链和解包目录后运行 `make portable`，文件和校验值在 `Build/Portable`。本版使用 Swift 6.4.4、macOS 提供的 308 个货币标识和与命令行相同的 Swift 审阅代码。每次对比都新建后台线程与实例，各自使用独立的线性内存，上限为 128 MiB，浏览器其他开销另计。成功对比后的一分钟内，同一标签页可复用已编译的程序。点击**清空**或隐藏标签页会释放页面持有的程序引用。若浏览器不支持传递程序，后台线程会从文件内的字节重新编译。许可文本已嵌入**帮助**。
 
 主机、源码、编译器或压缩库差异都可能改变文件内容。`make test-portable` 只需 Python 和 Node。最后一条命令会直接执行模块，仅用于自己从可信源码构建的版本。

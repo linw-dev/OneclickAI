@@ -24,9 +24,9 @@ If you change a checkbox after adding the sentence, choose **Review edit**. Comp
 
 如果加句子后改了勾选，点**查看微调**即可对照当前勾选和微调稿。点**恢复勾选**回到微调时的版本，或点**放弃微调**按当前勾选重新开始。直接返回可暂时保留两版。
 
-The public demo offers one preset sentence per sample. To work with your own drafts, choose **Download offline reviewer**. [Verify the HTML file](../Portable/README.md#check-the-download--核对下载文件) with the **SHA-256** link, then open the file from disk in a desktop browser. You can also use **⇧⌘E** in the [Mac app](../README.md#mac-app).
+The public demo offers one preset sentence per sample. To work with your own drafts, choose **Download offline reviewer**. [Verify the HTML file](../Portable/README.md#check-the-download--核对下载文件) with the **SHA-256** link, then open the file from disk in a desktop browser.
 
-公开演示的每组示例都只有一句预设文字。想对比自己的两份草稿，请点**下载离线版**，用 **SHA-256** 链接[核对下载文件](../Portable/README.md#check-the-download--核对下载文件)，再用桌面浏览器打开本机的 HTML。也可以在 [Mac 应用](../README_ZH.md#mac-应用)中按 **⇧⌘E** 微调。
+公开演示的每组示例都只有一句预设文字。想对比自己的两份草稿，请点**下载离线版**，用 **SHA-256** 链接[核对下载文件](../Portable/README.md#check-the-download--核对下载文件)，再用桌面浏览器打开本机的 HTML。
 
 ## Build the demo · 构建演示页
 
@@ -48,7 +48,7 @@ Search for `review_link_unicode_start` in either language. Select the Swift comp
 
 在搜索框输入「价格」或 `review_price_percent`，点**展开本项读数**核对五轮结果。比较两列中位数时，用时增加约 5 微秒。多出的一处勾选可以让你单独保留百分比。用**本项链接**分享这一项，只带语言和指标编号，不含搜索词和排序方式。用键盘选中一项后按 **Enter** 查看详情，按 **Esc** 返回列表。焦点在读数表内时，先按 **Esc** 收起表格。
 
-From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.6.3 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
+From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.7.0 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
 
 ```sh
 python3 -IB Demo/Benchmarks/build.py
@@ -56,7 +56,7 @@ python3 -IB Demo/Benchmarks/build.py
 
 Open `Build/Demo/benchmarks/index.html` locally. The [builder](Benchmarks/build.py) checks the six CSVs against their published digests. `make check-package` rebuilds from the source archive and compares all 208 items with the two summary scripts. On macOS, `make check-demo` also checks [links, readings, keyboard focus and narrow layouts](Benchmarks/check.js) in WebKit.
 
-性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.6.3 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
+性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.7.0 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
 
 ## How it works · 实现
 

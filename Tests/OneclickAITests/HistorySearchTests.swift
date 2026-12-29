@@ -114,7 +114,7 @@ import Testing
 }
 
 @MainActor
-@Test func filteredHistoryImportsExactDraftsAndUndoSurvivesClearingHistory() async throws {
+@Test func filteredHistoryPreservesExactTextAndClearsMatchesWithHistory() async throws {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }
     let history = HistoryStore(store: fixture.store)
@@ -127,16 +127,9 @@ import Testing
     let key = HistorySearch.Query("café", revision: history.revision)
     let matches = try await HistorySearch.find(key, in: history.items, whileTyping: true)
     let selected = try #require(matches.rows(in: history.items).first)
-    let model = WorkbenchModel()
-    model.openOffline(.drafts(original: "previous source", revision: "previous output"))
-    model.openOffline(.drafts(original: selected.sourceText, revision: selected.outputText))
+    #expect(selected.sourceText.utf8.elementsEqual(record.sourceText.utf8))
+    #expect(selected.outputText.utf8.elementsEqual(record.outputText.utf8))
     history.clear()
     #expect(matches.rows(in: history.items).isEmpty)
-    #expect(model.comparison.pair.original.utf8.elementsEqual(record.sourceText.utf8))
-    #expect(model.comparison.pair.revision.utf8.elementsEqual(record.outputText.utf8))
-    #expect(model.comparison.pair.status == .ready)
-    model.comparison.undo()
-    #expect(model.comparison.pair.original == "previous source")
-    #expect(model.comparison.pair.revision == "previous output")
-    #expect(history.items.isEmpty && !model.isRunning)
+    #expect(history.items.isEmpty)
 }

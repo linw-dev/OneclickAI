@@ -89,7 +89,7 @@ import Testing
         #expect(matchesFresh)
         #expect(runCount() == runs)
         #expect(view.selectedRange() == NSRange() && edits == 0)
-        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), text))
+        #expect(TextSnapshot.equal(TextSnapshot.snapshot(view.string), text))
     }
 }
 
@@ -165,7 +165,7 @@ func openingLongJSONShapesRepeatedEmojiConsistently(mount: TextPaneMount, editab
         let mismatch = (1..<count).first { signature($0) != reference }
         let actual = mismatch.map(signature) ?? reference
         #expect(mismatch == nil, "Replaced \(prior.utf16.count) UTF-16 units with \(next.utf16.count), glyphs \(actual) vs \(reference)")
-        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), next))
+        #expect(TextSnapshot.equal(TextSnapshot.snapshot(view.string), next))
         #expect((window?.firstResponder === view) == (mount == .focused))
     }
 }
@@ -217,7 +217,7 @@ func lazyGlyphBatchesKeepJoinedEmojiAfterEditsAndUndo(monospaced: Bool) throws {
         try #require(!reference.isEmpty)
         let mismatch = (1..<800).first { signature($0) != reference }
         #expect(mismatch == nil, "Inserted \(insertion.utf16.count) UTF-16 units")
-        #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), expected))
+        #expect(TextSnapshot.equal(TextSnapshot.snapshot(view.string), expected))
     }
     try check("")
     view.setSelectedRange(NSRange())
@@ -258,5 +258,5 @@ func lazyGlyphBatchesKeepJoinedEmojiAfterEditsAndUndo(monospaced: Bool) throws {
     }
     #expect(mismatch == nil)
     #expect(view.selectedRange() == selection && !view.isEditable)
-    #expect(WorkbenchText.equal(WorkbenchText.snapshot(view.string), result))
+    #expect(TextSnapshot.equal(TextSnapshot.snapshot(view.string), result))
 }

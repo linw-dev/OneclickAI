@@ -29,7 +29,7 @@ final class PermissionCoachController: NSObject {
             let deadline = ContinuousClock.now + .seconds(120)
             var previouslyGranted = false
             while !Task.isCancelled, self != nil, ContinuousClock.now < deadline {
-                // A system sheet or a fast switch back to the workbench can take
+                // A system sheet or a fast switch back to settings can take
                 // focus before macOS publishes the new grant. Only UI needs focus.
                 let granted = isGranted()
                 guard !Task.isCancelled else { return }

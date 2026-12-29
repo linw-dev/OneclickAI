@@ -17,7 +17,9 @@ final class FloatingPanel: ObservableObject {
     private var layoutTask: Task<Void, Never>?
     private var isHoveringResult = false
     private var isPromptFocused = false
-    private var preserveTopAnchorDuringLoadingExpansion = false
+    private var returnApplication: FrontmostApplicationInfo?
+    private weak var returnWindow: NSWindow?
+    private var preserveEdgeDuringLoadingExpansion = false
     var onResultWindowCloseRequested: (() -> Void)?
     var onActionExecutedDuringLoading: (() -> Void)?  // 当用户在 loading 阶段执行操作时调用
 
@@ -74,6 +76,8 @@ final class FloatingPanel: ObservableObject {
         providerName: String? = nil,
         summaryText: String,
         statusText: String,
+        primaryWriteMode: AIResultHandlingMode? = nil,
+        dockAction: ResultDockAction = .copy,
         primaryActionTitle: String? = nil,
         secondaryActionTitle: String? = nil,
         onPrimaryAction: ((String) -> Void)? = nil,
@@ -87,47 +91,26 @@ final class FloatingPanel: ObservableObject {
         layoutTask = nil
         hideProgress()
 
-        let presentation = makeResultPresentation(anchorRect: anchorRect, preferredHeight: Self.loadingPresentationHeight)
+        let presentation = makeResultPresentation(
+            anchorRect: anchorRect, preferredHeight: Self.loadingPresentationHeight,
+            preserve: preserveCurrentWindowPosition
+        )
         let pinnedByDefault = UserDefaultsStore.shared.bool(for: PreferenceKeys.pinResultWindowWhenDisplayed, default: false)
-        let shouldPreserveCurrentWindowPosition = preserveCurrentWindowPosition && resultPanel?.isVisible == true
-        preserveTopAnchorDuringLoadingExpansion = shouldPreserveCurrentWindowPosition
-        let initialFrame: CGRect
-        if shouldPreserveCurrentWindowPosition, let existingFrame = resultPanel?.frame {
-            initialFrame = clampedResultFrame(
-                CGRect(
-                    x: existingFrame.minX,
-                    y: existingFrame.maxY - Self.compactLoadingHeight,
-                    width: existingFrame.width,
-                    height: Self.compactLoadingHeight
-                ),
-                referenceFrame: existingFrame
-            )
-        } else {
-            initialFrame = compactResultFrame(from: presentation.frame, compactHeight: Self.compactLoadingHeight)
-        }
-
-        if resultPanel == nil {
-            let window = makeResultWindow(frame: initialFrame, isPinned: pinnedByDefault)
-            window.minSize = CGSize(width: 460, height: Self.compactLoadingHeight)
-            window.contentView = makeResultContentView()
-            resultPanel = window
-        } else {
-            resultPanel?.minSize = CGSize(width: 460, height: Self.compactLoadingHeight)
-            resultPanel?.setFrame(initialFrame, display: true)
-            resultPanel?.isPinned = pinnedByDefault
-        }
-
+        let isPinned = presentation.isContinuation ? (resultPanel?.isPinned ?? pinnedByDefault) : pinnedByDefault
+        let actionLayout = preferredActionLayout()
+        preserveEdgeDuringLoadingExpansion = presentation.isContinuation || actionLayout == .followMouse
         resultState.configureLoading(
             title: title,
             subtitle: subtitle,
             providerName: providerName,
             summaryText: summaryText,
             statusText: statusText,
-            isPinned: pinnedByDefault,
-            actionLayout: preferredActionLayout(),
+            isPinned: isPinned,
+            actionLayout: actionLayout,
+            primaryWriteMode: primaryWriteMode, dockAction: dockAction,
             primaryActionTitle: primaryActionTitle,
             secondaryActionTitle: secondaryActionTitle,
-            preferredWidth: shouldPreserveCurrentWindowPosition ? initialFrame.width : presentation.frame.width,
+            preferredWidth: presentation.frame.width,
             maxPanelHeight: presentation.maxHeight,
             minimumHeight: Self.loadingPresentationHeight,
             startCollapsed: true
@@ -137,14 +120,22 @@ final class FloatingPanel: ObservableObject {
         resultState.onPrimaryAction = onPrimaryAction
         resultState.onSecondaryAction = onSecondaryAction
 
-        let actionLayout = preferredActionLayout()
-        resultState.setActionLayout(
-            actionLayout,
-            panelFrame: shouldPreserveCurrentWindowPosition ? resultPanel?.frame : initialFrame
-        )
-        if !shouldPreserveCurrentWindowPosition {
-            resultState.actionRailPreferredCenterYFromTop = presentation.actionRailPreferredCenterYFromTop
+        configureActionDock(for: presentation)
+        let initialFrame = preserveEdgeDuringLoadingExpansion
+            ? resizedResultFrame(from: presentation.frame, height: Self.compactLoadingHeight)
+            : compactResultFrame(from: presentation.frame, compactHeight: Self.compactLoadingHeight)
+
+        if resultPanel == nil {
+            let window = makeResultWindow(frame: initialFrame, isPinned: isPinned)
+            window.minSize = CGSize(width: 460, height: Self.compactLoadingHeight)
+            window.contentView = makeResultContentView()
+            resultPanel = window
+        } else {
+            resultPanel?.minSize = CGSize(width: 460, height: Self.compactLoadingHeight)
+            resultPanel?.setFrame(initialFrame, display: true)
+            resultPanel?.isPinned = isPinned
         }
+
         let activeWindow = resultPanel
         resultState.onPinnedChange = { [weak self, weak activeWindow] pinned in
             activeWindow?.isPinned = pinned
@@ -160,6 +151,7 @@ final class FloatingPanel: ObservableObject {
 
         resultPanel?.alphaValue = 1.0
         resultPanel?.orderFrontRegardless()
+        enableFocusShortcut()
     }
 
     func updateLiveResult(statusText: String, summaryText: String? = nil) {
@@ -208,6 +200,20 @@ final class FloatingPanel: ObservableObject {
 
     var writeTarget: ResultPanelState.WriteTarget { resultState.writeTarget }
 
+    func beginWrite() -> ResultPanelState.WriteTarget? {
+        guard resultState.canUseActionButtons else { return nil }
+        let target = writeTarget
+        resultState.pendingWrite = target
+        scheduleResultAutoDismissIfNeeded()
+        return target
+    }
+
+    func finishWrite(_ target: ResultPanelState.WriteTarget) {
+        guard resultState.pendingWrite == target else { return }
+        resultState.pendingWrite = nil
+        scheduleResultAutoDismissIfNeeded()
+    }
+
     func reportWriteBack(_ outcome: WriteBackOutcome) -> WriteBackOutcome {
         let previous = resultState.extraWriteBackHeight
         let feedback = resultState.reportWriteBack(outcome)
@@ -241,8 +247,11 @@ final class FloatingPanel: ObservableObject {
         layoutTask = nil
         hideProgress()
 
-        let presentation = makeResultPresentation(anchorRect: anchorRect)
-        let shouldPreserveCurrentWindowPosition = preserveCurrentWindowPosition && resultPanel?.isVisible == true
+        // A completed snapshot belongs to the visible stream even when the caller
+        // didn't explicitly request preservation (the common first invocation).
+        let presentation = makeResultPresentation(
+            anchorRect: anchorRect, preserve: preserveCurrentWindowPosition || resultState.phase == .loading
+        )
         let pinnedByDefault = UserDefaultsStore.shared.bool(for: PreferenceKeys.pinResultWindowWhenDisplayed, default: false)
         let targetWindow = ensureResultWindow(frame: presentation.frame, isPinned: pinnedByDefault)
         var resolvedModel = model
@@ -260,52 +269,17 @@ final class FloatingPanel: ObservableObject {
             }
         }
 
-        let preferredLayout = preferredActionLayout()
-        resultState.setActionLayout(
-            preferredLayout,
-            panelFrame: shouldPreserveCurrentWindowPosition ? targetWindow.frame : presentation.frame
-        )
-        resultState.preferredWidth = targetWindow.frame.width
+        resultState.preferredWidth = presentation.frame.width
         resultState.maxPanelHeight = presentation.maxHeight
-        if !shouldPreserveCurrentWindowPosition {
-            resultState.actionRailPreferredCenterYFromTop = presentation.actionRailPreferredCenterYFromTop
-        }
         resultState.apply(snapshot: resolvedModel)
-
-        var computedTargetHeight = resultState.preferredHeight()
-        if preferredLayout == .followMouse {
-            let provisionalFrame = clampedResultFrame(
-                CGRect(
-                    x: targetWindow.frame.minX,
-                    y: targetWindow.frame.maxY - computedTargetHeight,
-                    width: targetWindow.frame.width,
-                    height: computedTargetHeight
-                ),
-                referenceFrame: targetWindow.frame
-            )
-            let resolvedEdge = resultState.preferredActionEdge(
-                for: preferredLayout,
-                panelFrame: provisionalFrame
-            )
-            resultState.setActionLayout(preferredLayout, resolvedEdge: resolvedEdge)
-            resultState.updateHorizontalActionBarAnchor(panelFrame: provisionalFrame)
-            computedTargetHeight = resultState.preferredHeight()
-        }
-        let targetHeight: CGFloat = computedTargetHeight
+        configureActionDock(for: presentation)
+        let targetFrame = resizedResultFrame(from: presentation.frame, height: resultState.preferredHeight())
         let completedMinHeight = resultState.minPanelHeight
-        let targetFrame = clampedResultFrame(
-            CGRect(
-                x: targetWindow.frame.minX,
-                y: targetWindow.frame.maxY - targetHeight,
-                width: targetWindow.frame.width,
-                height: targetHeight
-            ),
-            referenceFrame: targetWindow.frame
-        )
 
         targetWindow.minSize = CGSize(width: 460, height: completedMinHeight)
-        let shouldAnimateTransition = targetWindow.isVisible
+        let shouldAnimateTransition = presentation.isContinuation
         targetWindow.alphaValue = 1.0
+        enableFocusShortcut()
 
         if shouldAnimateTransition {
             targetWindow.orderFrontRegardless()
@@ -327,17 +301,65 @@ final class FloatingPanel: ObservableObject {
         }
     }
 
+    // The example has no selection snapshot, provider or write-back service.
+    // Never displace an existing result, including an unfinished follow-up.
+    func tryKeyboardExample() -> Bool {
+        guard resultPanel == nil else { return false }
+        let example = ResultPanelModel.keyboardExample(
+            feedback: { [weak self] message in self?.resultState.title = message },
+            close: { [weak self] in self?.hideResult() }
+        )
+        showResult(model: example)
+        focusResult()
+        return true
+    }
+
+    private func enableFocusShortcut() {
+        HotkeyManager.shared.setResultFocusHandler { [weak self] in self?.focusResult() }
+    }
+
+    func focusResult() {
+        guard !NSApp.isHidden, let resultPanel, resultPanel.isVisible, resultPanel.attachedSheet == nil,
+              !resultPanel.isKeyWindow else { return }
+        returnApplication = FrontmostApplication.current(excludingSelf: true)
+        returnWindow = returnApplication == nil ? NSApp.keyWindow : nil
+        NSApp.activate(ignoringOtherApps: true)
+        resultPanel.makeKeyAndOrderFront(nil)
+    }
+
+    private func escapeResult() {
+        guard let panel = resultPanel, panel.isKeyWindow else { return }
+        let destination = returnApplication
+        let previous = returnWindow
+        if !panel.isPinned { resultState.onClose() }
+        if let destination {
+            Task { @MainActor in
+                guard NSApp.isActive, NSApp.keyWindow == nil || NSApp.keyWindow === panel else { return }
+                _ = await FrontmostApplication.ensureActive(destination)
+            }
+        } else if let previous, previous.isVisible {
+            previous.makeKeyAndOrderFront(nil)
+        } else if NSApp.keyWindow == nil || NSApp.keyWindow === panel {
+            NSApp.deactivate()
+        }
+    }
+
     func hideResult() {
         resultDismissTask?.cancel()
         resultDismissTask = nil
         layoutTask?.cancel()
         layoutTask = nil
-        resultPanel?.close()
-        resultPanel = nil
+        if let panel = resultPanel {
+            resultPanel = nil
+            HotkeyManager.shared.setResultFocusHandler(nil)
+            panel.close()
+        }
+        returnApplication = nil
+        returnWindow = nil
         isHoveringResult = false
         isPromptFocused = false
         resultState.clearContent()
-        preserveTopAnchorDuringLoadingExpansion = false
+        preserveEdgeDuringLoadingExpansion = false
     }
 
     func resetResultWindowFrame() {
@@ -350,8 +372,19 @@ final class FloatingPanel: ObservableObject {
 
     func applyResultActionLayoutPreference(animated: Bool = true) {
         guard let resultPanel else { return }
-        resultState.setActionLayout(preferredActionLayout(), panelFrame: resultPanel.frame)
+        resultState.setActionLayout(
+            preferredActionLayout(), panelFrame: resultPanel.frame,
+            visibleFrame: resultPanel.screen?.visibleFrame ?? resultPanel.frame, mouseLocation: NSEvent.mouseLocation
+        )
         updateResultWindowLayout(animated: animated)
+    }
+
+    private func configureActionDock(for presentation: ResultPresentation) {
+        guard let pointer = presentation.initialPointer else { return }
+        resultState.setActionLayout(
+            preferredActionLayout(), panelFrame: presentation.frame,
+            visibleFrame: presentation.visibleFrame, mouseLocation: pointer
+        )
     }
 
     private func makePanel(frame: CGRect, hidesOnDeactivate: Bool, rootView: AnyView) -> OneclickFloatingPanel {
@@ -362,7 +395,27 @@ final class FloatingPanel: ObservableObject {
 
     private func makeResultWindow(frame: CGRect, isPinned: Bool) -> OneclickResultWindow {
         let window = OneclickResultWindow(contentRect: frame, isPinned: isPinned)
-        window.onCancel = { [weak self] in self?.resultState.onClose() }
+        window.onKeyChange = { [weak self, weak window] focused in
+            guard let self, self.resultPanel === window else { return }
+            self.resultState.keyboard.focused = focused
+            if !focused {
+                self.returnApplication = nil
+                self.returnWindow = nil
+                self.resultState.keyboard.showsHints = false
+                self.resultState.keyboard.target = nil
+            }
+            self.scheduleResultAutoDismissIfNeeded()
+        }
+        window.onPointerDown = { [weak self] in self?.resultState.keyboard.target = nil }
+        window.onModifiers = { [weak self] show in self?.resultState.keyboard.showsHints = show }
+        window.onCancel = { [weak self] in self?.escapeResult() }
+        window.onKey = { [weak self] event, editing, marked in
+            guard let self else { return false }
+            return self.resultState.handleKey(
+                event, inEditor: editing, hasMarkedText: marked,
+                conflicts: { HotkeyManager.shared.conflictsWithGlobalShortcut($0) }, escape: self.escapeResult
+            )
+        }
         window.onFrameChanged = { newFrame in
             UserDefaultsStore.shared.saveCodable(newFrame, forKey: PreferenceKeys.resultWindowLastFrame)
         }
@@ -425,15 +478,7 @@ final class FloatingPanel: ObservableObject {
     private func updateResultWindowLayout(animated: Bool) {
         guard let resultPanel, resultPanel.isVisible else { return }
         let targetHeight = resultState.preferredHeight()
-        let targetFrame = clampedResultFrame(
-            CGRect(
-                x: resultPanel.frame.minX,
-                y: resultPanel.frame.maxY - targetHeight,
-                width: resultPanel.frame.width,
-                height: targetHeight
-            ),
-            referenceFrame: resultPanel.frame
-        )
+        let targetFrame = resizedResultFrame(from: resultPanel.frame, height: targetHeight)
         guard abs(resultPanel.frame.height - targetFrame.height) > 1 || abs(resultPanel.frame.minY - targetFrame.minY) > 1 else {
             return
         }
@@ -456,16 +501,8 @@ final class FloatingPanel: ObservableObject {
         layoutTask = nil
         resultState.expandLoadingLayout()
         let targetHeight = resultState.preferredHeight()
-        let targetFrame = if preserveTopAnchorDuringLoadingExpansion {
-            clampedResultFrame(
-                CGRect(
-                    x: resultPanel.frame.minX,
-                    y: resultPanel.frame.maxY - targetHeight,
-                    width: resultPanel.frame.width,
-                    height: targetHeight
-                ),
-                referenceFrame: resultPanel.frame
-            )
+        let targetFrame = if preserveEdgeDuringLoadingExpansion {
+            resizedResultFrame(from: resultPanel.frame, height: targetHeight)
         } else {
             centeredResultFrame(from: resultPanel.frame, targetHeight: targetHeight)
         }
@@ -494,7 +531,8 @@ final class FloatingPanel: ObservableObject {
         resultDismissTask = nil
 
         guard resultPanel?.isPinned == false, resultState.phase == .completed,
-              !isHoveringResult, !isPromptFocused, resultState.inlinePromptText.isEmpty else { return }
+              !resultState.keyboard.focused, !isHoveringResult, !isPromptFocused,
+              resultState.pendingWrite == nil, resultState.inlinePromptText.isEmpty else { return }
 
         let seconds = UserDefaults.standard.double(forKey: PreferenceKeys.resultFloatingDisplayDuration)
         guard seconds.isFinite, seconds > 0, seconds <= 86_400 else { return }
@@ -506,44 +544,54 @@ final class FloatingPanel: ObservableObject {
         }
     }
 
-    private func makeResultPresentation(anchorRect: CGRect?, preferredHeight: CGFloat? = nil) -> ResultPresentation {
+    private func makeResultPresentation(
+        anchorRect: CGRect?, preferredHeight: CGFloat? = nil, preserve: Bool
+    ) -> ResultPresentation {
+        let margin: CGFloat = 16
+        let maxHeightOption = ResultWindowMaxHeightOption(
+            rawValue: UserDefaults.standard.integer(forKey: PreferenceKeys.resultWindowMaxHeightPercentage)
+        ) ?? .percent60
+        func heightLimit(on screen: CGRect) -> CGFloat {
+            min(screen.height - margin * 2, max(260, floor(screen.height * maxHeightOption.ratio)))
+        }
+        if preserve, let panel = resultPanel, panel.isVisible {
+            let screen = panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? panel.frame
+            return .init(frame: panel.frame, maxHeight: heightLimit(on: screen), visibleFrame: screen, initialPointer: nil)
+        }
+
         let fallbackScreen = NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
         let mouseLocation = NSEvent.mouseLocation
-        let selectionAnchor = anchorRect?.isEmpty == false
-            ? CGPoint(x: anchorRect!.maxX, y: anchorRect!.midY)
-            : nil
+        let selectionAnchor = anchorRect.flatMap { $0.isEmpty ? nil : CGPoint(x: $0.maxX, y: $0.midY) }
         let mouseAnchor = screenFrame(containing: mouseLocation) != nil ? mouseLocation : (selectionAnchor ?? mouseLocation)
-        let screenFrame = screenFrame(containing: mouseLocation)
-            ?? screenFrame(containing: anchorRect)
-            ?? screenFrame(containing: selectionAnchor ?? mouseAnchor)
-            ?? fallbackScreen
-        let margin: CGFloat = 16
         let positionMode = ResultWindowPositionMode(
             rawValue: UserDefaultsStore.shared.string(
                 for: PreferenceKeys.resultWindowPositionMode,
                 default: ResultWindowPositionMode.mouseRight.rawValue
             )
         ) ?? .mouseRight
-        let maxHeightOption = ResultWindowMaxHeightOption(
-            rawValue: UserDefaults.standard.integer(forKey: PreferenceKeys.resultWindowMaxHeightPercentage)
-        ) ?? .percent60
         let actionLayout = preferredActionLayout()
         let storedFrame = UserDefaultsStore.shared.loadCodable(CGRect.self, forKey: PreferenceKeys.resultWindowLastFrame, default: .zero)
         let hasStoredFrame = !storedFrame.equalTo(.zero)
+        let resolvedAnchorPoint = positionMode == .inputCursorRight ? (selectionAnchor ?? mouseAnchor) : mouseAnchor
+        let storedScreen = positionMode == .rememberLast && hasStoredFrame ? screenFrame(containing: storedFrame) : nil
+        let screenFrame = storedScreen ?? screenFrame(containing: resolvedAnchorPoint)
+            ?? screenFrame(containing: anchorRect) ?? screenFrame(containing: mouseAnchor) ?? fallbackScreen
         let minimumPanelHeight: CGFloat = preferredHeight == nil ? ResultPanelState.completedMinimumHeight : 168
         let defaultPanelHeight = preferredHeight ?? 360
-        let maxHeight = max(260, floor(screenFrame.height * maxHeightOption.ratio))
+        let maxHeight = heightLimit(on: screenFrame)
         let minWidth: CGFloat = actionLayout.usesSideRail ? 560 : 460
         let maxWidth = min(860, screenFrame.width - margin * 2)
         let defaultWidth: CGFloat = actionLayout.usesSideRail ? 560 : 520
+        // Dock against the shortest expanded size, never the 62-point progress strip or
+        // a previous answer's height. The same coordinates also fit a short final answer.
+        let savedHeight = hasStoredFrame && preferredHeight == nil ? storedFrame.height : defaultPanelHeight
         let preferredSize = CGSize(
             width: min(max(hasStoredFrame ? storedFrame.width : defaultWidth, minWidth), maxWidth),
-            height: min(max(hasStoredFrame && preferredHeight == nil ? storedFrame.height : defaultPanelHeight, minimumPanelHeight), maxHeight)
+            height: actionLayout == .followMouse
+                ? ResultPanelState.completedMinimumHeight
+                : min(max(savedHeight, minimumPanelHeight), maxHeight)
         )
 
-        let resolvedAnchorPoint = positionMode == .inputCursorRight
-            ? (selectionAnchor ?? mouseAnchor)
-            : mouseAnchor
         let resolvedFrame: CGRect
         switch positionMode {
         case .rememberLast where hasStoredFrame:
@@ -561,8 +609,9 @@ final class FloatingPanel: ObservableObject {
                 height: preferredSize.height
             )
         case .nearMouse:
+            let x = resolvedAnchorPoint.x + 12
             resolvedFrame = CGRect(
-                x: resolvedAnchorPoint.x + 12,
+                x: x + preferredSize.width <= screenFrame.maxX - margin ? x : resolvedAnchorPoint.x - preferredSize.width - 12,
                 y: resolvedAnchorPoint.y - preferredSize.height * 0.5,
                 width: preferredSize.width,
                 height: preferredSize.height
@@ -596,21 +645,13 @@ final class FloatingPanel: ObservableObject {
         }
 
         let clampedFrame = clampFrame(resolvedFrame, within: screenFrame, margin: margin)
-        let actionRailPreferredCenterYFromTop = min(
-            max(clampedFrame.maxY - resolvedAnchorPoint.y, ResultPanelState.actionRailTopInset),
-            clampedFrame.height - ResultPanelState.actionRailBottomInset
-        )
-
-        return .init(
-            frame: clampedFrame,
-            maxHeight: maxHeight,
-            actionRailPreferredCenterYFromTop: actionRailPreferredCenterYFromTop
-        )
+        return .init(frame: clampedFrame, maxHeight: maxHeight, visibleFrame: screenFrame, initialPointer: mouseLocation)
     }
 
     private func screenFrame(containing anchorRect: CGRect?) -> CGRect? {
         guard let anchorRect else { return nil }
-        return NSScreen.screens.first(where: { $0.visibleFrame.intersects(anchorRect) })?.visibleFrame
+        return screenFrame(containing: CGPoint(x: anchorRect.midX, y: anchorRect.midY))
+            ?? NSScreen.screens.first(where: { $0.visibleFrame.intersects(anchorRect) })?.visibleFrame
     }
 
     private func screenFrame(containing point: CGPoint) -> CGRect? {
@@ -625,15 +666,12 @@ final class FloatingPanel: ObservableObject {
         return CGRect(x: clampedX, y: clampedY, width: frame.width, height: frame.height)
     }
 
-    private func clampedResultFrame(_ frame: CGRect, referenceFrame: CGRect) -> CGRect {
-        let fallbackScreen = NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? frame
-        let visibleFrame = screenFrame(containing: referenceFrame) ?? screenFrame(containing: frame) ?? fallbackScreen
-        let margin: CGFloat = 16
-        let clamped = clampFrame(frame, within: visibleFrame, margin: margin)
-        let maxTopY = visibleFrame.maxY - margin
-        let topY = min(referenceFrame.maxY, maxTopY)
-        let adjustedY = max(visibleFrame.minY + margin, topY - clamped.height)
-        return CGRect(x: clamped.minX, y: adjustedY, width: clamped.width, height: clamped.height)
+    private func resizedResultFrame(from frame: CGRect, height: CGFloat) -> CGRect {
+        let visible = screenFrame(containing: frame) ?? NSScreen.main?.visibleFrame ?? frame
+        return ResultActionDock.resizedFrame(
+            from: frame, height: height, dock: resultState.actionDock,
+            bounds: visible.insetBy(dx: 16, dy: 16)
+        )
     }
 
     private func compactResultFrame(from expandedFrame: CGRect, compactHeight: CGFloat) -> CGRect {
@@ -661,16 +699,19 @@ final class FloatingPanel: ObservableObject {
         ResultWindowActionLayout(
             rawValue: UserDefaultsStore.shared.string(
                 for: PreferenceKeys.resultWindowActionLayout,
-                default: ResultWindowActionLayout.bottomBar.rawValue
+                default: ResultWindowActionLayout.followMouse.rawValue
             )
-        ) ?? .bottomBar
+        ) ?? .followMouse
     }
 }
 
 private struct ResultPresentation {
     let frame: CGRect
     let maxHeight: CGFloat
-    let actionRailPreferredCenterYFromTop: CGFloat
+    let visibleFrame: CGRect
+    let initialPointer: CGPoint?
+
+    var isContinuation: Bool { initialPointer == nil }
 }
 
 private final class EdgeToEdgeHostingView<Content: View>: NSHostingView<Content> {
@@ -750,6 +791,10 @@ final class OneclickResultWindow: NSWindow, NSWindowDelegate {
 
     var onFrameChanged: ((CGRect) -> Void)?
     var onCancel: (() -> Void)?
+    var onKeyChange: ((Bool) -> Void)?
+    var onPointerDown: (() -> Void)?
+    var onModifiers: ((Bool) -> Void)?
+    var onKey: ((NSEvent, Bool, Bool) -> Bool)?
     private var frameSaveTask: Task<Void, Never>?
 
     init(contentRect: NSRect, isPinned: Bool) {
@@ -778,7 +823,29 @@ final class OneclickResultWindow: NSWindow, NSWindowDelegate {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
+    func windowDidBecomeKey(_ notification: Notification) { onKeyChange?(true) }
+    func windowDidResignKey(_ notification: Notification) { onKeyChange?(false) }
+
+    // Keep the responder boundary here. No system event tap or global
+    // interception of plain text, and no action when another window is key.
+    private func handleResultEvent(_ event: NSEvent) -> Bool {
+        guard isKeyWindow, attachedSheet == nil, event.window === self, event.type == .keyDown else { return false }
+        let editor = firstResponder as? NSTextView
+        return onKey?(event, editor?.isEditable == true, editor?.hasMarkedText() == true) == true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        handleResultEvent(event) || super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { onPointerDown?() }
+        if event.type == .flagsChanged, isKeyWindow { onModifiers?(event.modifierFlags.contains(.command)) }
+        if !handleResultEvent(event) { super.sendEvent(event) }
+    }
+
     override func cancelOperation(_ sender: Any?) {
+        guard (firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
         onCancel?()
     }
 

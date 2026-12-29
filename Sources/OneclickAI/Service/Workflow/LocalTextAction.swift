@@ -22,26 +22,6 @@ extension TextTool {
         }
     }
 
-    var example: String {
-        switch self {
-        case .joinLines:
-            tr("""
-            周五的设计评审改到下午三点，地点
-            仍在一楼玻璃会议室。请在会前把
-            最新的原型发给参会同事。
-
-            Please share the updated prototype
-            before Friday’s design review.
-            """)
-        case .uniqueLines:
-            tr("访谈提纲\n原型评审\n用户测试\n访谈提纲\n发布说明\n原型评审")
-        case .cleanSpacing:
-            tr("   Sprint   08     /   Release notes  \n\n   已完成    搜索排序、键盘导航   和   暗色模式。   ")
-        case .formatJSON:
-            #"{"project":"OneclickAI","platform":"macOS","steps":["Select","Transform","Review"],"local":true}"#
-        }
-    }
-
     func transform(_ input: String) throws -> String {
         guard !input.isEmpty else { return "" }
         do {

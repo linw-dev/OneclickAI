@@ -22,7 +22,7 @@ public enum TextTool: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Run the same sequence in the workbench, a pipe or a Swift package.
+/// Run the same sequence in a pipe or a Swift package.
 /// A failing step throws before its output is made available to the caller.
 public struct TextPipeline: Equatable, Sendable {
     public let steps: [TextTool]

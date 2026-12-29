@@ -16,7 +16,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays demo check-demo benchmarks-page portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench benchmark-draft benchmark-preview exercise-text exercise-review device-check universal run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays demo check-demo benchmarks-page portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review universal run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -83,12 +83,6 @@ benchmark-stream:
 benchmark-workbench:
 	@python3 Scripts/benchmark_workbench.py
 
-benchmark-draft:
-	@python3 -B Scripts/benchmark_draft.py
-
-benchmark-preview:
-	@python3 -B Scripts/benchmark_draft.py --preview
-
 EXERCISE_SECONDS ?= 10
 .build/exercise-text: $(wildcard Sources/OneclickCore/*.swift) Scripts/ExerciseText.swift Makefile
 	mkdir -p .build
@@ -108,9 +102,6 @@ check-replays: .build/exercise-text .build/exercise-review
 	.build/exercise-text --check
 	.build/exercise-review --check
 
-device-check:
-	ONECLICK_DEVICE_CHECK=1 swift test --disable-xctest --no-parallel --filter deviceModelHardwareCheck
-
 universal: Build/OneclickAI.icns
 	bash Scripts/package_app.sh --universal
 	bash Scripts/verify_bundle.sh Build/Universal/$(APP_NAME).app
@@ -129,7 +120,7 @@ Build/OneclickAI.icns: Scripts/render_icon.swift
 	iconutil -c icns -o $@ Build/OneclickAI.iconset
 
 run: build
-	open "$(APP_BUNDLE)" --args --workbench
+	open "$(APP_BUNDLE)" --args --settings
 
 # Keep independent tests from competing for AppKit's main actor on CI.
 # Provider scheduling, cancellation and stream concurrency still run inside tests.

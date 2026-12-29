@@ -35,7 +35,6 @@ package.targets.append(contentsOf: [
         name: "OneclickAI",
         dependencies: [
             "OneclickCore",
-            "OneclickReview",
             "KeyboardShortcuts",
         ],
         resources: [.process("Resources")],
@@ -44,6 +43,6 @@ package.targets.append(contentsOf: [
             .linkedFramework("Carbon"),
         ]
     ),
-    .testTarget(name: "OneclickAITests", dependencies: ["OneclickAI", "OneclickCore", "OneclickReview"]),
+    .testTarget(name: "OneclickAITests", dependencies: ["OneclickAI", "OneclickCore"]),
 ])
 #endif

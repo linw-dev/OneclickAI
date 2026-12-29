@@ -66,14 +66,14 @@ Invalid paths, missing required fields, empty output, HTTP failure and nonempty 
 
 ## Check what will be inserted · 核对实际写回内容
 
-When a completed workflow returns two different values in the floating panel, switch between **Display** and **Write-back**. **Copy** follows the visible tab. **Replace** and **Append** use the write-back value on both tabs. In this example, they insert `Friday at 3 pm`. **Compare write-back** puts the original selection and that value in Compare. This replaces the current pair of drafts. Use **⌥⌘Z** before further edits to restore them. Opening Compare alone does not copy, send or insert anything.
+When a completed workflow returns two different values in the floating panel, switch between **Display** and **Write-back**. **Copy** follows the visible tab. **Replace** and **Append** use the write-back value on both tabs. In this example, they insert `Friday at 3 pm`.
 
 <p align="center">
   <img src="images/workflow-display.png" width="48%" alt="Display shows the summary Design review. Edits use Write-back.">
   <img src="images/workflow-write.png" width="48%" alt="Write-back shows Friday at 3 pm. Replace or Append uses this field.">
 </p>
 
-工作流完成后，如果两个值不同，浮窗会提供**展示内容**和**写回内容**。**复制**取当前可见字段，**回填替换**和**增添**始终使用写回值，本例中是“周五下午三点”。点**对比回填内容**，原选区与拟写回的正文会替换工作台里正在对比的两份草稿。可在继续编辑前按 **⌥⌘Z** 恢复上一对草稿。打开对比本身不会复制、发送或写回。
+工作流完成后，如果两个值不同，浮窗会提供**展示内容**和**写回内容**。**复制**取当前可见字段，**回填替换**和**增添**始终使用写回值，本例中是“周五下午三点”。
 
 <details>
 <summary>简体中文界面</summary>
@@ -81,9 +81,9 @@ When a completed workflow returns two different values in the floating panel, sw
 <img src="images/zh/workflow-write.png" width="48%" alt="写回内容为周五下午三点">
 </details>
 
-In Compare, press **⇧⌘D** to review and **⇧⌘E** to edit a copy. **Esc** keeps your changes while you check the decisions. Resume with **⇧⌘E**, then copy the final text with **⇧⌘C** and paste it into your editor. Copying from the review instead gives you the checked preview. Editing in the workbench leaves the workflow’s write-back value unchanged.
+With the panel focused, hold **⌘** to see the current shortcuts. By default, **⇧⌘C** copies the visible field, **⌥⌘↩** replaces the selection and **⇧⌘↩** appends the write-back text.
 
-在对比界面按 **⇧⌘D** 审阅，再按 **⇧⌘E** 微调副本。按 **Esc** 返回核对勾选，手动修改会暂时保留。要带走手写内容，请再按 **⇧⌘E** 继续微调，用 **⇧⌘C** 复制成稿，粘贴到原来的编辑器。审阅界面只会复制勾选生成的预览。工作台里的修改不会改变浮窗所用的写回值。
+浮窗聚焦后，按住 **⌘** 可查看当前快捷键。默认情况下，**⇧⌘C** 复制可见字段，**⌥⌘↩** 用写回内容替换选区，**⇧⌘↩** 把写回内容增添到原文后。
 
 Choose the floating panel as the completion action to review before writing. Automatic replace and append can update the editor before you see a result. If you see **Last edit unconfirmed**, check the editor before trying again. Switching fields only changes the preview and what you copy.
 

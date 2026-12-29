@@ -5,20 +5,20 @@ import Testing
 
 @MainActor
 @Test(arguments: [false, true])
-func firstLaunchOffersAccessOnlyOnce(workbenchRequested: Bool) {
+func firstLaunchOffersAccessOnlyOnce(settingsRequested: Bool) {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }
     func launch(requested: Bool) -> AppState.LaunchPresentation {
         AppState.launchPresentation(
-            store: UserDefaultsStore(defaults: fixture.defaults), workbenchRequested: requested,
+            store: UserDefaultsStore(defaults: fixture.defaults), settingsRequested: requested,
             hasShortcuts: false, needsPermissionGuide: true
         )
     }
 
-    #expect(launch(requested: workbenchRequested) == .workbench(offerAccessibility: true))
+    #expect(launch(requested: settingsRequested) == .settings(offerAccessibility: true))
     // Skipping, closing the window and declining a system prompt all leave access off.
     #expect(launch(requested: false) == .menuBar)
-    #expect(launch(requested: true) == .workbench(offerAccessibility: false))
+    #expect(launch(requested: true) == .settings(offerAccessibility: false))
     #expect(fixture.backend.accessCount == 0)
 }
 
@@ -27,18 +27,29 @@ func firstLaunchOffersAccessOnlyOnce(workbenchRequested: Bool) {
     let fixture = PreferenceFixture()
     defer { fixture.cleanUp() }
     func launch(shortcuts: Bool, missing: Bool, force: Bool = false) -> AppState.LaunchPresentation {
-        AppState.launchPresentation(store: fixture.store, workbenchRequested: force,
+        AppState.launchPresentation(store: fixture.store, settingsRequested: force,
                                     hasShortcuts: shortcuts, needsPermissionGuide: missing)
     }
 
-    #expect(launch(shortcuts: false, missing: false) == .workbench(offerAccessibility: false))
+    #expect(launch(shortcuts: false, missing: false) == .settings(offerAccessibility: false))
     #expect(launch(shortcuts: false, missing: true) == .menuBar)
     // Older installations may have shortcuts but no first-open marker.
-    fixture.store.removeValue(for: PreferenceKeys.didOpenWorkbench)
+    fixture.store.removeValue(for: PreferenceKeys.didLaunch)
     #expect(launch(shortcuts: true, missing: true) == .shortcutGuide)
     #expect(launch(shortcuts: true, missing: false) == .menuBar)
-    #expect(launch(shortcuts: true, missing: true, force: true) == .workbench(offerAccessibility: false))
+    #expect(launch(shortcuts: true, missing: true, force: true) == .settings(offerAccessibility: false))
     #expect(launch(shortcuts: false, missing: true) == .menuBar)
+}
+
+@MainActor
+@Test func upgradingKeepsTheExistingFirstLaunchDecision() {
+    let fixture = PreferenceFixture()
+    defer { fixture.cleanUp() }
+    fixture.defaults.set(true, forKey: "oneclickai.didOpenWorkbench")
+    let presentation = AppState.launchPresentation(
+        store: fixture.store, settingsRequested: false, hasShortcuts: false, needsPermissionGuide: true
+    )
+    #expect(presentation == .menuBar)
 }
 
 @MainActor

@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HistorySettingsTab: View {
     @EnvironmentObject private var historyStore: HistoryStore
-    @EnvironmentObject private var appState: AppState
     @ViewState private var selectedHistoryID: UUID?
     @ViewState private var searchText = ""
     @ViewState private var matches: HistorySearch?
@@ -58,12 +57,8 @@ struct HistorySettingsTab: View {
                     ProgressView(tr("正在搜索历史记录…"))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let selected {
-                    HistoryRecordDetailView(item: selected, open: { text in
-                        appState.openWorkbench(.input(text))
-                    }, compare: {
-                        appState.openWorkbench(.drafts(original: selected.sourceText, revision: selected.outputText))
-                    }, onDelete: removeSelectedHistory)
-                    .id(selected.id)
+                    HistoryRecordDetailView(item: selected, onDelete: removeSelectedHistory)
+                        .id(selected.id)
                 } else if historyStore.items.isEmpty {
                     SettingsEmptyStateView(
                         title: tr("暂无历史记录"), systemImage: "clock.arrow.circlepath",
@@ -114,7 +109,7 @@ struct HistorySettingsTab: View {
                 Button(tr("重试保存")) { historyStore.flushPendingWrites() }
             }
             Text(historyStore.isRecording
-                 ? tr("保存最近 100 条原文与结果。工作台不记录。")
+                 ? tr("保存最近 100 条原文与结果。")
                  : tr("不保存新记录。已有内容会保留，直至你手动删除。"))
                 .foregroundStyle(.secondary)
                 .font(.caption)
@@ -176,8 +171,6 @@ private struct HistoryRow: View {
 
 private struct HistoryRecordDetailView: View {
     let item: HistoryRecord
-    let open: (String) -> Void
-    let compare: () -> Void
     let onDelete: () -> Void
     @ViewState private var copied: Part?
     @ViewState private var copyFailed = false
@@ -234,13 +227,6 @@ private struct HistoryRecordDetailView: View {
                            inset: NSSize(width: 0, height: 5))
                 .frame(height: output ? 130 : 100)
             HStack {
-                Button {
-                    open(value)
-                } label: {
-                    Label(tr("在工作台打开"), systemImage: "rectangle.split.2x1")
-                }
-                .help(tr("在本地工具中打开，可撤销，不会自动发送。"))
-                .disabled(value.isEmpty)
                 Spacer()
                 Button {
                     if PasteboardManager.shared.copy(value) { copied = part }
@@ -252,18 +238,7 @@ private struct HistoryRecordDetailView: View {
                 .disabled(value.isEmpty)
             }
         } header: {
-            HStack {
-                Text(label)
-                if output {
-                    Spacer()
-                    Button(action: compare) {
-                        Label(tr("对比"), systemImage: "rectangle.split.2x1")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(item.sourceText.isEmpty || item.outputText.isEmpty)
-                    .help(tr("在本机对比这条记录的原文和结果，可撤销。"))
-                }
-            }
+            Text(label)
         }
     }
 }

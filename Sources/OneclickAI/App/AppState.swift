@@ -5,7 +5,7 @@ import Foundation
 final class AppState: ObservableObject {
     static let shared = AppState()
 
-    @Published var selectedSettingsTab: SettingsTab = .workbench
+    @Published var selectedSettingsTab: SettingsTab = .general
     @Published var selectedApplicationSettingsBundleIdentifier: String?
     @Published var selectedWorkflowSettingsID: UUID?
     @Published var lastStatusMessage = tr("准备就绪")
@@ -53,7 +53,7 @@ final class AppState: ObservableObject {
         hotkeyManager.onTrigger = { [weak self] target, application in
             let recorder = self?.historyStore.recorder
             Task { @MainActor in
-                await self?.processSelection(in: application, triggerTarget: target, recorder: recorder)
+                await self?.processSelection(in: application, triggerTarget: target, recorder: recorder, fromShortcut: true)
             }
         }
         floatingPanel.onResultWindowCloseRequested = { [weak self] in
@@ -65,15 +65,15 @@ final class AppState: ObservableObject {
         hotkeyManager.start()
         refreshPermissionStatus(reloadHotkeyRegistration: false)
         let launch = Self.launchPresentation(
-            store: .shared, workbenchRequested: CommandLine.arguments.contains("--workbench"),
+            store: .shared, settingsRequested: CommandLine.arguments.contains("--settings"),
             hasShortcuts: hotkeyManager.configuredShortcuts.hasAny, needsPermissionGuide: needsPermissionGuide
         )
         switch launch {
         case .menuBar:
             break
-        case .workbench(let offerAccessibility):
-            // Keep the workbench available behind the optional, nonmodal guide.
-            openSettings(.workbench)
+        case .settings(let offerAccessibility):
+            // Keep settings available behind the optional, nonmodal guide.
+            openSettings(.general)
             if offerAccessibility { PermissionGuideWindowController.shared.show(firstLaunch: true) }
         case .shortcutGuide:
             presentPermissionGuideIfNeeded()
@@ -81,19 +81,19 @@ final class AppState: ObservableObject {
     }
 
     enum LaunchPresentation: Equatable {
-        case menuBar, workbench(offerAccessibility: Bool), shortcutGuide
+        case menuBar, settings(offerAccessibility: Bool), shortcutGuide
     }
 
     static func launchPresentation(
-        store: UserDefaultsStore, workbenchRequested: Bool, hasShortcuts: Bool, needsPermissionGuide: Bool
+        store: UserDefaultsStore, settingsRequested: Bool, hasShortcuts: Bool, needsPermissionGuide: Bool
     ) -> LaunchPresentation {
         // Reuse the existing first-open marker so an upgrade never repeats onboarding.
-        let firstOpen = !store.bool(for: PreferenceKeys.didOpenWorkbench, default: false)
-        if firstOpen { store.set(true, for: PreferenceKeys.didOpenWorkbench) }
+        let firstOpen = !store.bool(for: PreferenceKeys.didLaunch, default: false)
+        if firstOpen { store.set(true, for: PreferenceKeys.didLaunch) }
         if firstOpen && !hasShortcuts {
-            return .workbench(offerAccessibility: needsPermissionGuide)
+            return .settings(offerAccessibility: needsPermissionGuide)
         }
-        if workbenchRequested { return .workbench(offerAccessibility: false) }
+        if settingsRequested { return .settings(offerAccessibility: false) }
         return hasShortcuts && needsPermissionGuide ? .shortcutGuide : .menuBar
     }
 
@@ -238,7 +238,8 @@ final class AppState: ObservableObject {
         in application: FrontmostApplicationInfo,
         triggerTarget: ExecutionTriggerTarget?,
         recorder: HistoryStore.Recorder?,
-        localAction: LocalTextAction? = nil
+        localAction: LocalTextAction? = nil,
+        fromShortcut: Bool = false
     ) async {
         guard !isSelectionProcessingInFlight else {
             floatingPanel.showHint(text: tr("正在处理，请等待或先取消本次请求"))
@@ -270,22 +271,26 @@ final class AppState: ObservableObject {
                     return snapshot
                 }
             )
+            // Resolve focus once, after selection capture and before any provider work.
+            let focusResult = fromShortcut && UserDefaults.standard.bool(forKey: PreferenceKeys.resultKeyboardFirst)
+                && FrontmostApplication.isCurrent(selection.application)
             switch action {
             case .local(let action):
                 await runLocalAction(action, selection: selection)
             case .workflow(let workflow, let mode):
                 await executeCustomWorkflowProcessing(
-                    selection: selection, workflow: workflow, recorder: recorder, resultHandlingMode: mode
+                    selection: selection, workflow: workflow, recorder: recorder, resultHandlingMode: mode,
+                    focusResult: focusResult
                 )
             case .agent(let configuration):
-                await executeAgent(selection: selection, configuration: configuration, recorder: recorder)
+                await executeAgent(selection: selection, configuration: configuration, recorder: recorder, focusResult: focusResult)
             }
         } catch {
             guard !Task.isCancelled else { return }
             if accessDenied && (application.bundleIdentifier == "unknown.bundle.identifier" || application.bundleIdentifier.isEmpty) {
-                showSelectionFailure(.init(tr("无法识别目标应用。请将文字粘贴到工作台。")), in: application)
+                showSelectionFailure(.init(tr("无法识别目标应用。请重新选中文字后再试。")), in: application)
             } else if accessDenied && accessibilityHelper.hasAccess(to: application.bundleIdentifier) {
-                showSelectionFailure(.init(tr("目标应用拒绝访问。请检查系统设置中的权限，或将文字粘贴到工作台。")), in: application)
+                showSelectionFailure(.init(tr("目标应用拒绝访问。请检查系统设置中的权限。")), in: application)
             } else if accessDenied && AccessibilityHelper.supportsTargetedAccess {
                 coach.stop()
                 permissionTarget = application
@@ -356,9 +361,9 @@ final class AppState: ObservableObject {
                 model: .init(
                     title: action.title, subtitle: selection.application.displayName, text: output,
                     statusText: tr("本地处理 · 未发送到网络"), statusSymbol: "lock.fill",
+                    primaryWriteMode: .replaceSelection,
                     primaryActionTitle: tr("回填替换"), onPrimaryAction: writeAction(.replaceSelection, selection: selection),
                     secondaryActionTitle: tr("增添"), onSecondaryAction: writeAction(.appendAfterSelection, selection: selection),
-                    onCompare: compareAction(original: selection.rawText),
                     onClose: { [weak self] in self?.floatingPanel.hideResult() }
                 ),
                 anchorRect: selection.preferredResultWindowAnchorBounds
@@ -369,6 +374,10 @@ final class AppState: ObservableObject {
         }
     }
 
+    func tryResultKeyboard() -> Bool {
+        !isProcessing && !isSelectionProcessingInFlight && floatingPanel.tryKeyboardExample()
+    }
+
     private func handleResultWindowCloseRequest() {
         if isProcessing {
             cancelCurrentProcessing()
@@ -377,25 +386,12 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func compareAction(original: String) -> (String) -> Void {
-        { [weak self] revision in self?.openWorkbench(.drafts(original: original, revision: revision)) }
-    }
-
-    @discardableResult
-    func openWorkbench(_ destination: WorkbenchModel.OfflineDestination) -> Bool {
-        guard SettingsWindowController.shared.openOffline(destination) else {
-            reportBusyWorkbench()
-            return false
-        }
-        selectedSettingsTab = .workbench
-        return true
-    }
-
     private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> (String) -> Void {
         { [weak self] text in
-            guard let target = self?.floatingPanel.writeTarget, !text.isEmpty else { return }
+            guard !text.isEmpty, let target = self?.floatingPanel.beginWrite() else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                defer { self.floatingPanel.finishWrite(target) }
                 let isCurrent: @MainActor () -> Bool = { self.floatingPanel.writeTarget == target }
                 guard isCurrent() else { return }
                 let outcome = await self.replacementService.applyResult(
@@ -439,7 +435,7 @@ final class AppState: ObservableObject {
 
     private func executeAgent(
         selection: SelectionSnapshot, configuration: ProviderQuery.Configuration,
-        recorder: HistoryStore.Recorder?, preserveCurrentWindowPosition: Bool = false
+        recorder: HistoryStore.Recorder?, preserveCurrentWindowPosition: Bool = false, focusResult: Bool = false
     ) async {
         if selection.processed.shouldIgnore {
             lastStatusMessage = selection.processed.ignoreReason ?? tr("该选中文本已被忽略")
@@ -462,6 +458,7 @@ final class AppState: ObservableObject {
                 providerName: loadingHeader.providerName,
                 summaryText: String(selection.processed.text.prefix(180)),
                 statusText: processingStatusText(for: query),
+                primaryWriteMode: resultHandlingMode.manualActions.primary, dockAction: agent.dockAction,
                 primaryActionTitle: loadingActions.primary,
                 secondaryActionTitle: loadingActions.secondary,
                 onPrimaryAction: writeAction(resultHandlingMode.manualActions.primary, selection: selection),
@@ -469,6 +466,7 @@ final class AppState: ObservableObject {
                 anchorRect: selection.preferredResultWindowAnchorBounds,
                 preserveCurrentWindowPosition: preserveCurrentWindowPosition
             )
+            if focusResult { floatingPanel.focusResult() }
         } else {
             floatingPanel.hideResult()
             let initialProgressText = query.duplicateCount > 0
@@ -562,7 +560,7 @@ final class AppState: ObservableObject {
 
     private func executeCustomWorkflowProcessing(
         selection: SelectionSnapshot, workflow: CustomWorkflow,
-        recorder: HistoryStore.Recorder?, resultHandlingMode: AIResultHandlingMode
+        recorder: HistoryStore.Recorder?, resultHandlingMode: AIResultHandlingMode, focusResult: Bool
     ) async {
         let workflowService = CustomWorkflowService(workflow: workflow)
         let placeholderService = AIServiceConfig.workflowPlaceholder(for: workflow)
@@ -581,6 +579,7 @@ final class AppState: ObservableObject {
                 statusText: tr("正在执行工作流…"),
                 anchorRect: selection.preferredResultWindowAnchorBounds
             )
+            if focusResult { floatingPanel.focusResult() }
             floatingPanel.upsertLiveServiceGroup(
                 id: placeholderService.id,
                 serviceName: placeholderService.displayName,
@@ -718,18 +717,11 @@ final class AppState: ObservableObject {
                            preserveCurrentWindowPosition: true)
     }
 
-    func reportBusyWorkbench() {
-        lastStatusMessage = tr("请先完成工作台中的操作，再重试。")
-        floatingPanel.showHint(text: lastStatusMessage)
-    }
-
     func openSettings(_ tab: SettingsTab, prepare: () -> Void = {}) {
-        let leaving = selectedSettingsTab == .workbench && tab != .workbench
-        let opened = SettingsWindowController.shared.show(leavingWorkbench: leaving) {
+        SettingsWindowController.shared.show {
             prepare()
             selectedSettingsTab = tab
         }
-        if !opened && leaving && !isProcessing { reportBusyWorkbench() }
     }
 
     func openWorkflowSettings(focusing workflowID: UUID? = nil) {
@@ -974,11 +966,11 @@ final class AppState: ObservableObject {
                     )
                 }
             },
+            primaryWriteMode: handlingMode.manualActions.primary, dockAction: agent.dockAction,
             primaryActionTitle: actions.primary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
             secondaryActionTitle: actions.secondary,
             onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
-            onCompare: compareAction(original: selection.rawText),
             onClose: { [weak self] in
                 self?.floatingPanel.hideResult()
             },
@@ -1014,11 +1006,11 @@ final class AppState: ObservableObject {
             statusText: tr("仅浮窗显示"),
             statusSymbol: "sparkles",
             writeBackOutcome: writeBack,
+            primaryWriteMode: handlingMode.manualActions.primary,
             primaryActionTitle: actions.primary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
             secondaryActionTitle: actions.secondary,
             onSecondaryAction: writeAction(handlingMode.manualActions.secondary, selection: selection),
-            onCompare: compareAction(original: selection.rawText),
             onClose: { [weak self] in
                 self?.floatingPanel.hideResult()
             },
@@ -1067,6 +1059,7 @@ final class AppState: ObservableObject {
             providerName: loadingHeader.providerName,
             summaryText: trimmedInstruction,
             statusText: tr("根据你的补充说明重新生成…"),
+            primaryWriteMode: handlingMode.manualActions.primary, dockAction: agent.dockAction,
             primaryActionTitle: loadingActions.primary,
             secondaryActionTitle: loadingActions.secondary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),

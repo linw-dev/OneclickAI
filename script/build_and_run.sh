@@ -80,7 +80,7 @@ fi
 if [[ "$MODE" == "--debug" || "$MODE" == "debug" ]]; then
   exec lldb -- "$APP_BINARY"
 fi
-/usr/bin/open -n "$APP_BUNDLE" --args --workbench
+/usr/bin/open -n "$APP_BUNDLE" --args --settings
 case "$MODE" in
   --logs|logs)
     /usr/bin/log stream --info --style compact --predicate "process == \"$APP_NAME\"" ;;

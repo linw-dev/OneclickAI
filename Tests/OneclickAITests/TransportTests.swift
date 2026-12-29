@@ -178,21 +178,6 @@ func permanentErrorsRedactKeysWithoutRetry(status: Int) async throws {
 }
 
 @MainActor
-@Test func workbenchCancelsWhenTheSourceChanges() async throws {
-    let mock = MockTransport([.init(200, try sse("old") + "\n\n", holdOpen: true)])
-    let model = WorkbenchModel()
-    model.select(WorkbenchModel.Mode.agent)
-    model.run(agent: AIAgent.defaults[0], service: mock.provider(), session: mock.session)
-    try await waitForAppState { !model.result.isEmpty }
-    #expect(model.result == "old")
-    model.edit("new")
-    try await Task.sleep(for: .milliseconds(25))
-    #expect(model.result.isEmpty && !model.isRunning && model.issue == nil)
-    #expect(model.input == "new")
-    #expect(mock.calls.count == 1)
-}
-
-@MainActor
 @Test func workflowMapsDisplayAndWritebackSeparately() async throws {
     let mock = MockTransport([.init(200, #"{"rows":[{"title":"Review","text":"  code\n"}],"error":null}"#)])
     var header = CustomWorkflowHeader(name: "X-Workflow")

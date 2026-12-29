@@ -97,20 +97,6 @@ for lang in en zh-Hans; do
   cp "Sources/OneclickAI/Resources/$lang.lproj/InfoPlist.strings" "$RESOURCES_DIR/$lang.lproj/"
 done
 
-# Register a read-only macOS Service only for the main app identity.
-# A preview build should not create a duplicate Services menu entry.
-if [[ "$BUNDLE_ID" == "com.oneclickai.menubar" ]]; then
-  plutil -insert NSServices -json '[{
-    "NSMenuItem":{"default":"Open in OneclickAI"},
-    "NSMessage":"openSelection",
-    "NSPortName":"OneclickAI",
-    "NSRequiredContext":{},
-    "NSSendTypes":["public.utf8-plain-text","NSStringPboardType"]
-  }]' "$CONTENTS_DIR/Info.plist"
-  for lang in en zh-Hans; do
-    cp "Sources/OneclickAI/Resources/$lang.lproj/ServicesMenu.strings" "$RESOURCES_DIR/$lang.lproj/"
-  done
-fi
 plutil -lint "$CONTENTS_DIR/Info.plist"
 codesign --force --sign - "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"

@@ -1,8 +1,8 @@
 import Foundation
 
 enum PreferenceKeys {
-    static let favoritePipeline = "oneclickai.favoritePipeline"
-    static let didOpenWorkbench = "oneclickai.didOpenWorkbench"
+    // Preserve the on-disk marker so upgrading doesn’t repeat first-launch guidance.
+    static let didLaunch = "oneclickai.didOpenWorkbench"
     static let agents = "oneclickai.agents"
     static let customWorkflows = "oneclickai.customWorkflows"
     static let workflowShortcutAssignments = "oneclickai.workflowShortcutAssignments"
@@ -26,6 +26,7 @@ enum PreferenceKeys {
     static let resultWindowPositionMode = "oneclickai.resultWindowPositionMode"
     static let pinResultWindowWhenDisplayed = "oneclickai.pinResultWindowWhenDisplayed"
     static let resultWindowMaxHeightPercentage = "oneclickai.resultWindowMaxHeightPercentage"
+    static let resultKeyboardFirst = "oneclickai.resultKeyboardFirst"
     static let resultWindowActionLayout = "oneclickai.resultWindowActionLayout"
     static let resultWindowExpandGroupsByDefault = "oneclickai.resultWindowExpandGroupsByDefault"
     static let resultWindowLastFrame = "oneclickai.resultWindowLastFrame"
@@ -79,7 +80,8 @@ final class UserDefaultsStore {
             PreferenceKeys.resultWindowPositionMode: ResultWindowPositionMode.mouseRight.rawValue,
             PreferenceKeys.pinResultWindowWhenDisplayed: false,
             PreferenceKeys.resultWindowMaxHeightPercentage: ResultWindowMaxHeightOption.percent60.rawValue,
-            PreferenceKeys.resultWindowActionLayout: ResultWindowActionLayout.bottomBar.rawValue,
+            PreferenceKeys.resultWindowActionLayout: ResultWindowActionLayout.followMouse.rawValue,
+            PreferenceKeys.resultKeyboardFirst: false,
             PreferenceKeys.resultWindowExpandGroupsByDefault: true,
             PreferenceKeys.useParallelServiceRace: false,
             PreferenceKeys.parallelServiceMaxConcurrency: 2,

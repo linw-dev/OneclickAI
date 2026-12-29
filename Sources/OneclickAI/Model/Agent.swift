@@ -3,6 +3,7 @@ import Foundation
 struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var name: String
+    var dockAction: ResultDockAction = .copy
     @RequestString var systemPrompt: String
     var temperatureEnabled: Bool
     var temperature: Double
@@ -20,6 +21,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id
         case name
+        case dockAction
         case systemPrompt
         case temperatureEnabled
         case temperature
@@ -64,6 +66,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
+        dockAction = try container.decodeIfPresent(ResultDockAction.self, forKey: .dockAction) ?? .copy
         systemPrompt = try container.decode(String.self, forKey: .systemPrompt)
         temperatureEnabled = try container.decode(.temperatureEnabled, defaultIfMissing: true)
         temperature = try container.decode(Double.self, forKey: .temperature)
@@ -93,6 +96,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)
+        if dockAction != .copy { try container.encode(dockAction, forKey: .dockAction) }
         try container.encode(systemPrompt, forKey: .systemPrompt)
         try container.encode(temperatureEnabled, forKey: .temperatureEnabled)
         try container.encode(temperature, forKey: .temperature)

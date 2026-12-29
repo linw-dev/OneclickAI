@@ -16,14 +16,12 @@ body:
     attributes:
       label: Where did it happen? · 出现位置
       options:
-        - Workbench or review · 工作台或审阅
         - Browser demo · 网页演示
         - Downloaded offline reviewer · 下载的单文件离线版
         - CLI-generated review page · 命令行生成的审阅页
         - Local tools or JSON · 本地工具或 JSON
-        - Menu, Services or shortcuts · 菜单、系统服务或快捷键
+        - Menu or shortcuts · 菜单或快捷键
         - Selection, panel or write-back · 选区、浮窗或写回
-        - On-device AI · 本机 AI
         - Providers or Agents · 供应商或 Agent
         - HTTP workflow · HTTP 工作流
         - History or settings · 历史或设置
@@ -41,7 +39,7 @@ body:
       description: |
         Open Help in the downloaded reviewer or run the CLI you used with `--version`. For an older CLI export, write “generator unknown” if needed. Never attach the HTML.
         下载版请看帮助，命令行请在实际使用的程序路径后加 `--version`。旧版导出页可填“生成版本未知”，请勿上传 HTML。
-      placeholder: "v1.6.1"
+      placeholder: "v1.7.0"
     validations:
       required: true
   - type: input
@@ -58,9 +56,9 @@ body:
       label: Steps with a small sample · 最小复现步骤
       description: Include the action or shortcut, your choices and an invented example. For slowdowns, include input size and timing. 请附操作顺序、勾选项和虚构示例，性能问题请附输入大小与耗时。
       placeholder: |
-        1. Open the workbench / 打开工作台
-        2. Select a tool and enter sample text / 选择工具并输入示例
-        3. Run the action / 执行操作
+        1. Open General → Result panel / 打开通用 → 结果窗口
+        2. Click Try a sample / 点「用示例试一试」
+        3. Press ⌥↓, then Space / 按 ⌥↓，再按空格
     validations:
       required: true
   - type: textarea

@@ -55,13 +55,9 @@ for LANGUAGE in en zh-Hans; do
   test -n "$(plutil -extract NSLocalNetworkUsageDescription raw "$LOCALIZED")"
 done
 
-if [[ "$IDENTITY" == "com.oneclickai.menubar" ]]; then
-  test "$(/usr/libexec/PlistBuddy -c 'Print NSServices:0:NSMessage' "$CONTENTS/Info.plist")" = openSelection
-  for LANGUAGE in en zh-Hans; do
-    plutil -lint "$CONTENTS/Resources/$LANGUAGE.lproj/ServicesMenu.strings"
-  done
-elif /usr/libexec/PlistBuddy -c 'Print NSServices' "$CONTENTS/Info.plist" >/dev/null 2>&1; then
-  echo "Preview bundles must not register Services" >&2
+if /usr/libexec/PlistBuddy -c 'Print NSServices' "$CONTENTS/Info.plist" >/dev/null 2>&1 ||
+   find "$CONTENTS/Resources" -name ServicesMenu.strings -print | grep -q .; then
+  echo "The application must not register the retired text import service" >&2
   exit 1
 fi
 
