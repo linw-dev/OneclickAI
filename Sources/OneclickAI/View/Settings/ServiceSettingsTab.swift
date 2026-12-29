@@ -1,141 +1,112 @@
 import SwiftUI
 
 struct ServiceSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var serviceRegistry: AIServiceRegistry
-    @ViewState private var selectedServiceID: UUID?
-    @ViewState private var searchText = ""
     @ViewState private var confirmReset = false
     @ViewState private var confirmDelete = false
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Menu {
-                        Button(tr("自定义兼容接口")) { addService(.custom) }
-                        Divider()
-                        ForEach(AIProviderKind.presets.sorted { $0.rawValue < $1.rawValue }) { kind in
-                            Button(kind.rawValue) { addService(kind) }
-                        }
-                    } label: {
-                        Label(tr("新增供应商"), systemImage: "plus")
-                    }
-
-                    Spacer()
-
-                    Button {
-                        confirmReset = true
-                    } label: {
-                        Label(tr("恢复默认预置"), systemImage: "arrow.counterclockwise")
-                    }
-                    .labelStyle(.iconOnly)
-                    .help(tr("恢复默认预置"))
-                    .alert(tr("恢复供应商预置？"), isPresented: $confirmReset) {
-                            Button(tr("恢复预置"), role: .destructive) {
-                                searchText = ""
-                                Task {
-                                    if await serviceRegistry.resetToDefaults() {
-                                        selectedServiceID = serviceRegistry.services.first?.id
-                                    }
-                                }
-                            }
-                            Button(tr("取消"), role: .cancel) {}
-                        } message: {
-                            Text(tr("将移除自定义供应商、连接参数和 API Key，并关闭全部供应商。"))
-                        }
-
-                    Button(role: .destructive) {
-                        confirmDelete = true
-                    } label: {
-                        Label(tr("删除"), systemImage: "trash")
-                    }
-                    .labelStyle(.iconOnly)
-                    .help(tr("删除当前供应商"))
-                    .disabled(selectedService == nil)
-                }
-                .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
-
-                SettingsSidebarSearchField(
-                    placeholder: tr("搜索供应商名称、类型或模型"),
-                    text: $searchText
+        VStack(spacing: 0) {
+            toolbar
+            Divider()
+            if let service = selectedService {
+                ServiceConfigurationDetailView(service: binding(for: service))
+                    .id(service.id)
+            } else {
+                SettingsEmptyStateView(
+                    title: tr("暂无供应商配置"), systemImage: "network",
+                    message: tr("点「新增供应商」添加预置或自定义接口。")
                 )
-
-                serviceList
-
-                Text(isFilteringServices
-                     ? tr("搜索结果中暂不支持拖拽重排；清空搜索后，可直接拖拽左侧供应商列表调整优先级。")
-                     : tr("点「新增供应商」添加预置或自定义接口。拖拽列表可调整优先级。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            .frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
-
-            Group {
-                if let selectedServiceBinding {
-                    ServiceConfigurationDetailView(
-                        service: selectedServiceBinding,
-                        onDelete: { confirmDelete = true }
-                    )
-                    .id(selectedServiceID)
-                } else {
-                    SettingsEmptyStateView(
-                        title: tr("请选择供应商"),
-                        systemImage: "sidebar.left",
-                        message: tr("左侧选择一个供应商后，可在右侧编辑 API 地址、模型、Key、Header 与流式输出参数。")
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .modifier(CredentialStatus(store: serviceRegistry))
         .alert(tr("删除当前供应商？"), isPresented: $confirmDelete) {
-            Button(tr("删除"), role: .destructive, action: removeSelectedService)
+            Button(tr("删除"), role: .destructive) {
+                guard let service = selectedService else { return }
+                Task { await serviceRegistry.delete(service) }
+            }
             Button(tr("取消"), role: .cancel) {}
         } message: {
             Text(tr("同时移除本机钥匙串中为该配置保存的 API Key。"))
         }
-        .task {
-            if selectedServiceID == nil {
-                selectedServiceID = serviceRegistry.services.first?.id
+        .alert(tr("恢复供应商预置？"), isPresented: $confirmReset) {
+            Button(tr("恢复预置"), role: .destructive) {
+                Task { await serviceRegistry.resetToDefaults() }
             }
+            Button(tr("取消"), role: .cancel) {}
+        } message: {
+            Text(tr("将移除自定义供应商、连接参数和 API Key，并关闭全部供应商。"))
         }
-        .onChange(of: serviceRegistry.services) { services in
-            if services.contains(where: { $0.id == selectedServiceID }) {
-                return
+        .onAppear { reconcileSelection() }
+        .onChange(of: serviceRegistry.services.map(\.id)) { _ in reconcileSelection() }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 12) {
+            Text(tr("供应商")).font(.title3.weight(.semibold))
+            Spacer()
+            Menu {
+                Button(tr("自定义兼容接口")) { addService(.custom) }
+                Divider()
+                ForEach(AIProviderKind.presets.sorted { $0.rawValue < $1.rawValue }) { kind in
+                    Button(kind.rawValue) { addService(kind) }
+                }
+            } label: {
+                Label(tr("新增供应商"), systemImage: "plus")
             }
-            selectedServiceID = filteredServices.first?.id
+            .fixedSize()
+            Menu {
+                Button(tr("删除当前供应商"), role: .destructive) { confirmDelete = true }
+                    .disabled(selectedService == nil)
+                Divider()
+                Button(tr("恢复默认预置"), role: .destructive) { confirmReset = true }
+            } label: {
+                Label(tr("更多"), systemImage: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .help(tr("更多"))
         }
-        .onChange(of: searchText) { _ in
-            synchronizeSelectedService()
+        .padding(.horizontal, 24)
+        .frame(height: 50)
+    }
+
+    private var selectedService: AIServiceConfig? {
+        let services = serviceRegistry.services
+        return services.first(where: { $0.id == appState.selectedProviderSettingsID }) ?? services.first
+    }
+
+    private func reconcileSelection() {
+        if appState.selectedProviderSettingsID != selectedService?.id {
+            appState.selectedProviderSettingsID = selectedService?.id
         }
     }
 
-    private var serviceList: some View {
-        List(selection: $selectedServiceID) {
-            ForEach(filteredServices) { service in
-                serviceRow(for: service).tag(service.id).moveDisabled(isFilteringServices)
-            }
-            .onMove { offsets, destination in
-                moveProviders(offsets, destination)
-            }
-        }
-        .overlay {
-            if filteredServices.isEmpty {
-                SettingsEmptyStateView(
-                    title: serviceRegistry.services.isEmpty ? tr("暂无供应商配置") : tr("没有匹配的供应商"),
-                    systemImage: serviceRegistry.services.isEmpty ? "network" : "magnifyingglass",
-                    message: serviceRegistry.services.isEmpty
-                        ? tr("点击“新增供应商”创建一个 OpenAI 兼容供应商，并在右侧编辑详细参数。")
-                        : tr("请尝试调整搜索关键词。")
-                )
-            }
-        }
+    private func binding(for service: AIServiceConfig) -> Binding<AIServiceConfig> {
+        Binding(
+            get: { serviceRegistry.services.first { $0.id == service.id } ?? service },
+            set: { serviceRegistry.update($0) }
+        )
     }
 
-    private var filteredServices: [AIServiceConfig] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return serviceRegistry.services }
-        return serviceRegistry.services.filter { service in
+    private func addService(_ kind: AIProviderKind) {
+        appState.selectedProviderSettingsID = serviceRegistry.addService(kind: kind).id
+    }
+}
+
+/// Searching does not switch the editor until the user explicitly chooses
+/// a result. Esc can therefore dismiss the picker without discarding a key.
+struct ProviderSettingsList {
+    let services: [AIServiceConfig]
+    let isFiltering: Bool
+
+    init(_ providers: [AIServiceConfig], search: String) {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        isFiltering = !query.isEmpty
+        services = query.isEmpty ? providers : providers.filter { service in
             service.displayName.localizedCaseInsensitiveContains(query) ||
             service.providerKind.rawValue.localizedCaseInsensitiveContains(query) ||
             service.providerKind.searchAliases.localizedCaseInsensitiveContains(query) ||
@@ -144,239 +115,385 @@ struct ServiceSettingsTab: View {
         }
     }
 
-    private var selectedService: AIServiceConfig? {
-        guard let selectedServiceID else { return nil }
-        return serviceRegistry.services.first(where: { $0.id == selectedServiceID })
+    func highlightedID(_ id: UUID?, movingBy offset: Int = 0) -> UUID? {
+        guard !services.isEmpty else { return nil }
+        let index = services.firstIndex(where: { $0.id == id }) ?? 0
+        return services[min(max(index + offset, 0), services.count - 1)].id
     }
 
-    private var selectedServiceBinding: Binding<AIServiceConfig>? {
-        guard let selectedService else { return nil }
-        return Binding(
-            get: { serviceRegistry.services.first { $0.id == selectedService.id } ?? selectedService },
-            set: { serviceRegistry.update($0) }
-        )
+    static func name(of service: AIServiceConfig) -> String {
+        let trimmed = service.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? service.providerKind.rawValue : trimmed
     }
+}
 
-    private func addService(_ kind: AIProviderKind) {
-        searchText = ""
-        selectedServiceID = serviceRegistry.addService(kind: kind).id
-    }
+private struct ProviderPicker: View {
+    @EnvironmentObject private var serviceRegistry: AIServiceRegistry
+    let selectedID: UUID
+    let choose: (UUID) -> Void
+    @ViewState private var query = ""
+    @ViewState private var cursor: UUID?
+    @Environment(\.dismiss) private var dismiss
 
-    private func removeSelectedService() {
-        guard let selectedService else { return }
-        Task {
-            if await serviceRegistry.delete(selectedService) { selectedServiceID = filteredServices.first?.id }
+    var body: some View {
+        let list = ProviderSettingsList(serviceRegistry.services, search: query)
+        let active = list.highlightedID(cursor ?? (list.isFiltering ? nil : selectedID))
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsQueryField(
+                placeholder: tr("搜索供应商名称、类型或模型"),
+                changed: { query = $0; cursor = nil },
+                move: { cursor = list.highlightedID(active, movingBy: $0) },
+                submit: { if let active { choose(active) } },
+                cancel: { dismiss() }
+            )
+            .frame(height: 26)
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(list.services) { service in
+                        row(service, highlighted: service.id == active, canMove: !list.isFiltering)
+                            .moveDisabled(list.isFiltering)
+                            .id(service.id)
+                    }
+                    .onMove { offsets, destination in
+                        guard !list.isFiltering else { return }
+                        serviceRegistry.move(fromOffsets: offsets, toOffset: destination)
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .onAppear { proxy.scrollTo(selectedID) }
+                .onChange(of: active) { id in
+                    if let id { proxy.scrollTo(id) }
+                }
+                .overlay {
+                    if list.services.isEmpty {
+                        Text(tr("没有匹配的供应商")).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Text(list.isFiltering ? tr("清空搜索后可调整优先级。") : tr("拖拽供应商可调整优先级。"))
+                .font(.caption).foregroundStyle(.secondary)
         }
+        .padding(14)
+        .frame(width: 365, height: 390)
     }
 
-    private func synchronizeSelectedService() {
-        guard !filteredServices.contains(where: { $0.id == selectedServiceID }) else { return }
-        selectedServiceID = filteredServices.first?.id
-    }
-
-    private var isFilteringServices: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func moveProviders(_ offsets: IndexSet, _ destination: Int) {
-        guard !isFilteringServices else { return }
-        serviceRegistry.move(fromOffsets: offsets, toOffset: destination)
-    }
-
-    private func shift(_ service: AIServiceConfig, by offset: Int) {
-        let services = serviceRegistry.services
-        guard !isFilteringServices, let index = services.firstIndex(where: { $0.id == service.id }),
-              services.indices.contains(index + offset) else { return }
-        serviceRegistry.move(draggedServiceID: service.id, to: services[index + offset].id)
-    }
-
-    private func serviceRow(for service: AIServiceConfig) -> some View {
-        ServiceSidebarRow(
-            service: service,
-            isSelected: selectedServiceID == service.id,
-            showDragIndicator: !isFilteringServices
-        )
-        .contentShape(Rectangle())
+    private func row(_ service: AIServiceConfig, highlighted: Bool, canMove: Bool) -> some View {
+        let selected = service.id == selectedID
+        return Button {
+            choose(service.id)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                    .opacity(selected ? 1 : 0).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ProviderSettingsList.name(of: service)).font(.headline)
+                    Text(service.model.isEmpty ? service.providerKind.rawValue : service.model)
+                        .truncationMode(.middle).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 2)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(service.isEnabled ? tr("已启用") : tr("未启用"))
+                        .foregroundStyle(service.isEnabled ? Color.accentColor : .secondary)
+                    Text(tr("优先级 \(service.displayPriority)")).foregroundStyle(.secondary)
+                }
+                .font(.caption).fixedSize()
+                if canMove {
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .lineLimit(1)
+            .padding(7)
+            .background(Color.teal.opacity(highlighted ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             Button(tr("提高优先级")) { shift(service, by: -1) }
-                .disabled(isFilteringServices || service.priority == 0)
+                .disabled(!canMove || service.priority == 0)
             Button(tr("降低优先级")) { shift(service, by: 1) }
-                .disabled(isFilteringServices || service.priority + 1 >= serviceRegistry.services.count)
+                .disabled(!canMove || service.priority + 1 >= serviceRegistry.services.count)
         }
         .accessibilityAction(named: Text(tr("提高优先级"))) { shift(service, by: -1) }
         .accessibilityAction(named: Text(tr("降低优先级"))) { shift(service, by: 1) }
     }
-}
 
-private struct ServiceSidebarRow: View {
-    let service: AIServiceConfig
-    let isSelected: Bool
-    let showDragIndicator: Bool
-
-    private var displayName: String {
-        let trimmed = service.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? service.providerKind.rawValue : trimmed
-    }
-
-    var body: some View {
-        SettingsSidebarSelectableContainer(
-            isSelected: isSelected
-        ) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(service.isEnabled ? Color.green : Color.secondary.opacity(0.45))
-                            .frame(width: 8, height: 8)
-                            .accessibilityLabel(service.isEnabled ? tr("已启用") : tr("未启用"))
-                        Text(displayName)
-                            .font(.headline)
-                            .lineLimit(1)
-                    }
-
-                    HStack(spacing: 6) {
-                        Text(service.model.isEmpty ? service.providerKind.rawValue : service.model)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 0)
-                        Text(tr("优先级 \(service.displayPriority)")).fixedSize()
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                if showDragIndicator {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.primary.opacity(0.88) : Color.secondary.opacity(0.55))
-                        .accessibilityHidden(true)
-                        .padding(.trailing, 2)
-                }
-            }
-        }
+    private func shift(_ service: AIServiceConfig, by offset: Int) {
+        let services = serviceRegistry.services
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let index = services.firstIndex(where: { $0.id == service.id }),
+              services.indices.contains(index + offset) else { return }
+        serviceRegistry.move(draggedServiceID: service.id, to: services[index + offset].id)
     }
 }
 
 private struct ServiceConfigurationDetailView: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var serviceRegistry: AIServiceRegistry
+    @EnvironmentObject private var agentManager: AIAgentManager
     @Binding var service: AIServiceConfig
 
-    let onDelete: () -> Void
+    @ViewState private var showingProviders = false
+    @ViewState private var showingAgents = false
+    @ViewState private var showingAdvanced = false
+    @ViewState private var hasCredentialDraft = false
+    @ViewState private var credentialRevision = 0
 
     var body: some View {
-        Form {
-            Section(tr("供应商状态")) {
-                Toggle(tr("启用此供应商"), isOn: enabledBinding)
-
-                HStack {
-                    LabeledContent(tr("供应商类型")) {
-                        Text(service.providerKind.rawValue)
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    Text(tr("在左侧列表中拖拽即可调整优先级。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(tr("删除当前供应商"), role: .destructive, action: onDelete)
-                }
-            }
-
-            Section(tr("基础配置")) {
-                TextField(tr("显示名称"), text: $service.displayName)
-                TextField("Base URL", text: $service.baseURL)
-                if !service.baseURL.isEmpty, let issue = service.chatEndpointIssue {
-                    SettingsRequestWarning(message: issue)
-                }
-                CredentialEditor(
-                    title: "API Key", reference: service.credential, endpoint: service.endpointURLString,
-                    isPendingMigration: serviceRegistry.isPendingMigration(service.credential)
-                ) { value in
-                    try await serviceRegistry.setAPIKey(value, for: service.id)
-                }
-                ModelPicker(service: $service)
-                if let issue = service.openAIModelIssue {
-                    SettingsRequestWarning(message: issue)
-                }
-                if service.chatEndpointIssue == nil,
-                   let url = try? HTTPTransport.endpoint(service.endpointURLString), OpenAIChat.isOfficial(url),
-                   service.model != AIProviderKind.openAI.defaultModel {
-                    Button(tr("文本翻译使用 gpt-5.4-mini")) {
-                        service.model = AIProviderKind.openAI.defaultModel
-                    }
-                } else if service.providerKind == .azureOpenAI {
-                    Text(tr("Model 请填写 Azure 部署名称。")).font(.caption).foregroundStyle(.secondary)
-                }
-                ProviderConnectionTest(service: service)
-            }
-
-            Section(tr("请求头与能力")) {
-                TextField(tr("Header 名称"), text: $service.apiKeyHeaderName)
-                TextField(tr("Header 前缀"), text: $service.apiKeyPrefix)
-                if let issue = service.authorizationHeaderIssue {
-                    SettingsRequestWarning(message: issue)
-                }
-                Toggle("Structured Output", isOn: $service.supportsStructuredOutput)
-                Toggle(tr("流式输出"), isOn: $service.streamResponses)
-            }
-
-            Section {
-                if service.modelParameters.isEmpty {
-                    Text(tr("当前供应商尚未配置任何模型参数模板。请求时只会发送基础字段；你可以在这里新增 temperature、max_tokens 或其他自定义参数。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let issue = service.parameterIssue(for: nil) {
-                            SettingsRequestWarning(message: tr("默认参数冲突。\(issue)"))
-                        }
-                        ForEach(service.modelParameters) { parameter in
-                            ServiceModelParameterDefinitionRow(parameter: $service.modelParameters.element(parameter)) {
-                                service.modelParameters.removeAll { $0.id == parameter.id }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 2)
-                    .listRowSeparator(.hidden)
-                }
-            } header: {
-                SettingsSectionActionHeader(
-                    title: tr("模型参数模板"),
-                    buttonHelp: tr("新增模型参数"),
-                    disabledButtonHelp: tr("可继续新增模型参数"),
-                    isButtonEnabled: true
-                ) {
-                    service.modelParameters.append(
-                        AIModelParameterDefinition(
-                            key: "top_p",
-                            displayName: "Top P",
-                            valueType: .double,
-                            defaultEnabled: false,
-                            doubleValue: 1.0
-                        )
-                    )
-                }
-            }
-
-            Section(tr("Endpoint 预览")) {
-                Text(service.endpointURLString.isEmpty ? tr("未填写") : service.endpointURLString)
-                    .textSelection(.enabled)
-                    .foregroundStyle(.secondary)
-            }
+        VStack(spacing: 0) {
+            providerHeader.padding(.horizontal, 24)
+            Divider().padding(.horizontal, 24)
+            fields
         }
-        .formStyle(.grouped)
     }
 
-    private var enabledBinding: Binding<Bool> {
-        Binding(
-            get: { service.isEnabled },
-            set: { newValue in
-                serviceRegistry.setEnabled(newValue, for: service.id)
+    private var fields: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                settingsRow("API Key", symbol: "key") {
+                    CredentialEditor(
+                        title: "API Key", reference: service.credential, endpoint: service.endpointURLString,
+                        isPendingMigration: serviceRegistry.isPendingMigration(service.credential),
+                        draftChanged: { hasCredentialDraft = $0 }
+                    ) { value in
+                        let saved = try await serviceRegistry.setAPIKey(value, for: service.id)
+                        // Replacing a key on the same host keeps its public reference.
+                        // Discard both old responses, even if the config compares equal.
+                        if saved { credentialRevision += 1 }
+                        return saved
+                    }
+                }
+                Divider()
+                settingsRow(tr("模型"), symbol: "cube") {
+                    ModelPicker(service: $service, hasCredentialDraft: hasCredentialDraft)
+                        .id(credentialRevision)
+                    modelGuidance
+                }
+                Divider()
+                settingsRow(tr("请求地址"), symbol: "link") {
+                    TextField("Base URL", text: $service.baseURL)
+                    if let issue = service.chatEndpointIssue {
+                        SettingsRequestWarning(message: issue)
+                    } else {
+                        EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                }
+                ProviderConnectionTest(service: service, hasCredentialDraft: hasCredentialDraft)
+                    .id(credentialRevision)
+                    .padding(.vertical, 10)
+                Divider().padding(.top, 6)
+                linkedAgents
+                Divider()
+                advanced
+                Divider()
             }
-        )
+            .padding(.horizontal, 24)
+            .padding(.bottom, 20)
+            .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    private var providerHeader: some View {
+        HStack(spacing: 12) {
+            Button {
+                showingProviders = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "server.rack")
+                        .font(.system(size: 23, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 46, height: 46)
+                        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(ProviderSettingsList.name(of: service))
+                                .font(.system(size: 21, weight: .semibold)).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.headline)
+                        }
+                        Text(tr("优先级 \(service.displayPriority)"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f", modifiers: .command)
+            .help(tr("切换供应商或调整优先级 (⌘F)"))
+            .popover(isPresented: $showingProviders, arrowEdge: .bottom) {
+                ProviderPicker(selectedID: service.id) { id in
+                    showingProviders = false
+                    appState.selectedProviderSettingsID = id
+                }
+            }
+            Spacer()
+            Toggle(service.isEnabled ? tr("已启用") : tr("未启用"), isOn: Binding(
+                get: { service.isEnabled },
+                set: { serviceRegistry.setEnabled($0, for: service.id) }
+            ))
+            .toggleStyle(.switch)
+            .fixedSize()
+            .accessibilityLabel(tr("启用此供应商"))
+        }
+        .padding(.vertical, 17)
+    }
+
+    private func settingsRow<Content: View>(
+        _ title: String, symbol: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Label {
+                Text(title).font(.body.weight(.medium))
+            } icon: {
+                Image(systemName: symbol).frame(width: 20)
+            }
+            .frame(width: 136, height: 22, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 14)
+    }
+
+    @ViewBuilder private var modelGuidance: some View {
+        if service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            SettingsRequestWarning(message: tr("请先在供应商设置中填写模型名称。"))
+        } else if let issue = service.openAIModelIssue {
+            SettingsRequestWarning(message: issue)
+        }
+        if service.chatEndpointIssue == nil,
+           let url = try? HTTPTransport.endpoint(service.endpointURLString), OpenAIChat.isOfficial(url) {
+            if service.model != AIProviderKind.openAI.defaultModel {
+                Button(tr("文本翻译使用 gpt-5.4-mini")) { service.model = AIProviderKind.openAI.defaultModel }
+                    .controlSize(.small)
+            } else {
+                Text(tr("可用于文本翻译")).font(.caption).foregroundStyle(.secondary)
+            }
+        } else if service.providerKind == .azureOpenAI {
+            Text(tr("Model 请填写 Azure 部署名称。")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var linkedAgents: some View {
+        let agents = agentManager.agents.filter { $0.isServiceIncluded(service.id) }
+        let names = agents.map { $0.name.isEmpty ? tr("未命名 Agent") : $0.name }
+        return DisclosureGroup(isExpanded: $showingAgents) {
+            VStack(spacing: 0) {
+                ForEach(agents) { agent in
+                    Button {
+                        // A disabled provider isn't listed in the binding editor.
+                        // Never send the user to another provider's overrides.
+                        if service.isEnabled {
+                            appState.showSettingsAgent(agent.id, provider: service.id)
+                        } else {
+                            appState.showSettingsAgent(agent.id, section: .profile)
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            AgentIconBadgeView(imageData: agent.iconImagePNGData, text: agent.resolvedIconText, size: 22)
+                            Text(agent.name.isEmpty ? tr("未命名 Agent") : agent.name).lineLimit(1)
+                            Spacer()
+                            Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } label: {
+            HStack {
+                Label(tr("允许使用此供应商的 Agent"), systemImage: "person.2")
+                    .fixedSize()
+                Spacer(minLength: 10)
+                Text(agentManager.isDamaged ? tr("无法读取 Agent") :
+                        (names.isEmpty ? tr("无") : names.joined(separator: " · ")))
+                    .foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .disabled(agents.isEmpty)
+        .padding(.vertical, 15)
+    }
+
+    private var advanced: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DisclosureGroup(isExpanded: $showingAdvanced) {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(tr("显示名称"), symbol: "pencil") {
+                        TextField(tr("显示名称"), text: $service.displayName)
+                        Text(tr("供应商类型") + " · " + service.providerKind.rawValue)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    settingsRow(tr("Header 名称"), symbol: "textformat") {
+                        TextField(tr("Header 名称"), text: $service.apiKeyHeaderName)
+                    }
+                    settingsRow(tr("Header 前缀"), symbol: "textformat") {
+                        TextField(tr("Header 前缀"), text: $service.apiKeyPrefix)
+                    }
+                    HStack(spacing: 24) {
+                        Toggle("Structured Output", isOn: $service.supportsStructuredOutput)
+                        Toggle(tr("流式输出"), isOn: $service.streamResponses)
+                    }
+                    .padding(.vertical, 10)
+                    Divider()
+                    settingsRow(tr("Endpoint 预览"), symbol: "link") {
+                        Text(service.endpointURLString.isEmpty ? tr("未填写") : service.endpointURLString)
+                            .textSelection(.enabled)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Divider()
+                    parameterTemplates
+                }
+            } label: {
+                HStack {
+                    Label(tr("高级设置"), systemImage: "slider.horizontal.3")
+                    Spacer()
+                    Text(tr("请求头与参数")).foregroundStyle(.secondary)
+                }
+            }
+            if let issue = service.authorizationHeaderIssue {
+                SettingsRequestWarning(message: issue)
+            }
+            if let issue = service.parameterIssue(for: nil) {
+                SettingsRequestWarning(message: tr("默认参数冲突。\(issue)"))
+            }
+        }
+        .padding(.vertical, 15)
+    }
+
+    private var parameterTemplates: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsSectionActionHeader(
+                title: tr("模型参数模板"),
+                buttonHelp: tr("新增模型参数"),
+                disabledButtonHelp: tr("可继续新增模型参数"),
+                isButtonEnabled: true
+            ) {
+                service.modelParameters.append(
+                    AIModelParameterDefinition(
+                        key: "top_p",
+                        displayName: "Top P",
+                        valueType: .double,
+                        defaultEnabled: false,
+                        doubleValue: 1.0
+                    )
+                )
+            }
+            if service.modelParameters.isEmpty {
+                Text(tr("当前供应商尚未配置任何模型参数模板。请求时只会发送基础字段；你可以在这里新增 temperature、max_tokens 或其他自定义参数。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(service.modelParameters) { parameter in
+                    ServiceModelParameterDefinitionRow(parameter: $service.modelParameters.element(parameter)) {
+                        service.modelParameters.removeAll { $0.id == parameter.id }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 12)
     }
 }
 

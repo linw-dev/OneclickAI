@@ -3,6 +3,7 @@ import SwiftUI
 struct AgentServiceBindingsSplitView: View {
     @EnvironmentObject private var serviceRegistry: AIServiceRegistry
     @Binding var agent: AIAgent
+    var preferredServiceID: UUID? = nil
 
     @ViewState private var selectedServiceID: UUID?
 
@@ -52,7 +53,12 @@ struct AgentServiceBindingsSplitView: View {
         }
         .frame(minHeight: 340)
         .onAppear {
+            selectedServiceID = preferredServiceID
             normalizeServiceBindings()
+            synchronizeSelectedBinding()
+        }
+        .onChange(of: preferredServiceID) { value in
+            selectedServiceID = value
             synchronizeSelectedBinding()
         }
         .onChange(of: serviceRegistry.services) { _ in

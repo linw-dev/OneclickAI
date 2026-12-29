@@ -4,6 +4,7 @@ import SwiftUI
 /// current list lives only as long as its popover, even for the same provider.
 struct ModelPicker: View {
     @Binding var service: AIServiceConfig
+    var hasCredentialDraft = false
     @ViewState private var isPresented = false
     @ViewState private var lookup: Task<Void, Never>?
     @ViewState private var models = [String]()
@@ -22,7 +23,7 @@ struct ModelPicker: View {
                 isPresented = true
                 fetch()
             }
-            .disabled(destination == nil || service.chatEndpointIssue != nil)
+            .disabled(hasCredentialDraft || destination == nil || service.chatEndpointIssue != nil)
             .help(tr("向 \(destination ?? tr("配置的地址")) 发送一次 GET 请求。使用已保存的凭据，不发送文本。"))
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
                 catalog
@@ -30,6 +31,7 @@ struct ModelPicker: View {
             }
         }
         .onChange(of: service) { _ in close() }
+        .onChange(of: hasCredentialDraft) { _ in close() }
         .onDisappear { close() }
     }
 

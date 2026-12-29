@@ -36,6 +36,8 @@ OneclickAI Final.txt
 OneclickAI 预览.txt
 OneclickAI 成稿.txt
 
+/design-qa.md
+
 # Keep local captures out of public commits. Only the reviewed demo renders ship.
 docs/images/*
 !docs/images/app-icon.png
@@ -56,6 +58,7 @@ docs/images/*
 !docs/images/comparison.png
 !docs/images/download-macos.svg
 !docs/images/provider.png
+!docs/images/settings-route.png
 !docs/images/menu.png
 !docs/images/fan.png
 !docs/images/commands-dark.png
@@ -82,6 +85,7 @@ docs/images/zh/*
 !docs/images/zh/comparison.png
 !docs/images/zh/download-macos.svg
 !docs/images/zh/provider.png
+!docs/images/zh/settings-route.png
 !docs/images/zh/menu.png
 !docs/images/zh/fan.png
 !docs/images/zh/commands-dark.png

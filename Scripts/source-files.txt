@@ -147,6 +147,10 @@ Sources/OneclickAI/View/Permissions/PermissionCoachView.swift
 Sources/OneclickAI/View/Permissions/PermissionGuideView.swift
 Sources/OneclickAI/View/Settings/AgentManagementTab.swift
 Sources/OneclickAI/View/Settings/AgentServiceBindings.swift
+Sources/OneclickAI/View/Settings/ApplicationRoute.swift
+Sources/OneclickAI/View/Settings/ApplicationRoutePath.swift
+Sources/OneclickAI/View/Settings/ApplicationRouteProviders.swift
+Sources/OneclickAI/View/Settings/ApplicationSettingsPreview.swift
 Sources/OneclickAI/View/Settings/ApplicationsSettingsTab.swift
 Sources/OneclickAI/View/Settings/CredentialControls.swift
 Sources/OneclickAI/View/Settings/GeneralSettingsTab.swift
@@ -157,6 +161,7 @@ Sources/OneclickAI/View/Settings/ResultFocusShortcutRow.swift
 Sources/OneclickAI/View/Settings/ResultKeyBinding.swift
 Sources/OneclickAI/View/Settings/ServiceSettingsTab.swift
 Sources/OneclickAI/View/Settings/SettingsComponents.swift
+Sources/OneclickAI/View/Settings/SettingsSearch.swift
 Sources/OneclickAI/View/Settings/SettingsView.swift
 Sources/OneclickAI/View/Settings/ShortcutRuleRows.swift
 Sources/OneclickAI/View/Settings/WorkflowExample.swift
@@ -188,6 +193,8 @@ Sources/OneclickReview/ReviewWrittenClock.swift
 Tests/OneclickAITests/AccessibilityPermissionTests.swift
 Tests/OneclickAITests/AgentServiceLayoutTests.swift
 Tests/OneclickAITests/AgentStorageTests.swift
+Tests/OneclickAITests/ApplicationRouteTests.swift
+Tests/OneclickAITests/ApplicationSettingsPreviewTests.swift
 Tests/OneclickAITests/AsyncAssertions.swift
 Tests/OneclickAITests/BenchmarkTests.swift
 Tests/OneclickAITests/CompletionTests.swift
@@ -213,6 +220,7 @@ Tests/OneclickAITests/PermissionCoachControllerTests.swift
 Tests/OneclickAITests/PermissionCoachViewTests.swift
 Tests/OneclickAITests/PermissionGuideTests.swift
 Tests/OneclickAITests/ProviderQueryTests.swift
+Tests/OneclickAITests/ProviderSettingsTests.swift
 Tests/OneclickAITests/ResourcesTests.swift
 Tests/OneclickAITests/ResponseBodyTests.swift
 Tests/OneclickAITests/ResponseMarkerTests.swift
@@ -224,6 +232,7 @@ Tests/OneclickAITests/ResultKeyboardTests.swift
 Tests/OneclickAITests/SelectionPlanTests.swift
 Tests/OneclickAITests/SelectionTests.swift
 Tests/OneclickAITests/SettingsRequestGuidanceTests.swift
+Tests/OneclickAITests/SettingsSearchTests.swift
 Tests/OneclickAITests/StandaloneCompletionTests.swift
 Tests/OneclickAITests/StatusCommandTests.swift
 Tests/OneclickAITests/StatusFanTests.swift
@@ -335,6 +344,7 @@ docs/images/portable-dark.png
 docs/images/portable.png
 docs/images/provider.png
 docs/images/result-settings.png
+docs/images/settings-route.png
 docs/images/social-preview.png
 docs/images/workflow-display.png
 docs/images/workflow-write.png
@@ -359,6 +369,7 @@ docs/images/zh/portable-dark.png
 docs/images/zh/portable.png
 docs/images/zh/provider.png
 docs/images/zh/result-settings.png
+docs/images/zh/settings-route.png
 docs/images/zh/social-preview.png
 docs/images/zh/workflow-display.png
 docs/images/zh/workflow-write.png

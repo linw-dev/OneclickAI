@@ -1,10 +1,13 @@
 import SwiftUI
 
+enum AgentSettingsSection: Hashable {
+    case profile, bindings, shortcuts
+}
+
 struct AgentManagementTab: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var agentManager: AIAgentManager
     @EnvironmentObject private var hotkeyManager: HotkeyManager
-    @ViewState private var selectedAgentID: UUID?
-    @ViewState private var searchText = ""
     @ViewState private var confirmDelete = false
 
     var body: some View {
@@ -24,168 +27,108 @@ struct AgentManagementTab: View {
         }
     }
 
+    private var selected: AIAgent? {
+        agentManager.agents.first { $0.id == appState.selectedAgentSettingsID } ?? agentManager.agents.first
+    }
+
+    private func name(_ agent: AIAgent) -> String {
+        agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name
+    }
+
     private var editor: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Button {
-                        searchText = ""
-                        let newAgent = AIAgent(
-                            id: UUID(),
-                            name: tr("新 Agent"),
-                            systemPrompt: "",
-                            temperature: 0.2,
-                            maxTokens: 1024
-                        )
-                        agentManager.upsert(newAgent)
-                        selectedAgentID = newAgent.id
-                    } label: {
-                        Label(tr("新增 Agent"), systemImage: "plus")
-                    }
-
-                    Spacer()
-
-                    Button(role: .destructive) {
-                        confirmDelete = true
-                    } label: {
-                        Label(tr("删除"), systemImage: "trash")
-                    }
-                    .disabled(selectedAgent == nil || agentManager.agents.count == 1)
-                    .alert(tr("删除当前 Agent 和关联的快捷键？"), isPresented: $confirmDelete) {
-                        Button(tr("删除"), role: .destructive, action: removeSelectedAgent)
-                        Button(tr("取消"), role: .cancel) {}
-                    }
+        VStack(spacing: 0) {
+            SettingsObjectHeader(title: selected.map(name) ?? "Agent", section: .agents, currentID: selected?.id,
+                                 placeholder: tr("搜索 Agent 名称或 Prompt"), matches: filtered,
+                                 choose: { appState.showSettingsAgent($0.id, section: appState.agentSettingsSection) }) {
+                if let selected {
+                    AgentIconBadgeView(imageData: selected.iconImagePNGData, text: selected.resolvedIconText, size: 34)
+                } else { Image(systemName: "sparkles") }
+            } row: { agent in
+                AgentIconBadgeView(imageData: agent.iconImagePNGData, text: agent.resolvedIconText, size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name(agent)).lineLimit(1)
+                    Text(agent.serviceBindingSummary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
-
-                SettingsSidebarSearchField(
-                    placeholder: tr("搜索 Agent 名称或 Prompt"),
-                    text: $searchText
-                )
-
-                List(selection: $selectedAgentID) {
-                    ForEach(filteredAgents) { agent in
-                        SettingsSidebarSelectableContainer(
-                            isSelected: selectedAgentID == agent.id
-                        ) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 8) {
-                                    AgentIconBadgeView(imageData: agent.iconImagePNGData, text: agent.resolvedIconText, size: 30)
-                                    Text(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name)
-                                        .font(.headline)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 6)
-                                    enabledBadge(for: agent)
-                                }
-                                Text(agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("尚未填写系统 Prompt") : agent.systemPrompt)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                                Text(agent.serviceBindingSummary)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .tag(agent.id)
-                    }
+                Spacer()
+                if let shortcut = hotkeyManager.globalAgentShortcut(for: agent.id) {
+                    Text(hotkeyManager.shortcutDescription(for: shortcut)).foregroundStyle(.secondary)
                 }
-                .overlay {
-                    if filteredAgents.isEmpty {
-                        SettingsEmptyStateView(
-                            title: agentManager.agents.isEmpty ? tr("暂无 Agent") : tr("没有匹配的 Agent"),
-                            systemImage: agentManager.agents.isEmpty ? "brain" : "magnifyingglass",
-                            message: agentManager.agents.isEmpty
-                                ? tr("点击“新增 Agent”创建一个新的 AI Agent，并在右侧直接编辑。")
-                                : tr("请尝试调整搜索关键词。")
-                        )
+                if selected?.id == agent.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+            } actions: {
+                Button(action: create) { Label(tr("新增 Agent"), systemImage: "plus") }
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    Label(tr("删除"), systemImage: "trash").labelStyle(.iconOnly)
+                }
+                .help(tr("删除"))
+                .disabled(selected == nil || agentManager.agents.count <= 1)
+                .alert(tr("删除当前 Agent 和关联的快捷键？"), isPresented: $confirmDelete) {
+                    Button(tr("删除"), role: .destructive) {
+                        if let selected { agentManager.delete(selected) }
+                        appState.selectedAgentSettingsID = agentManager.agents.first?.id
+                        appState.selectedAgentProviderID = nil
                     }
+                    Button(tr("取消"), role: .cancel) {}
                 }
             }
-            .frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
 
-            Group {
-                if let selectedAgentBinding {
-                    AgentConfigurationDetailView(agent: selectedAgentBinding)
-                } else {
-                    SettingsEmptyStateView(
-                        title: tr("请选择 Agent"),
-                        systemImage: "sidebar.left",
-                        message: tr("左侧选择一个 Agent 后，可在右侧直接编辑名称、Prompt 与模型参数。")
-                    )
+            if let selected {
+                Picker("Agent", selection: $appState.agentSettingsSection) {
+                    Text(tr("基础信息")).tag(AgentSettingsSection.profile)
+                    Text(tr("供应商与参数覆盖")).tag(AgentSettingsSection.bindings)
+                    Text(tr("快捷键与结果")).tag(AgentSettingsSection.shortcuts)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+
+                AgentConfigurationDetailView(agent: Binding(
+                    get: { agentManager.agents.first(where: { $0.id == selected.id }) ?? selected },
+                    set: { agentManager.update($0) }
+                ))
+                .id(selected.id)
+            } else {
+                SettingsEmptyStateView(title: tr("暂无 Agent"), systemImage: "sparkles",
+                                       message: tr("点击“新增 Agent”创建一个新的 AI Agent，并在右侧直接编辑。"))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .task {
-            if selectedAgentID == nil {
-                selectedAgentID = agentManager.agents.first?.id
-            }
-        }
-        .onChange(of: agentManager.agents) { agents in
-            if agents.contains(where: { $0.id == selectedAgentID }) {
-                return
-            }
-            selectedAgentID = filteredAgents.first?.id
-        }
-        .onChange(of: searchText) { _ in
-            synchronizeSelectedAgent()
         }
     }
 
-    private var filteredAgents: [AIAgent] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return agentManager.agents }
-        return agentManager.agents.filter { agent in
-            agent.name.localizedCaseInsensitiveContains(query) ||
-            agent.systemPrompt.localizedCaseInsensitiveContains(query)
+    private func filtered(_ text: String) -> [AIAgent] {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return agentManager.agents.filter {
+            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) ||
+                $0.systemPrompt.localizedCaseInsensitiveContains(query)
         }
     }
 
-    private var selectedAgent: AIAgent? {
-        guard let selectedAgentID else { return nil }
-        return agentManager.agents.first(where: { $0.id == selectedAgentID })
-    }
-
-    private var selectedAgentBinding: Binding<AIAgent>? {
-        guard let selectedAgent else { return nil }
-        return Binding(
-            get: { agentManager.agents.first(where: { $0.id == selectedAgent.id }) ?? selectedAgent },
-            set: { agentManager.update($0) }
-        )
-    }
-
-    private func removeSelectedAgent() {
-        guard let selectedAgent else { return }
-        agentManager.delete(selectedAgent)
-        selectedAgentID = filteredAgents.first?.id
-    }
-
-    private func synchronizeSelectedAgent() {
-        guard !filteredAgents.contains(where: { $0.id == selectedAgentID }) else { return }
-        selectedAgentID = filteredAgents.first?.id
-    }
-
-    @ViewBuilder
-    private func enabledBadge(for agent: AIAgent) -> some View {
-        let isEnabled = hotkeyManager.globalAgentShortcut(for: agent.id) != nil
-        Text(isEnabled ? tr("全局快捷键") : tr("菜单调用"))
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isEnabled ? Color.green.opacity(0.12) : Color.secondary.opacity(0.10))
-            )
-            .foregroundStyle(isEnabled ? Color.green : Color.secondary)
+    private func create() {
+        let agent = AIAgent(id: UUID(), name: tr("新 Agent"), systemPrompt: "", temperature: 0.2, maxTokens: 1024)
+        agentManager.upsert(agent)
+        appState.showSettingsAgent(agent.id, section: .profile)
     }
 }
 
 private struct AgentConfigurationDetailView: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @Binding var agent: AIAgent
 
     var body: some View {
+        switch appState.agentSettingsSection {
+        case .profile:
+            Form { AgentFormSections(draft: $agent, showsDefaultModelParameters: false) }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+        case .bindings:
+            AgentServiceBindingsSplitView(agent: $agent, preferredServiceID: appState.selectedAgentProviderID)
+                .padding(20)
+        case .shortcuts:
+            shortcuts
+        }
+    }
+
+    private var shortcuts: some View {
         Form {
             Section {
                 if let globalShortcutAssignment {
@@ -210,23 +153,18 @@ private struct AgentConfigurationDetailView: View {
                 }
             }
 
-            AgentFormSections(draft: $agent, showsDefaultModelParameters: false)
-
             Section(tr("结果窗口")) {
                 Picker(tr("智能停靠优先靠近"), selection: $agent.dockAction) {
                     ForEach(ResultDockAction.allCases, id: \.self) { action in
                         Text(action.title).tag(action)
                     }
                 }
-                Text(tr("仅影响按钮位置，不会自动写回。可在「通用 → 外观与菜单栏」选择智能停靠。"))
+                Text(tr("仅影响按钮位置，不会自动写回。可在「通用 → 结果窗口」选择智能停靠。"))
                     .font(.caption).foregroundStyle(.secondary)
-            }
-
-            Section(tr("供应商与参数覆盖")) {
-                AgentServiceBindingsSplitView(agent: $agent)
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private var globalShortcutAssignment: AgentShortcutAssignment? {

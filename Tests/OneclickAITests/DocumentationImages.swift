@@ -80,6 +80,46 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    if ProcessInfo.processInfo.environment["ONECLICK_SETTINGS_ONLY"] == "1" {
+        let app = KnownApplicationPreset(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit")
+        let provider = try #require(registry.services.first(where: { $0.providerKind == .openAI }))
+        registry.setEnabled(true, for: provider.id)
+        var translator = try #require(agents.agents.first)
+        translator.useOnly([provider.id], among: registry.services.map(\.id))
+        agents.update(translator)
+        state.selectedApplicationSettingsBundleIdentifier = app.id
+        state.selectedProviderSettingsID = provider.id
+        state.agentSettingsSection = .bindings
+        state.generalSection = .resultWindow
+        for page in SettingsTab.allCases {
+            state.selectedSettingsTab = page
+            try await capture(environment(SettingsView()), name: "settings-" + page.rawValue,
+                              width: 870, height: 560, dark: false)
+            if page == .applications || page == .services {
+                try await capture(environment(SettingsView()), name: "settings-" + page.rawValue + "-dark",
+                                  width: 1036, height: 700, dark: true)
+            }
+        }
+        state.selectedSettingsTab = .general
+        try await capture(environment(SettingsView()), name: "settings-keyboard", width: 946, height: 810, dark: false)
+        for result in [false, true] {
+            try await capture(environment(ApplicationSettingsPreview(application: app, showingResult: .constant(result))),
+                              name: result ? "settings-result" : "settings-fan", width: 474, height: 414, dark: result)
+        }
+        state.selectedSettingsTab = .applications
+        state.showingApplicationPreview = true
+        for compact in [true, false] {
+            let window = SettingsView()
+            try await capture(environment(window), name: compact ? "settings-preview-small" : "settings-preview",
+                              width: compact ? 870 : 1036, height: compact ? 560 : 700, dark: false)
+        }
+        state.showingApplicationPreview = false
+        registry.setEnabled(false, for: provider.id)
+        try await capture(environment(SettingsView()), name: "settings-unconfigured", width: 870, height: 560, dark: true)
+        try #require(fixture.backend.accessCount == 0)
+        return
+    }
+
     let menuOnly = ProcessInfo.processInfo.environment["ONECLICK_MENU_ONLY"] == "1"
     var service = AIServiceConfig.preset(kind: .openAI, priority: 0)
     service.isEnabled = true

@@ -46,7 +46,7 @@ struct HistorySettingsTab: View {
                     }
                 }
             }
-            .frame(minWidth: 300, idealWidth: 320, maxWidth: 360)
+            .frame(minWidth: 248, idealWidth: 278, maxWidth: 316)
 
             Group {
                 if historyStore.isDamaged {
@@ -56,6 +56,9 @@ struct HistorySettingsTab: View {
                 } else if searching {
                     ProgressView(tr("正在搜索历史记录…"))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if !query.text.isEmpty && visible.isEmpty && !historyStore.items.isEmpty {
+                    SettingsEmptyStateView(title: tr("没有匹配的历史记录"), systemImage: "magnifyingglass",
+                                           message: tr("请尝试调整搜索关键词。"))
                 } else if let selected {
                     HistoryRecordDetailView(item: selected, onDelete: removeSelectedHistory)
                         .id(selected.id)

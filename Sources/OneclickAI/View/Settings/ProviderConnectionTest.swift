@@ -21,39 +21,72 @@ struct EndpointNotice: View {
     }
 }
 
+extension AIServiceConfig {
+    /// A successful manual test still applies when the provider is subsequently
+    /// enabled, renamed or reordered. The probe never sends parameter templates.
+    var connectionTestInputs: Self {
+        var input = self
+        input.isEnabled = false
+        input.displayName = ""
+        input.priority = 0
+        input.modelParameters = []
+        return input
+    }
+}
+
 struct ProviderConnectionTest: View {
     let service: AIServiceConfig
+    let hasCredentialDraft: Bool
     @ViewState private var task: Task<Void, Never>?
     @ViewState private var message: String?
     @ViewState private var connected = false
 
-    private var host: String? { (try? HTTPTransport.endpoint(service.endpointURLString))?.host }
+    private var address: String {
+        HTTPTransport.displayOrigin(service.endpointURLString) ?? tr("配置的地址")
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if service.chatEndpointIssue == nil {
-                EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                status.font(.headline)
+                Text(tr("仅向 \(address) 发送一次固定的 ping 请求。使用已保存的凭据，可能产生费用。"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
-                if task != nil {
-                    ProgressView().controlSize(.small)
-                    Button(tr("取消测试"), action: reset)
-                } else {
-                    Button(tr("测试连接"), action: test)
-                        .disabled(service.chatRequestIssue != nil)
-                }
-                if let message {
-                    Label(message, systemImage: connected ? "checkmark.circle.fill" : "exclamationmark.circle")
-                        .foregroundStyle(connected ? Color.green : Color.orange)
-                        .font(.callout).textSelection(.enabled)
-                }
+            Spacer(minLength: 0)
+            if task != nil {
+                Button(tr("取消测试"), action: reset)
+            } else {
+                Button(tr("测试连接"), action: test)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(service.setupIssue != nil || hasCredentialDraft)
             }
-            let address = host ?? tr("配置的地址")
-            Text(tr("仅向 \(address) 发送一次固定的 ping 请求。使用已保存的凭据，可能产生费用。"))
-                .font(.caption).foregroundStyle(.secondary)
         }
-        .onChange(of: service) { _ in reset() }
+        .padding(14)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .onChange(of: service.connectionTestInputs) { _ in reset() }
+        .onChange(of: hasCredentialDraft) { _ in reset() }
         .onDisappear { reset() }
+    }
+
+    @ViewBuilder private var status: some View {
+        if hasCredentialDraft {
+            Label(tr("请先保存或清除 API Key 输入"), systemImage: "key")
+        } else if service.setupIssue != nil {
+            Label(tr("请检查配置"), systemImage: "exclamationmark.circle")
+        } else if task != nil {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(tr("正在测试…"))
+            }
+        } else if let message {
+            Label(message, systemImage: connected ? "checkmark.circle.fill" : "exclamationmark.circle")
+                .foregroundStyle(connected ? Color.green : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        } else {
+            Label(tr("尚未测试"), systemImage: "circle.dotted")
+        }
     }
 
     private func reset() {

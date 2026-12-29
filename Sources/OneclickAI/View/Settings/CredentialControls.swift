@@ -46,7 +46,10 @@ struct CredentialEditor: View {
     let reference: CredentialReference?
     let endpoint: String
     let isPendingMigration: Bool
+    /// Providers collapse saved keys and pause requests while a replacement is unsaved.
+    var draftChanged: ((Bool) -> Void)? = nil
     let save: (String?) async throws -> Bool
+    @ViewState private var editing = false
     @ViewState private var draft = ""
     @ViewState private var issue: String?
     @ViewState private var confirmDelete = false
@@ -54,9 +57,19 @@ struct CredentialEditor: View {
     @ViewState private var didSave = false
 
     var body: some View {
+        field.onChange(of: draft.isEmpty) { empty in draftChanged?(!empty) }
+    }
+
+    @ViewBuilder private var field: some View {
         if isPendingMigration {
             LabeledContent(title) {
                 Label(tr("待迁移至钥匙串"), systemImage: "clock")
+            }
+        } else if draftChanged != nil, let reference, reference.matches(endpoint), !editing, draft.isEmpty {
+            HStack(spacing: 12) {
+                Spacer()
+                Label(tr("已关联本机钥匙串"), systemImage: "key.fill").foregroundStyle(.secondary)
+                Button(tr("更换…")) { editing = true }
             }
         } else {
             editor
@@ -74,6 +87,13 @@ struct CredentialEditor: View {
                     }
                 Button(tr("保存到钥匙串")) { commit(draft.trimmingCharacters(in: .whitespacesAndNewlines)) }
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if editing {
+                    Button(tr("取消")) {
+                        draft = ""
+                        issue = nil
+                        editing = false
+                    }
+                }
                 if reference != nil {
                     Button(tr("移除"), role: .destructive) { confirmDelete = true }
                         .alert(tr("从钥匙串移除\(title)？"), isPresented: $confirmDelete) {
@@ -106,6 +126,7 @@ struct CredentialEditor: View {
                     draft = ""
                     issue = nil
                     didSave = true
+                    editing = false
                 }
             } catch { issue = error.localizedDescription }
         }

@@ -42,6 +42,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.center()
             window.isReleasedWhenClosed = false
             window.setFrameAutosaveName("OneclickAI.SettingsWindow")
+            window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.delegate = self
             window.contentView = NSHostingView(rootView:

@@ -100,7 +100,7 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 
 Open **General → Result panel → Try a sample**. No permissions, provider or API key required. Copy updates the clipboard. The sample simulates follow-ups, Replace and Append.
 
-- Smart docking picks an edge when the panel opens. Choose the nearest button per Agent or select a bottom bar or left column in **General → Appearance & menu bar**.
+- Smart docking picks an edge when the panel opens. Choose the nearest button per Agent or select a bottom bar or left column in **General → Result panel → Action layout**.
 - Press **⌃⇧J** to focus a visible panel. Enable **Keyboard first** for automatic focus when a shortcut opens a preview. Hold **⌘** for hints.
 - **⇧⌘C** copies the current result, **⌥⌘↩** replaces, and **⇧⌘↩** appends. You can change these shortcuts and the focus key. During generation you can copy the text received so far. Wait for completion or choose Stop before writing back.
 - Use **Tab** or **⇧Tab** to choose an action and **Space** to run it. Browse other answers with **⌥↑ / ⌥↓** and press **Space** to adopt one.
@@ -134,20 +134,28 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 
 **No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
 
-Choose English or Simplified Chinese in **General → Appearance & menu bar → Interface language**, then relaunch. Press **⌘F** in a searchable settings list.
+Choose English or Simplified Chinese in **General → Appearance & menu bar → Interface language**, then relaunch. Use **⌘K** to find a setting, app, Agent, model or workflow. Use **↑↓** to select, **Return** to open and **Esc** to dismiss. **⌘F** searches the current list.
 
 <br clear="right">
+
+### Where does my text go?
+
+Open **Apps** and choose an app by name. Follow its default menu action from app to Agent, provider and result. Select a step to edit it. For multiple providers, inspect the fallback order or parallel candidates. Shortcuts and independent HTTP workflows use their own rules.
+
+<p align="center"><img src="docs/images/settings-route.png" width="100%" alt="TextEdit uses Translate with OpenAI and keeps the original text in preview mode."></p>
+
+Click **Preview** or press **⌥⌘P** to try the menu and result panel. Changes on the left save immediately. The preferred Agent and completion action apply to this app. The button layout applies to all apps. The example on the right uses built-in text and never reads a selection, calls a provider, modifies the clipboard or writes to an editor.
 
 ### Providers and workflows
 
 <details>
 <summary><strong>Configure a provider, restrict an Agent or set up shortcuts</strong></summary>
 
-<img src="docs/images/provider.png" width="100%" alt="Provider settings show the URL, model search, Keychain control, connection test and HTTP warning">
+<img src="docs/images/provider.png" width="100%" alt="Provider settings show the enable switch, model, Keychain control and manual connection test">
 
 1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 33 editable presets start disabled.
 2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. The picker omits conflicting Unicode spellings. You can enter the exact model ID manually. **Test connection** sends a fixed `ping` once and may be billable.
-3. Turn on **Enable this provider**. New Agents include all enabled providers by default.
+3. Turn on the switch next to the provider name. **Enabled** makes it eligible for requests. The connection test has its own status. New Agents include all enabled providers by default.
 4. To limit where text goes, open **Agent** and select the Agent. Under **Providers and parameter overrides**, select the provider and click **Only this provider**. Newly enabled providers stay out until you add them. Check the routing before using a shortcut.
 
 **For text translation with OpenAI**, set Base URL to `https://api.openai.com/v1` and Model to `gpt-5.4-mini`. `gpt-transcribe` requires audio input. For a 404, check the model ID, Chat Completions support and project access.

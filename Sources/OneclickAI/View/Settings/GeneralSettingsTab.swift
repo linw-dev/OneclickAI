@@ -1,123 +1,60 @@
 import SwiftUI
 
 struct GeneralSettingsTab: View {
-    @ViewState private var selectedSection: GeneralSettingsSection? = .permissions
+    @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                List(selection: $selectedSection) {
-                    ForEach(GeneralSettingsSection.allCases) { section in
-                        SettingsSidebarNavigationRow(
-                            title: section.title,
-                            subtitle: section.subtitle,
-                            systemImage: section.systemImage,
-                            isSelected: selectedSection == section
-                        )
-                        .tag(section)
-                    }
-                }
-
-                Text(tr("通用页集中管理权限、工作流、结果窗口与界面外观。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack {
+                Label(tr("通用"), systemImage: "gearshape")
+                    .font(.system(size: 20, weight: .semibold))
+                Spacer()
             }
-            .frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
+            .padding(.horizontal, 24)
+            .frame(height: 60)
+            Picker(tr("通用"), selection: $appState.generalSection) {
+                ForEach(GeneralSettingsSection.allCases) { section in
+                    Text(section.title).tag(section)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 6)
 
             Group {
-                switch selectedSection ?? .permissions {
-                case .permissions:
-                    GeneralPermissionsDetailView()
-                case .workflow:
-                    GeneralWorkflowDetailView()
-                case .resultWindow:
-                    GeneralResultWindowDetailView()
-                case .appearance:
-                    GeneralAppearanceDetailView()
+                switch appState.generalSection {
+                case .permissions: GeneralPermissionsDetailView()
+                case .workflow: GeneralWorkflowDetailView()
+                case .resultWindow: GeneralResultWindowDetailView()
+                case .appearance: GeneralAppearanceDetailView()
                 }
             }
+            .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
 
-private enum GeneralSettingsSection: String, CaseIterable, Identifiable {
-    case permissions
-    case workflow
-    case resultWindow
-    case appearance
-
+enum GeneralSettingsSection: String, CaseIterable, Identifiable {
+    case permissions, workflow, resultWindow, appearance
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .permissions:
-            return tr("权限与状态")
-        case .workflow:
-            return tr("工作流与处理")
-        case .resultWindow:
-            return tr("结果窗口")
-        case .appearance:
-            return tr("外观与菜单栏")
+        case .permissions: tr("权限与状态")
+        case .workflow: tr("默认处理")
+        case .resultWindow: tr("结果窗口")
+        case .appearance: tr("外观与菜单栏")
         }
     }
 
-    var subtitle: String {
+    var keywords: String {
         switch self {
-        case .permissions:
-            return tr("辅助功能授权与快捷键运行状态")
-        case .workflow:
-            return tr("无选区自动选中、默认动作与服务策略")
-        case .resultWindow:
-            return tr("窗口位置、键盘操作与自动关闭")
-        case .appearance:
-            return tr("界面语言、外观、操作按钮与统计图表")
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .permissions:
-            return "checkmark.shield"
-        case .workflow:
-            return "point.3.connected.trianglepath.dotted"
-        case .resultWindow:
-            return "macwindow"
-        case .appearance:
-            return "paintbrush"
-        }
-    }
-}
-
-private struct SettingsSidebarNavigationRow: View {
-    let title: String
-    let subtitle: String
-    let systemImage: String
-    let isSelected: Bool
-
-    var body: some View {
-        SettingsSidebarSelectableContainer(
-            isSelected: isSelected
-        ) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tint)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.accentColor.opacity(0.12))
-                    )
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.headline)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
+        case .permissions: "权限 辅助功能 输入监控 监控键盘输入 fn accessibility permission input monitoring"
+        case .workflow: "自动选中 并发比较供应商结果 默认动作 回填 服务策略 preview selection parallel processing"
+        case .resultWindow: "结果窗口 操作按钮布局 智能停靠 快捷键 键盘优先 自动关闭 置顶 试一试 result panel sample layout docking keyboard shortcut"
+        case .appearance: "语言 外观 统计图表 菜单栏 深色 英文 language appearance menu bar trend dark"
         }
     }
 }
@@ -138,17 +75,9 @@ private struct GeneralPermissionsDetailView: View {
                     .foregroundStyle(appState.hasAccessibilityPermission && appState.permissionTarget == nil ? .green : .orange)
                 }
 
-                HStack {
-                    Button(tr("请求辅助功能权限")) {
-                        appState.requestAccessibilityPermissionFromGuide()
-                    }
-                    Button(tr("打开系统辅助功能设置")) {
-                        appState.openAccessibilitySettingsFromGuide()
-                    }
-                    Button(tr("重新检查")) {
-                        appState.recheckPermissionsFromGuide()
-                        checkedAccess = true
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack { accessibilityActions }.fixedSize()
+                    VStack(alignment: .leading) { accessibilityActions }
                 }
                 if checkedAccess && !appState.hasAccessibilityPermission {
                     Text(PermissionGuideView.recoveryInstructions)
@@ -179,18 +108,9 @@ private struct GeneralPermissionsDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    HStack {
-                        Button(tr("请求输入监控权限")) {
-                            appState.requestInputMonitoringPermissionFromGuide()
-                        }
-
-                        Button(tr("打开输入监控设置")) {
-                            appState.openInputMonitoringSettingsFromGuide()
-                        }
-
-                        Button(tr("重新检查权限状态")) {
-                            appState.recheckPermissionsFromGuide()
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack { monitoringActions }.fixedSize()
+                        VStack(alignment: .leading) { monitoringActions }
                     }
                 } else {
                     Text(tr("当前没有任何快捷键规则使用 Fn 单键，因此通常不需要输入监控权限。"))
@@ -202,6 +122,33 @@ private struct GeneralPermissionsDetailView: View {
         }
         .formStyle(.grouped)
         .onAppear { appState.refreshPermissionsOnActivation() }
+    }
+
+    @ViewBuilder private var accessibilityActions: some View {
+        Button(tr("请求辅助功能权限")) {
+            appState.requestAccessibilityPermissionFromGuide()
+        }
+        Button(tr("打开系统辅助功能设置")) {
+            appState.openAccessibilitySettingsFromGuide()
+        }
+        Button(tr("重新检查")) {
+            appState.recheckPermissionsFromGuide()
+            checkedAccess = true
+        }
+    }
+
+    @ViewBuilder private var monitoringActions: some View {
+        Button(tr("请求输入监控权限")) {
+            appState.requestInputMonitoringPermissionFromGuide()
+        }
+
+        Button(tr("打开输入监控设置")) {
+            appState.openInputMonitoringSettingsFromGuide()
+        }
+
+        Button(tr("重新检查权限状态")) {
+            appState.recheckPermissionsFromGuide()
+        }
     }
 
     private var inputMonitoringTint: Color {
@@ -265,6 +212,7 @@ private struct GeneralWorkflowDetailView: View {
 
 struct GeneralResultWindowDetailView: View {
     @EnvironmentObject private var appState: AppState
+    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.followMouse.rawValue
     @ViewState private var exampleBlocked = false
     @AppStorage(PreferenceKeys.resultKeyboardFirst) private var keyboardFirst = false
     @AppStorage(PreferenceKeys.resultFloatingDisplayDuration) private var resultFloatingDisplayDuration = 6.0
@@ -287,6 +235,18 @@ struct GeneralResultWindowDetailView: View {
                         Text(option.displayName).tag(option.rawValue)
                     }
                 }
+            }
+
+            Section {
+                Picker(tr("操作按钮布局"), selection: $resultWindowActionLayout) {
+                    ForEach(ResultWindowActionLayout.allCases) { layout in
+                        Text(layout.displayName).tag(layout.rawValue)
+                    }
+                }
+
+                Text((ResultWindowActionLayout(rawValue: resultWindowActionLayout) ?? .followMouse).descriptionText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section(tr("键盘操作")) {
@@ -347,7 +307,6 @@ private struct GeneralAppearanceDetailView: View {
     @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.system.rawValue
     @AppStorage(PreferenceKeys.appearancePreference) private var appearancePreference = AppearancePreference.system.rawValue
     @AppStorage(PreferenceKeys.showAgentIcons) private var showAgentIcons = true
-    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var resultWindowActionLayout = ResultWindowActionLayout.followMouse.rawValue
     @AppStorage(PreferenceKeys.statusMenuTrendRange) private var statusMenuTrendRange = StatusMenuTrendRange.days7.rawValue
     @AppStorage(PreferenceKeys.statusMenuTrendMetric) private var statusMenuTrendMetric = StatusMenuTrendMetric.invocations.rawValue
     @AppStorage(PreferenceKeys.statusMenuChartStyle) private var statusMenuChartStyle = StatusMenuChartStyle.line.rawValue
@@ -373,18 +332,6 @@ private struct GeneralAppearanceDetailView: View {
                 .onChange(of: appearancePreference) { _ in
                     appState.applyAppearancePreference()
                 }
-            }
-
-            Section(tr("结果窗口")) {
-                Picker(tr("操作按钮布局"), selection: $resultWindowActionLayout) {
-                    ForEach(ResultWindowActionLayout.allCases) { layout in
-                        Text(layout.displayName).tag(layout.rawValue)
-                    }
-                }
-
-                Text((ResultWindowActionLayout(rawValue: resultWindowActionLayout) ?? .followMouse).descriptionText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section(tr("菜单栏")) {

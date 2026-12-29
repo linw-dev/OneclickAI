@@ -1,309 +1,393 @@
+import AppKit
 import SwiftUI
 
 struct ApplicationsSettingsTab: View {
     @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var agentManager: AIAgentManager
     @EnvironmentObject private var managedApplicationsStore: ManagedApplicationsStore
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @EnvironmentObject private var autoSelectionManager: AutoSelectionManager
     @EnvironmentObject private var resultHandlingManager: ResultHandlingManager
-    @EnvironmentObject private var customWorkflowManager: CustomWorkflowManager
 
-    @ViewState private var selectedBundleIdentifier: String?
-    @ViewState private var isPresentingAddSheet = false
-    @ViewState private var searchText = ""
+    @ViewState private var choosingApp = false
+    @ViewState private var addingApp = false
+    @ViewState private var confirmingRemoval = false
+    @ViewState private var resultPreview = false
+    @ViewState private var station = ApplicationRouteStation.provider
+    @ViewState private var appIcon: NSImage?
+
+    private var selectedApplication: KnownApplicationPreset? {
+        managedApplicationsStore.application(bundleIdentifier: appState.selectedApplicationSettingsBundleIdentifier)
+            ?? managedApplicationsStore.managedApplications.first
+    }
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Button {
-                        isPresentingAddSheet = true
-                    } label: {
-                        Label(tr("添加应用"), systemImage: "plus")
-                    }
-
-                    Button {
-                        Task {
-                            await managedApplicationsStore.reloadInstalledApplications()
-                        }
-                    } label: {
-                        Label(tr("刷新"), systemImage: "arrow.clockwise")
-                    }
-                    .labelStyle(.iconOnly)
-                    .help(tr("刷新"))
-                    .disabled(managedApplicationsStore.isLoadingInstalledApplications)
-
-                    Spacer()
-
-                    Button(role: .destructive) {
-                        removeSelectedApplication()
-                    } label: {
-                        Label(tr("删除"), systemImage: "trash")
-                    }
-                    .disabled(selectedApplication == nil)
+        VStack(spacing: 0) {
+            if let application = selectedApplication {
+                header(application)
+                Divider()
+                ApplicationConfigurationDetailView(application: application, appIcon: appIcon, station: $station,
+                                                   showingPreview: appState.showingApplicationPreview, resultPreview: $resultPreview) {
+                    confirmingRemoval = true
                 }
-                .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
-
-                SettingsSidebarSearchField(
-                    placeholder: tr("搜索应用名称或 Bundle Identifier"),
-                    text: $searchText
+                .id(application.id)
+            } else {
+                SettingsEmptyStateView(
+                    title: tr("暂无应用配置"), systemImage: "app.dashed",
+                    message: tr("点击“添加应用”，从当前电脑已安装的应用中加入并配置独立规则。")
                 )
-
-                List(selection: $selectedBundleIdentifier) {
-                    ForEach(filteredApplications) { application in
-                        SettingsSidebarSelectableContainer(
-                            isSelected: selectedBundleIdentifier == application.bundleIdentifier
-                        ) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(application.displayName)
-                                Text(application.bundleIdentifier)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .tag(application.bundleIdentifier)
-                    }
-                }
-                .overlay {
-                    if filteredApplications.isEmpty {
-                        SettingsEmptyStateView(
-                            title: managedApplicationsStore.managedApplications.isEmpty ? tr("暂无应用配置") : tr("没有匹配的应用"),
-                            systemImage: managedApplicationsStore.managedApplications.isEmpty ? "app.dashed" : "magnifyingglass",
-                            message: managedApplicationsStore.managedApplications.isEmpty
-                                ? tr("点击“添加应用”，从当前电脑已安装的应用中加入并配置独立规则。")
-                                : tr("请尝试调整搜索关键词。")
-                        )
-                    }
-                }
+                Button(tr("添加应用")) { addingApp = true }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.bottom, 24)
             }
-            .frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
-
-            Group {
-                if let selectedApplication {
-                    ApplicationConfigurationDetailView(application: selectedApplication)
-                } else {
-                    SettingsEmptyStateView(
-                        title: tr("请选择应用"),
-                        systemImage: "sidebar.left",
-                        message: tr("左侧选择一个应用后，可在右侧查看全局启用的 Agent / 工作流，并继续为当前应用新增专属快捷键规则、自动选中与完成动作。")
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task {
-            await managedApplicationsStore.refreshInstalledApplicationsIfNeeded()
-            syncPreferredApplicationSelection()
+        .padding(.horizontal, 26)
+        .task(id: selectedApplication?.id) {
+            appIcon = selectedApplication.flatMap {
+                NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleIdentifier)
+            }.map { NSWorkspace.shared.icon(forFile: $0.path) }
         }
-        .onChange(of: managedApplicationsStore.managedApplications) { applications in
-            if applications.contains(where: { $0.bundleIdentifier == selectedBundleIdentifier }) {
-                return
-            }
-            selectedBundleIdentifier = filteredApplications.first?.bundleIdentifier
-        }
-        .onChange(of: appState.selectedSettingsTab) { tab in
-            guard tab == .applications else { return }
-            syncPreferredApplicationSelection()
-        }
-        .onChange(of: appState.selectedApplicationSettingsBundleIdentifier) { _ in
-            syncPreferredApplicationSelection()
-        }
-        .onChange(of: searchText) { _ in
-            synchronizeSelectedApplication()
-        }
-        .sheet(isPresented: $isPresentingAddSheet) {
-            AddManagedApplicationSheet(isPresented: $isPresentingAddSheet) { application in
-                searchText = ""
+        .sheet(isPresented: $addingApp) {
+            AddManagedApplicationSheet(isPresented: $addingApp) { application in
                 managedApplicationsStore.add(application)
-                selectedBundleIdentifier = application.bundleIdentifier
+                appState.selectedApplicationSettingsBundleIdentifier = application.id
             }
             .environmentObject(managedApplicationsStore)
         }
-    }
-
-    private var filteredApplications: [KnownApplicationPreset] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return managedApplicationsStore.managedApplications }
-        return managedApplicationsStore.managedApplications.filter { application in
-            application.displayName.localizedCaseInsensitiveContains(query) ||
-            application.bundleIdentifier.localizedCaseInsensitiveContains(query) ||
-            (application.appPath ?? "").localizedCaseInsensitiveContains(query)
+        .alert(tr("移除此应用的设置？"), isPresented: $confirmingRemoval, presenting: selectedApplication) { application in
+            Button(tr("删除"), role: .destructive) { remove(application) }
+            Button(tr("取消"), role: .cancel) {}
+        } message: { application in
+            Text(tr("将移除 \(application.displayName) 的专属规则和快捷键，不会卸载应用。"))
         }
     }
 
-    private var selectedApplication: KnownApplicationPreset? {
-        managedApplicationsStore.application(bundleIdentifier: selectedBundleIdentifier)
+    private func header(_ application: KnownApplicationPreset) -> some View {
+        HStack(spacing: 16) {
+            Button { choosingApp.toggle() } label: {
+                HStack(spacing: 9) {
+                    if let appIcon {
+                        Image(nsImage: appIcon).resizable().frame(width: 38, height: 38)
+                    } else {
+                        Image(systemName: "app.dashed").font(.title)
+                    }
+                    Text(application.displayName).font(.system(size: 21, weight: .bold))
+                    Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f", modifiers: .command)
+            .help(tr("切换或添加应用") + " (⌘F)")
+            .popover(isPresented: $choosingApp, arrowEdge: .bottom) {
+                ApplicationRoutePicker(selected: application.id, close: { choosingApp = false }) { id in
+                    choosingApp = false
+                    appState.selectedApplicationSettingsBundleIdentifier = id
+                } add: {
+                    choosingApp = false
+                    addingApp = true
+                }
+            }
+
+            Divider().frame(height: 19)
+            Text(appState.showingApplicationPreview ? tr("本地预览") : tr("调用路径")).font(.system(size: 19, weight: .semibold)).fixedSize()
+            Spacer(minLength: 0)
+            Button {
+                if !appState.showingApplicationPreview { resultPreview = station == .result }
+                appState.showingApplicationPreview.toggle()
+            } label: {
+                Label(appState.showingApplicationPreview ? tr("返回调用路径") : tr("预览"),
+                      systemImage: appState.showingApplicationPreview ? "arrow.uturn.backward" : "slider.horizontal.3")
+                    .font(.system(size: 14, weight: .medium))
+                    .padding(.horizontal, 5)
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            .help(tr("切换预览 (⌥⌘P)"))
+            .controlSize(.large)
+            .fixedSize()
+        }
+        .lineLimit(1)
+        .frame(height: 68)
     }
 
-    private func removeSelectedApplication() {
-        guard let selectedApplication else { return }
-        hotkeyManager.removeAssignment(for: selectedApplication, clearShortcut: true)
-        hotkeyManager.removeAgentShortcuts(for: selectedApplication, clearShortcut: true)
-        hotkeyManager.removeWorkflowShortcuts(for: selectedApplication, clearShortcut: true)
-        autoSelectionManager.removeAssignment(for: selectedApplication)
-        resultHandlingManager.removeAssignment(for: selectedApplication)
-        managedApplicationsStore.remove(selectedApplication)
-        selectedBundleIdentifier = filteredApplications.first?.bundleIdentifier
+    private func remove(_ application: KnownApplicationPreset) {
+        hotkeyManager.removeAssignment(for: application, clearShortcut: true)
+        hotkeyManager.removeAgentShortcuts(for: application, clearShortcut: true)
+        hotkeyManager.removeWorkflowShortcuts(for: application, clearShortcut: true)
+        hotkeyManager.clearPreferredAgent(for: application)
+        hotkeyManager.disabledGlobalAgentAssignments.removeAll { $0.bundleIdentifier == application.id }
+        hotkeyManager.disabledGlobalWorkflowAssignments.removeAll { $0.bundleIdentifier == application.id }
+        autoSelectionManager.removeAssignment(for: application)
+        resultHandlingManager.removeAssignment(for: application)
+        managedApplicationsStore.remove(application)
+        appState.selectedApplicationSettingsBundleIdentifier = managedApplicationsStore.managedApplications.first?.id
     }
+}
 
-    private func synchronizeSelectedApplication() {
-        guard filteredApplications.contains(where: { $0.bundleIdentifier == selectedBundleIdentifier }) else {
-            selectedBundleIdentifier = filteredApplications.first?.bundleIdentifier
-            return
+private struct ApplicationRoutePicker: View {
+    @EnvironmentObject private var store: ManagedApplicationsStore
+    let selected: String
+    let close: () -> Void
+    let select: (String) -> Void
+    let add: () -> Void
+
+    private func matches(_ search: String) -> [KnownApplicationPreset] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return store.managedApplications }
+        return store.managedApplications.filter { app in
+            app.displayName.localizedCaseInsensitiveContains(query) ||
+            app.bundleIdentifier.localizedCaseInsensitiveContains(query) ||
+            (app.appPath ?? "").localizedCaseInsensitiveContains(query)
         }
     }
 
-    private func syncPreferredApplicationSelection() {
-        if let preferredBundleIdentifier = appState.selectedApplicationSettingsBundleIdentifier,
-           managedApplicationsStore.managedApplications.contains(where: { $0.bundleIdentifier == preferredBundleIdentifier }) {
-            searchText = ""
-            selectedBundleIdentifier = preferredBundleIdentifier
-            return
+    var body: some View {
+        VStack(spacing: 0) {
+            SettingsPickerList(placeholder: tr("搜索应用名称或 Bundle Identifier"), currentID: selected, matches: matches,
+                               choose: { select($0.id) }, close: close) { app in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.displayName)
+                    Text(app.bundleIdentifier).font(.caption).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                Spacer()
+                if selected == app.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }
+            Divider()
+            HStack {
+                Button(action: add) { Label(tr("添加应用"), systemImage: "plus") }
+                Spacer()
+                Button { Task { await store.reloadInstalledApplications() } } label: {
+                    Label(tr("刷新"), systemImage: "arrow.clockwise")
+                }
+                .disabled(store.isLoadingInstalledApplications)
+            }
+            .padding(12)
         }
-
-        if selectedBundleIdentifier == nil {
-            selectedBundleIdentifier = managedApplicationsStore.managedApplications.first?.bundleIdentifier
-        }
+        .frame(width: 398)
     }
 }
 
 private struct ApplicationConfigurationDetailView: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var agentManager: AIAgentManager
     @EnvironmentObject private var hotkeyManager: HotkeyManager
     @EnvironmentObject private var autoSelectionManager: AutoSelectionManager
     @EnvironmentObject private var resultHandlingManager: ResultHandlingManager
     @EnvironmentObject private var customWorkflowManager: CustomWorkflowManager
+    @EnvironmentObject private var registry: AIServiceRegistry
+    @AppStorage(PreferenceKeys.useParallelServiceRace) private var compare = false
+    @AppStorage(PreferenceKeys.parallelServiceMaxConcurrency) private var concurrency = 2
 
     let application: KnownApplicationPreset
+    let appIcon: NSImage?
+    @Binding var station: ApplicationRouteStation
+    let showingPreview: Bool
+    @Binding var resultPreview: Bool
+    let remove: () -> Void
 
     var body: some View {
-        Form {
-            Section(tr("应用信息")) {
-                LabeledContent(tr("名称")) {
-                    Text(application.displayName)
-                }
-                LabeledContent("Bundle Identifier") {
-                    Text(application.bundleIdentifier)
-                        .textSelection(.enabled)
-                        .multilineTextAlignment(.trailing)
-                }
-                if let appPath = application.appPath, !appPath.isEmpty {
-                    LabeledContent(tr("路径")) {
-                        Text(appPath)
-                            .textSelection(.enabled)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-            }
+        let agent = StatusCommandCatalog.menuAgent(
+            for: application.routeTarget, agents: agentManager.agents, hotkeys: hotkeyManager
+        )
+        let mode = resultHandlingManager.mode(for: application.routeTarget)
+        if showingPreview {
+            ApplicationPreviewEditor(application: application, agents: agentManager.agents,
+                                     preferred: preferredAgentID, handling: resultHandlingBinding,
+                                     showingResult: $resultPreview)
+        } else {
+            path(agent: agent, mode: mode)
+        }
+    }
 
-            Section {
-                if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
-                    Text(tr("当前应用里所有可新增的 Agent / 工作流都已配置完成。若要继续调整，可关闭某条全局规则，或修改现有应用专属规则。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+    private func path(agent: AIAgent?, mode: AIResultHandlingMode) -> some View {
+        let route = ApplicationRoute(agent: agent, services: registry.enabledServices,
+                                     mode: mode, compare: compare, maximumConcurrent: concurrency)
+        return GeometryReader { proxy in
+            pathContents(agent: agent, mode: mode, route: route, spacious: proxy.size.height >= 555)
+        }
+    }
 
-                if effectiveApplicationShortcuts.isEmpty {
-                    Text(tr("当前应用暂无可用快捷键。可先去 Agent / 工作流页启用全局快捷键，或在这里新增应用专属规则。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(effectiveApplicationShortcuts) { item in
-                            switch item {
-                            case .globalAgent(let assignment):
-                                ApplicationGlobalAgentShortcutRow(
-                                    application: application,
-                                    assignment: assignment
-                                )
-                            case .globalWorkflow(let assignment):
-                                ApplicationGlobalWorkflowShortcutRow(
-                                    application: application,
-                                    assignment: assignment
-                                )
-                            case .scopedAgent(let assignment):
-                                ApplicationAgentShortcutRuleRow(
-                                    assignment: assignment,
-                                    selectableAgents: selectableAgents(for: assignment)
-                                ) {
-                                    hotkeyManager.removeAgentShortcut(assignment.id)
-                                }
-                            case .scopedWorkflow(let assignment):
-                                ApplicationWorkflowShortcutRuleRow(
-                                    assignment: assignment,
-                                    selectableWorkflows: selectableWorkflows(for: assignment)
-                                ) {
-                                    hotkeyManager.removeWorkflowShortcut(assignment.id)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 2)
-                    .listRowSeparator(.hidden)
-                }
-            } header: {
-                HStack(spacing: 8) {
-                    Text(tr("当前应用快捷键"))
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    Menu {
-                        if !addableLocalAgents.isEmpty {
-                            Section("Agent") {
-                                ForEach(addableLocalAgents) { agent in
-                                    Button(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name) {
-                                        _ = hotkeyManager.addAgentShortcut(for: application, agentID: agent.id)
-                                    }
-                                }
-                            }
-                        }
-                        if !addableLocalWorkflows.isEmpty {
-                            Section(tr("工作流")) {
-                                ForEach(addableLocalWorkflows) { workflow in
-                                    Button(workflow.resolvedName) {
-                                        _ = hotkeyManager.addWorkflowShortcut(for: application, workflowID: workflow.id)
-                                    }
-                                }
-                            }
-                        }
-                        if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
-                            Text(tr("没有可新增项"))
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .controlSize(.small)
-                    .disabled(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty)
-                    .help(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty ? tr("当前应用可新增的 Agent / 工作流已全部配置") : tr("新增应用专属快捷键"))
-                }
-                .textCase(nil)
-            }
-
-            Section(tr("无选区自动选中")) {
-                Picker(tr("自动选中行为"), selection: autoSelectionBinding) {
-                    ForEach(AutoSelectionAppOption.allCases) { option in
-                        Text(option.title(globalMode: autoSelectionManager.defaultMode)).tag(option)
+    private func pathContents(agent: AIAgent?, mode: AIResultHandlingMode, route: ApplicationRoute, spacious: Bool) -> some View {
+        VStack(spacing: 0) {
+            ApplicationRoutePath(spacious: spacious, application: application, icon: appIcon, agent: agent,
+                                 mode: mode, route: route, station: $station)
+            Divider()
+            if station == .provider {
+                ApplicationRouteProviders(agent: agent, route: route, spacious: spacious)
+            } else {
+                Form {
+                    switch station {
+                    case .application:
+                        selectionRules
+                        shortcuts
+                        applicationDetails
+                    case .agent:
+                        preferredAgent(agent)
+                        shortcuts
+                    case .result:
+                        resultRules
+                    case .provider:
+                        EmptyView()
                     }
                 }
-                Text(tr("当该应用内没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section(tr("AI 完成后动作")) {
-                Picker(tr("完成动作"), selection: resultHandlingBinding) {
-                    ForEach(AIResultHandlingAppOption.allCases) { option in
-                        Text(option.title(globalMode: resultHandlingManager.defaultMode)).tag(option)
-                    }
-                }
-                Text(tr("可为当前应用单独指定处理完成后的默认动作：回填、增添，或仅显示结果浮窗。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .id(station)
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private func preferredAgent(_ agent: AIAgent?) -> some View {
+        Section(tr("首选 Agent")) {
+            Picker(tr("菜单栏默认操作"), selection: preferredAgentID) {
+                Text(tr("自动选择")).tag(nil as UUID?)
+                ForEach(agentManager.agents) { item in
+                    Text(item.name.isEmpty ? tr("未命名 Agent") : item.name).tag(Optional(item.id))
+                }
+            }
+            .disabled(agentManager.agents.isEmpty)
+            if let agent {
+                Button(tr("编辑 Agent")) { appState.showSettingsAgent(agent.id, section: .profile) }
+            }
+            Text(tr("自动选择会优先使用本应用的首条有效 Agent 规则，否则选用列表首项。各快捷键仍按自己的规则执行。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var preferredAgentID: Binding<UUID?> {
+        Binding(
+            get: { hotkeyManager.preferredAgentID(for: application) },
+            set: { id in
+                if let id { hotkeyManager.setPreferredAgent(id, for: application) }
+                else { hotkeyManager.clearPreferredAgent(for: application) }
+            }
+        )
+    }
+
+    private var applicationDetails: some View {
+        Section(tr("应用信息")) {
+            LabeledContent("Bundle Identifier") {
+                Text(application.bundleIdentifier).textSelection(.enabled)
+            }
+            if let path = application.appPath, !path.isEmpty {
+                LabeledContent(tr("路径")) {
+                    Text(path).textSelection(.enabled).multilineTextAlignment(.trailing)
+                }
+            }
+            Button(tr("移除应用设置"), role: .destructive, action: remove)
+        }
+    }
+
+    private var shortcuts: some View {
+        Section {
+            if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
+                Text(tr("当前应用里所有可新增的 Agent / 工作流都已配置完成。若要继续调整，可关闭某条全局规则，或修改现有应用专属规则。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if effectiveApplicationShortcuts.isEmpty {
+                Text(tr("当前应用暂无可用快捷键。可先去 Agent / 工作流页启用全局快捷键，或在这里新增应用专属规则。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(effectiveApplicationShortcuts) { item in
+                        switch item {
+                        case .globalAgent(let assignment):
+                            ApplicationGlobalAgentShortcutRow(
+                                application: application,
+                                assignment: assignment
+                            )
+                        case .globalWorkflow(let assignment):
+                            ApplicationGlobalWorkflowShortcutRow(
+                                application: application,
+                                assignment: assignment
+                            )
+                        case .scopedAgent(let assignment):
+                            ApplicationAgentShortcutRuleRow(
+                                assignment: assignment,
+                                selectableAgents: selectableAgents(for: assignment)
+                            ) {
+                                hotkeyManager.removeAgentShortcut(assignment.id)
+                            }
+                        case .scopedWorkflow(let assignment):
+                            ApplicationWorkflowShortcutRuleRow(
+                                assignment: assignment,
+                                selectableWorkflows: selectableWorkflows(for: assignment)
+                            ) {
+                                hotkeyManager.removeWorkflowShortcut(assignment.id)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+                .listRowSeparator(.hidden)
+            }
+        } header: {
+            HStack(spacing: 8) {
+                Text(tr("当前应用快捷键"))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Menu {
+                    if !addableLocalAgents.isEmpty {
+                        Section("Agent") {
+                            ForEach(addableLocalAgents) { agent in
+                                Button(agent.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? tr("未命名 Agent") : agent.name) {
+                                    _ = hotkeyManager.addAgentShortcut(for: application, agentID: agent.id)
+                                }
+                            }
+                        }
+                    }
+                    if !addableLocalWorkflows.isEmpty {
+                        Section(tr("工作流")) {
+                            ForEach(addableLocalWorkflows) { workflow in
+                                Button(workflow.resolvedName) {
+                                    _ = hotkeyManager.addWorkflowShortcut(for: application, workflowID: workflow.id)
+                                }
+                            }
+                        }
+                    }
+                    if addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty {
+                        Text(tr("没有可新增项"))
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .controlSize(.small)
+                .disabled(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty)
+                .help(addableLocalAgents.isEmpty && addableLocalWorkflows.isEmpty ? tr("当前应用可新增的 Agent / 工作流已全部配置") : tr("新增应用专属快捷键"))
+            }
+            .textCase(nil)
+        }
+    }
+
+    private var selectionRules: some View {
+        Section(tr("无选区自动选中")) {
+            Picker(tr("自动选中行为"), selection: autoSelectionBinding) {
+                ForEach(AutoSelectionAppOption.allCases) { option in
+                    Text(option.title(globalMode: autoSelectionManager.defaultMode)).tag(option)
+                }
+            }
+            Text(tr("当该应用内没有显式选区时，可先自动选中当前行或当前段落，再继续执行快捷键对应的 Agent / 工作流处理。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var resultRules: some View {
+        Section(tr("AI 完成后动作")) {
+            Picker(tr("完成动作"), selection: resultHandlingBinding) {
+                ForEach(AIResultHandlingAppOption.allCases) { option in
+                    Text(option.title(globalMode: resultHandlingManager.defaultMode)).tag(option)
+                }
+            }
+            Text(tr("可为当前应用单独指定处理完成后的默认动作：回填、增添，或仅显示结果浮窗。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var autoSelectionBinding: Binding<AutoSelectionAppOption> {

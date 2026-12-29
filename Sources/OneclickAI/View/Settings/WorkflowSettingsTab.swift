@@ -5,147 +5,59 @@ struct CustomWorkflowSettingsTab: View {
     @EnvironmentObject private var customWorkflowManager: CustomWorkflowManager
     @EnvironmentObject private var hotkeyManager: HotkeyManager
 
-    @ViewState private var selectedWorkflowID: UUID?
-    @ViewState private var searchText = ""
     @ViewState private var confirmDelete = false
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: SettingsSidebarMetrics.sectionSpacing) {
-                HStack(spacing: SettingsSidebarMetrics.controlRowSpacing) {
-                    Button {
-                        create(CustomWorkflow(name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")))
-                    } label: {
-                        Label(tr("新增工作流"), systemImage: "plus")
-                    }
-
-                    Spacer()
-
-                    Button(role: .destructive) {
-                        confirmDelete = true
-                    } label: {
-                        Label(tr("删除"), systemImage: "trash")
-                    }
-                    .disabled(selectedWorkflow == nil)
-                    .alert(tr("删除当前工作流？"), isPresented: $confirmDelete) {
-                        Button(tr("删除"), role: .destructive, action: removeSelectedWorkflow)
-                        Button(tr("取消"), role: .cancel) {}
-                    } message: {
-                        Text(tr("同时移除相关快捷键和钥匙串中保存的请求头。"))
-                    }
+        VStack(spacing: 0) {
+            SettingsObjectHeader(title: selectedWorkflow?.resolvedName ?? tr("工作流"), section: .workflows,
+                                 currentID: selectedWorkflow?.id, placeholder: tr("搜索工作流名称、URL 或响应路径"), matches: filteredWorkflows,
+                                 choose: { appState.selectedWorkflowSettingsID = $0.id }) {
+                Image(systemName: "square.3.layers.3d").font(.title2).foregroundStyle(.teal)
+            } row: { workflow in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(workflow.resolvedName).lineLimit(1)
+                    Text(endpointSummary(for: workflow)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
-
-                SettingsSidebarSearchField(
-                    placeholder: tr("搜索工作流名称、URL 或响应路径"),
-                    text: $searchText
-                )
-
-                List(selection: $selectedWorkflowID) {
-                    ForEach(filteredWorkflows) { workflow in
-                        SettingsSidebarSelectableContainer(
-                            isSelected: selectedWorkflowID == workflow.id
-                        ) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 8) {
-                                    Text(workflow.resolvedName)
-                                        .font(.headline)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 6)
-                                    Text(hotkeyManager.globalWorkflowShortcut(for: workflow.id) == nil ? tr("菜单调用") : tr("全局快捷键"))
-                                        .font(.caption2.weight(.medium))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(hotkeyManager.globalWorkflowShortcut(for: workflow.id) == nil ? Color.secondary.opacity(0.10) : Color.green.opacity(0.12))
-                                        )
-                                        .foregroundStyle(hotkeyManager.globalWorkflowShortcut(for: workflow.id) == nil ? Color.secondary : Color.green)
-                                }
-
-                                Text(endpointSummary(for: workflow))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-
-                                Text(workflow.responseDisplayPath.isEmpty ? tr("显示字段：整包响应") : tr("显示字段：\(workflow.responseDisplayPath)"))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .tag(workflow.id)
-                    }
+                Spacer()
+                if let shortcut = hotkeyManager.globalWorkflowShortcut(for: workflow.id) {
+                    Text(hotkeyManager.shortcutDescription(for: shortcut)).foregroundStyle(.secondary)
                 }
-                .overlay {
-                    if filteredWorkflows.isEmpty {
-                        SettingsEmptyStateView(
-                            title: customWorkflowManager.workflows.isEmpty ? tr("暂无工作流") : tr("没有匹配的工作流"),
-                            systemImage: customWorkflowManager.workflows.isEmpty ? "point.3.connected.trianglepath.dotted" : "magnifyingglass",
-                            message: customWorkflowManager.workflows.isEmpty
-                                ? tr("点击“新增工作流”，为当前选中文本配置自定义 URL、请求体模板与响应字段映射。")
-                                : tr("请尝试调整搜索关键词。")
-                        )
-                    }
+                if selectedWorkflow?.id == workflow.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+            } actions: {
+                Button {
+                    create(CustomWorkflow(name: tr("新工作流 \(customWorkflowManager.workflows.count + 1)")))
+                } label: {
+                    Label(tr("新增工作流"), systemImage: "plus")
                 }
-
-                Text(tr("工作流会直接请求自定义 URL。可通过菜单栏调用，也可为它设置快捷键。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
-
-            Group {
-                if let selectedWorkflowBinding {
-                    CustomWorkflowConfigurationDetailView(workflow: selectedWorkflowBinding)
-                        .id(selectedWorkflowID)
-                } else if customWorkflowManager.workflows.isEmpty {
-                    WorkflowExampleView(create: create)
-                } else {
-                    SettingsEmptyStateView(
-                        title: tr("请选择工作流"),
-                        systemImage: "sidebar.left",
-                        message: tr("左侧选择一个工作流后，可在右侧编辑 URL、请求体模板、全局快捷键和响应字段映射。")
-                    )
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    Label(tr("删除"), systemImage: "trash").labelStyle(.iconOnly)
+                }
+                .disabled(selectedWorkflow == nil)
+                .help(tr("删除"))
+                .alert(tr("删除当前工作流？"), isPresented: $confirmDelete) {
+                    Button(tr("删除"), role: .destructive, action: removeSelectedWorkflow)
+                    Button(tr("取消"), role: .cancel) {}
+                } message: {
+                    Text(tr("同时移除相关快捷键和钥匙串中保存的请求头。"))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let binding = selectedWorkflowBinding {
+                CustomWorkflowConfigurationDetailView(workflow: binding)
+                    .id(binding.wrappedValue.id)
+                    .scrollContentBackground(.hidden)
+            } else {
+                WorkflowExampleView(create: create).padding(.bottom, 12)
+            }
         }
         .modifier(CredentialStatus(store: customWorkflowManager))
-        .task {
-            syncPreferredWorkflowSelection()
-        }
-        .onChange(of: customWorkflowManager.workflows) { _ in
-            if customWorkflowManager.workflows.contains(where: { $0.id == selectedWorkflowID }) {
-                return
-            }
-            selectedWorkflowID = filteredWorkflows.first?.id
-        }
-        .onChange(of: appState.selectedSettingsTab) { tab in
-            guard tab == .workflows else { return }
-            syncPreferredWorkflowSelection()
-        }
-        .onChange(of: selectedWorkflowID) { value in
-            if searchText.isEmpty && value != nil { appState.selectedWorkflowSettingsID = value }
-        }
-        .onChange(of: appState.selectedWorkflowSettingsID) { _ in
-            guard appState.selectedSettingsTab == .workflows else { return }
-            syncPreferredWorkflowSelection()
-        }
-        .onChange(of: searchText) { _ in
-            synchronizeSelectedWorkflow()
-        }
     }
 
     private func create(_ workflow: CustomWorkflow) {
-        searchText = ""
         customWorkflowManager.upsert(workflow)
-        selectedWorkflowID = workflow.id
         appState.selectedWorkflowSettingsID = workflow.id
     }
 
-    private var filteredWorkflows: [CustomWorkflow] {
+    private func filteredWorkflows(_ searchText: String) -> [CustomWorkflow] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return customWorkflowManager.workflows }
         return customWorkflowManager.workflows.filter { workflow in
@@ -163,8 +75,8 @@ struct CustomWorkflowSettingsTab: View {
     }
 
     private var selectedWorkflow: CustomWorkflow? {
-        guard let selectedWorkflowID else { return nil }
-        return customWorkflowManager.workflows.first(where: { $0.id == selectedWorkflowID })
+        customWorkflowManager.workflows.first { $0.id == appState.selectedWorkflowSettingsID }
+            ?? customWorkflowManager.workflows.first
     }
 
     private var selectedWorkflowBinding: Binding<CustomWorkflow>? {
@@ -180,28 +92,9 @@ struct CustomWorkflowSettingsTab: View {
         Task {
             guard await customWorkflowManager.delete(selectedWorkflow) else { return }
             hotkeyManager.removeWorkflowShortcuts(forWorkflowID: selectedWorkflow.id)
-            selectedWorkflowID = filteredWorkflows.first?.id
-            appState.selectedWorkflowSettingsID = selectedWorkflowID
-        }
-    }
-
-    private func synchronizeSelectedWorkflow() {
-        guard filteredWorkflows.contains(where: { $0.id == selectedWorkflowID }) else {
-            selectedWorkflowID = filteredWorkflows.first?.id
-            return
-        }
-    }
-
-    private func syncPreferredWorkflowSelection() {
-        if let preferredWorkflowID = appState.selectedWorkflowSettingsID,
-           customWorkflowManager.workflows.contains(where: { $0.id == preferredWorkflowID }) {
-            searchText = ""
-            selectedWorkflowID = preferredWorkflowID
-            return
-        }
-
-        if selectedWorkflowID == nil {
-            selectedWorkflowID = customWorkflowManager.workflows.first?.id
+            if appState.selectedWorkflowSettingsID == selectedWorkflow.id {
+                appState.selectedWorkflowSettingsID = customWorkflowManager.workflows.first?.id
+            }
         }
     }
 

@@ -6,6 +6,12 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     @Published var selectedSettingsTab: SettingsTab = .general
+    @Published var generalSection: GeneralSettingsSection = .permissions
+    @Published var selectedAgentSettingsID: UUID?
+    @Published var agentSettingsSection: AgentSettingsSection = .profile
+    @Published var selectedAgentProviderID: UUID?
+    @Published var selectedProviderSettingsID: UUID?
+    @Published var showingApplicationPreview = false
     @Published var selectedApplicationSettingsBundleIdentifier: String?
     @Published var selectedWorkflowSettingsID: UUID?
     @Published var lastStatusMessage = tr("准备就绪")
@@ -709,8 +715,22 @@ final class AppState: ObservableObject {
                            preserveCurrentWindowPosition: true)
     }
 
+    // These are in-window jumps. They don't reactivate the app or present a second window.
+    func showSettingsAgent(_ id: UUID, provider: UUID? = nil, section: AgentSettingsSection = .bindings) {
+        selectedAgentSettingsID = id
+        selectedAgentProviderID = provider
+        agentSettingsSection = section
+        selectedSettingsTab = .agents
+    }
+
+    func showSettingsProvider(_ id: UUID) {
+        selectedProviderSettingsID = id
+        selectedSettingsTab = .services
+    }
+
     func openSettings(_ tab: SettingsTab, prepare: () -> Void = {}) {
         SettingsWindowController.shared.show {
+            if tab == .general { generalSection = .permissions }
             prepare()
             selectedSettingsTab = tab
         }
@@ -722,6 +742,7 @@ final class AppState: ObservableObject {
 
     func openApplicationSettings(for application: KnownApplicationPreset) {
         openSettings(.applications) {
+            showingApplicationPreview = false
             ManagedApplicationsStore.shared.add(application)
             selectedApplicationSettingsBundleIdentifier = application.bundleIdentifier
         }
