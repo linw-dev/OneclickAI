@@ -9,7 +9,7 @@ OneclickAI runs on your device. This source tree contains no project-operated ac
 | [Browser demo](Demo/README.md) | GitHub Pages receives a normal web request when you open the hosted page. The demo uses only fictional drafts, keeps choices in page memory and has no analytics or text input. Review and the preset final sentence work without further requests. Each sample keeps its choices and optional sentence in memory when you go back. Reload to reset them. Documentation and download links contact GitHub and its file hosts. The locally built demo works offline. |
 | [Benchmark explorer](https://linw-dev.github.io/OneclickAI/benchmarks/#en) | GitHub Pages serves one page of published measurements. Filtering runs locally. The page has no analytics and puts only the language and a public case ID in task links. It does not send or store the search text. Report, source and CSV links open GitHub. |
 | [Downloaded reviewer](Portable/README.md) | Open the release HTML directly from disk. It contains the program and fictional examples. It makes no network requests. A local worker can prepare the Swift engine in advance and receives your two drafts only when you compare. Decisions and hand edits stay in the tab. Saving requests a separate unencrypted text download. The page never writes to the source files. |
-| Selection tools, CLI and Swift libraries | In-memory text processing. No external request or history entry. Number and link flags use local rules. Links are never opened by the scanner. A shell or app using a library controls its own files and logs. |
+| CLI and Swift libraries | In-memory text processing. No external request or history entry. Number and link flags use local rules. Links are never opened by the scanner. A shell or app using a library controls its own files and logs. |
 | `oneclick review` | Reads a pair from stdin or opens two regular files read-only with `--files`. File paths can appear in process listings or shell history. The OS may resolve links or download cloud files. The default report includes line numbers, offsets, lengths and flags. `--check review` and `--check review --flagged` omit the report. Their exit status reveals a difference or the presence of a flag, respectively. `review --keep-flagged` writes the full result to stdout unless you add `--output NEW.txt`. This writes a new, unencrypted file, requesting mode `0600`. An interrupted write can leave partial text on disk. Shell history, logs and redirected files can expose private text. |
 | [Private review file](docs/CLI.md#offline-review--离线审阅) | `review --html NEW.html` writes both drafts and their review data to a new local file. The contents are **unencrypted**. The page makes no requests, keeps choices in memory and requests a separate text download only when you save. Reloading resets choices. The HTML still contains both drafts. The browser, extensions, downloads, backups or cloud sync may retain copies or paths. Never share the page or attach it to an issue. |
 | Find models | One explicit GET for a model list on the same scheme, host and effective port, with the configured query and saved authentication. No selected text or Agent instruction is included. |
@@ -34,7 +34,7 @@ Closing the panel or choosing another answer before a follow-up or Agent change 
 - **Offline reviewer.** This page keeps the open pair and can hold the previous pair while you change the inputs. A successful new comparison replaces the previous review. Clear, reload or close to end the session. It writes no draft history. A download URL can live for another 30 seconds. Clearing the page cannot erase files, browser data or copies kept by extensions, input methods, clipboard tools, backups or synced folders. Check that your downloads completed before closing.
 - **Keychain.** Provider API keys and all workflow header values saved through their dedicated controls use non-synchronizing generic password items in the login Keychain. The app keeps separate provider and workflow collections. It records a credential reference and verifies the saved scheme, host and effective port before sending. Check changes to paths, queries, headers and trusted gateways yourself. Changing the origin requires saving the value again.
 - **Migration.** On launch the app tries to move legacy plain-text credentials to the Keychain. It reads the saved values back and checks their UTF-8 bytes before replacing the old preferences. If the write or verification fails, the old preferences still contain plain text. Unlock the Keychain or allow access, then choose **Retry migration** in the affected settings tab. Editing and execution for that category pause until migration succeeds. Previous copies and backups remain unchanged. Ad-hoc rebuilds can prompt macOS to ask for access again.
-- **Unreadable settings.** A broken provider or workflow archive stays on disk. Duplicate credential owners or a legacy value alongside a saved reference can also cause this pause. The app leaves the affected category read-only and keeps local tools and the other category available. Check your app version and restore the affected settings from a trusted backup before reopening. Never post preferences, Keychain data or personal text in an issue.
+- **Unreadable settings.** A broken provider or workflow archive stays on disk. Duplicate credential owners or a legacy value alongside a saved reference can also cause this pause. The app leaves the affected category read-only and keeps the other category available. Check your app version and restore the affected settings from a trusted backup before reopening. Never post preferences, Keychain data or personal text in an issue.
 - **Preferences.** Interface language, app configuration, provider URLs and header prefixes, parameters, Agent prompts/icons, workflow URLs, header names, templates, mappings, accessibility-related choices, shortcut rules and managed app paths use `UserDefaults`. These fields have no application-level encryption. Keep secrets in the dedicated credential controls. Removing saved credentials locally does not revoke them with the issuing service. Removing the app alone may leave preferences and Keychain items behind.
 - **Upgrading.** Before using an Agent or workflow in another app, open the menu bar and check **App**, **After AI runs** and **History on** or **History off**. Starting with 1.5.0, a missing history setting defaults to off. If there is no saved global action or legacy auto-replace choice, the default is **Preview only**. An app-specific action can still override it. Settings saved by earlier versions, including their defaults, stay in effect. Existing history is retained.
 - **History** starts off on a new installation. When enabled, the latest 100 successful cross-app Agent or workflow operations can include source and result, time, application and bundle ID, Agent or workflow, provider, language, automatic write-back status and notes. New follow-up notes omit the instruction. Older records may contain part of it.
@@ -51,7 +51,7 @@ On a fresh installation, OneclickAI checks Accessibility access silently and sho
 
 During setup, the guide checks permission for up to two minutes, including after you switch apps. The floating panel appears only while System Settings is in front. It uses local window metadata to position the panel and does not capture screen images. Dragging shares the app file URL with the drop destination. **Copy App Path** replaces the clipboard with the path, which may include your account name.
 
-Opening the menu does not read a selection. Reading text from another app requires Accessibility, including for the local selection tools. The result panel sample, offline reviewer, CLI and Swift libraries need no such access.
+Opening the menu does not read a selection. Agents and workflows need Accessibility to read or change selected text in another app. The result panel sample, offline workflow preview, offline reviewer, CLI and Swift libraries need neither Accessibility nor Input Monitoring.
 
 A cross-app action uses Accessibility to read the selection and optionally expand a caret to a line or paragraph. The focused value may be read for that expansion, an unavailable range lookup, verification or an explicit `selection.fullText` / `selection.fullJSON` template. The general `selection` placeholder alone does not request the document. Write-back rechecks the focused editor and original text. Secure input or unsupported editors may prevent it.
 
@@ -59,7 +59,7 @@ A cross-app action uses Accessibility to read the selection and optionally expan
 
 Copy/paste fallback can briefly put text on the system clipboard. The app skips fallback if it cannot snapshot the previous clipboard, including concealed or transient items and snapshots larger than 16 MiB. Its own temporary paste and restoration use the current Mac only. The source app controls what a simulated Copy puts on the clipboard. A changed or ambiguous clipboard can prevent restoration. Clipboard managers may retain copies. Avoid using clipboard fallback with sensitive data.
 
-Single-Fn rules can require Input Monitoring. The Fn listener uses key transitions to distinguish single presses and chords and does not log keystrokes.
+Only shortcuts that use **Fn alone** may need Input Monitoring. Standard keyboard combinations work without it. When you open Input Monitoring settings through OneclickAI, the floating guide helps you enable the app and refreshes the status after permission is granted. The Fn listener uses key transitions to distinguish single presses and chords and does not log keystrokes.
 
 ---
 
@@ -74,7 +74,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 | [网页演示](Demo/README.md) | 打开在线页面时，GitHub Pages 会收到常规网页请求。演示只用虚构草稿，不接收用户文本，不做统计，选择仅保留在页面内存中。审阅和微调预设示例句都无需继续联网。返回审阅时保留示例句，各语言和示例的选择相互独立，刷新后重置。打开文档或下载文件时会访问 GitHub 及其文件服务。本地构建的演示页可离线使用 |
 | [性能实测](https://linw-dev.github.io/OneclickAI/benchmarks/#zh) | GitHub Pages 提供内含公开测量数据的单个页面，筛选在本机进行。页面没有统计脚本，不发送或存储搜索词。单项链接只带语言和公开指标编号。查看报告、源码或 CSV 时会访问 GitHub |
 | [下载的单文件离线版](Portable/README.md) | 从本机直接打开。发布的 HTML 只含程序和虚构示例，不请求网络。后台线程可提前准备 Swift 引擎，开始对比时才会收到两份稿件。勾选和手动修改留在标签页内，保存时另行请求下载未加密的纯文本，不改写原文件 |
-| 选区工具、命令行和 Swift 库 | 在内存中处理，不发送请求，不写历史。数字和链接由本地规则标记，扫描时不会打开链接。外部程序或 Shell 自行决定文件与日志的处理方式 |
+| 命令行和 Swift 库 | 在内存中处理，不发送请求，不写历史。数字和链接由本地规则标记，扫描时不会打开链接。外部程序或 Shell 自行决定文件与日志的处理方式 |
 | `oneclick review` | 从标准输入读取两稿，或用 `--files` 以只读方式打开两份普通文件。路径可能留在进程列表和命令历史中。系统可能解析符号链接或下载云端文件。默认报告含行号、偏移、长度和标记。`--check review` 和 `--check review --flagged` 均不输出报告，退出码分别反映两稿有无差异或是否检测到标记。`review --keep-flagged` 默认将整篇成稿写到标准输出。加 `--output 新文件.txt` 时改为写入新文件，申请权限 `0600`。文件未经加密，写入中断时可能留下部分内容。请留意 Shell 命令历史、日志和重定向文件对隐私的影响 |
 | [命令行生成的私用审阅页](docs/CLI.md#offline-review--离线审阅) | `review --html 新文件.html` 将两份完整草稿和审阅数据写入新文件，**内容未经加密**。页面本身不发起网络请求，选择保存在内存中，点击保存时才请求另行下载定稿。刷新后勾选重置，HTML 仍含有两稿。浏览器、扩展、下载记录、备份或云同步可能保留文件或路径。请勿分享审阅页或上传到公开反馈 |
 | 查询模型 | 主动点击后向同协议、主机、有效端口的模型列表地址发出一次 GET，保留查询参数及已保存的鉴权，不发送选区或提示词 |
@@ -99,7 +99,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 - **单文件离线版**会在本次会话中保留两份稿件。修改输入时仍可恢复上次审阅的两稿，新的对比成功后才会替换之前的审阅。清空、刷新或关闭会结束本次会话。页面不写入草稿历史，下载用的临时链接可再保留约 30 秒。清空页面无法清除已下载的文件、浏览器数据或扩展、输入法、剪贴板工具、备份及同步目录保留的副本。关闭前请核对下载已完成。
 - **钥匙串**。通过专用控件保存的 API Key 和工作流请求头值，分别保存在登录钥匙串的两个不参与同步的通用密码项目中。应用保存凭据引用，发送前会核对协议、主机及实际端口。改变这些信息后需重新保存凭据。路径、查询参数、请求头和网关仍需自行核对。
 - **旧配置迁移**。启动时尝试将旧版明文凭据移入钥匙串，写入并回读核对 UTF-8 字节后才会更新偏好设置。写入或校验失败时，旧数据仍含明文，该类配置暂停编辑和执行。请解锁钥匙串或允许访问，再到对应设置页点击**重新迁移**。旧副本和备份不受影响。临时签名的应用重新构建后，系统可能再次询问钥匙串访问权限。
-- **配置读取失败**。供应商或工作流存档损坏、凭据归属重复、同一行同时有旧明文和已保存凭据引用时，应用会保留原存档，暂停使用和编辑受影响的那类配置。本地工具和另一类配置仍可用。请核对应用版本，从可信备份恢复受影响的配置后重新打开。请勿在公开反馈中附上偏好设置、钥匙串数据或个人原文。
+- **配置读取失败**。供应商或工作流存档损坏、凭据归属重复、同一行同时有旧明文和已保存凭据引用时，应用会保留原存档，暂停使用和编辑受影响的那类配置。另一类配置仍可用。请核对应用版本，从可信备份恢复受影响的配置后重新打开。请勿在公开反馈中附上偏好设置、钥匙串数据或个人原文。
 - **偏好设置**。界面语言、URL、鉴权前缀、模型参数、Agent 提示词和图标、工作流请求头名称、模板和映射、权限相关偏好、快捷键、应用规则及受管理应用路径均保存在 `UserDefaults`。这些字段没有应用层加密，请勿放入密钥。本机移除凭据不会使服务端密钥失效。仅删除应用也可能留下偏好设置和钥匙串项目。
 - **旧版升级**。首次从其他应用调用 Agent 或工作流前，请在菜单栏核对**选中应用**、**AI 完成后动作**和**记录已开**或**不记历史**。从 1.5.0 开始，没有历史开关记录时默认不记历史。没有保存全局完成动作、也没有旧版自动替换设置时，默认**仅浮窗显示**。针对某个应用的规则仍可覆盖全局选项。旧版写入的设置会继续生效，包括旧版保存的默认值。已有历史不会被清空。
 - **历史记录**在新安装时默认关闭。开启后最多保存最近 100 次跨应用 Agent 或工作流成功记录，可能包含原文、结果、时间、应用和 Bundle ID、Agent 或工作流、供应商、语言、自动写回状态和备注。新版追问备注不再保存指令片段，旧记录可能含有。
@@ -116,7 +116,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 设置期间，引导会持续检查权限，切换应用后也会检查，最长两分钟。浮窗只在系统设置位于前台时显示，使用本机窗口信息定位，不截取屏幕图像。拖放会向接收方提供应用的文件地址。点「复制应用路径」会用路径替换剪贴板内容，路径可能包含账户名。
 
-仅打开菜单不会读取选区。从其他应用读取选区需要辅助功能权限，本地选区工具也需要这一权限。结果窗口示例、离线审阅页、命令行和 Swift 库均无需此权限。
+仅打开菜单不会读取选区。Agent 和工作流读取或修改其他应用的选区需要辅助功能权限。结果窗口示例、工作流本地预览、离线审阅页、命令行和 Swift 库都无需辅助功能或输入监控权限。
 
 跨应用操作通过辅助功能读取选中文字，按需扩展当前行或段落。扩展选区、按范围读取失败、写回校验或明确引用 `selection.fullText` / `selection.fullJSON` 时可能读取焦点输入框全文。仅引用 `selection` 不请求全文。写回前会重新核对焦点输入框和原选区。安全输入和部分编辑器会阻止这些操作。
 
@@ -124,4 +124,4 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 复制或粘贴回退可能将文本短暂放入系统剪贴板。原剪贴板无法完整备份、含隐藏或临时标记、备份超过 16 MiB 时，应用会跳过回退。应用写入的临时粘贴内容及恢复的备份只限本机，模拟复制时的行为由来源应用决定。剪贴板又被修改或复制来源无法判断时，原内容可能无法恢复。其他程序仍可能保留临时文本。处理敏感内容时请避免使用剪贴板回退。
 
-Fn 单键规则可能需要输入监控权限，监听器仅根据按键状态区分单键和组合键，不记录键入内容。
+只有**单按 Fn** 的快捷键才可能需要输入监控权限，普通组合键无需此权限。通过 OneclickAI 打开输入监控设置时，浮窗会引导你启用应用，授权后自动刷新状态。Fn 监听器仅根据按键状态区分单键和组合键，不记录键入内容。

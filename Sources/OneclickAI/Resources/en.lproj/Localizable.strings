@@ -23,15 +23,11 @@
 "准备就绪" = "Ready";
 "系统已发起辅助功能授权请求，请先完成系统弹窗或在系统设置中授权后返回重新检查" = "Allow Accessibility in the macOS prompt or System Settings, then check again.";
 "监控键盘输入权限已授权" = "Input Monitoring is allowed.";
-"系统不会重复弹出输入监控授权框，请在系统设置中手动开启后返回重新检查" = "macOS won’t repeat the prompt. Enable Input Monitoring in System Settings, then check again.";
-"若未看到系统授权框，请在系统设置中手动开启“监控键盘输入”后返回重新检查" = "If no prompt appears, enable Input Monitoring in System Settings, then check again.";
 "请先授予辅助功能权限，并检查键盘输入监控权限" = "Allow Accessibility and check Input Monitoring.";
 "请先授予辅助功能权限" = "Allow Accessibility to continue.";
 "正在处理，请等待或先取消本次请求" = "Wait for the current request to finish or cancel it first.";
 "未获取到选区，请选中文本后重试" = "Couldn’t read a selection. Select some text and try again.";
 "选区处理设置已更改，未发送文本。请重新操作。" = "Selection settings changed. No text was sent. Try again.";
-"未生成有效文本" = "No text to apply";
-"本地处理 · 未发送到网络" = "Processed on this Mac · Offline";
 "回填替换" = "Replace";
 "增添" = "Append";
 "上次写回已确认" = "Last edit confirmed";
@@ -244,22 +240,6 @@
 "未授权" = "Not allowed";
 "待确认" = "Not checked";
 "OneclickAI 权限引导" = "OneclickAI permissions";
-"修复断行" = "Join lines";
-"逐行去重" = "Deduplicate";
-"整理空格" = "Clean spaces";
-"格式化 JSON" = "Format JSON";
-"请填写有效的 JSON 值" = "Enter a valid JSON value";
-"属性名要用双引号包围" = "Enclose property names in double quotes";
-"属性名后需要冒号" = "Add a colon after the property name";
-"缺少逗号或配对的右括号" = "Check for a missing comma or closing bracket";
-"请删除末尾多余的逗号" = "Remove the trailing comma";
-"JSON 结束后还有其他内容" = "Remove extra text after the JSON value";
-"请检查字符串引号和换行转义" = "Check the string quotes and escaped line breaks";
-"请检查转义字符或 Unicode 代理对" = "Check the escape sequence or Unicode surrogate pair";
-"数字格式有误" = "Check the number format";
-"嵌套超过 512 层" = "Nesting exceeds 512 levels";
-"缩进新增空白超过 64 MiB，请分段处理" = "Indentation adds over 64 MiB. Format a smaller section";
-"JSON 第 %@ 行，第 %@ 列 · %@" = "JSON line %@, column %@ · %@";
 
 /* Editor, panels and setup */
 "基础信息" = "Details";
@@ -318,7 +298,7 @@
 "打开系统设置" = "Open System Settings";
 "监控键盘输入" = "Input Monitoring";
 "部分 Mac 需要此权限才能用 Fn 单键触发 Agent 或工作流。" = "Some Macs need this permission for Agent or workflow shortcuts that use Fn alone.";
-"如果点击\"请求权限\"后系统没有弹框，OneclickAI 会自动带你打开系统设置，请手动勾选授权。" = "If no prompt appears, OneclickAI opens System Settings so you can allow access there.";
+"未授权时，点「请求权限」或「打开系统设置」，跟随输入监控浮窗完成设置。" = "If access is off, choose Request access or Open System Settings and follow the Input Monitoring guide.";
 "提示：加入权限列表后，部分系统需要重新聚焦目标应用，极少数情况下需要重新启动 OneclickAI。" = "You may need to return to the original app or restart OneclickAI after granting access.";
 "打开设置页" = "Open settings";
 "稍后" = "Later";
@@ -530,7 +510,7 @@
 "请求辅助功能权限" = "Request Accessibility";
 "打开系统辅助功能设置" = "Open Accessibility settings";
 "刷新快捷键注册" = "Reload shortcuts";
-"当前至少有一条快捷键规则使用了 Fn 单键。部分设备 / 系统版本还需要“监控键盘输入”权限；若点击“请求输入监控权限”后系统未弹框，OneclickAI 会自动打开系统设置。" = "At least one shortcut uses Fn alone. Some Macs also need Input Monitoring. If there’s no prompt, OneclickAI will open System Settings.";
+"部分 Mac 需要此权限才能使用 Fn 单键。未授权时，打开系统设置即可跟随浮窗完成设置。" = "Some Macs require Input Monitoring for Fn alone. Open System Settings to follow the floating guide if access is off.";
 "请求输入监控权限" = "Request Input Monitoring";
 "打开输入监控设置" = "Open Input Monitoring settings";
 "重新检查权限状态" = "Check permissions";
@@ -716,7 +696,7 @@
 "提高优先级" = "Move up";
 "降低优先级" = "Move down";
 "无法读取 Agent 配置，已暂停调用。" = "Agents are paused because their settings could not be read.";
-"原数据仍在本机。请检查应用版本或恢复备份后重新载入。本地工具和独立工作流仍可使用。" = "Your settings are still on this Mac. Check the app version or restore a backup, then reload. Offline tools and independent workflows remain available.";
+"原数据仍在本机。请检查应用版本或恢复备份后重新载入。独立工作流仍可使用。" = "Your settings are still on this Mac. Check the app version or restore a backup, then reload. Independent workflows remain available.";
 "重新载入" = "Reload";
 "已在本机生成请求体，没有发送。" = "Request body rendered locally. Nothing was sent.";
 "本地映射通过，没有发送。" = "Mapping passed locally. Nothing was sent.";
@@ -751,8 +731,6 @@
 "不检查" = "None";
 "打开本地预览" = "Open offline preview";
 
-"选区工具" = "Selection tools";
-"在本机处理其他应用的选区，先预览结果。" = "Process the selected text locally and preview the result.";
 "替换与增添使用写回内容" = "Edits use Write-back";
 
 "需单独允许" = "Access needed";
@@ -827,3 +805,7 @@
 "示例 A" = "Sample A";
 "示例 B" = "Sample B";
 "会前请发我最新方案，预算我来核对。" = "Send me the latest plan before we meet. I’ll review the budget.";
+"请在系统设置中打开 OneclickAI 的输入监控开关。" = "Turn on OneclickAI in System Settings → Privacy & Security → Input Monitoring.";
+"在「输入监控」或「监控键盘输入」中打开 OneclickAI 旁的开关。列表中没有它？拖入下方图标再开启。" = "Turn on OneclickAI in Input Monitoring. If it’s missing, drag the icon below into the list first.";
+"拖入「输入监控」列表" = "Drag into Input Monitoring";
+"若系统提示，请退出并重新打开 OneclickAI。" = "If prompted, quit and reopen OneclickAI.";

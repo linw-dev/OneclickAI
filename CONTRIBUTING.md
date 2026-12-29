@@ -8,7 +8,7 @@ English and Chinese are both welcome. A small reproducible example often makes a
 
 | Task | Source | A useful check |
 | --- | --- | --- |
-| Fix how selected prose joins · 断行与空白 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
+| Fix CLI and Swift text filters · 命令行与 Swift 文本处理 | [OneclickCore](Sources/OneclickCore) | [Core tests](Tests/OneclickCoreTests), `make check-cli` |
 | Change how edits are grouped · 草稿分组 | [OneclickReview](Sources/OneclickReview) | [Review tests](Tests/OneclickReviewTests), `make check-replays` |
 | Try a browser example · 网页演示 | [Demo](Demo/README.md) | `make demo`, then verify the meeting, price, link, temperature and task order in both languages |
 | Review files locally in a browser · 单文件离线版 | [Portable](Portable/README.md), [worker](Portable/engine.js), [editor](Portable/edit.js) | `make test-portable` and the [native comparison](Portable/README.md#verify-from-source--从源码验证) |
@@ -58,12 +58,12 @@ Launch the interactive preview with separate settings. This restarts the previou
 - Add new public files to [the sorted source list](Scripts/source-files.txt), one path per line. Unlisted files stay out of the ZIP. `make source-archive` includes local edits to listed files. For a release, commit the reviewed changes and run `make verify-source`. It checks a staged ZIP and checksum against HEAD before replacing the previous pair.
 - The package check tags the extracted copy in a disposable local Git repository, runs a SwiftPM [client](Examples/OfflineDemo.swift) with the [documented manifest](docs/CLI.md) and compares its output with the local example. It also runs the [CSV summary commands](docs/PERFORMANCE.md#reproduce--复现) in the extracted copy.
 - On a Mac with a desktop session, `--verify` launches a temporary menu bar process in the background, checks that it stays up for two seconds and stops it. This checks startup only. It leaves the ordinary app and the interactive preview in place.
-- Use **General → Result panel → Try a sample** to test shortcuts without a provider or Accessibility. The preview has its own persistent preferences and credentials. Shortcuts remain system-wide. Avoid assigning the same shortcut in both apps. Use synthetic text and keep live requests disabled.
+- Use **General → Result panel → Try a sample** to test shortcuts without a provider, Accessibility or Input Monitoring. For permission UI changes, check the separate guide for shortcuts that use Fn alone. Standard combinations should not request Input Monitoring. The preview has its own persistent preferences and credentials. Shortcuts remain system-wide. Avoid assigning the same shortcut in both apps. Use synthetic text and keep live requests disabled.
 - `make clean` removes generated build products and caches. Existing source release archives stay in `Build`.
 
 本地开发请使用 Swift 6、Python 3、Git 和 Make。两个库和命令行均可在 macOS 和 Linux 上开发。示例最后一行应为 `Share the draft at 15:00.`。调整审阅分组时，请检查全部采用、全部保留和部分采用的 UTF-8 字节与 UTF-16 高亮范围。可用 `make check-replays` 复核两套固定样例。`make check-package` 会离线核对演示页样式、脚本、内容安全策略、双语示例和下载链接，再从解压副本运行 Swift 示例与性能数据汇总。
 
-应用测试建议使用 macOS 14+。`make verify` 会运行 Debug 和 Release 两套测试，单独复测 Release 可以用 `make test-release`。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，独立保存偏好和凭据。在**通用 → 结果窗口 → 用示例试一试**中检查快捷键，无需授权或供应商。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时请在[源码清单](Scripts/source-files.txt)按路径排序，每行一项。清单外的文件不会进入 ZIP。`make source-archive` 会打包清单内的本地修改。发布前请提交经过检查的改动，再用 `make verify-source` 核对临时生成的 ZIP 和校验文件。与 HEAD 不一致时会保留原来的版本包。
+应用测试建议使用 macOS 14+。`make verify` 会运行 Debug 和 Release 两套测试，单独复测 Release 可以用 `make test-release`。`make integration` 只连接临时本机服务。`--verify` 在 Mac 桌面会话中启动一个临时菜单栏进程，运行两秒后退出。`--preview` 会重启当前目录的交互预览，独立保存偏好和凭据。在**通用 → 结果窗口 → 用示例试一试**中检查快捷键，无需授权或供应商。修改权限引导时，请单独检查 Fn 单键的引导浮窗，确认普通组合键不会请求输入监控权限。全局快捷键可能冲突，请使用虚构数据和不同的按键组合。新增公开文件时请在[源码清单](Scripts/source-files.txt)按路径排序，每行一项。清单外的文件不会进入 ZIP。`make source-archive` 会打包清单内的本地修改。发布前请提交经过检查的改动，再用 `make verify-source` 核对临时生成的 ZIP 和校验文件。与 HEAD 不一致时会保留原来的版本包。
 
 ### If the compiler cannot start · 编译器无法启动
 
@@ -75,7 +75,7 @@ The demo and package checks run short-lived programs from the temporary director
 
 ```sh
 make test-portable
-make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.7.0-offline.html"
+make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.7.1-offline.html"
 ```
 
 The first command needs Python 3 and a recent Node.js. It tests the release verifier and the native comparison harness without a built file. The second also needs Swift 6, the matching HTML and its SHA-256 file. Use a trusted checkout of the release tag. It checks the interface and pinned module before comparing results. On a Mac, `make screenshots-portable` uses the same `PORTABLE_HTML` setting and runs the sample in offscreen WebKit. See [build and verification](Portable/README.md#build-the-reviewer--构建离线版) if changing the Swift engine. Check the runtime licenses when updating the SDK.

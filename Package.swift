@@ -33,16 +33,13 @@ package.targets.append(contentsOf: [
     ),
     .executableTarget(
         name: "OneclickAI",
-        dependencies: [
-            "OneclickCore",
-            "KeyboardShortcuts",
-        ],
+        dependencies: ["KeyboardShortcuts"],
         resources: [.process("Resources")],
         linkerSettings: [
             .linkedFramework("ApplicationServices"),
             .linkedFramework("Carbon"),
         ]
     ),
-    .testTarget(name: "OneclickAITests", dependencies: ["OneclickAI", "OneclickCore"]),
+    .testTarget(name: "OneclickAITests", dependencies: ["OneclickAI"]),
 ])
 #endif

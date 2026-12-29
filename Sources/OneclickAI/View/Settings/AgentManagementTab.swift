@@ -12,7 +12,7 @@ struct AgentManagementTab: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.orange)
                 Text(tr("无法读取 Agent 配置，已暂停调用。")).font(.headline)
-                Text(tr("原数据仍在本机。请检查应用版本或恢复备份后重新载入。本地工具和独立工作流仍可使用。"))
+                Text(tr("原数据仍在本机。请检查应用版本或恢复备份后重新载入。独立工作流仍可使用。"))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 440)

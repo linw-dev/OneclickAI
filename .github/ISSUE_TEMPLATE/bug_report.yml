@@ -19,7 +19,7 @@ body:
         - Browser demo · 网页演示
         - Downloaded offline reviewer · 下载的单文件离线版
         - CLI-generated review page · 命令行生成的审阅页
-        - Local tools or JSON · 本地工具或 JSON
+        - Permissions or setup · 权限或引导
         - Menu or shortcuts · 菜单或快捷键
         - Selection, panel or write-back · 选区、浮窗或写回
         - Providers or Agents · 供应商或 Agent
@@ -39,7 +39,7 @@ body:
       description: |
         Open Help in the downloaded reviewer or run the CLI you used with `--version`. For an older CLI export, write “generator unknown” if needed. Never attach the HTML.
         下载版请看帮助，命令行请在实际使用的程序路径后加 `--version`。旧版导出页可填“生成版本未知”，请勿上传 HTML。
-      placeholder: "v1.7.0"
+      placeholder: "v1.7.1"
     validations:
       required: true
   - type: input

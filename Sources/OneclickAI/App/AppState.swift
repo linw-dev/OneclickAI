@@ -135,7 +135,7 @@ final class AppState: ObservableObject {
 
     private func beginPermissionCoach() {
         let target = permissionTarget?.bundleIdentifier
-        coach.start(modern: AccessibilityHelper.supportsTargetedAccess, isGranted: { [weak self] in
+        coach.start(kind: .accessibility(modern: AccessibilityHelper.supportsTargetedAccess), isGranted: { [weak self] in
             guard let self else { return false }
             return self.accessibilityHelper.refreshPermission(prompt: false, targetBundleIdentifier: target)
         }, onGranted: { [weak self] in
@@ -159,21 +159,43 @@ final class AppState: ObservableObject {
     }
 
     func requestInputMonitoringPermissionFromGuide() {
+        beginInputMonitoringSetup(.request)
+    }
+
+    func openInputMonitoringSettingsFromGuide() {
+        beginInputMonitoringSetup(.openSettings)
+    }
+
+    private func beginInputMonitoringSetup(_ action: InputMonitoringPermissionHelper.Action) {
+        guard hotkeyManager.requiresFnEventTap else { return }
         coach.stop()
         PermissionGuideWindowController.shared.yieldForPermissionPrompt()
-        let previousStatus = inputMonitoringPermissionStatus
-        let granted = inputMonitoringHelper.requestPermission()
-        refreshPermissionStatus(reloadHotkeyRegistration: true)
-        if granted || inputMonitoringPermissionStatus == .granted {
-            lastStatusMessage = tr("监控键盘输入权限已授权")
-        } else {
-            lastStatusMessage = previousStatus == .denied
-                ? tr("系统不会重复弹出输入监控授权框，请在系统设置中手动开启后返回重新检查")
-                : tr("若未看到系统授权框，请在系统设置中手动开启“监控键盘输入”后返回重新检查")
-            openInputMonitoringSettingsFromGuide()
-            return
+        let status = inputMonitoringHelper.begin(action) {
+            coach.start(kind: .inputMonitoring, isGranted: { [weak self] in
+                guard let self else { return false }
+                guard self.hotkeyManager.requiresFnEventTap else {
+                    self.coach.stop()
+                    return false
+                }
+                return self.inputMonitoringHelper.refreshStatus() == .granted
+            }, onGranted: { [weak self] in
+                self?.didGrantInputMonitoring()
+            })
         }
-        presentPermissionGuideIfNeeded()
+        if status == .granted {
+            didGrantInputMonitoring()
+        } else {
+            inputMonitoringPermissionStatus = status
+            lastStatusMessage = tr("请在系统设置中打开 OneclickAI 的输入监控开关。")
+        }
+    }
+
+    private func didGrantInputMonitoring() {
+        inputMonitoringPermissionStatus = .granted
+        refreshAccessibilityPermission(prompt: false)
+        hotkeyManager.refreshRegistration()
+        lastStatusMessage = needsPermissionGuide ? permissionGuideStatusMessage : tr("监控键盘输入权限已授权")
+        if !needsPermissionGuide { PermissionGuideWindowController.shared.close() }
     }
 
     func openAccessibilitySettingsFromGuide() {
@@ -181,12 +203,6 @@ final class AppState: ObservableObject {
         refreshAccessibilityPermission(prompt: false)
         if !hasAccessibilityPermission || permissionTarget != nil { beginPermissionCoach() }
         accessibilityHelper.openAccessibilitySettings()
-    }
-
-    func openInputMonitoringSettingsFromGuide() {
-        coach.stop()
-        PermissionGuideWindowController.shared.yieldForPermissionPrompt()
-        inputMonitoringHelper.openInputMonitoringSettings()
     }
 
     func recheckPermissionsFromGuide() {
@@ -201,7 +217,14 @@ final class AppState: ObservableObject {
 
     func refreshPermissionsOnActivation() {
         let guide = PermissionGuideWindowController.shared
-        refreshPermissionStatus(reloadHotkeyRegistration: guide.isVisible && requiresKeyboardInputPermissionGuidance)
+        let previous = inputMonitoringPermissionStatus
+        refreshPermissionStatus(reloadHotkeyRegistration: false)
+        // The floating card can be launched from General with no guide window.
+        // Retry Fn on return even if the card was dismissed or timed out.
+        if requiresKeyboardInputPermissionGuidance &&
+            (guide.isVisible || (previous != .granted && inputMonitoringPermissionStatus == .granted)) {
+            hotkeyManager.refreshRegistration()
+        }
         // Returning from System Settings should never reopen a dismissed guide.
         if guide.isVisible && !needsPermissionGuide { guide.close() }
     }
@@ -238,7 +261,6 @@ final class AppState: ObservableObject {
         in application: FrontmostApplicationInfo,
         triggerTarget: ExecutionTriggerTarget?,
         recorder: HistoryStore.Recorder?,
-        localAction: LocalTextAction? = nil,
         fromShortcut: Bool = false
     ) async {
         guard !isSelectionProcessingInFlight else {
@@ -252,7 +274,7 @@ final class AppState: ObservableObject {
         do {
             let (action, selection) = try await SelectionPlan.capture(
                 resolve: { () throws(SelectionPlan.Failure) -> SelectionPlan in
-                    try self.selectionPlan(in: application, trigger: triggerTarget, localAction: localAction)
+                    try self.selectionPlan(in: application, trigger: triggerTarget)
                 },
                 activate: {
                     self.refreshAccessibilityPermission(prompt: false)
@@ -275,8 +297,6 @@ final class AppState: ObservableObject {
             let focusResult = fromShortcut && UserDefaults.standard.bool(forKey: PreferenceKeys.resultKeyboardFirst)
                 && FrontmostApplication.isCurrent(selection.application)
             switch action {
-            case .local(let action):
-                await runLocalAction(action, selection: selection)
             case .workflow(let workflow, let mode):
                 await executeCustomWorkflowProcessing(
                     selection: selection, workflow: workflow, recorder: recorder, resultHandlingMode: mode,
@@ -304,10 +324,9 @@ final class AppState: ObservableObject {
     }
 
     private func selectionPlan(
-        in application: FrontmostApplicationInfo, trigger: ExecutionTriggerTarget?, localAction: LocalTextAction?
+        in application: FrontmostApplicationInfo, trigger: ExecutionTriggerTarget?
     ) throws(SelectionPlan.Failure) -> SelectionPlan {
         let autoSelection = autoSelectionManager.mode(for: application)
-        if let localAction { return .init(action: .local(localAction), autoSelection: autoSelection) }
         let mode = resultHandlingManager.mode(for: application)
         if case .workflow(let id) = trigger {
             if let issue = customWorkflowManager.blockingIssue {
@@ -344,33 +363,6 @@ final class AppState: ObservableObject {
         case .workflows: openWorkflowSettings(focusing: failure.workflowID)
         case let tab?: openSettings(tab)
         case nil: break
-        }
-    }
-
-    private func runLocalAction(_ action: LocalTextAction, selection: SelectionSnapshot) async {
-        do {
-            let text = selection.rawText
-            let output = try await Task.detached(priority: .userInitiated) {
-                try action.transform(text)
-            }.value
-            guard !output.isEmpty else {
-                floatingPanel.showHint(text: tr("未生成有效文本"))
-                return
-            }
-            floatingPanel.showResult(
-                model: .init(
-                    title: action.title, subtitle: selection.application.displayName, text: output,
-                    statusText: tr("本地处理 · 未发送到网络"), statusSymbol: "lock.fill",
-                    primaryWriteMode: .replaceSelection,
-                    primaryActionTitle: tr("回填替换"), onPrimaryAction: writeAction(.replaceSelection, selection: selection),
-                    secondaryActionTitle: tr("增添"), onSecondaryAction: writeAction(.appendAfterSelection, selection: selection),
-                    onClose: { [weak self] in self?.floatingPanel.hideResult() }
-                ),
-                anchorRect: selection.preferredResultWindowAnchorBounds
-            )
-        } catch {
-            lastStatusMessage = error.localizedDescription
-            floatingPanel.showHint(text: lastStatusMessage)
         }
     }
 
@@ -736,15 +728,14 @@ final class AppState: ObservableObject {
     }
 
     func processSelectionFromStatusMenu(
-        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget? = nil,
-        recorder: HistoryStore.Recorder? = nil, localAction: LocalTextAction? = nil
+        in target: FrontmostApplicationInfo?, trigger: ExecutionTriggerTarget?, recorder: HistoryStore.Recorder?
     ) async {
         StatusBarController.shared.closePopover()
         guard let target else {
             floatingPanel.showHint(text: tr("请先在其他应用中选中文本"))
             return
         }
-        await processSelection(in: target, triggerTarget: trigger, recorder: recorder, localAction: localAction)
+        await processSelection(in: target, triggerTarget: trigger, recorder: recorder)
     }
 
     func applyAppearancePreference() {

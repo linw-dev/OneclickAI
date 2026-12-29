@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.7.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.7.1) · Smaller menu and Input Monitoring guide · 精简菜单与输入监控引导 · 2026-12-29
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- Removed the Selection tools section and all four local actions from the Mac app. The shorter menu keeps Agents, workflows and history. The standalone CLI and Swift libraries are unchanged.
+- For shortcuts that use Fn alone, both Input Monitoring buttons now show a dedicated floating guide next to System Settings when access is missing. OneclickAI rechecks access and retries the Fn listener after confirmation. Other shortcuts do not require this setup.
+- 移除菜单栏的「选区工具」和四个本地操作，缩短菜单高度。保留 Agent、工作流和历史记录，独立命令行工具和 Swift 库不受影响。
+- 单按 Fn 使用的输入监控权限未开启时，从请求权限或打开设置进入，都会在系统设置旁显示专用引导浮窗。确认授权后自动刷新状态并重试 Fn 监听。普通组合键无需这项设置。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.7.0...v1.7.1)
+
 ## [1.7.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.7.0) · Menu bar and result panel · 菜单栏与结果浮窗 · 2026-12-29
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。

@@ -1,19 +1,21 @@
 <p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI icon"></p>
 <h1 align="center">OneclickAI</h1>
-<p align="center"><strong>Translate, rewrite or clean up selected text from your Mac menu bar.</strong></p>
+<p align="center"><strong>Translate, polish or run a workflow on selected text from your Mac menu bar.</strong></p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
   Apple Silicon and Intel · <strong>Not notarized</strong><br>
-  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
+  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.7.0">v1.7.0 preview</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.7.1">v1.7.1 preview</a> ·
   <a href="#offline-reviewer">Offline HTML</a> · <a href="#terminal-and-swift">CLI &amp; Swift</a> ·
   <a href="https://linw-dev.github.io/OneclickAI/benchmarks/#en">Benchmarks</a> · <a href="PRIVACY.md">Privacy</a>
 </p>
 
-Select a paragraph in your editor, click the sparkle in the menu bar and choose **Join lines**. Review the result beside your text, then copy it or replace the selection. Connect a provider to translate, polish or ask a follow-up in the same panel.
+Select a paragraph in your editor and run an Agent or HTTP workflow from the menu bar or a shortcut. Preview the result beside your text, then copy it, append it or replace the selection.
+
+**Try it without permissions or an API key.** Open **General → Result panel → Try a sample**. Switch between two answers with **⌥↑ / ⌥↓**, press **Space** to choose one and hold **⌘** for shortcuts.
 
 <p align="center"><img src="docs/images/keyboard-sample.png" width="460" alt="The practice panel shows two sample answers and keyboard shortcuts for Copy, Append and Replace."></p>
 
@@ -21,7 +23,7 @@ Select a paragraph in your editor, click the sparkle in the menu bar and choose 
 
 ### Mac app
 
-**[Download for macOS v1.7.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
+**[Download for macOS v1.7.1](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
 
 **This preview is not notarized.** The app uses an ad hoc signature and has no Developer ID. Expect macOS to block the first launch. Upgrading? Save your drafts, quit OneclickAI and read the [migration notes](PRIVACY.md#what-is-stored). The app shares settings with the standard source build. For two-draft review, use the [offline HTML](#offline-reviewer) or [CLI](#terminal-and-swift).
 
@@ -31,7 +33,7 @@ Select a paragraph in your editor, click the sparkle in the menu bar and choose 
 
 Stop if macOS reports damage, malware or a risk of harm, or if device policy blocks the app. Keep Gatekeeper enabled. You can also use the [offline reviewer](#offline-reviewer).
 
-**Accessibility is required to use selected text in other apps**, including the four local tools. If the first-launch guide appears, you can choose **Skip for now** or press **Esc** to try the sample first. Return to **General → Permissions & status** when ready.
+**Accessibility is required to read or change selected text in other apps.** Choose **Skip for now** or press **Esc** in the first-launch guide to try the sample first. Return to **General → Permissions & status** when ready. Standard keyboard combinations need no Input Monitoring access.
 
 <details>
 <summary><strong>Use selected text in other apps</strong></summary>
@@ -50,17 +52,30 @@ Choose **Request Accessibility**. If no prompt appears, click **Open System Sett
 
 **Switch on but access still off?** After an ad hoc update, macOS may retain a [permission entry for an older copy](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Save any pending edits, quit from the menu bar and reopen OneclickAI from Applications. If necessary, quit again, eject the installer and remove only **OneclickAI** from the Accessibility list with **−**. Click **+**, press **⇧⌘G**, enter `/Applications/OneclickAI.app` and enable that copy. Reopen the app and check **General → Permissions & status**.
 
-Confirm access in macOS. OneclickAI checks again when you return. You can also click **Check again**. Input Monitoring is only relevant for shortcuts that use Fn alone.
+Confirm access in macOS. OneclickAI checks again when you return. You can also click **Check again**.
+
+</details>
+
+<details>
+<summary><strong>Set up Input Monitoring for Fn alone</strong></summary>
+
+Only a shortcut that uses **Fn by itself** may need this permission. With an Fn rule enabled, go to **General → Permissions & status → Input Monitoring**.
+
+1. If access is missing, choose **Request Input Monitoring** or **Open Input Monitoring settings**. A floating guide appears beside System Settings.
+2. Turn on **OneclickAI** in the Input Monitoring list. If it’s missing, drag the app icon from the guide into the list. If macOS rejects the drop, click **Copy App Path** in the guide, click **+** in System Settings, press **⇧⌘G** and paste the path. Add the app and enable its switch.
+3. Confirm any macOS prompt. The app refreshes its status automatically. If macOS asks you to quit and reopen the app, follow that prompt.
+
+<img src="docs/images/coach-input.png" width="300" alt="The Input Monitoring guide shows the app icon for dragging and the Copy App Path button.">
 
 </details>
 
 <details>
 <summary><strong>Verify the DMG with SHA-256</strong></summary>
 
-Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
+Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
 
 ```sh
-shasum -a 256 -c OneclickAI-1.7.0-macOS-universal-adhoc.dmg.sha256
+shasum -a 256 -c OneclickAI-1.7.1-macOS-universal-adhoc.dmg.sha256
 ```
 
 </details>
@@ -73,11 +88,11 @@ Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. [KeyboardSho
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
 cd OneclickAI &&
-git switch --detach v1.7.0 &&
+git switch --detach v1.7.1 &&
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
 
 </details>
 
@@ -100,11 +115,11 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 
 ### Stay in your editor
 
-<img align="right" src="docs/images/menu-empty.png" width="235" alt="Menu with history off and local tools available before setting up a provider.">
+<img align="right" src="docs/images/menu-empty.png" width="235" alt="The menu before provider setup, with history off.">
 
-Select text in a supported app, open the menu and check **App**. Under **Selection tools**, choose **Join lines**, **Clean spaces**, **Deduplicate** or **Format JSON**. These actions run locally and always show a preview. They need no AI provider.
-
-For an Agent or workflow, check **After AI runs** and history before activating it. New installations default to **Preview only**. Upgrades keep your saved rules. A changed target, editor or selection can block write-back.
+1. For **Translate** or **Polish**, enable a provider in **Providers** and make sure the Agent can use it. An [HTTP workflow](docs/WORKFLOWS.md) uses its own URL and headers and needs no AI provider.
+2. Select text in a supported app and click the sparkle in the menu bar. Check **App**, **After AI runs** and history before running anything. New installations default to **Preview only**. Upgrades keep your saved rules.
+3. Run the current Agent with the main button, or click **…** to choose another Agent or a saved workflow. You can also assign a shortcut. A changed target, editor or selection can block write-back.
 
 **No edit sent** means this attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
 
@@ -130,7 +145,7 @@ Choose English or Simplified Chinese in **General → Appearance & menu bar → 
 
 The client speaks OpenAI-compatible Chat Completions. Presets include Ollama, vLLM, LM Studio, OpenAI, Azure OpenAI, Claude, Gemini, DeepSeek, OpenRouter, Groq, Qwen, Baidu Qianfan, Tencent Hunyuan and others. Check the actual URL, model, protocol and capabilities of your service. Some require a gateway. Transient errors can trigger up to two retries per provider. Compatibility attempts after HTTP 400 can send the input again.
 
-Edit prompts, provider overrides, shortcuts and per-app completion actions. Single-Fn rules may require Input Monitoring. The menu works without any global shortcuts.
+Edit prompts, provider overrides, shortcuts and per-app completion actions. The menu works without any global shortcuts.
 </details>
 
 In **General → Processing**, turn on **Compare providers in parallel** to compare replies in **Preview only** mode. Set the concurrency limit between 2 and 4. OneclickAI queues the remaining eligible configurations and shows the first successful reply. Multiple providers can receive the same input. With this switch off or automatic write-back on, it tries providers in priority order. A follow-up includes the original input, current result and new instruction.
@@ -155,7 +170,7 @@ Saved provider keys and workflow header values use Keychain. URLs, prompts, temp
 
 ### Offline reviewer
 
-**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-offline.html.sha256)
+**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-offline.html.sha256)
 
 The live demo uses fictional text. To compare your own drafts, open the standalone HTML on your computer. It runs the Swift comparison engine from `OneclickReview` through WebAssembly. No installation, account, server, model or API key required.
 
@@ -189,7 +204,7 @@ Each input can be up to **128 KiB**. The file makes no network requests and keep
 
 ### Terminal and Swift
 
-You'll need Swift 6 and Make on macOS or Linux. Download the [v1.7.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.0/OneclickAI-1.7.0-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
+You'll need Swift 6 and Make on macOS or Linux. Download the [v1.7.1 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.7.1/OneclickAI-1.7.1-source.zip.sha256) if you don't have a checkout. [Check the ZIP](docs/CLI.md#get-the-source--获取源码) before extracting it, then open a terminal in the folder containing `Makefile`. Try the [original](Demo/original.txt) and [revision](Demo/revision.txt) first.
 
 ```sh
 make cli &&

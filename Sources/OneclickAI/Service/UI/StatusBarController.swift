@@ -62,7 +62,6 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         // dismiss the popover before the user has selected a menu item.
         popover.behavior = .transient
         popover.animates = true
-        popover.contentSize = NSSize(width: 318, height: 500)
     }
 
     private func makeStatusBarImage() -> NSImage? {
@@ -93,6 +92,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             .environmentObject(CustomWorkflowManager.shared)
 
         popover.contentViewController = NSHostingController(rootView: rootView)
+        popover.contentSize = StatusBarMenu.menuSize(hasHistory: !HistoryStore.shared.items.isEmpty)
     }
 
     @objc

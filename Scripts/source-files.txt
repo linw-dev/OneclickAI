@@ -122,7 +122,6 @@ Sources/OneclickAI/Service/UserDefaultsStore.swift
 Sources/OneclickAI/Service/Workflow/CSSSelectorTranslator.swift
 Sources/OneclickAI/Service/Workflow/CustomWorkflowManager.swift
 Sources/OneclickAI/Service/Workflow/CustomWorkflowService.swift
-Sources/OneclickAI/Service/Workflow/LocalTextAction.swift
 Sources/OneclickAI/Service/Workflow/ResultHandlingManager.swift
 Sources/OneclickAI/Service/Workflow/WorkflowFields.swift
 Sources/OneclickAI/Service/Workflow/WorkflowRequest.swift
@@ -306,6 +305,7 @@ docs/draft-preview-v1.4.0.csv
 docs/draft-preview-v1.5.0.csv
 docs/draft-preview-v1.6.0.csv
 docs/images/app-icon.png
+docs/images/coach-input.png
 docs/images/coach-legacy.png
 docs/images/coach-modern.png
 docs/images/comparison.png
@@ -327,6 +327,7 @@ docs/images/result-settings.png
 docs/images/social-preview.png
 docs/images/workflow-display.png
 docs/images/workflow-write.png
+docs/images/zh/coach-input.png
 docs/images/zh/coach-legacy.png
 docs/images/zh/coach-modern.png
 docs/images/zh/comparison.png

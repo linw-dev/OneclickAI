@@ -172,12 +172,14 @@ private func plan(
 }
 
 @MainActor
-@Test func validFallbackAndOfflineActionsReadOnlyTheRequestedScope() async throws {
+@Test func validFallbackAndWorkflowsReadOnlyTheRequestedScope() async throws {
     let workflow = CustomWorkflow(name: "Test", endpointURL: "https://a.invalid",
                                   requestBodyTemplate: "{{ selection.fullJSON }}")
+    let selectionOnly = CustomWorkflow(name: "Selection", endpointURL: "https://a.invalid",
+                                       requestBodyTemplate: "{{ selection.rawText }}")
     let cases: [(SelectionPlan, Bool)] = [
         (plan([service(""), service("http://127.0.0.1:11434/v1")]), false),
-        (.init(action: .local(.joinLines), autoSelection: .currentParagraph), false),
+        (.init(action: .workflow(selectionOnly, .showFloatingPanel), autoSelection: .currentParagraph), false),
         (.init(action: .workflow(workflow, .appendAfterSelection), autoSelection: .currentLine), true)
     ]
     for (candidate, expectsFull) in cases {

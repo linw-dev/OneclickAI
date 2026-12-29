@@ -71,9 +71,13 @@ struct StatusBarMenu: View {
         return hotkeyManager.shortcutDescription(for: assignment)
     }
 
-    private var menuHeight: CGFloat {
-        let preferred: CGFloat = historyStore.items.isEmpty ? 390 : 712
-        return min(preferred, (NSScreen.main?.visibleFrame.height ?? 750) - 42)
+    static let emptyHeight: CGFloat = 282
+    static let historyHeight: CGFloat = 604
+
+    static func menuSize(hasHistory: Bool) -> NSSize {
+        let preferred = hasHistory ? historyHeight : emptyHeight
+        let available = (NSScreen.main?.visibleFrame.height ?? 750) - 42
+        return NSSize(width: 318, height: min(preferred, available))
     }
 
     private func agentSummaryColumns(_ counts: HistoryStatistics.Counts) -> [[StatusMenuAgentSummary]] {
@@ -101,6 +105,7 @@ struct StatusBarMenu: View {
     }
 
     var body: some View {
+        let size = Self.menuSize(hasHistory: !historyStore.items.isEmpty)
         let statistics = historyStore.statistics(for: trendRange)
         VStack(spacing: 0) {
             ScrollView {
@@ -126,7 +131,6 @@ struct StatusBarMenu: View {
                     }
                     header
                     quickActionButton
-                    localActions
                     if historyStore.items.isEmpty {
                         if !appState.hasAccessibilityPermission {
                             Button {
@@ -156,7 +160,7 @@ struct StatusBarMenu: View {
                 .padding(.horizontal, StatusMenuStyle.outerPadding)
                 .padding(.vertical, StatusMenuStyle.footerVerticalPadding)
         }
-        .frame(width: 318, height: menuHeight)
+        .frame(width: size.width, height: size.height)
         .background(.regularMaterial)
     }
 
@@ -320,35 +324,6 @@ struct StatusBarMenu: View {
         if let setup = quickSetup { return setup.title }
         let name = menuAgent?.name ?? tr("选择 Agent")
         return tr("处理选区 · \(name)")
-    }
-
-    private var localActions: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(tr("选区工具"), systemImage: "lock.fill")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
-                ForEach(LocalTextAction.allCases) { action in
-                    Button {
-                        Task { await appState.processSelectionFromStatusMenu(in: currentApplication, localAction: action) }
-                    } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: action.icon).foregroundStyle(.tint).frame(width: 15)
-                            Text(action.title).font(.callout).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 9)
-                        .frame(height: 31)
-                        .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(tr("在本机处理其他应用的选区，先预览结果。"))
-                    .disabled(appState.isProcessing)
-                }
-            }
-        }
-        .padding(.vertical, 4)
     }
 
     private func overviewStrip(_ totals: HistoryStatistics.Counts) -> some View {

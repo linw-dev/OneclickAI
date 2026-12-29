@@ -30,51 +30,54 @@ enum InputMonitoringPermissionStatus: String, Sendable {
 }
 
 @MainActor
-final class InputMonitoringPermissionHelper: ObservableObject {
+final class InputMonitoringPermissionHelper {
     static let shared = InputMonitoringPermissionHelper()
+    enum Action { case request, openSettings }
 
-    @Published private(set) var status: InputMonitoringPermissionStatus = .unknown
+    private let check: @MainActor () -> InputMonitoringPermissionStatus
+    private let request: @MainActor () -> Void
+    private let open: @MainActor () -> Void
 
-    private init() {
-        status = refreshStatus()
+    init(
+        check: @escaping @MainActor () -> InputMonitoringPermissionStatus = InputMonitoringPermissionHelper.systemStatus,
+        request: @escaping @MainActor () -> Void = { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) },
+        open: @escaping @MainActor () -> Void = InputMonitoringPermissionHelper.openSettings
+    ) {
+        self.check = check
+        self.request = request
+        self.open = open
     }
 
-    @discardableResult
-    func refreshStatus() -> InputMonitoringPermissionStatus {
-        let accessType = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
-        let resolvedStatus: InputMonitoringPermissionStatus
+    func refreshStatus() -> InputMonitoringPermissionStatus { check() }
 
-        switch accessType.rawValue {
-        case kIOHIDAccessTypeGranted.rawValue:
-            resolvedStatus = .granted
-        case kIOHIDAccessTypeDenied.rawValue:
-            resolvedStatus = .denied
-        default:
-            resolvedStatus = .unknown
+    /// macOS may suppress a repeated prompt or publish access asynchronously.
+    /// Never infer a grant from the request's return value or from a drag.
+    func begin(_ action: Action, showCoach: @MainActor () -> Void) -> InputMonitoringPermissionStatus {
+        var status = check()
+        if action == .request, status == .unknown {
+            request()
+            status = check()
         }
-
-        status = resolvedStatus
-        return resolvedStatus
+        if status != .granted { showCoach() }
+        if action == .openSettings || status != .granted { open() }
+        return status
     }
 
-    @discardableResult
-    func requestPermission() -> Bool {
-        let granted = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-        status = refreshStatus()
-        return granted
+    private static func systemStatus() -> InputMonitoringPermissionStatus {
+        switch IOHIDCheckAccess(kIOHIDRequestTypeListenEvent).rawValue {
+        case kIOHIDAccessTypeGranted.rawValue: .granted
+        case kIOHIDAccessTypeDenied.rawValue: .denied
+        default: .unknown
+        }
     }
 
-    func openInputMonitoringSettings() {
-        let candidates = [
+    private static func openSettings() {
+        for address in [
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent",
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
-        ]
-
-        for rawValue in candidates {
-            guard let url = URL(string: rawValue) else { continue }
-            if NSWorkspace.shared.open(url) {
-                return
-            }
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+        ] {
+            if let url = URL(string: address), NSWorkspace.shared.open(url) { return }
         }
     }
 }

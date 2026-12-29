@@ -127,12 +127,17 @@ func renderDocumentationImages() async throws {
         if previewOnly { return }
     }
 
-    for modern in [false, true] {
-        let card = PermissionCoachView(modern: modern, granted: false,
+    let coaches: [(String, PermissionCoachKind)] = [
+        ("coach-legacy", .accessibility(modern: false)),
+        ("coach-modern", .accessibility(modern: true)),
+        ("coach-input", .inputMonitoring)
+    ]
+    for (filename, kind) in coaches {
+        let card = PermissionCoachView(kind: kind, granted: false,
                                        applicationURL: URL(fileURLWithPath: "/Applications/OneclickAI.app")) {}
         let size = NSHostingView(rootView: card).fittingSize
         for dark in [false, true] {
-            let name = (modern ? "coach-modern" : "coach-legacy") + (dark ? "-dark" : "")
+            let name = filename + (dark ? "-dark" : "")
             try await capture(card, name: name, width: size.width, height: size.height, dark: dark)
         }
     }
@@ -145,7 +150,7 @@ func renderDocumentationImages() async throws {
     try await capture(environment(HistorySettingsTab().padding(12)), name: "history-empty", width: 800, height: 470, dark: false)
     let demo = FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit", processIdentifier: -1)
     func menu() -> some View { environment(StatusBarMenu(currentApplication: demo)) }
-    try await capture(menu(), name: "menu-empty", width: 318, height: 390, dark: false)
+    try await capture(menu(), name: "menu-empty", width: 318, height: StatusBarMenu.emptyHeight, dark: false)
     registry.setEnabled(true, for: registry.services[0].id)
     registry.setEnabled(true, for: registry.services[1].id)
     history.isRecording = true
@@ -163,7 +168,7 @@ func renderDocumentationImages() async throws {
             n += 1
         }
     }
-    try await capture(menu(), name: "menu", width: 318, height: 712, dark: true)
+    try await capture(menu(), name: "menu", width: 318, height: StatusBarMenu.historyHeight, dark: true)
 
     try await capture(environment(AgentManagementTab().padding(12)), name: "agents", width: 800, height: 470, dark: false)
     var latest = samples.item(n, at: start.addingTimeInterval(9 * 3600))

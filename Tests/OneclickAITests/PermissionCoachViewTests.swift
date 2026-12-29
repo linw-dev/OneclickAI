@@ -13,17 +13,29 @@ import Testing
     #expect(PermissionCoachView.canOffer(URL(fileURLWithPath: "/Example/Applications/OneclickAI.app")))
 }
 
+private let coachKinds: [PermissionCoachKind] = [
+    .accessibility(modern: false), .accessibility(modern: true), .inputMonitoring
+]
+
+@Test func inputMonitoringCoachNamesTheMatchingSettingsList() {
+    let label = PermissionCoachKind.inputMonitoring.dragLabel
+    #expect(label == tr("拖入「输入监控」列表"))
+    let en = InterfaceLanguage.english.bundle
+    #expect(String(localized: "拖入「输入监控」列表", bundle: en) == "Drag into Input Monitoring")
+    #expect(String(localized: "若系统提示，请退出并重新打开 OneclickAI。", bundle: en) == "If prompted, quit and reopen OneclickAI.")
+}
+
 // Exercise AppKit's actual file writer and the path button without initiating a
 // drag to another app, invoking Finder or changing the system clipboard.
 @MainActor
-@Test(arguments: [false, true])
-func permissionCoachOffersApplicationURLAndPlainPath(modern: Bool) async throws {
+@Test(arguments: coachKinds)
+func permissionCoachOffersApplicationURLAndPlainPath(kind: PermissionCoachKind) async throws {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
     let app = URL(fileURLWithPath: "/Applications/OneclickAI 示例.app")
     let original = board.changeCount
     var dismissed = false
-    let card = PermissionCoachView(modern: modern, granted: false, applicationURL: app,
+    let card = PermissionCoachView(kind: kind, granted: false, applicationURL: app,
                                    pasteboard: PasteboardManager(pasteboard: board)) { dismissed = true }
     let host = NSHostingView(rootView: card.environment(\.accessibilityEnabled, true))
     let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
@@ -76,10 +88,10 @@ func permissionCoachOffersApplicationURLAndPlainPath(modern: Bool) async throws 
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func permissionCoachHidesActionsAfterGrantOrWhenNotInstalled(granted: Bool) {
+@Test(arguments: coachKinds, [false, true])
+func permissionCoachHidesActionsAfterGrantOrWhenNotInstalled(kind: PermissionCoachKind, granted: Bool) {
     let url = granted ? URL(fileURLWithPath: "/Applications/OneclickAI.app") : nil
-    let card = PermissionCoachView(modern: true, granted: granted, applicationURL: url) {}
+    let card = PermissionCoachView(kind: kind, granted: granted, applicationURL: url) {}
     let host = NSHostingView(rootView: card.environment(\.accessibilityEnabled, true))
     host.frame.size = host.fittingSize
     host.layoutSubtreeIfNeeded()

@@ -175,7 +175,7 @@ private struct GeneralPermissionsDetailView: View {
                         .foregroundStyle(inputMonitoringTint)
                     }
 
-                    Text(tr("当前至少有一条快捷键规则使用了 Fn 单键。部分设备 / 系统版本还需要“监控键盘输入”权限；若点击“请求输入监控权限”后系统未弹框，OneclickAI 会自动打开系统设置。"))
+                    Text(tr("部分 Mac 需要此权限才能使用 Fn 单键。未授权时，打开系统设置即可跟随浮窗完成设置。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 

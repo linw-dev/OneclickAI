@@ -1,9 +1,22 @@
 import AppKit
 import SwiftUI
 
+enum PermissionCoachKind: Equatable, Sendable {
+    case accessibility(modern: Bool)
+    case inputMonitoring
+
+    var dragLabel: String {
+        switch self {
+        case .accessibility(modern: true): tr("拖入文件选择器")
+        case .accessibility(modern: false): tr("拖入「辅助功能」列表")
+        case .inputMonitoring: tr("拖入「输入监控」列表")
+        }
+    }
+}
+
 /// This is OneclickAI's own panel. Only macOS can confirm that access changed.
 struct PermissionCoachView: View {
-    let modern: Bool
+    let kind: PermissionCoachKind
     let granted: Bool
     let applicationURL: URL?
     let pasteboard: PasteboardManager
@@ -11,9 +24,9 @@ struct PermissionCoachView: View {
 
     @ViewState private var copySucceeded: Bool?
 
-    init(modern: Bool, granted: Bool, applicationURL: URL? = PermissionCoachView.installedURL,
+    init(kind: PermissionCoachKind, granted: Bool, applicationURL: URL? = PermissionCoachView.installedURL,
          pasteboard: PasteboardManager = .shared, dismiss: @escaping () -> Void) {
-        self.modern = modern
+        self.kind = kind
         self.granted = granted
         self.applicationURL = applicationURL
         self.pasteboard = pasteboard
@@ -64,19 +77,25 @@ struct PermissionCoachView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.green)
             } else if let applicationURL {
-                if modern {
+                switch kind {
+                case .accessibility(modern: true):
                     step(1, tr("在「系统与App保护覆盖」中点「＋」，从「最近请求」选 OneclickAI。已添加则直接点开。"))
                     step(2, tr("点「选取App」，只添加要处理文字的应用。"))
                     Divider()
                     Text(tr("找不到 OneclickAI？点「选取App…」打开文件选择器。"))
-                } else {
+                case .accessibility(modern: false):
                     Text(tr("在「辅助功能」中打开 OneclickAI 旁的开关。列表中没有它？拖入下方图标再开启。"))
+                case .inputMonitoring:
+                    Text(tr("在「输入监控」或「监控键盘输入」中打开 OneclickAI 旁的开关。列表中没有它？拖入下方图标再开启。"))
                 }
                 dragTile(applicationURL)
-                if !modern {
+                if kind != .accessibility(modern: true) {
                     Text(tr("如果列表不接受拖放，点「＋」打开文件选择器。"))
                 }
                 pathActions(applicationURL)
+                if kind == .inputMonitoring {
+                    Text(tr("若系统提示，请退出并重新打开 OneclickAI。"))
+                }
             } else {
                 Text(tr("请先退出 OneclickAI，将它复制到「应用程序」文件夹，再从那里打开并授权。"))
             }
@@ -110,7 +129,7 @@ struct PermissionCoachView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-                Text(modern ? tr("拖入文件选择器") : tr("拖入「辅助功能」列表"))
+                Text(kind.dragLabel)
                     .foregroundStyle(.tint)
             }
             Spacer(minLength: 0)

@@ -1,11 +1,11 @@
 # Release checklist · 发布前检查
 
-v1.7.0 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.7.1 is a pre-release with a standalone offline reviewer, a source ZIP and an unnotarized Mac DMG. Each download has a SHA-256 file. The hosted demo accepts only preset actions on fictional text. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
-- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.7.0, verify `CFBundleShortVersionString` is `1.7.0` and `CFBundleVersion` is `170`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
+- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.7.1, verify `CFBundleShortVersionString` is `1.7.1` and `CFBundleVersion` is `171`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
@@ -13,7 +13,7 @@ v1.7.0 is a pre-release with a standalone offline reviewer, a source ZIP and an 
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.6.3 --check
+git diff v1.7.0 --check
 make verify integration check-replays check-package verify-source test-portable
 ./script/build_and_run.sh --verify
 make universal
@@ -64,17 +64,17 @@ make screenshots-portable
 ## Test the menu bar app · 检查菜单栏应用
 
 - [ ] Run `./script/build_and_run.sh --verify` to check an isolated launch. Use `--preview` for interactive checks. The preview uses separate settings and restarts its own process.
-- [ ] On a new installation, check that General opens, the optional Accessibility guide appears at most once and no blank window is visible. Try Skip, Esc and closing the guide. Reopen from Finder and the menu. Check a v1.6.3 upgrade with existing settings, including an enabled shortcut.
-- [ ] Confirm all six settings tabs open. Check the menu, History and floating panel for stale actions and ensure that the app bundle has no text import Service.
+- [ ] On a new installation, check that General opens, the optional Accessibility guide appears at most once and no blank window is visible. Try Skip, Esc and closing the guide. Reopen from Finder and the menu. Check a v1.7.0 upgrade with existing settings, including an enabled shortcut.
+- [ ] Confirm all six settings tabs open. Check the empty and populated menu, History and floating panel for stale actions and ensure that the app bundle has no text import Service.
 - [ ] Use General → Result panel → Try a sample without a provider or Accessibility access. Check candidate navigation, keyboard focus, copy, simulated write-back, prompt drafts and shortcut conflicts. Inspect all four panel edges, both languages and appearances.
-- [ ] Check permission guidance with a new installation and after replacing an old build. In a test account, allow one editor on macOS 27.3+, revoke access before write-back, then verify the warning. Test the drag and file picker routes on older systems.
+- [ ] Check permission guidance with a new installation and after replacing an old build. In a test account, allow one editor on macOS 27.3+, revoke access before write-back, then verify the warning. Test drag and file picker support. With an Fn-only shortcut, check that both Input Monitoring routes show the correct guide while access is missing and refresh registration after a grant.
 - [ ] With fixtures, stop a provider midstream. Check that write-back requires a completed result or an explicit stop. Try an offline [workflow](WORKFLOWS.md) with different display and write-back values. Verify which field is copied and applied. Check that new destinations cannot receive a request from an old selection.
 - [ ] Confirm the panel distinguishes an edit that was never sent from one that was sent but unconfirmed. Simulate an unconfirmed append, switch workflow fields and block a retry. **Last edit unconfirmed** should persist. Switch answers and back before a queued action starts. Check that the old action stays cancelled.
 - [ ] In a floating result with a simulated copy failure, check that **Copy** stays in place when the retry message clears. Check both languages with and without an adjacent action.
 - [ ] Test a synthetic upgrade with no saved history setting or write-back choice. Verify **History off** and **Preview only** on the first and second launch. Repeat with stored choices, legacy auto-replace and app-specific overrides. Preserve existing records and saved values.
 - [ ] With fictional history, change the search while results are pending. Check that the details and Delete command apply only to a current match.
 
-核对首次启动、升级、菜单栏、六个设置页和权限引导。用虚构数据确认浮窗快捷键、选区工具、停止生成、工作流字段切换和写回前检查。记录实测系统版本和未覆盖的场景。
+核对首次启动、升级、菜单栏、六个设置页和权限引导。用虚构数据确认浮窗快捷键、精简菜单、输入监控浮窗、停止生成、工作流字段切换和写回前检查。记录实测系统版本和未覆盖的场景。
 
 ## Try the browser demo · 网页演示
 
@@ -113,10 +113,10 @@ make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.7.0 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.7.0-source.zip*' --pattern 'OneclickAI-1.7.0-offline.html*'
-python3 Scripts/verify_source.py --ref v1.7.0 "$downloads/OneclickAI-1.7.0-source.zip"
-make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.7.0-offline.html"
+gh release download v1.7.1 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.7.1-source.zip*' --pattern 'OneclickAI-1.7.1-offline.html*'
+python3 Scripts/verify_source.py --ref v1.7.1 "$downloads/OneclickAI-1.7.1-source.zip"
+make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.7.1-offline.html"
 ```
 
 - [ ] Compare these four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
@@ -130,9 +130,9 @@ Keep earlier assets and tags intact. Match the DMG and checksum links in the [En
 - [ ] Retrieve the public pair into an empty directory. Compare both files byte for byte with the reviewed copies. Check the digest against the release record before mounting the image read-only. Eject it after checking the bundle.
 
 ```sh
-dmg=OneclickAI-1.7.0-macOS-universal-adhoc.dmg
+dmg=OneclickAI-1.7.1-macOS-universal-adhoc.dmg
 images="$(mktemp -d)"
-gh release download v1.7.0 --repo linw-dev/OneclickAI --dir "$images" \
+gh release download v1.7.1 --repo linw-dev/OneclickAI --dir "$images" \
   --pattern "$dmg" --pattern "$dmg.sha256"
 (cd "$images" && shasum -a 256 -c "$dmg.sha256" && hdiutil verify "$dmg")
 ```

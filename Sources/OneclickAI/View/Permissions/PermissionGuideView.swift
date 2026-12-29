@@ -80,7 +80,7 @@ struct PermissionGuideView: View {
         PermissionRequirementCard(
             title: tr("监控键盘输入"),
             message: tr("部分 Mac 需要此权限才能用 Fn 单键触发 Agent 或工作流。"),
-            detailMessage: showInputMonitoringDetails ? tr("如果点击\"请求权限\"后系统没有弹框，OneclickAI 会自动带你打开系统设置，请手动勾选授权。") : nil,
+            detailMessage: showInputMonitoringDetails ? tr("未授权时，点「请求权限」或「打开系统设置」，跟随输入监控浮窗完成设置。") : nil,
             showDetailsButton: !showInputMonitoringDetails,
             onToggleDetails: {
                 withAnimation(.easeInOut(duration: 0.2)) {

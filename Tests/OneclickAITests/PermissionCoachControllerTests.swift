@@ -48,9 +48,9 @@ import Testing
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func permissionCoachPanelNeverTakesFocus(granted: Bool) {
-    let panel = PermissionCoachController.makePanel(modern: true, granted: granted) {}
+@Test(arguments: [PermissionCoachKind.accessibility(modern: true), .inputMonitoring], [false, true])
+func permissionCoachPanelNeverTakesFocus(kind: PermissionCoachKind, granted: Bool) {
+    let panel = PermissionCoachController.makePanel(kind: kind, granted: granted) {}
     defer { panel.close() }
     #expect(panel.styleMask.contains(.nonactivatingPanel))
     #expect(!panel.canBecomeMain && !panel.canBecomeKey)
@@ -69,9 +69,9 @@ func permissionCoachPanelNeverTakesFocus(granted: Bool) {
     do {
         let sentinel = NSObject()
         retained = sentinel
-        controller.start(modern: false, isGranted: { _ = sentinel; invoked = true; return false },
+        controller.start(kind: .accessibility(modern: false), isGranted: { _ = sentinel; invoked = true; return false },
                          onGranted: { invoked = true })
-        controller.start(modern: true, isGranted: { invoked = true; return true }, onGranted: { invoked = true })
+        controller.start(kind: .accessibility(modern: true), isGranted: { invoked = true; return true }, onGranted: { invoked = true })
         controller.stop()
     }
     try await waitForAppState { retained == nil }
@@ -81,13 +81,14 @@ func permissionCoachPanelNeverTakesFocus(granted: Bool) {
 // Model a delayed grant after leaving System Settings, including one
 // transient positive read. No real app activation or system permissions.
 @MainActor
-@Test func coachWaitsForStableGrantAfterLeavingSettings() async throws {
+@Test(arguments: [PermissionCoachKind.accessibility(modern: false), .inputMonitoring])
+func coachWaitsForStableGrantAfterLeavingSettings(kind: PermissionCoachKind) async throws {
     let controller = PermissionCoachController()
     defer { controller.stop() }
     let readings = [false, true, false, false, true, true]
     var samples = 0
     var completions = 0
-    controller.start(modern: false, isGranted: {
+    controller.start(kind: kind, isGranted: {
         defer { samples += 1 }
         return readings[min(samples, readings.count - 1)]
     }, onGranted: {
@@ -107,7 +108,7 @@ func permissionCoachPanelNeverTakesFocus(granted: Bool) {
     defer { controller.stop() }
     var samples = 0
     var granted = false
-    controller.start(modern: true, isGranted: {
+    controller.start(kind: .accessibility(modern: true), isGranted: {
         samples += 1
         controller.stop()
         return true
@@ -115,4 +116,46 @@ func permissionCoachPanelNeverTakesFocus(granted: Bool) {
     try await waitForAppState { samples > 0 }
     #expect(samples == 1)
     #expect(!granted)
+}
+
+@MainActor
+@Test func inputMonitoringUsesTheSameCoachFromEitherButtonWithoutRepeatingPrompts() {
+    var status = InputMonitoringPermissionStatus.unknown
+    var grantImmediately = false
+    var events: [String] = []
+    let helper = InputMonitoringPermissionHelper(check: { status }, request: {
+        events.append("request")
+        if grantImmediately { status = .granted }
+    }, open: { events.append("settings") })
+
+    func run(_ action: InputMonitoringPermissionHelper.Action) -> [String] {
+        events = []
+        let resolved = helper.begin(action) { events.append("coach") }
+        #expect(resolved == status)
+        return events
+    }
+
+    #expect(run(.openSettings) == ["coach", "settings"])
+    #expect(run(.request) == ["request", "coach", "settings"])
+    status = .denied
+    #expect(run(.request) == ["coach", "settings"])
+    status = .unknown
+    grantImmediately = true
+    #expect(run(.request) == ["request"])
+    #expect(status == .granted)
+    #expect(run(.request).isEmpty)
+    #expect(run(.openSettings) == ["settings"])
+}
+
+@MainActor
+@Test func switchingToInputMonitoringCancelsAccessibilityChecks() async throws {
+    let controller = PermissionCoachController()
+    defer { controller.stop() }
+    var completions: [String] = []
+    controller.start(kind: .accessibility(modern: true), isGranted: { true },
+                     onGranted: { completions.append("accessibility") }, settingsInFront: { nil })
+    controller.start(kind: .inputMonitoring, isGranted: { true },
+                     onGranted: { completions.append("input") }, settingsInFront: { nil }, interval: .milliseconds(5))
+    try await waitForAppState { !completions.isEmpty }
+    #expect(completions == ["input"])
 }

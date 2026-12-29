@@ -2,8 +2,7 @@ import Foundation
 import NaturalLanguage
 
 extension PreparedSelection {
-    /// Language is metadata for history and workflow templates. Neither the
-    /// local tools nor the Agent's messages need a language prediction.
+    /// Detect language only for history and workflow templates that request it.
     var detectedLanguage: String {
         guard !text.isEmpty else { return "und" }
         let recognizer = NLLanguageRecognizer()

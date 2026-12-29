@@ -4,7 +4,6 @@ import Foundation
 /// copy can both yield to settings edits. Never retarget captured text.
 struct SelectionPlan: Equatable, Sendable {
     enum Action: Equatable, Sendable {
-        case local(LocalTextAction)
         case agent(ProviderQuery.Configuration)
         case workflow(CustomWorkflow, AIResultHandlingMode)
 
@@ -18,7 +17,6 @@ struct SelectionPlan: Equatable, Sendable {
                 if let issue = workflow.selectionSetupIssue {
                     throw Failure(issue, settings: .workflows, workflowID: workflow.id)
                 }
-            case .local: break
             }
         }
     }

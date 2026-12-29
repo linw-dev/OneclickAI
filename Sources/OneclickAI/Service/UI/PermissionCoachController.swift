@@ -18,7 +18,7 @@ final class PermissionCoachController: NSObject {
     }
 
     func start(
-        modern: Bool, isGranted: @escaping @MainActor () -> Bool,
+        kind: PermissionCoachKind, isGranted: @escaping @MainActor () -> Bool,
         onGranted: @escaping @MainActor () -> Void,
         settingsInFront: @escaping @MainActor () -> pid_t? = { PermissionCoachController.settingsPID },
         interval: Duration = .milliseconds(450)
@@ -42,7 +42,7 @@ final class PermissionCoachController: NSObject {
                     // only after publishing the result, so dismissing it is safe.
                     if wasVisible, self.tracking == nil, let pid = settingsInFront() {
                         self.observeActivation()
-                        self.show(modern: modern, granted: true, pid: pid)
+                        self.show(kind: kind, granted: true, pid: pid)
                         self.tracking = Task { [weak self] in
                             try? await Task.sleep(for: .seconds(1))
                             if !Task.isCancelled { self?.stop() }
@@ -52,7 +52,7 @@ final class PermissionCoachController: NSObject {
                 }
                 previouslyGranted = granted
                 if let pid = settingsInFront() {
-                    self?.show(modern: modern, granted: false, pid: pid)
+                    self?.show(kind: kind, granted: false, pid: pid)
                 } else {
                     self?.hide()
                 }
@@ -91,7 +91,7 @@ final class PermissionCoachController: NSObject {
         lookupAttempts = 0
     }
 
-    private func show(modern: Bool, granted: Bool, pid: pid_t) {
+    private func show(kind: PermissionCoachKind, granted: Bool, pid: pid_t) {
         let screens = NSScreen.screens
         guard let primary = screens.first else { return }
         let anchor = settingsFrame(pid: pid, primaryHeight: primary.frame.height)
@@ -99,7 +99,7 @@ final class PermissionCoachController: NSObject {
         if anchor == nil && lookupAttempts < 3 && !granted { return }
         if panel == nil || granted {
             panel?.close()
-            panel = Self.makePanel(modern: modern, granted: granted) { [weak self] in self?.stop() }
+            panel = Self.makePanel(kind: kind, granted: granted) { [weak self] in self?.stop() }
             lastPlacement = nil
         }
         guard let panel else { return }
@@ -175,8 +175,8 @@ final class PermissionCoachController: NSObject {
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 
-    static func makePanel(modern: Bool, granted: Bool, dismiss: @escaping () -> Void) -> NSPanel {
-        let host = CoachHost(rootView: PermissionCoachView(modern: modern, granted: granted, dismiss: dismiss))
+    static func makePanel(kind: PermissionCoachKind, granted: Bool, dismiss: @escaping () -> Void) -> NSPanel {
+        let host = CoachHost(rootView: PermissionCoachView(kind: kind, granted: granted, dismiss: dismiss))
         let panel = CoachPanel(
             contentRect: NSRect(origin: .zero, size: host.fittingSize),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false

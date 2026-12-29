@@ -1,8 +1,8 @@
 # HTTP workflows · HTTP 工作流
 
-A workflow can show a short explanation in the result panel and put a different field into your document. Try both with a local sample before you connect a service.
+A workflow can show a short explanation in the result panel and insert a different field into your document. The offline sample lets you check both fields without an AI provider, API key or permission to read other apps. Live workflows use their own URL and headers. Running one on text in another app requires Accessibility.
 
-工作流可以在浮窗里显示摘要，写回另一段正文。先用本机示例检查这两个字段，整个过程可以留空请求地址。
+工作流可以在浮窗里显示摘要，写回另一段正文。用本地示例就能检查这两个字段，无需 AI 供应商、密钥或系统授权。实际请求会使用工作流自己的 URL 和请求头。处理其他应用里的选区时需要辅助功能权限。
 
 ## Try it offline · 先在本机试用
 
