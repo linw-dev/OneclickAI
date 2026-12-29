@@ -25,19 +25,19 @@ SOFTWARE.
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-jn7j3KTR3cj9CnS7iV1D1/NYRaad38cvkDhOVKoaJqI='; script-src 'sha256-ed1kkiEnIoOIAEMgYcJg2aAP1ObwEuiNOJ8ccwgqva0='; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-jn7j3KTR3cj9CnS7iV1D1/NYRaad38cvkDhOVKoaJqI='; script-src 'sha256-rvmcTttGOMdUwiTDT3bxutsZ8G4ZIMSDn9R7kTs5FYg='; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <meta name="color-scheme" content="light dark">
-<title>OneclickAI · Compare benchmark results · 性能实测</title>
-<meta name="description" content="Compare 208 OneclickAI timings on one Mac. Explore faster and slower results, see peak memory where measured and open the six original CSV files.">
+<title>OneclickAI · Historical benchmarks · 历史性能数据</title>
+<meta name="description" content="Explore 208 historical timings for v1.5.0 and the v1.6.0 candidate. The Mac import and preview tests cover the workbench removed in v1.7.0.">
 <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/benchmarks/">
 <link rel="icon" href="data:,">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://linw-dev.github.io/OneclickAI/benchmarks/">
-<meta property="og:title" content="OneclickAI · v1.5.0 and v1.6.0 on Apple M6">
-<meta property="og:description" content="Explore 208 measurements with per-round timings and raw data. 查看每轮读数与原始 CSV。">
+<meta property="og:title" content="OneclickAI · Historical benchmarks · 历史性能数据">
+<meta property="og:description" content="Compare 208 timings for v1.5.0 and the v1.6.0 candidate. 查看 v1.5.0 与 v1.6.0 候选版的读数与原始 CSV。">
 <style>*{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{
@@ -231,14 +231,14 @@ main{container:sheet / inline-size}
 <body>
 <header>
 <nav aria-label="OneclickAI">
-<a class="brand" href="../index.html#en" id="back">← Try OneclickAI</a>
+<a class="brand" href="../index.html#en" id="back">← Mac demo</a>
 <div class="row"><a href="https://github.com/linw-dev/OneclickAI">GitHub</a><a href="#method" id="about">Method</a><button type="button" id="lang" lang="zh-Hans" hidden>简体中文</button></div>
 </nav>
 </header>
 <main id="top">
 <p id="kicker">2026.12.27　/　Apple M6　/　macOS 27.3.1</p>
-<h1 id="title">How long did each task take?</h1>
-<p id="intro" class="brief">Compare v1.5.0 with the v1.6.0 candidate on one Mac. Choose a task to see the round medians or individual Mac timings.</p>
+<h1 id="title">Historical benchmarks</h1>
+<p id="intro" class="brief">We compared v1.5.0 with the v1.6.0 candidate on one Mac. Import and preview timings cover the workbench removed in v1.7.0. These tests exclude the current menu and AI response times.</p>
 <noscript><p><a href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md">Read the report and download the raw data</a> · <a lang="zh-Hans" href="https://github.com/linw-dev/OneclickAI/blob/v1.6.0/docs/PERFORMANCE.md">查看双语实测报告和原始数据</a></p></noscript>
 <div id="app" hidden>
 <div class="filters">
@@ -283,13 +283,13 @@ main{container:sheet / inline-size}
 <div class="method-copy" lang="zh-Hans" hidden>
 <p><b>指标独立阅读。</b> 比较 v1.5.0 与 v1.6.0 候选提交 5795e85。所有测试都用合成输入。不同指标可能使用同一组草稿或重叠的计时区间。不可加总为应用提速。一次机器测量中细小差别可能来自调度和负载，五轮一致也不能推出其他机器上的表现。</p>
 <p><b>库、CLI 和解码。</b> 每项每版五轮，每轮预热三次后记 21 次。表里是五个 p50 的中位数，p95 同理。耗时比先在每轮用旧版 p50 除以新版 p50，再取五轮中位数。显示的两列相除可能得到不同结果。≈1.00× 表示舍入后接近 1，实际读数仍有差异。CLI 计入进程启动、读入和捕获输出。文件组把普通文件重定向到标准输入。流式测试按合成时钟在本地回放，排除模型、网络和画面显示。</p>
-<p><b>Mac 窗口。</b> 旧、新、新、旧四批。每批每项预热一次后记九次。两端各取 18 个样本的中位数，耗时比直接相除。分组显示两批读数，不能把不同时刻的两次采样视为一对。预览含通常的 80 毫秒等待、格式化和可见区排版。没有测量打字速度或屏幕绘制。</p>
+<p><b>旧版 Mac 工作台。</b> 旧、新、新、旧四批。每批每项预热一次后记九次。两端各取 18 个样本的中位数，耗时比直接相除。分组显示两批读数，不能把不同时刻的两次采样视为一对。预览含通常的 80 毫秒等待、格式化和可见区排版。没有测量打字速度或屏幕绘制。</p>
 <p><b>环境。</b> Apple M6，12 核，16 GiB，macOS 27.3.1，Apple Swift 6.4.4。六组依次执行，同时有合成草稿持续回放。峰值内存是五个进程常驻集峰值的中位数，包含运行时与测试开销，空白项目没有采样。原始 2,470 行包括分轮统计和原生窗口的单次读数。</p>
 </div>
 <div class="method-copy" lang="en">
 <p><b>Read one task at a time.</b> We compared v1.5.0 with v1.6.0 candidate 5795e85 on synthetic inputs. Cases can reuse drafts and overlap in time. There is no app-wide total. System load can change small differences. Even five consistent rounds cannot predict performance on other machines.</p>
 <p><b>Library, CLI and local decoder.</b> For each revision, we ran five rounds of three warmups and 21 timed trials. Each column takes the median of the five p50s or p95s. The ratio takes the median of the five paired old / new p50s. It can differ from dividing the displayed columns. The symbol ≈ before 1.00× marks a difference that rounds away. CLI timings include process launch, input and captured output. File runs redirect a regular file to standard input. Stream replays use a synthetic clock. They exclude network, model and display time.</p>
-<p><b>Native Mac views.</b> Four batches ran in old, new, new, old order. Each batch discarded one warmup and retained nine observations per case. We divide the two 18-sample medians. Each batch ran at a different time. Individual samples are unpaired. JSON previews include the usual 80 ms wait, formatting and visible layout. They exclude typing and drawing.</p>
+<p><b>Retired Mac workbench.</b> Four batches ran in old, new, new, old order. Each batch discarded one warmup and retained nine observations per case. We divide the two 18-sample medians. Each batch ran at a different time. Individual samples are unpaired. JSON previews include the usual 80 ms wait, formatting and visible layout. They exclude typing and drawing.</p>
 <p><b>Environment.</b> Apple M6, 12 cores, 16 GiB, macOS 27.3.1, Apple Swift 6.4.4. Six consecutive suites ran alongside synthetic endurance tests. Peak RSS is the median of five process peaks and includes runtime and harness memory. Missing measurements are omitted. The 2,470 records combine round summaries and individual Mac observations.</p>
 </div>
 <div class="refs">
@@ -308,7 +308,7 @@ main{container:sheet / inline-size}
   const db = JSON.parse(el("bench").textContent)
   const labels = {
     core:["Swift 库","Swift libraries"],pipe:["CLI 管道","CLI pipe"],file:["CLI 文件重定向","CLI file redirect"],
-    stream:["本地解码","Local decoder"],replace:["Mac 换稿","Mac import"],preview:["Mac 预览","Mac preview"]
+    stream:["本地解码","Local decoder"],replace:["旧工作台换稿","Legacy import"],preview:["旧工作台预览","Legacy preview"]
   }
   const names = {
     front:["开头改字","Edit near start"],quarter:["四分之一处改字","Edit one quarter in"],
@@ -358,9 +358,9 @@ main{container:sheet / inline-size}
     stream_large_delta:["256 × 8 KiB 纯文本","256 × 8 KiB of plain text"]
   }
   const words = {
-    back:["← 试用 OneclickAI","← Try OneclickAI"],about:["计时方法","Method"],
-    title:["新旧版各用了多长时间？","How long did each task take?"],
-    intro:["同一台 Mac 上的 v1.5.0 与 v1.6.0 候选版。选一项查看分轮读数与原始数据。","Compare v1.5.0 with the v1.6.0 candidate on one Mac. Choose a task to see the round medians or individual Mac timings."],
+    back:["← Mac 演示","← Mac demo"],about:["计时方法","Method"],
+    title:["历史性能数据","Historical benchmarks"],
+    intro:["同一台 Mac 上的 v1.5.0 与 v1.6.0 候选版对比。换稿和预览数据来自已在 v1.7.0 移除的文本工作台。这组测试不含当前菜单操作和 AI 响应耗时。","We compared v1.5.0 with the v1.6.0 candidate on one Mac. Import and preview timings cover the workbench removed in v1.7.0. These tests exclude the current menu and AI response times."],
     "section-label":["测量范围","Suite"],"order-label":["显示顺序","Sort by"],"query-label":["搜索名称或编号","Search tasks and IDs"],
     reset:["重置","Reset"],"results-label":["耗时（毫秒）","Time in milliseconds"],
     "case-label":["操作","Task"],"change-label":["变化","Change"],"to-list":["返回列表","Back to list"],
@@ -374,7 +374,7 @@ main{container:sheet / inline-size}
   }
   const groupNames = {all:["全部六组","All six suites"],...labels}
   const orders = {key:["代表样例优先","Examples first"],high:["增加时间最多","Time added"],
-    low:["节省时间最多","Time saved"],slow:["新版耗时最长","Slowest v1.6.0"],raw:["按原始记录","CSV order"]}
+    low:["节省时间最多","Time saved"],slow:["候选版耗时最长","Slowest candidate"],raw:["按原始记录","CSV order"]}
   const first = [
     ["review_link_unicode_start"],["cli_review_link_unicode_start"],["cli_review_link_short"],
     ["review_price_percent"],["join_mixed_digits"],["stream_held_2"],["front",262144],
@@ -412,7 +412,8 @@ main{container:sheet / inline-size}
   const titles = new Map(db.rows.map(r=>[r,[title(r,false),title(r,true)]]))
   const search = new Map(db.rows.map(r=>[r,[
     ...titles.get(r),r.id,r.key,...labels[r.group],r.input,r.input.toLocaleString("en-US"),
-    r.group==="preview"?"json":"", r.key.includes("_link_")?"url links 网址":""
+    r.group==="preview"?"json Mac 预览 Mac preview":"", r.group==="replace"?"Mac 换稿 Mac import":"",
+    r.key.includes("_link_")?"url links 网址":""
   ].join(" ").toLowerCase()]))
   const address = r => "#"+(english?"en":"zh")+(r?"/"+r.id:"")
   // Filters and queries belong only to this tab. An explicit choice can
@@ -493,7 +494,7 @@ main{container:sheet / inline-size}
   }
   function translate() {
     document.documentElement.lang=english?"en":"zh-Hans"
-    document.title="OneclickAI · "+t("性能对照","Timing comparison")
+    document.title="OneclickAI · "+txt(words.title)
     for(const [key,values] of Object.entries(words))set(key,txt(values))
     set("lang",t("English","简体中文"))
     el("lang").hidden=false
@@ -577,7 +578,7 @@ main{container:sheet / inline-size}
     const area=el("secondary")
     area.replaceChildren()
     function explain(value) {area.append(create("p",value,"quiet"))}
-    if(native(r))explain(t("每版 18 个样本。旧 / 新为 ","18 observations per version. Old / new is ")+ratio(r.ratio))
+    if(native(r))explain(t("Mac 工作台已于 v1.7.0 移除。每版 18 个样本。旧 / 新为 ","Mac workbench removed in v1.7.0. 18 observations per version. Old / new is ")+ratio(r.ratio))
     else {
       explain(t("五轮耗时比中位数（旧 / 新）","Median paired ratio (old / new)  ")+ratio(r.ratio))
       const ties=5-r.wins-r.losses
