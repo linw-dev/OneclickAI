@@ -198,6 +198,7 @@ Sources/OneclickReview/ReviewRows.swift
 Sources/OneclickReview/ReviewValues.swift
 Sources/OneclickReview/ReviewWrittenClock.swift
 Tests/OneclickAITests/AccessibilityPermissionTests.swift
+Tests/OneclickAITests/AgentServiceLayoutTests.swift
 Tests/OneclickAITests/AgentStorageTests.swift
 Tests/OneclickAITests/AsyncAssertions.swift
 Tests/OneclickAITests/BenchmarkTests.swift

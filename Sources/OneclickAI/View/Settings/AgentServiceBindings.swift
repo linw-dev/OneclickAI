@@ -25,7 +25,9 @@ struct AgentServiceBindingsSplitView: View {
                     actions
                     Picker(tr("所选供应商"), selection: $selectedServiceID) {
                         ForEach(sidebarItems) { item in
-                            Text(item.title + " · " + item.trailingBadgeText).tag(Optional(item.serviceID))
+                            Text(item.title + " · " + item.trailingBadgeText)
+                                .lineLimit(1)
+                                .tag(Optional(item.serviceID))
                         }
                     }
                     detail
@@ -39,9 +41,12 @@ struct AgentServiceBindingsSplitView: View {
                                 sidebarRow(for: item).tag(item.serviceID)
                             }
                         }
+                        .scrollContentBackground(.hidden)
                     }
-                    .frame(minWidth: 215, idealWidth: 250, maxWidth: 290)
+                    .frame(minWidth: 215, idealWidth: 230, maxWidth: 260)
                     detail
+                        .padding(.leading, 8)
+                        .frame(minWidth: 320)
                 }
             }
         }
@@ -73,10 +78,11 @@ struct AgentServiceBindingsSplitView: View {
             } label: {
                 Label(tr("全部启用"), systemImage: "arrow.counterclockwise")
             }
+            .controlSize(.small)
             .disabled(agent.excludedServiceIDs.isEmpty && agent.allowedServiceIDs == nil)
             .help(tr("允许此 Agent 使用全部已启用及以后启用的供应商"))
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Text(tr("参与中 \(includedEnabledServicesCount)/\(enabledServices.count)"))
                 .font(.caption)
@@ -110,7 +116,6 @@ struct AgentServiceBindingsSplitView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
     }
 
     @ViewBuilder
@@ -118,13 +123,20 @@ struct AgentServiceBindingsSplitView: View {
         let isSelected = selectedServiceID == item.serviceID
         SettingsSidebarSelectableContainer(isSelected: isSelected) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(item.title)
-                        .font(.headline)
+                Text(item.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .help(item.title)
+
+                HStack(spacing: 6) {
+                    Text(item.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    Spacer(minLength: 6)
+                    Spacer(minLength: 0)
                     Text(item.trailingBadgeText)
                         .font(.caption2.weight(.medium))
+                        .fixedSize()
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(
@@ -133,11 +145,6 @@ struct AgentServiceBindingsSplitView: View {
                         )
                         .foregroundStyle(item.isIncluded ? Color.accentColor : .secondary)
                 }
-
-                Text(item.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
         }
         .contentShape(Rectangle())
@@ -291,64 +298,56 @@ private struct AgentServiceDetailView: View {
     let onKeepOnly: () -> Void
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingsRuleCard {
-                        VStack(alignment: .leading, spacing: 10) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SettingsRuleCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
                             Text(service.displayName)
                                 .font(.headline)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
-
-                            if isIncluded, let setupIssue {
-                                SettingsRequestWarning(message: setupIssue)
-                            } else {
-                                Text(statusDescription)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .center, spacing: 8) {
-                                    actionButtons
-                                    Spacer(minLength: 0)
-                                    participationBadge
-                                }
-
-                                VStack(alignment: .leading, spacing: 8) {
-                                    participationBadge
-                                    actionButtons
-                                }
-                            }
+                                .help(service.displayName)
+                            Spacer(minLength: 0)
+                            participationBadge.fixedSize()
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
 
-                    if service.modelParameters.isEmpty {
-                        SettingsEmptyStateView(
-                            title: tr("暂无参数模板"),
-                            systemImage: "slider.horizontal.3",
-                            message: tr("当前供应商还没有配置模型参数模板。你可以先去供应商页为该供应商补充参数模板。")
-                        )
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(service.modelParameters) { definition in
-                                SettingsRuleCard {
-                                    AgentServiceParameterOverrideRow(
-                                        definition: definition,
-                                        override: overrideBinding(for: definition)
-                                    )
-                                }
+                        if isIncluded, let setupIssue {
+                            SettingsRequestWarning(message: setupIssue)
+                        } else {
+                            Text(statusDescription)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        actionButtons
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if service.modelParameters.isEmpty {
+                    SettingsEmptyStateView(
+                        title: tr("暂无参数模板"),
+                        systemImage: "slider.horizontal.3",
+                        message: tr("当前供应商还没有配置模型参数模板。你可以先去供应商页为该供应商补充参数模板。")
+                    )
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(service.modelParameters) { definition in
+                            SettingsRuleCard {
+                                AgentServiceParameterOverrideRow(
+                                    definition: definition,
+                                    override: overrideBinding(for: definition)
+                                )
                             }
                         }
                     }
                 }
-                .frame(width: max(geometry.size.width - 2, 0), alignment: .leading)
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 2)
+            .padding(.vertical, 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -437,29 +436,26 @@ private struct AgentServiceParameterOverrideRow: View {
 
     private var fields: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 10) {
                 titleToggle
-                    .frame(minWidth: 120, idealWidth: 180, maxWidth: .infinity, alignment: .leading)
-
-                parameterValueEditor
-                    .disabled(!override.isEnabled)
-                    .opacity(override.isEnabled ? 1 : 0.55)
-                    .frame(
-                        minWidth: valueEditorMinWidth,
-                        idealWidth: valueEditorIdealWidth,
-                        maxWidth: valueEditorMaxWidth,
-                        alignment: .trailing
-                    )
+                    .frame(minWidth: 120, idealWidth: 120, maxWidth: .infinity, alignment: .leading)
+                valueEditor
+                    .frame(width: definition.valueType == .boolean ? 48 : 120, alignment: .trailing)
             }
-
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 titleToggle
-                parameterValueEditor
-                    .disabled(!override.isEnabled)
-                    .opacity(override.isEnabled ? 1 : 0.55)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                valueEditor
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var valueEditor: some View {
+        parameterValueEditor
+            .labelsHidden()
+            .accessibilityLabel(definition.effectiveDisplayName)
+            .disabled(!override.isEnabled)
+            .opacity(override.isEnabled ? 1 : 0.55)
     }
 
     private var titleToggle: some View {
@@ -476,18 +472,7 @@ private struct AgentServiceParameterOverrideRow: View {
             }
         }
         .toggleStyle(.checkbox)
-    }
-
-    private var valueEditorMinWidth: CGFloat {
-        definition.valueType == .boolean ? 48 : 110
-    }
-
-    private var valueEditorIdealWidth: CGFloat {
-        definition.valueType == .boolean ? 48 : 136
-    }
-
-    private var valueEditorMaxWidth: CGFloat {
-        definition.valueType == .boolean ? 48 : 156
+        .help(definition.effectiveDisplayName + " · " + definition.sanitizedKey)
     }
 
     @ViewBuilder
