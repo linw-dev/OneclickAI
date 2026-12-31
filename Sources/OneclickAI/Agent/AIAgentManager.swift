@@ -5,8 +5,6 @@ import SwiftUI
 final class AIAgentManager: ObservableObject {
     static let shared = AIAgentManager()
 
-    static let commonApplications = ApplicationCatalog.commonApplications
-
     @Published private(set) var agents: [AIAgent] = []
     @Published private(set) var isDamaged = false
     private let store: UserDefaultsStore

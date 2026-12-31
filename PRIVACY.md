@@ -8,6 +8,7 @@ OneclickAI runs on your device. This source tree contains no project-operated ac
 
 | Action | Data and recipient |
 | --- | --- |
+| In-app updates in the Mac DMG | When you check manually or enable scheduled checks, Sparkle requests the [signed feed](https://linw-dev.github.io/OneclickAI/appcast.xml) from GitHub Pages. With your approval, it downloads the update from GitHub Releases and its file hosts. These services receive normal request metadata such as your IP address and user agent. Update requests exclude selected text, drafts, history, app rules and API keys. |
 | [Mac menu demo](https://linw-dev.github.io/OneclickAI/#en) | GitHub Pages receives a normal web request when you open the site. The action list, fan, HTTP lookup and write-back use only fictional examples in the browser. The page accepts no real selections, calls no external model, writes nothing to the system clipboard and makes no changes to other apps. There is no analytics script. Documentation and download links contact GitHub and its file hosts. |
 | [Draft comparison examples](Demo/README.md) | The separate meeting and task examples use fictional drafts. Review choices and the optional preset sentence stay in page memory. Reloading resets them. The locally built demo works offline. |
 | [Benchmark explorer](https://linw-dev.github.io/OneclickAI/benchmarks/#en) | GitHub Pages serves one page of published measurements. Filtering runs locally. The page has no analytics and puts only the language and a public case ID in task links. It does not send or store the search text. Report, source and CSV links open GitHub. |
@@ -31,7 +32,7 @@ Provider parameters use dot-separated paths such as `options.size`. OneclickAI t
 
 Cross-app actions check for a usable destination before attempting to read your selection. If the chosen workflow, eligible providers, selection mode or write-back mode changes during activation or capture, start again. These checks use local settings. A valid address does not guarantee a working credential or a trustworthy server. Once started, a request uses the settings captured for it.
 
-Closing the panel or choosing another answer before a follow-up or Agent change starts discards the queued request. Cancellation stops pending work where possible. It cannot recall a request already received by a server. Network sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
+Closing the panel or choosing another answer before a follow-up or Agent change starts discards the queued request. Cancellation stops pending work where possible. It cannot recall a request already received by a server. Provider and workflow sessions disable shared URL caches, automatic cookies, stored URL credentials and HTTP redirects. A remote server can still log a request. Unsuccessful HTTP responses are reported by status without showing the error page. A successful response can still contain sensitive information, even when a mapping fails. Use HTTPS. Plain HTTP lacks transport encryption. A workflow with insecure TLS enabled accepts untrusted server certificates.
 
 ## What is stored
 
@@ -40,7 +41,9 @@ Closing the panel or choosing another answer before a follow-up or Agent change 
 - **Migration.** On launch the app tries to move legacy plain-text credentials to the Keychain. It reads the saved values back and checks their UTF-8 bytes before replacing the old preferences. If the write or verification fails, the old preferences still contain plain text. Unlock the Keychain or allow access, then choose **Retry migration** in the affected settings tab. Editing and execution for that category pause until migration succeeds. Previous copies and backups remain unchanged. Ad-hoc rebuilds can prompt macOS to ask for access again.
 - **Unreadable settings.** A broken provider or workflow archive stays on disk. Duplicate credential owners or a legacy value alongside a saved reference can also cause this pause. The app leaves the affected category read-only and keeps the other category available. Check your app version and restore the affected settings from a trusted backup before reopening. Never post preferences, Keychain data or personal text in an issue.
 - **Preferences.** Interface language, app configuration, provider URLs and header prefixes, parameters, Agent prompts/icons, workflow URLs, header names, templates, mappings, accessibility-related choices, shortcut rules and managed app paths use `UserDefaults`. These fields have no application-level encryption. Keep secrets in the dedicated credential controls. Removing saved credentials locally does not revoke them with the issuing service. Removing the app alone may leave preferences and Keychain items behind.
-- **Upgrading.** Before using an Agent or workflow in another app, right-click the menu bar sparkle to open the details panel. Check **App**, **After AI runs** and **History on** or **History off**. Starting with 1.5.0, a missing history setting defaults to off. If there is no saved global action or legacy auto-replace choice, the default is **Preview only**. App rules can override the global default. An explicit choice under Actions takes priority over both. Settings saved by earlier versions, including their defaults, stay in effect. Existing history is retained.
+- **Update settings.** Sparkle stores your check preference and last check time locally. You can turn off scheduled checks in **General → Updates** and still check manually. Standard source builds omit Sparkle.
+- **App rules.** New installations start with an empty list. On upgrade, the app hides the original eight presets only if the full list is untouched and has no custom rules. **Apps → Clear all** asks before removing the list, preferred Agents for individual apps, app-specific shortcuts and exceptions, automatic selection overrides and result handling overrides. Global settings, Agents, workflows and history are retained.
+- **Upgrading.** Before using an Agent or workflow in another app, right-click the menu bar sparkle to open the details panel. Check **App**, **After AI runs** and **History on** or **History off**. Starting with 1.5.0, a missing history setting defaults to off. If there is no saved global action or legacy auto-replace choice, the default is **Preview only**. App rules can override the global default. An explicit choice under Actions takes priority over both. Saved history and result preferences stay in effect. Existing history is retained.
 - **History** starts off on a new installation. When enabled, the latest 100 successful cross-app Agent or workflow operations can include source and result, time, application and bundle ID, Agent or workflow, provider, language, automatic write-back status and notes. New follow-up notes omit the instruction. Older records may contain part of it.
 - **Automatic write confirmed** describes only the automatic action at completion. A “No” can also mean preview or an unconfirmed edit. New records distinguish blocked and unconfirmed automatic writes in Notes. Manual edits leave the record unchanged.
 - **Recording starts with the action.** Turning on history during a request leaves that request out. Pausing or clearing history prevents pending requests from adding records, even after recording resumes. Pausing retains existing records.
@@ -77,6 +80,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 | 操作 | 接收方与内容 |
 | --- | --- |
+| Mac 发行版的应用内更新 | 手动检查或允许定期检查后，Sparkle 会向 GitHub Pages 请求[已签名的更新源](https://linw-dev.github.io/OneclickAI/appcast.xml)。经你同意后，才从 GitHub Releases 及其文件服务下载更新。服务方会收到 IP 地址、用户代理等常规请求信息。更新请求不含选区、草稿、历史、应用规则或 API Key。 |
 | [Mac 菜单操作演示](https://linw-dev.github.io/OneclickAI/#zh) | 打开网站时，GitHub Pages 会收到常规网页请求。动作列表、扇形菜单、HTTP 示例和回填操作都在本机模拟，仅使用虚构数据。网页不接收真实选文、不调用外部模型、不写系统剪贴板，也不改动其他应用。页面没有统计脚本。打开文档或下载文件时会访问 GitHub 及其文件服务 |
 | [草稿对比示例](Demo/README.md) | 独立的会议通知、任务等示例只用虚构草稿。审阅选择与可选的预设示例句留在页面内存中，刷新后重置。本地构建的演示页可离线使用 |
 | [性能实测](https://linw-dev.github.io/OneclickAI/benchmarks/#zh) | GitHub Pages 提供内含公开测量数据的单个页面，筛选在本机进行。页面没有统计脚本，不发送或存储搜索词。单项链接只带语言和公开指标编号。查看报告、源码或 CSV 时会访问 GitHub |
@@ -100,7 +104,7 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 跨应用处理会先检查目标配置，再尝试读取选区。恢复焦点或读取选区时，如果工作流、可用供应商、选区方式或写回方式发生变化，本次操作会停止，需要重新触发。检查只用本地配置，地址有效并不代表凭据可用或服务可信。请求开始后使用本次确定的配置。
 
-追问或切换 Agent 的请求开始前，关闭浮窗或选用另一份结果都会丢弃排队中的请求。取消无法收回服务器已收到的请求。网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
+追问或切换 Agent 的请求开始前，关闭浮窗或选用另一份结果都会丢弃排队中的请求。取消无法收回服务器已收到的请求。供应商和工作流的网络会话禁用共享 URL 缓存、自动 Cookie、已存 URL 凭据及 HTTP 重定向。HTTP 失败时仅显示状态和提示，不展示错误页。即使字段映射失败，成功的 HTTP 响应也可能含有敏感信息。建议使用 HTTPS。普通 HTTP 不加密传输，开启不安全 TLS 会接受不受信任的服务器证书。
 
 ## 哪些数据保存在本机
 
@@ -109,7 +113,9 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 - **旧配置迁移**。启动时尝试将旧版明文凭据移入钥匙串，写入并回读核对 UTF-8 字节后才会更新偏好设置。写入或校验失败时，旧数据仍含明文，该类配置暂停编辑和执行。请解锁钥匙串或允许访问，再到对应设置页点击**重新迁移**。旧副本和备份不受影响。临时签名的应用重新构建后，系统可能再次询问钥匙串访问权限。
 - **配置读取失败**。供应商或工作流存档损坏、凭据归属重复、同一行同时有旧明文和已保存凭据引用时，应用会保留原存档，暂停使用和编辑受影响的那类配置。另一类配置仍可用。请核对应用版本，从可信备份恢复受影响的配置后重新打开。请勿在公开反馈中附上偏好设置、钥匙串数据或个人原文。
 - **偏好设置**。界面语言、URL、鉴权前缀、模型参数、Agent 提示词和图标、工作流请求头名称、模板和映射、权限相关偏好、快捷键、应用规则及受管理应用路径均保存在 `UserDefaults`。这些字段没有应用层加密，请勿放入密钥。本机移除凭据不会使服务端密钥失效。仅删除应用也可能留下偏好设置和钥匙串项目。
-- **旧版升级**。首次从其他应用调用 Agent 或工作流前，请右键点菜单栏的星光图标，在详情面板核对**选中应用**、**AI 完成后动作**和**记录已开**或**不记历史**。从 1.5.0 开始，没有历史开关记录时默认不记历史。没有保存全局完成动作、也没有旧版自动替换设置时，默认**仅浮窗显示**。应用规则可覆盖全局选项，动作库中单独指定的完成方式优先于两者。旧版写入的设置会继续生效，包括旧版保存的默认值。已有历史不会被清空。
+- **更新设置**。Sparkle 在本机保存检查偏好和上次检查时间。可在**通用 → 软件更新**关闭自动检查，仍可手动检查。常规源码构建不含 Sparkle。
+- **应用规则**。新安装的列表为空。升级时，仅当旧版预置的八个应用完整保留、没有改动且未配置专属规则时，才会隐藏这份预置列表。在**应用 → 清空全部**中确认后，会移除列表、各应用的首选 Agent、专属快捷键、全局快捷键的应用例外，以及各应用的自动选中和结果处理设置。全局设置、Agent、工作流和历史记录都会保留。
+- **旧版升级**。首次从其他应用调用 Agent 或工作流前，请右键点菜单栏的星光图标，在详情面板核对**选中应用**、**AI 完成后动作**和**记录已开**或**不记历史**。从 1.5.0 开始，没有历史开关记录时默认不记历史。没有保存全局完成动作、也没有旧版自动替换设置时，默认**仅浮窗显示**。应用规则可覆盖全局选项，动作库中单独指定的完成方式优先于两者。旧版保存的历史开关和完成方式会继续生效。已有历史不会被清空。
 - **历史记录**在新安装时默认关闭。开启后最多保存最近 100 次跨应用 Agent 或工作流成功记录，可能包含原文、结果、时间、应用和 Bundle ID、Agent 或工作流、供应商、语言、自动写回状态和备注。新版追问备注不再保存指令片段，旧记录可能含有。
 - **已确认自动写回**只说明完成时的自动操作。“否”也可能是仅预览或写回未确认。新记录会在备注中区分自动写回未发起和已发起但未确认。之后手动写回不会改动记录。
 - **记录时机由触发操作时的开关决定。** 请求途中开启历史不会补记当前操作。暂停或清空会阻止已有请求再写入，即使随后恢复记录也一样。暂停后旧记录仍在。

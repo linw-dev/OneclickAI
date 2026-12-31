@@ -5,9 +5,11 @@ import Foundation
 final class ManagedApplicationsStore: ObservableObject {
     static let shared = ManagedApplicationsStore()
 
-    @Published var managedApplications: [KnownApplicationPreset] {
+    private let store: UserDefaultsStore
+
+    @Published private(set) var managedApplications: [KnownApplicationPreset] {
         didSet {
-            UserDefaultsStore.shared.saveCodable(managedApplications, forKey: PreferenceKeys.managedApplications)
+            store.saveCodable(managedApplications, forKey: PreferenceKeys.managedApplications)
         }
     }
 
@@ -16,17 +18,20 @@ final class ManagedApplicationsStore: ObservableObject {
 
     private var hasLoadedInstalledApplications = false
 
-    private init() {
-        let fallback = Self.makeFallbackManagedApplications()
-        managedApplications = UserDefaultsStore.shared.loadCodable(
-            [KnownApplicationPreset].self,
-            forKey: PreferenceKeys.managedApplications,
-            default: fallback
-        )
-        if managedApplications.isEmpty {
-            managedApplications = fallback
+    init(store: UserDefaultsStore = .shared) {
+        self.store = store
+        let saved = store.loadCodable([KnownApplicationPreset].self, forKey: PreferenceKeys.managedApplications, default: [])
+        let assigned = Self.applicationsWithRules(in: store)
+        // Keep partial lists, customized apps and all configured rules. Only
+        // suppress an untouched copy of the old automatically generated list.
+        if assigned.isEmpty && ApplicationCatalog.isUntouchedLegacyList(saved) {
+            managedApplications = []
+        } else {
+            managedApplications = (saved + assigned)
+                .filter { !$0.id.isEmpty }
+                .removingDuplicates(by: \.id)
+                .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
         }
-        normalizeManagedApplications()
     }
 
     func refreshInstalledApplicationsIfNeeded() async {
@@ -56,15 +61,15 @@ final class ManagedApplicationsStore: ObservableObject {
     }
 
     func add(_ application: KnownApplicationPreset) {
-        guard !managedApplications.contains(where: { $0.bundleIdentifier == application.bundleIdentifier }) else {
-            return
+        guard !application.id.isEmpty, !managedApplications.contains(where: { $0.id == application.id }) else { return }
+        managedApplications = (managedApplications + [application]).sorted {
+            $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
-        managedApplications.append(application)
-        normalizeManagedApplications()
     }
 
-    func remove(_ application: KnownApplicationPreset) {
-        managedApplications.removeAll { $0.bundleIdentifier == application.bundleIdentifier }
+    func removeRules(_ scope: ApplicationRuleScope, clearAssignments: (ApplicationRuleScope) -> Void) {
+        clearAssignments(scope)
+        managedApplications.removeAll { scope.includes($0.id) }
     }
 
     func application(bundleIdentifier: String?) -> KnownApplicationPreset? {
@@ -83,64 +88,43 @@ final class ManagedApplicationsStore: ObservableObject {
         }
     }
 
-    private func normalizeManagedApplications() {
-        managedApplications = managedApplications
-            .removingDuplicates(by: \.bundleIdentifier)
-            .sorted { lhs, rhs in
-                lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+    // Some old settings contain scoped assignments without a managed-app list.
+    // Include those apps in the editor so existing behavior is never hidden.
+    private static func applicationsWithRules(in store: UserDefaultsStore) -> [KnownApplicationPreset] {
+        var result: [KnownApplicationPreset] = []
+        func include<T: Codable>(_ type: T.Type, _ key: String,
+                                 _ application: (T) -> (String?, String?)) {
+            for assignment in store.loadCodable([T].self, forKey: key, default: []) {
+                let (bundle, name) = application(assignment)
+                guard let bundle, !bundle.isEmpty else { continue }
+                result.append(.init(displayName: name?.nonEmpty ?? bundle, bundleIdentifier: bundle))
             }
-    }
-
-    private static func makeFallbackManagedApplications() -> [KnownApplicationPreset] {
-        let store = UserDefaultsStore.shared
-        let selectionAssignments = store.loadCodable([AppAutoSelectionAssignment].self, forKey: PreferenceKeys.autoSelectionAssignments, default: [])
-        let shortcutAssignments = store.loadCodable([AppShortcutAssignment].self, forKey: PreferenceKeys.appShortcutAssignments, default: [])
-        let agentShortcutAssignments = store.loadCodable([AgentShortcutAssignment].self, forKey: PreferenceKeys.agentShortcutAssignments, default: [])
-        let workflowShortcutAssignments = store.loadCodable([WorkflowShortcutAssignment].self, forKey: PreferenceKeys.workflowShortcutAssignments, default: [])
-        let resultHandlingAssignments = store.loadCodable([AppResultHandlingAssignment].self, forKey: PreferenceKeys.resultHandlingAssignments, default: [])
-
-        var result = Dictionary(uniqueKeysWithValues: ApplicationCatalog.commonApplications.map { ($0.bundleIdentifier, $0) })
-
-        for assignment in selectionAssignments {
-            result[assignment.bundleIdentifier] = .init(
-                displayName: assignment.applicationName,
-                bundleIdentifier: assignment.bundleIdentifier
-            )
         }
-
-        for assignment in shortcutAssignments {
-            result[assignment.bundleIdentifier] = .init(
-                displayName: assignment.applicationName,
-                bundleIdentifier: assignment.bundleIdentifier
-            )
+        include(AppAutoSelectionAssignment.self, PreferenceKeys.autoSelectionAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
         }
-
-        for assignment in agentShortcutAssignments where !(assignment.bundleIdentifier?.isEmpty ?? true) {
-            guard let bundleIdentifier = assignment.bundleIdentifier else { continue }
-            result[bundleIdentifier] = .init(
-                displayName: assignment.applicationName ?? bundleIdentifier,
-                bundleIdentifier: bundleIdentifier
-            )
+        include(AppResultHandlingAssignment.self, PreferenceKeys.resultHandlingAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
         }
-
-        for assignment in workflowShortcutAssignments where !(assignment.bundleIdentifier?.isEmpty ?? true) {
-            guard let bundleIdentifier = assignment.bundleIdentifier else { continue }
-            result[bundleIdentifier] = .init(
-                displayName: assignment.applicationName ?? bundleIdentifier,
-                bundleIdentifier: bundleIdentifier
-            )
+        include(AppShortcutAssignment.self, PreferenceKeys.appShortcutAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
         }
-
-        for assignment in resultHandlingAssignments {
-            result[assignment.bundleIdentifier] = .init(
-                displayName: assignment.applicationName,
-                bundleIdentifier: assignment.bundleIdentifier
-            )
+        include(AgentShortcutAssignment.self, PreferenceKeys.agentShortcutAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
         }
-
-        return result.values.sorted {
-            $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+        include(WorkflowShortcutAssignment.self, PreferenceKeys.workflowShortcutAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
         }
+        include(AppPreferredAgentAssignment.self, PreferenceKeys.preferredAppAgentAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
+        }
+        include(AppDisabledGlobalAgentAssignment.self, PreferenceKeys.disabledGlobalAgentAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
+        }
+        include(AppDisabledGlobalWorkflowAssignment.self, PreferenceKeys.disabledGlobalWorkflowAssignments) {
+            ($0.bundleIdentifier, $0.applicationName)
+        }
+        return result
     }
 
     private nonisolated static func mergeInstalledWithManaged(

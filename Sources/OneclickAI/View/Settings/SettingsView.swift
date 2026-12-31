@@ -194,6 +194,7 @@ private struct SettingsAppRules: View {
     let compact: Bool
 
     @ViewState private var expanded = true
+    @ViewState private var pendingRemoval: [KnownApplicationPreset]?
 
     private var selection: String? {
         guard appState.selectedSettingsTab == .applications else { return nil }
@@ -228,6 +229,7 @@ private struct SettingsAppRules: View {
         .onChange(of: selection) { id in
             if id != nil { expanded = true }
         }
+        .modifier(ApplicationRuleRemovalConfirmation(pending: $pendingRemoval))
     }
 
     private var rules: some View {
@@ -241,6 +243,13 @@ private struct SettingsAppRules: View {
                             appState.selectedApplicationSettingsBundleIdentifier = app.id
                             appState.showingApplicationPreview = true
                             appState.selectedSettingsTab = .applications
+                        }
+                        .contextMenu {
+                            Button(tr("移除应用设置"), role: .destructive) { pendingRemoval = [app] }
+                            if store.managedApplications.count > 1 {
+                                Divider()
+                                Button(tr("清空应用规则"), role: .destructive) { pendingRemoval = store.managedApplications }
+                            }
                         }
                     }
                 }

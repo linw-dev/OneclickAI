@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.9.1](https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.1) · In-app updates and optional app rules · 应用内更新与应用规则清理 · 2026-12-31
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- **From v1.9.0 or earlier**, [install this DMG manually](README.md#mac-app). For future updates, open **General → Updates** or right-click the menu bar sparkle and choose **Check for Updates…**. On the second launch, Sparkle 2.11.2 asks about daily checks. A dot beside the sparkle announces an update. Downloads and installation require your approval.
+- **Apps** starts empty. Upgrades preserve custom rules and hide the untouched eight-app preset list. **Clear all** asks before removing app-specific rules and shortcuts. Global settings, Agents and workflows stay in place.
+- **从 v1.9.0 或更早版本升级**，请先[手动安装这次的 DMG](README_ZH.md#mac-应用)。以后打开**通用 → 软件更新**，或右键点菜单栏星光，选择**检查更新…**。第二次启动时，Sparkle 2.11.2 会询问是否定期检查。开启后约每天检查一次，有新版时星光旁会出现圆点。确认后才会下载和安装。
+- 全新安装时，**应用**列表为空。升级保留自定义规则，隐藏未改动的八项预置列表。点**清空全部**并确认可移除应用专属规则和快捷键，保留全局设置、Agent 和工作流。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.9.0...v1.9.1)
+
 ## [1.9.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.0) · Action palette and HTTP workflows · 动作面板与 HTTP 工作流 · 2026-12-31
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。

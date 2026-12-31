@@ -6,6 +6,7 @@
 .github/workflows/verify.yml
 .gitignore
 ACKNOWLEDGEMENTS.md
+BUILD_NUMBER
 CHANGELOG.md
 CODE_OF_CONDUCT.md
 CONTRIBUTING.md
@@ -58,6 +59,7 @@ Scripts/BenchmarkText.swift
 Scripts/BenchmarkWorkbench.swift
 Scripts/ExerciseReview.swift
 Scripts/ExerciseText.swift
+Scripts/Updates.pub
 Scripts/benchmark_draft.py
 Scripts/benchmark_stream.sh
 Scripts/benchmark_text.sh
@@ -69,10 +71,14 @@ Scripts/check_package.py
 Scripts/package_app.sh
 Scripts/render_icon.swift
 Scripts/render_review.swift
+Scripts/sign_update.sh
 Scripts/source-files.txt
 Scripts/source_archive.py
+Scripts/sparkle_sdk.sh
+Scripts/update_feed.py
 Scripts/verify_bundle.sh
 Scripts/verify_source.py
+Scripts/verify_update.swift
 Sources/OneclickAI/Agent/AIAgentManager.swift
 Sources/OneclickAI/App/App.swift
 Sources/OneclickAI/App/AppState.swift
@@ -118,6 +124,7 @@ Sources/OneclickAI/Service/Hotkey/HotkeyManager.swift
 Sources/OneclickAI/Service/Hotkey/ResultFocusBinding.swift
 Sources/OneclickAI/Service/Permissions/InputMonitoringPermissionHelper.swift
 Sources/OneclickAI/Service/SecureConfigurations.swift
+Sources/OneclickAI/Service/SoftwareUpdates.swift
 Sources/OneclickAI/Service/UI/ActionPaletteController.swift
 Sources/OneclickAI/Service/UI/ActionPaletteItem.swift
 Sources/OneclickAI/Service/UI/FloatingPanel.swift
@@ -184,6 +191,7 @@ Sources/OneclickAI/View/Settings/SettingsSearch.swift
 Sources/OneclickAI/View/Settings/SettingsStyle.swift
 Sources/OneclickAI/View/Settings/SettingsView.swift
 Sources/OneclickAI/View/Settings/ShortcutRuleRows.swift
+Sources/OneclickAI/View/Settings/SoftwareUpdateSettings.swift
 Sources/OneclickAI/View/Settings/WorkflowExample.swift
 Sources/OneclickAI/View/Settings/WorkflowSettingsTab.swift
 Sources/OneclickAI/View/Settings/WorkflowTestModel.swift
@@ -217,6 +225,7 @@ Tests/OneclickAITests/ActionTemplateTests.swift
 Tests/OneclickAITests/AgentServiceLayoutTests.swift
 Tests/OneclickAITests/AgentStorageTests.swift
 Tests/OneclickAITests/ApplicationRouteTests.swift
+Tests/OneclickAITests/ApplicationRulesTests.swift
 Tests/OneclickAITests/ApplicationSettingsPreviewTests.swift
 Tests/OneclickAITests/AsyncAssertions.swift
 Tests/OneclickAITests/BenchmarkTests.swift
@@ -259,6 +268,7 @@ Tests/OneclickAITests/SelectionTests.swift
 Tests/OneclickAITests/SettingsFieldsTests.swift
 Tests/OneclickAITests/SettingsRequestGuidanceTests.swift
 Tests/OneclickAITests/SettingsSearchTests.swift
+Tests/OneclickAITests/SoftwareUpdatesTests.swift
 Tests/OneclickAITests/StandaloneCompletionTests.swift
 Tests/OneclickAITests/StatusCommandTests.swift
 Tests/OneclickAITests/StatusFanTests.swift

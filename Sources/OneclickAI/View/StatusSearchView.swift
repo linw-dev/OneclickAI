@@ -101,6 +101,7 @@ struct StatusSearchView: View {
     let appIcon: NSImage
     let activate: (StatusCommand.ID) -> Void
     let back: () -> Void
+    var showsUpdateReminder = false
 
     private var busy: Bool { state.catalog.commands.first?.id == .cancel }
 
@@ -136,6 +137,7 @@ struct StatusSearchView: View {
         HStack(spacing: 7) {
             Image(nsImage: appIcon).resizable().frame(width: 22, height: 22)
             Text("OneclickAI").font(.system(size: 14, weight: .semibold)).fixedSize()
+            if showsUpdateReminder && !busy { UpdateMenuButton(reminderOnly: true) }
             Spacer(minLength: 3)
             Button { activate(.details) } label: {
                 HStack(spacing: 6) {

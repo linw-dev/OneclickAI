@@ -27,7 +27,7 @@ A workflow can show a short explanation in the result panel and insert a differe
 <img src="images/zh/mapping.png" width="620" alt="本地映射通过，显示设计评审，写回周五下午三点">
 </details>
 
-The example uses this JSON body template. A new blank workflow uses `text` with `selection.rawText` in v1.9.0. The v1.8.0 default was `selection.processed.text`. Saved templates keep their current variables. **Insert a variable** replaces a selection, swaps the placeholder containing the caret, or inserts at the caret. In the original starter template, inserting at the very start replaces its example variable. In JSON mode the renderer adds the quotes and escaping.
+The example uses this JSON body template. Since v1.9.0, a new blank workflow uses `text` with `selection.rawText`. The v1.8.0 default was `selection.processed.text`. Saved templates keep their current variables. **Insert a variable** replaces a selection, swaps the placeholder containing the caret, or inserts at the caret. In the original starter template, inserting at the very start replaces its example variable. In JSON mode the renderer adds the quotes and escaping.
 
 ```text
 {"note":{{selection.rawText}}}
@@ -43,7 +43,7 @@ The example uses this JSON body template. A new blank workflow uses `text` with 
 | Write-back · 写回 | `text` | Replace or append uses “Friday at 3 pm”. |
 | Error · 错误 | `error` | A missing or null value allows the other fields to be checked. |
 
-示例请求体使用 `note` 和 `selection.rawText`，v1.9.0 新建的默认模板使用 `text` 和 `selection.rawText`。v1.8.0 的默认值为 `selection.processed.text`。已有模板保留原有变量。**一键插入变量**可以替换选区或光标所在的变量，也可以在光标处插入。在默认模板最开头操作会替换示例变量。JSON 模式会自动处理引号与转义。
+示例请求体使用 `note` 和 `selection.rawText`，从 v1.9.0 起，新建的默认模板使用 `text` 和 `selection.rawText`。v1.8.0 的默认值为 `selection.processed.text`。已有模板保留原有变量。**一键插入变量**可以替换选区或光标所在的变量，也可以在光标处插入。在默认模板最开头操作会替换示例变量。JSON 模式会自动处理引号与转义。
 
 ## Map a nested response · 嵌套字段
 

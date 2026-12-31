@@ -1011,3 +1011,23 @@
 "错误表达式" = "Error expression";
 "沿用显示结果" = "Use display result";
 "Agent 图标" = "Agent icon";
+
+"暂无应用规则" = "No app rules";
+"全局快捷键仍然可用。需要为某个应用单独设置快捷键、选区或结果处理方式时，再添加应用。" = "Global shortcuts still work. Add an app only when you want different shortcuts, selection behavior or result handling.";
+"清空应用规则" = "Clear all app rules";
+"清空应用规则？" = "Clear all app rules?";
+"将移除 %lld 个应用的专属规则和快捷键。全局设置、Agent 和工作流都会保留，不会卸载应用。" = "This removes rules and shortcuts for %lld apps. Global settings, Agents and workflows will stay, and no apps will be uninstalled.";
+
+"软件更新" = "Updates";
+"发现新版本 %@" = "Version %@ available";
+"当前版本 %@" = "Version %@";
+"检查更新…" = "Check for Updates…";
+"查看更新…" = "View Update…";
+"当前动作完成后即可检查更新。" = "You can check for updates when the current action finishes.";
+"上次检查 %@" = "Last checked %@";
+"自动检查更新" = "Automatically check for updates";
+"开启后，应用运行期间约每天向 GitHub 检查一次版本。有新版时，菜单栏星光旁会出现圆点。经你确认后才会下载和安装。" = "While OneclickAI is running, check GitHub about once a day. A dot by the menu bar sparkle signals a new version. You choose when to download and install it.";
+"请将 OneclickAI 拖到「应用程序」，推出安装磁盘，再从「应用程序」打开以使用更新。" = "Drag OneclickAI to Applications, eject the disk image and open the app from Applications to enable updates.";
+"更新服务未能启动。请重新打开应用，或从发布页获取新版。" = "The updater could not start. Reopen the app or download the latest version from Releases.";
+"此构建未包含更新器。安装官方 DMG 版本后可在应用内更新。" = "This build has no updater. Install the official DMG build to receive updates in the app.";
+"查看 GitHub 发布记录" = "View releases on GitHub";

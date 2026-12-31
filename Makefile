@@ -16,7 +16,7 @@ define stage_cli
 	install -m 755 "$$(swift build -c release --show-bin-path)/oneclick" "$(CLI)"
 endef
 
-.PHONY: build cli check-cli check-package check-replays demo check-demo benchmarks-page portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review universal run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
+.PHONY: build cli check-cli check-package check-replays demo check-demo benchmarks-page portable test-portable verify-portable check-portable integration benchmark-text benchmark-stream benchmark-workbench exercise-text exercise-review universal update-release run test test-release benchmark icon screenshots screenshots-review screenshots-portable verify source-archive verify-source install install-cli clean
 
 build: Build/OneclickAI.icns
 	swift build -c release
@@ -101,6 +101,11 @@ exercise-review: .build/exercise-review
 check-replays: .build/exercise-text .build/exercise-review
 	.build/exercise-text --check
 	.build/exercise-review --check
+
+# Only this distribution target fetches the pinned updater. Local builds stay offline.
+update-release: Build/OneclickAI.icns
+	bash Scripts/package_app.sh --update-release
+	bash Scripts/verify_bundle.sh Build/Distribution/$(APP_NAME).app --updates
 
 universal: Build/OneclickAI.icns
 	bash Scripts/package_app.sh --universal

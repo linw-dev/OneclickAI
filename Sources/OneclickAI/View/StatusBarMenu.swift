@@ -137,7 +137,10 @@ struct StatusBarMenu: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable().frame(width: 26, height: 26)
                 .accessibilityHidden(true)
-            Text("OneclickAI").font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("OneclickAI").font(.system(size: 15, weight: .semibold))
+                if !appState.isProcessing { UpdateMenuButton(reminderOnly: false).buttonStyle(.plain) }
+            }
             Spacer()
             Button {
                 if historyStore.isDamaged {

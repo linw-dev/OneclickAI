@@ -2,13 +2,13 @@
 <h1 align="center">OneclickAI</h1>
 <p align="center"><strong>Select text on your Mac. Run an AI action or call your own HTTP service.</strong></p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg"><img src="docs/images/download-macos.svg" width="268" alt="Download OneclickAI for macOS (DMG)"></a><br>
   Apple Silicon and Intel · <strong>Not notarized</strong><br>
-  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
+  <a href="#mac-app">First launch guide</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README_ZH.md">简体中文</a> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.0">v1.9.0 preview</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.1">v1.9.1 preview</a> ·
   <a href="https://linw-dev.github.io/OneclickAI/#en"><strong>Try it in your browser</strong></a> ·
   <a href="PRIVACY.md">Privacy</a>
 </p>
@@ -25,11 +25,13 @@ The browser demo uses fictional text and preset replies. It never reads your sel
 
 ### Mac app
 
-**[Download for macOS v1.9.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
+**[Download for macOS v1.9.1](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon and Intel · Targets macOS 13 and later. No compiler or Xcode needed.
 
 **This preview is not notarized.** The app uses an ad hoc signature and has no Developer ID. Expect macOS to block the first launch.
 
-**Upgrading?** Save your drafts and quit the old app first. Replace the copy in Applications. The DMG shares settings with the standard source build. Check [saved rules and history](PRIVACY.md#what-is-stored) before your first run.
+**Using v1.9.0 or earlier?** Install this DMG manually once. Save your drafts, quit the old app and replace the copy in Applications. The DMG shares settings with the standard source build. Check [saved rules and history](PRIVACY.md#what-is-stored) before your first run.
+
+**Future updates.** Open **Settings → General → Updates** or right-click the menu bar sparkle and choose **Check for Updates…**. On the second launch, Sparkle asks if you want automatic checks. If you opt in, Sparkle checks about once a day while OneclickAI is running. A dot beside the menu bar sparkle signals a new version. You choose when to download, install and restart. [How update checks work](PRIVACY.md#when-data-leaves-your-device)
 
 - **v1.9.0** opens a searchable action list on click. Press and drag for the fan. Find Agents and workflows together in **Actions**.
 - **v1.7.0** removed the text workbench, its file and draft tools, Apple’s on-device model mode and the Service for importing selections. Start in your editor and use the menu bar. For two drafts, use the separate [offline reviewer](#offline-reviewer).
@@ -85,10 +87,10 @@ Only a shortcut that uses **Fn by itself** may need this permission. With an Fn 
 <details>
 <summary><strong>Verify the DMG with SHA-256</strong></summary>
 
-Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
+Save the [checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256) beside the DMG. Keep both filenames unchanged and run this command in that folder. Look for the filename followed by `OK`. If verification fails, do not open the file. A match confirms the file contents. Check the source separately.
 
 ```sh
-shasum -a 256 -c OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256
+shasum -a 256 -c OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256
 ```
 
 </details>
@@ -96,16 +98,16 @@ shasum -a 256 -c OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256
 <details>
 <summary><strong>Optional · Build from source</strong></summary>
 
-Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled, so building from the source tree needs no dependency downloads. For separate settings, use `./script/build_and_run.sh --preview` in place of `make run`. Both commands launch the app with `--settings` to open General.
+Use Swift 6 and Make from recent Apple Command Line Tools or Xcode. [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) is bundled. The default `make build` works offline and omits the updater. For separate settings, use `./script/build_and_run.sh --preview` in place of `make run`. Both commands launch the app with `--settings` to open General.
 
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
 cd OneclickAI &&
-git switch --detach v1.9.0 &&
+git switch --detach v1.9.1 &&
 make run
 ```
 
-Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
+Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip.sha256). [Verify the download](docs/CLI.md#get-the-source--获取源码), unzip it and run `make run` beside `Package.swift`. This opens `Build/OneclickAI.app` with a local ad-hoc signature.
 
 </details>
 
@@ -148,11 +150,13 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 
 ### Where does my text go?
 
-In **Apps**, choose your editor. Check the preferred Agent, providers and output rule. Click **Request path** to inspect the order of providers or see which ones may receive the same input in parallel. Press **⌥⌘P** to switch between the path and app rules.
+The **Apps** list starts empty. Global shortcuts still work. To set rules for an editor, choose **Add app** and select it. Check the preferred Agent, providers and output rule. Click **Request path** to inspect the order of providers or see which ones may receive the same input in parallel. Press **⌥⌘P** to switch between the path and app rules.
 
 <p align="center"><img src="docs/images/action-applications.png" width="100%" alt="App rules with a local simulation of a result panel beside selected text."></p>
 
 Choose **Try it** or press **⌘R** in the app rules view to use the built-in sample. The simulation leaves your selection, clipboard and editor alone and sends no requests. Rule changes save immediately. The preferred Agent and output rule apply to this app. The button layout applies to all apps.
+
+**Apps → Clear all** asks before removing the list and all app-specific rules and shortcuts. The list stays empty after a restart. Your global settings, Agents and workflows stay in place.
 
 ### Providers and workflows
 
@@ -210,7 +214,7 @@ These tools run separately from the Mac app. You can use them without installing
 
 ### Offline reviewer
 
-**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en/meeting)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-offline.html.sha256)
+**[Try the meeting](https://linw-dev.github.io/OneclickAI/#en/meeting)** · [Find a missing task](https://linw-dev.github.io/OneclickAI/#en/tasks) · **[Download the offline reviewer](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-offline.html)** · [SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-offline.html.sha256)
 
 The two web examples use fictional drafts. To compare your own texts, [verify the downloaded HTML](Portable/README.md#check-the-download--核对下载文件) and open it from disk in a desktop browser. Each input can be up to 128 KiB. The file makes no network requests and keeps no draft history. All edits start checked. Flags can miss changes, so review each edit. Downloads are unencrypted. Check that your work was saved before closing or reloading. [Guide and troubleshooting](Portable/README.md)
 
@@ -221,7 +225,7 @@ Use Swift 6 and Make on macOS or Linux. [CLI guide](docs/CLI.md) · [SwiftPM set
 <details>
 <summary>Get the source and run the two-file example</summary>
 
-Download the [v1.9.0 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip.sha256). [Verify the ZIP](docs/CLI.md#get-the-source--获取源码), extract it and run these commands in the folder containing `Makefile`.
+Download the [v1.9.1 source ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip) and [SHA-256 checksum](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip.sha256). [Verify the ZIP](docs/CLI.md#get-the-source--获取源码), extract it and run these commands in the folder containing `Makefile`.
 
 ```sh
 make cli &&
@@ -264,6 +268,6 @@ On a Mac with macOS 14+ and Swift Testing, verify the app in Debug and Release a
 make verify integration
 ```
 
-To build for both arm64 and x86_64, run `make universal` with a Mac SDK that supports both.
+To build for both arm64 and x86_64, run `make universal` with a Mac SDK that supports both. The DMG release uses [`make update-release`](docs/RELEASE_CHECKLIST.md) to include [Sparkle 2.11.2](ACKNOWLEDGEMENTS.md).
 
 Images show real views rendered with fictional data and illustrative model replies. [Contributing](CONTRIBUTING.md) · [Report a bug or propose a feature](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [Changes](CHANGELOG.md) · [Release checks](docs/RELEASE_CHECKLIST.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md) · [Third-party licenses](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)

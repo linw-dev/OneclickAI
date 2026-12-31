@@ -181,7 +181,7 @@ final class StatusLauncherPanel: NSPanel {
         let view = StatusSearchView(state: state, application: context.application, mode: context.mode,
                                     appIcon: NSApp.applicationIconImage,
                                     activate: { [weak self] id in self?.choose(id) },
-                                    back: { [weak self] in self?.showFan() })
+                                    back: { [weak self] in self?.showFan() }, showsUpdateReminder: true)
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         contentView = host

@@ -4,6 +4,8 @@ set -euo pipefail
 APP_NAME="OneclickAI"
 BUNDLE_ID="com.oneclickai.menubar"
 VERSION="$(cat VERSION)"
+BUILD_NUMBER="$(cat BUILD_NUMBER)"
+[[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 2
 BUILD_DIR="Build"
 BUILD_FLAGS=(-c release)
 case "${1:-}" in
@@ -18,12 +20,20 @@ case "${1:-}" in
     [[ "${2:-}" =~ ^Build/\.verify\.[a-zA-Z0-9]{8}$ && -d "$2" && ! -L "$2" ]] || exit 2
     BUILD_DIR="$2"
     BUNDLE_ID="com.oneclickai.preview.${BUILD_DIR##*.}" ;;
+  --update-release)
+    bash Scripts/sparkle_sdk.sh
+    SDK="$PWD/Build/Sparkle-2.11.2"
+    BUILD_DIR="$BUILD_DIR/Distribution"
+    BUILD_FLAGS+=(--arch arm64 --arch x86_64 --scratch-path .build/distribution
+      -Xswiftc -DONECLICK_UPDATES -Xswiftc -F -Xswiftc "$SDK"
+      -Xlinker -F -Xlinker "$SDK" -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
+    swift build "${BUILD_FLAGS[@]}" --product OneclickAI ;;
   --universal)
     BUILD_DIR="$BUILD_DIR/Universal"
     BUILD_FLAGS+=(--arch arm64 --arch x86_64 --scratch-path .build/universal)
     swift build "${BUILD_FLAGS[@]}" ;;
   "") ;;
-  *) echo "usage: $0 [--preview|--universal|--verify temporary-directory]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--preview|--universal|--update-release|--verify temporary-directory]" >&2; exit 2 ;;
 esac
 mkdir -p "$BUILD_DIR"
 STAGE="$(mktemp -d "$BUILD_DIR/.package.XXXXXXXX")"
@@ -76,7 +86,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key>
   <string>${VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>${VERSION//./}</string>
+  <string>${BUILD_NUMBER}</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>
@@ -94,6 +104,13 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
+if [[ "${1:-}" == "--update-release" ]]; then
+  mkdir -p "$CONTENTS_DIR/Frameworks"
+  ditto "$SDK/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
+  cp "$SDK/LICENSE" "$RESOURCES_DIR/Sparkle-LICENSE.txt"
+  python3 -IB Scripts/update_feed.py configure "$CONTENTS_DIR/Info.plist"
+fi
+
 # System permission prompts follow macOS's language choice, including in preview.
 for lang in en zh-Hans; do
   mkdir -p "$RESOURCES_DIR/$lang.lproj"
@@ -103,7 +120,7 @@ done
 plutil -lint "$CONTENTS_DIR/Info.plist"
 codesign --force --sign - "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
-if [[ "${1:-}" == "--universal" ]]; then
+if [[ "${1:-}" == "--universal" || "${1:-}" == "--update-release" ]]; then
   for arch in arm64 x86_64; do
     xcrun lipo "$MACOS_DIR/$APP_NAME" -verify_arch "$arch"
   done

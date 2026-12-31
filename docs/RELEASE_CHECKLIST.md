@@ -1,11 +1,11 @@
 # Release checklist · 发布前检查
 
-v1.9.0 is a pre-release with an unnotarized universal Mac DMG, a standalone offline HTML reviewer and a source ZIP. Each download has a SHA-256 file. The hosted page opens with a Mac menu simulation and offers separate HTML reviewer samples. Both use only fictional text and preset actions. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.9.1 is a pre-release with an unnotarized universal Mac DMG, a standalone offline HTML reviewer and a source ZIP. Each download has a SHA-256 file. The hosted page opens with a Mac menu simulation and offers separate HTML reviewer samples. Both use only fictional text and preset actions. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
-- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.9.0, verify `CFBundleShortVersionString` is `1.9.0` and `CFBundleVersion` is `190`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
+- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.9.1, verify `CFBundleShortVersionString` is `1.9.1` and `CFBundleVersion` is `191`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
@@ -13,10 +13,10 @@ v1.9.0 is a pre-release with an unnotarized universal Mac DMG, a standalone offl
 
 ```sh
 git status --short --untracked-files=all
-git diff v1.8.0 --check
+git diff v1.9.0 --check
 make verify integration check-replays check-package verify-source test-portable
 ./script/build_and_run.sh --verify
-make universal
+make update-release
 make benchmark-text benchmark-stream benchmark
 python3 Scripts/benchmark_workbench.py --baseline v1.6.0 --extended --rounds 5 > Build/measurements.csv
 python3 Scripts/benchmark_workbench.py --summary Build/measurements.csv
@@ -64,7 +64,7 @@ make screenshots-portable
 ## Test the menu bar app · 检查菜单栏应用
 
 - [ ] Run `./script/build_and_run.sh --verify` to check an isolated launch. Use `--preview` for interactive checks. The preview uses separate settings and restarts its own process.
-- [ ] On a new installation, check that General opens, the optional Accessibility guide appears at most once and no blank window is visible. Try Skip, Esc and closing the guide. Reopen from Finder and the menu. Check a v1.8.0 upgrade with existing settings, including an enabled shortcut.
+- [ ] On a new installation, check that General opens, the optional Accessibility guide appears at most once and no blank window is visible. Try Skip, Esc and closing the guide. Reopen from Finder and the menu. Check a v1.9.0 upgrade with existing settings, including an enabled shortcut.
 - [ ] Test a click, a drag onto each fan segment and release in a gap on a secondary display. Check type-to-search with an input method, Return, Esc, filtered command numbers and right-click for details. The opt-in `ONECLICK_MENU_WINDOW=1 swift test --disable-xctest --no-parallel --filter 'statusLauncherNativeWindow|actionPaletteNativeWindow|settingsFieldsNativeWindow'` runs a local panel with intercepted actions.
 - [ ] For a repeatable offscreen comparison use `ONECLICK_MENU_BENCHMARK=1 swift test -c release --disable-xctest --no-parallel --filter benchmarkStatusMenu`. The reported values include layout and bitmap rendering. Measure interactive latency separately.
 - [ ] Confirm all sidebar destinations open. Open both an Agent and a workflow from Actions. Check the empty and populated menu, History and floating panel for stale actions and ensure that the app bundle has no text import Service.
@@ -122,10 +122,10 @@ make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.9.0 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.9.0-source.zip*' --pattern 'OneclickAI-1.9.0-offline.html*'
-python3 Scripts/verify_source.py --ref v1.9.0 "$downloads/OneclickAI-1.9.0-source.zip"
-make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.9.0-offline.html"
+gh release download v1.9.1 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.9.1-source.zip*' --pattern 'OneclickAI-1.9.1-offline.html*'
+python3 Scripts/verify_source.py --ref v1.9.1 "$downloads/OneclickAI-1.9.1-source.zip"
+make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.9.1-offline.html"
 ```
 
 - [ ] Compare these four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
@@ -134,17 +134,33 @@ make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.9.0-offline.html"
 
 Keep earlier assets and tags intact. Match the DMG and checksum links in the [English](../README.md#mac-app) and [Chinese](../README_ZH.md#mac-应用) installation instructions to the verified image.
 
-- [ ] Build with `make universal` in a fresh checkout of the tag. Check the version, identifier, deployment targets, code signatures, localizations and licenses with `bash Scripts/verify_bundle.sh Build/Universal/OneclickAI.app`.
+- [ ] Build with `make update-release` in a fresh checkout of the tag. Check the version, identifier, deployment targets, code signatures, localizations and licenses with `bash Scripts/verify_bundle.sh Build/Distribution/OneclickAI.app --updates`.
 - [ ] Check that the image contains only the verified app and a link to `/Applications`. Inspect both architectures, compare the app with the local build and record the Gatekeeper assessment. For this ad hoc preview, expect rejection. State the absence of Developer ID and notarization next to the download. Keep system protections enabled.
 - [ ] Retrieve the public pair into an empty directory. Compare both files byte for byte with the reviewed copies. Check the digest against the release record before mounting the image read-only. Eject it after checking the bundle.
 
 ```sh
-dmg=OneclickAI-1.9.0-macOS-universal-adhoc.dmg
+dmg=OneclickAI-1.9.1-macOS-universal-adhoc.dmg
 images="$(mktemp -d)"
-gh release download v1.9.0 --repo linw-dev/OneclickAI --dir "$images" \
+gh release download v1.9.1 --repo linw-dev/OneclickAI --dir "$images" \
   --pattern "$dmg" --pattern "$dmg.sha256"
 (cd "$images" && shasum -a 256 -c "$dmg.sha256" && hdiutil verify "$dmg")
 ```
+
+## Signed updates · 签名更新
+
+- [ ] Increase `BUILD_NUMBER` on every release, including major version changes. Never reuse a build number. Build the downloadable app with `make update-release`. It verifies the pinned Sparkle archive before extracting it. The ordinary `make build` and `make universal` targets remain offline and omit the updater.
+- [ ] Keep the private signing key for the `com.oneclickai.menubar` account in the release Mac’s login keychain. Back it up securely outside the project. Only the matching public key belongs in [Updates.pub](../Scripts/Updates.pub). If the key is lost, users will need to install a new build manually. Never generate a replacement during an ordinary update.
+- [ ] On the second launch, check that consent controls scheduled checks. Verify General → Updates and the right-click menu, the menu bar reminder, cancellation and launch from a read-only image. With a separate test key and disposable bundle identifier, upgrade a test app and reject altered feeds, mismatched identifiers and changed archives.
+- [ ] Sign only a reviewed DMG. Use a fresh directory containing the final DMG and its SHA-256 file. Pass plain-text notes in a separate UTF-8 file. The official tool reads the keychain. Verify the signed feed and DMG with the public key alone.
+
+```sh
+bash Scripts/sign_update.sh "$images" "$notes"
+swift -swift-version 6 Scripts/verify_update.swift "$images/appcast.xml" "$images/$dmg"
+```
+
+- [ ] After verifying the public release asset, publish `appcast.xml` byte for byte at the root of the project’s `gh-pages` branch alongside `Build/Demo`. Preserve it across unrelated demo deployments. Fetch [the live feed](https://linw-dev.github.io/OneclickAI/appcast.xml) and the public DMG into a separate directory. Repeat verification on both downloaded files. Keep the .nojekyll file.
+
+提高构建号并用 `make update-release` 打包。用现有专用密钥签署已核验的最终 DMG 和更新源，私钥不进仓库。发布后重新下载更新源和安装包，用项目公钥逐一验签。单独更新演示页时请保留原有更新源。
 
 ## Before a notarized Mac release · 发行公证版前
 

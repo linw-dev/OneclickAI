@@ -39,6 +39,7 @@ func renderDocumentationImages() async throws {
     defer { fixture.cleanUp() }
     let registry = fixture.registry()
     let agents = AIAgentManager(store: fixture.store)
+    let apps = ManagedApplicationsStore(store: fixture.store)
     let history = HistoryStore(store: fixture.store)
     let workflows = fixture.manager()
     let state = AppState.shared
@@ -46,7 +47,7 @@ func renderDocumentationImages() async throws {
     func environment<V: View>(_ view: V) -> some View {
         view.environmentObject(state)
             .environmentObject(agents)
-            .environmentObject(ManagedApplicationsStore.shared)
+            .environmentObject(apps)
             .environmentObject(registry)
             .environmentObject(history)
             .environmentObject(HotkeyManager.shared)
@@ -103,8 +104,15 @@ func renderDocumentationImages() async throws {
                                         mode: tr("仅预览"), appIcon: app.applicationIconImage, activate: { _ in }, back: {})
             try await capture(environment(menu), name: name, width: size.width, height: size.height, dark: dark)
         }
+        state.selectedSettingsTab = .general
+        state.generalSection = .updates
+        try await capture(environment(SettingsView()), name: "action-updates", width: 870, height: 560, dark: false)
+        state.generalSection = .permissions
         state.selectedSettingsTab = .actions
         try await capture(environment(SettingsView()), name: "first-actions", width: 1150, height: 690, dark: true)
+        state.selectedSettingsTab = .applications
+        try await capture(environment(SettingsView()), name: "action-applications-empty", width: 870, height: 560, dark: false)
+        apps.add(KnownApplicationPreset(displayName: demo.displayName, bundleIdentifier: demo.bundleIdentifier))
         try await captureMenu("bar-setup", dark: false)
         let detailSize = StatusBarMenu.menuSize(hasHistory: false)
         try await capture(environment(StatusBarMenu(currentApplication: demo)), name: "bar-empty",
@@ -168,6 +176,7 @@ func renderDocumentationImages() async throws {
         var translator = try #require(agents.agents.first)
         translator.useOnly([provider.id], among: registry.services.map(\.id))
         agents.update(translator)
+        apps.add(app)
         state.selectedApplicationSettingsBundleIdentifier = app.id
         state.selectedProviderSettingsID = provider.id
         state.agentSettingsSection = .bindings

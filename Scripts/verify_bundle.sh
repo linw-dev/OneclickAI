@@ -23,8 +23,22 @@ case "$IDENTITY" in
   *) echo "Unexpected application identity" >&2; exit 1 ;;
 esac
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$CONTENTS/Info.plist")" = "$VERSION"
-# Preview builds use the version without dots, e.g. 160 for 1.6.0.
-test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$CONTENTS/Info.plist")" = "${VERSION//./}"
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$CONTENTS/Info.plist")" = "$(cat BUILD_NUMBER)"
+if [[ "${2:-}" == "--updates" || -e "$CONTENTS/Frameworks/Sparkle.framework" ]]; then
+  python3 -IB Scripts/update_feed.py validate "$CONTENTS/Info.plist"
+  test -s "$CONTENTS/Resources/Sparkle-LICENSE.txt"
+  FRAMEWORK="$CONTENTS/Frameworks/Sparkle.framework"
+  test "$(plutil -extract CFBundleShortVersionString raw "$FRAMEWORK/Resources/Info.plist")" = 2.11.2
+  for arch in arm64 x86_64; do
+    xcrun lipo "$FRAMEWORK/Sparkle" -verify_arch "$arch"
+    xcrun lipo "$BINARY" -verify_arch "$arch"
+  done
+  xcrun otool -L "$BINARY" | grep -F '@rpath/Sparkle.framework/' >/dev/null
+  xcrun otool -l "$BINARY" | grep -F 'path @executable_path/../Frameworks ' >/dev/null
+elif plutil -extract SUFeedURL raw "$CONTENTS/Info.plist" >/dev/null 2>&1; then
+  echo 'Missing Sparkle framework' >&2
+  exit 1
+fi
 if LC_ALL=C grep -aFq "$PWD/" "$BINARY"; then
   echo "Local build paths found in the packaged executable" >&2
   exit 1

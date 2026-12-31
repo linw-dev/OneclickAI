@@ -786,17 +786,28 @@ final class HotkeyManager: ObservableObject {
         }
     }
 
-    func removeAgentShortcuts(for preset: KnownApplicationPreset, clearShortcut: Bool = false) {
-        let matchingAssignments = agentShortcuts(for: preset)
-        agentShortcutAssignments.removeAll { $0.bundleIdentifier == preset.bundleIdentifier }
-        clearPreferredAgent(for: preset)
-        matchingAssignments.forEach { assignment in
-            shortcutConflictMessages.removeValue(forKey: assignment.id)
-            suppressedRecorderResetAssignmentIDs.remove(assignment.id)
+    func removeApplicationRules(_ scope: ApplicationRuleScope) {
+        if scope.includes(pendingFnTarget?.application.bundleIdentifier) { pendingFnTarget = nil }
+        let legacy = assignments.filter { scope.includes($0.bundleIdentifier) }
+        if !legacy.isEmpty {
+            assignments.removeAll { scope.includes($0.bundleIdentifier) }
+            resetTriggerShortcuts(legacy.map { keyboardShortcutName(forBundleIdentifier: $0.bundleIdentifier) })
         }
-        if clearShortcut {
-            resetTriggerShortcuts(matchingAssignments.map { keyboardShortcutName(for: $0) })
+        let agents = agentShortcutAssignments
+        let workflows = workflowShortcutAssignments
+        let keptAgents = agents.filter { !scope.includes($0.bundleIdentifier) }
+        let keptWorkflows = workflows.filter { !scope.includes($0.bundleIdentifier) }
+        if keptAgents.count != agents.count {
+            agentShortcutAssignments = keptAgents
+            resetRemovedShortcuts(from: agents, keeping: keptAgents)
         }
+        if keptWorkflows.count != workflows.count {
+            workflowShortcutAssignments = keptWorkflows
+            resetRemovedWorkflowShortcuts(from: workflows, keeping: keptWorkflows)
+        }
+        preferredAppAgentAssignments.removeAll { scope.includes($0.bundleIdentifier) }
+        disabledGlobalAgentAssignments.removeAll { scope.includes($0.bundleIdentifier) }
+        disabledGlobalWorkflowAssignments.removeAll { scope.includes($0.bundleIdentifier) }
     }
 
     func removeAgentShortcuts(forAgentID agentID: UUID, clearShortcut: Bool = true) {
@@ -820,18 +831,6 @@ final class HotkeyManager: ObservableObject {
         suppressedRecorderResetAssignmentIDs.remove(assignmentID)
         if clearShortcut || KeyboardShortcuts.getShortcut(for: keyboardShortcutName(for: assignment)) != nil {
             resetTriggerShortcuts([keyboardShortcutName(for: assignment)])
-        }
-    }
-
-    func removeWorkflowShortcuts(for preset: KnownApplicationPreset, clearShortcut: Bool = false) {
-        let matchingAssignments = workflowShortcuts(for: preset)
-        workflowShortcutAssignments.removeAll { $0.bundleIdentifier == preset.bundleIdentifier }
-        matchingAssignments.forEach { assignment in
-            shortcutConflictMessages.removeValue(forKey: assignment.id)
-            suppressedRecorderResetAssignmentIDs.remove(assignment.id)
-        }
-        if clearShortcut {
-            resetTriggerShortcuts(matchingAssignments.map { keyboardShortcutName(for: $0) })
         }
     }
 

@@ -42,6 +42,10 @@ make verify integration
 ./script/build_and_run.sh --verify
 ```
 
+The standard `make build` works offline and omits the updater. The release target `make update-release` embeds [Sparkle 2.11.2](ACKNOWLEDGEMENTS.md). For updater changes, follow the [release checklist](docs/RELEASE_CHECKLIST.md). Test with isolated builds and a separate test feed. Keep signing keys out of the repository and build logs.
+
+默认的 `make build` 可离线构建，不含更新器。发行版通过 `make update-release` 集成 [Sparkle 2.11.2](ACKNOWLEDGEMENTS.md)。修改更新功能时，请按[发布检查清单](docs/RELEASE_CHECKLIST.md)使用独立构建和测试更新源，避免签名私钥进入仓库或构建日志。
+
 Launch the interactive preview with separate settings. This restarts the previous preview. 使用独立设置启动交互预览。此命令会重启上一次的预览。
 
 ```sh
@@ -77,7 +81,7 @@ The demo and package checks run short-lived programs from the temporary director
 
 ```sh
 make test-portable
-make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.9.0-offline.html"
+make check-portable PORTABLE_HTML="$HOME/Downloads/OneclickAI-1.9.1-offline.html"
 ```
 
 The first command needs Python 3 and a recent Node.js. It tests the release verifier and the native comparison harness without a built file. The second also needs Swift 6, the matching HTML and its SHA-256 file. Use a trusted checkout of the release tag. It checks the interface and pinned module before comparing results. On a Mac, `make screenshots-portable` uses the same `PORTABLE_HTML` setting and runs the sample in offscreen WebKit. See [build and verification](Portable/README.md#build-the-reviewer--构建离线版) if changing the Swift engine. Check the runtime licenses when updating the SDK.

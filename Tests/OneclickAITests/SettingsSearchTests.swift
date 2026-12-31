@@ -12,7 +12,7 @@ import Testing
     provider.baseURL = "https://secret-host.invalid"
     let workflow = CustomWorkflow(name: "Translate", endpointURL: "https://secret-endpoint.invalid")
     let rows = SettingsSearchEntry.catalog(agents: [agent], services: [provider], workflows: [workflow],
-                                           applications: ApplicationCatalog.commonApplications)
+                                           applications: [.init(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit")])
     func matches(_ query: String) -> [SettingsSearchEntry.Destination] {
         SettingsSearchEntry.matching(query, in: rows).map(\.id)
     }

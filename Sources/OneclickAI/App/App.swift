@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         StatusBarController.shared.setup()
         AppState.shared.bootstrap()
+        SoftwareUpdates.shared.start()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

@@ -26,6 +26,7 @@ struct GeneralSettingsTab: View {
                 case .workflow: GeneralWorkflowDetailView()
                 case .resultWindow: GeneralResultWindowDetailView()
                 case .appearance: GeneralAppearanceDetailView()
+                case .updates: SoftwareUpdateSettings()
                 }
             }
             .scrollContentBackground(.hidden)
@@ -35,7 +36,7 @@ struct GeneralSettingsTab: View {
 }
 
 enum GeneralSettingsSection: String, CaseIterable, Identifiable {
-    case permissions, workflow, resultWindow, appearance
+    case permissions, workflow, resultWindow, appearance, updates
     var id: String { rawValue }
 
     var title: String {
@@ -44,6 +45,7 @@ enum GeneralSettingsSection: String, CaseIterable, Identifiable {
         case .workflow: tr("默认处理")
         case .resultWindow: tr("结果窗口")
         case .appearance: tr("外观与菜单栏")
+        case .updates: tr("软件更新")
         }
     }
 
@@ -52,6 +54,7 @@ enum GeneralSettingsSection: String, CaseIterable, Identifiable {
         case .permissions: "权限 辅助功能 输入监控 监控键盘输入 fn accessibility permission input monitoring"
         case .workflow: "动作面板 面板快捷键 action palette shortcut 自动选中 并发比较供应商结果 默认动作 回填 服务策略 preview selection parallel processing"
         case .resultWindow: "结果窗口 操作按钮布局 智能停靠 快捷键 键盘优先 自动关闭 置顶 试一试 result panel sample layout docking keyboard shortcut"
+        case .updates: "版本 软件更新 检查更新 自动检查 更新提醒 update updates check version release sparkle"
         case .appearance: "语言 外观 统计图表 菜单栏 深色 英文 language appearance menu bar trend dark"
         }
     }

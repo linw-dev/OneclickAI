@@ -101,8 +101,8 @@ private extension AIResultHandlingMode {
 
     var choiceTitle: String {
         switch self {
-        case .showFloatingPanel: tr("仅预览")
-        case .replaceSelection: tr("替换原文")
+        case .showFloatingPanel: tr("预览")
+        case .replaceSelection: tr("替换")
         case .copyResult: tr("复制")
         case .appendAfterSelection: tr("增添")
         }

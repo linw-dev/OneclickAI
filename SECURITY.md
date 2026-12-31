@@ -8,7 +8,8 @@ Include the affected version or commit, OS, how you triggered the issue and a mi
 
 ## Safe operation · 使用建议
 
-- **Release files.** Use a trusted tag and verify each download. A matching checksum detects corruption. Establish the source of the checksum separately. The [v1.9.0 Mac preview](README.md#mac-app) is ad hoc signed, without Developer ID or Apple notarization. Keep Gatekeeper enabled. Stop if macOS reports damage or malware, or if your device policy blocks installation.
+- **Release files.** Use a trusted tag and verify each download. A matching checksum detects corruption. Establish the source of the checksum separately. The [v1.9.1 Mac preview](README.md#mac-app) is ad hoc signed, without Developer ID or Apple notarization. Keep Gatekeeper enabled. Stop if macOS reports damage or malware, or if your device policy blocks installation.
+- **In-app updates.** The Mac DMG includes Sparkle 2.11.2. Sparkle uses the app’s public key to verify the publisher’s EdDSA (Ed25519) signatures on the [update feed](https://linw-dev.github.io/OneclickAI/appcast.xml) and on the DMG before extraction. Apple notarization is separate. If verification fails, stop and report the version and error privately. Keep the current copy installed.
 - **Offline reviewer.** The [release HTML](Portable/README.md) includes executable JavaScript and WebAssembly. Open a verified copy directly from disk in a current desktop browser. Keep your browser protections enabled. You can check the interface and embedded engine from a trusted checkout with [`make verify-portable`](Portable/README.md#verify-from-source--从源码验证) before opening the file.
 - **Private input.** Start with the offline reviewer or CLI. The reviewer reads copies of the files you open. Your file provider can download a cloud file. The CLI reads UTF-8 from stdin by default. Explicit `review --files` paths may appear in shell history and process listings. Use trusted paths, keep private text out of commands and save to a private, unsynced folder. For the CLI, `--keep-flagged --output NEW.txt` creates a new file. Check the exit status and the result before using it.
 - **Private HTML.** `review --html` includes both full drafts, even text you reject later. Keep the file out of shared or synced folders. Open only pages you created with a trusted build. Never attach a real review or downloaded draft to a report.
@@ -18,6 +19,8 @@ Include the affected version or commit, OS, how you triggered the issue and a mi
 - **Review before applying.** Check amounts, dates and destinations yourself. Flags highlight some changes and can miss others. A workflow can display a summary and write a different field. Inspect **Write-back** before applying. Clipboard tools, endpoint logs and optional local history can retain text.
 
 [Mac 预览版](README_ZH.md#mac-应用)使用临时签名，没有 Developer ID 签名或 Apple 公证。请核对发布来源和文件摘要，保留 Gatekeeper。若系统报告损坏、恶意软件或设备策略不允许安装，请停止操作。
+
+**应用内更新。** Mac 发行版内置 Sparkle 2.11.2，使用应用内的公钥核对[更新源](https://linw-dev.github.io/OneclickAI/appcast.xml)上的 EdDSA（Ed25519）签名，解包前再验证 DMG 签名。签名验证不能代替 Apple 公证。验证失败时，请保留现有应用，停止安装并私下反馈版本和错误信息。
 
 [单文件离线版](Portable/README.md)含可执行的 JavaScript 和 WebAssembly。请确认发布来源可信，核对校验值，再用新版桌面浏览器从本机直接打开。也可在可信的对应版本源码目录运行 [`make verify-portable`](Portable/README.md#verify-from-source--从源码验证)，核对页面和引擎。请保留系统及浏览器的安全保护。
 

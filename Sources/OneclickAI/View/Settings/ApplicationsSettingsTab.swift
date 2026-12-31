@@ -4,12 +4,9 @@ import SwiftUI
 struct ApplicationsSettingsTab: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var managedApplicationsStore: ManagedApplicationsStore
-    @EnvironmentObject private var hotkeyManager: HotkeyManager
-    @EnvironmentObject private var autoSelectionManager: AutoSelectionManager
-    @EnvironmentObject private var resultHandlingManager: ResultHandlingManager
 
     @ViewState private var addingApp = false
-    @ViewState private var confirmingRemoval = false
+    @ViewState private var pendingRemoval: [KnownApplicationPreset]?
     @ViewState private var runNumber = 0
     @ViewState private var previewOpen = true
     @ViewState private var station = ApplicationRouteStation.provider
@@ -27,16 +24,17 @@ struct ApplicationsSettingsTab: View {
                 ApplicationConfigurationDetailView(
                     application: application, appIcon: appIcon, station: $station,
                     previewOpen: previewOpen, runNumber: runNumber,
-                    add: { addingApp = true }, remove: { confirmingRemoval = true }
+                    add: { addingApp = true }, remove: { pendingRemoval = [application] }
                 )
                 .id(application.id)
             } else {
                 SettingsPageHeader(.applications) {
                     Button { addingApp = true } label: { Label(tr("添加应用"), systemImage: "plus") }
+                        .buttonStyle(SettingsActionStyle(prominent: true))
                 }
                 SettingsEmptyStateView(
-                    title: tr("暂无应用配置"), systemImage: "app.dashed",
-                    message: tr("点击“添加应用”，从当前电脑已安装的应用中加入并配置独立规则。")
+                    title: tr("暂无应用规则"), systemImage: "app.dashed",
+                    message: tr("全局快捷键仍然可用。需要为某个应用单独设置快捷键、选区或结果处理方式时，再添加应用。")
                 )
             }
         }
@@ -53,15 +51,11 @@ struct ApplicationsSettingsTab: View {
             AddManagedApplicationSheet(isPresented: $addingApp) { application in
                 managedApplicationsStore.add(application)
                 appState.selectedApplicationSettingsBundleIdentifier = application.id
+                appState.showingApplicationPreview = true
             }
             .environmentObject(managedApplicationsStore)
         }
-        .alert(tr("移除此应用的设置？"), isPresented: $confirmingRemoval, presenting: selectedApplication) { application in
-            Button(tr("删除"), role: .destructive) { remove(application) }
-            Button(tr("取消"), role: .cancel) {}
-        } message: { application in
-            Text(tr("将移除 \(application.displayName) 的专属规则和快捷键，不会卸载应用。"))
-        }
+        .modifier(ApplicationRuleRemovalConfirmation(pending: $pendingRemoval))
     }
 
     @ViewBuilder private func header(_ application: KnownApplicationPreset) -> some View {
@@ -77,6 +71,11 @@ struct ApplicationsSettingsTab: View {
     }
 
     @ViewBuilder private var headerActions: some View {
+        Button(tr("清空全部"), role: .destructive) {
+            pendingRemoval = managedApplicationsStore.managedApplications
+        }
+        .help(tr("清空应用规则"))
+        .accessibilityLabel(tr("清空应用规则"))
         Button { addingApp = true } label: {
             Label(tr("添加应用"), systemImage: "plus").labelStyle(.iconOnly)
         }
@@ -109,18 +108,44 @@ struct ApplicationsSettingsTab: View {
             .help(tr("仅使用内置例文试运行") + " (⌘R)")
         }
     }
+}
 
-    private func remove(_ application: KnownApplicationPreset) {
-        hotkeyManager.removeAssignment(for: application, clearShortcut: true)
-        hotkeyManager.removeAgentShortcuts(for: application, clearShortcut: true)
-        hotkeyManager.removeWorkflowShortcuts(for: application, clearShortcut: true)
-        hotkeyManager.clearPreferredAgent(for: application)
-        hotkeyManager.disabledGlobalAgentAssignments.removeAll { $0.bundleIdentifier == application.id }
-        hotkeyManager.disabledGlobalWorkflowAssignments.removeAll { $0.bundleIdentifier == application.id }
-        autoSelectionManager.removeAssignment(for: application)
-        resultHandlingManager.removeAssignment(for: application)
-        managedApplicationsStore.remove(application)
-        appState.selectedApplicationSettingsBundleIdentifier = managedApplicationsStore.managedApplications.first?.id
+/// Freeze the confirmation targets so a change of selection or a newly added
+/// app can never broaden what the user agreed to remove.
+struct ApplicationRuleRemovalConfirmation: ViewModifier {
+    @Binding var pending: [KnownApplicationPreset]?
+    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var apps: ManagedApplicationsStore
+    @EnvironmentObject private var hotkeys: HotkeyManager
+    @EnvironmentObject private var selection: AutoSelectionManager
+    @EnvironmentObject private var results: ResultHandlingManager
+
+    func body(content: Content) -> some View {
+        let many = (pending?.count ?? 0) > 1
+        let presented = Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })
+        return content.alert(many ? tr("清空应用规则？") : tr("移除此应用的设置？"),
+                             isPresented: presented, presenting: pending) { targets in
+            Button(many ? tr("清空全部") : tr("删除"), role: .destructive) { remove(targets) }
+            Button(tr("取消"), role: .cancel) {}
+        } message: { targets in
+            if targets.count == 1, let app = targets.first {
+                Text(tr("将移除 \(app.displayName) 的专属规则和快捷键，不会卸载应用。"))
+            } else {
+                Text(tr("将移除 \(targets.count) 个应用的专属规则和快捷键。全局设置、Agent 和工作流都会保留，不会卸载应用。"))
+            }
+        }
+    }
+
+    private func remove(_ targets: [KnownApplicationPreset]) {
+        apps.removeRules(ApplicationRuleScope(targets)) { scope in
+            hotkeys.removeApplicationRules(scope)
+            selection.assignments.removeAll { scope.includes($0.bundleIdentifier) }
+            results.assignments.removeAll { scope.includes($0.bundleIdentifier) }
+        }
+        if apps.application(bundleIdentifier: appState.selectedApplicationSettingsBundleIdentifier) == nil {
+            appState.selectedApplicationSettingsBundleIdentifier = apps.managedApplications.first?.id
+        }
+        if apps.managedApplications.isEmpty { appState.showingApplicationPreview = true }
     }
 }
 

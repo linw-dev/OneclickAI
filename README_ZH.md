@@ -2,13 +2,13 @@
 <h1 align="center">OneclickAI</h1>
 <p align="center"><strong>在 Mac 上选中文字，一键调用 AI 或你自己的 HTTP 服务。</strong></p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg"><img src="docs/images/zh/download-macos.svg" width="226" alt="下载 macOS 版 OneclickAI（DMG）"></a><br>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg"><img src="docs/images/zh/download-macos.svg" width="226" alt="下载 macOS 版 OneclickAI（DMG）"></a><br>
   Apple Silicon 与 Intel · <strong>未公证预览版</strong><br>
-  <a href="#mac-应用">首次打开指南</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
+  <a href="#mac-应用">首次打开指南</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.0">v1.9.0 发布说明</a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.1">v1.9.1 发布说明</a> ·
   <a href="https://linw-dev.github.io/OneclickAI/#zh"><strong>在线试用</strong></a> ·
   <a href="PRIVACY.md#中文说明">隐私说明</a>
 </p>
@@ -25,11 +25,13 @@
 
 ### Mac 应用
 
-**[下载 macOS 版 v1.9.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon 和 Intel · 面向 macOS 13 及以上版本。无需编译或安装 Xcode。
+**[下载 macOS 版 v1.9.1](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon 和 Intel · 面向 macOS 13 及以上版本。无需编译或安装 Xcode。
 
 **这是未公证的预览版。** 应用使用临时签名，没有 Developer ID 签名，macOS 可能会阻止首次打开。
 
-**从旧版升级？** 请先保存草稿，再退出旧版，替换「应用程序」中的旧副本。安装包会沿用常规源码构建版的设置，首次使用前请[核对原有规则和历史记录](PRIVACY.md#哪些数据保存在本机)。
+**正在用 v1.9.0 或更早版本？** 这次还需要手动安装 DMG。先保存草稿，退出旧版，替换「应用程序」中的旧副本。安装包会沿用常规源码构建版的设置，首次使用前请[核对原有规则和历史记录](PRIVACY.md#哪些数据保存在本机)。
+
+**以后直接在应用内更新。** 打开**设置 → 通用 → 软件更新**，也可以右键点菜单栏星光，选择**检查更新…**。第二次启动时，Sparkle 会询问是否定期检查。允许后，应用运行时大约每天检查一次。有新版时，菜单栏星光旁会出现圆点。由你决定何时下载、安装和重启。[了解更新检查](PRIVACY.md#哪些操作会发送数据)
 
 - **v1.9.0** 单击星光打开可搜索的动作列表，按住拖动仍可使用扇形菜单。原来的 Agent 和工作流都能在「动作库」中找到。
 - **v1.7.0** 移除了文本工作台、配套的文件与草稿工具、Apple 本机模型模式和选区导入服务。现在直接在编辑器选中文字，从菜单栏操作。需要比较两份草稿时，可使用独立的[离线审阅页](#离线审阅页)。
@@ -85,10 +87,10 @@
 <details>
 <summary><strong>核对 DMG 的 SHA-256</strong></summary>
 
-把 [校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256) 与 DMG 放在同一文件夹。若保留了原文件名，在这个文件夹的终端中运行下列命令。应看到文件名和 `OK`。如果结果不匹配，请勿打开。校验值只能核对内容是否一致，请另外确认发布来源。
+把 [校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256) 与 DMG 放在同一文件夹。若保留了原文件名，在这个文件夹的终端中运行下列命令。应看到文件名和 `OK`。如果结果不匹配，请勿打开。校验值只能核对内容是否一致，请另外确认发布来源。
 
 ```sh
-shasum -a 256 -c OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256
+shasum -a 256 -c OneclickAI-1.9.1-macOS-universal-adhoc.dmg.sha256
 ```
 
 </details>
@@ -96,16 +98,16 @@ shasum -a 256 -c OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256
 <details>
 <summary><strong>可选 · 从源码构建</strong></summary>
 
-请使用新版 Apple Command Line Tools 或 Xcode 提供的 Swift 6 和 Make。已随附 [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) 源码，构建时无需下载第三方依赖。如需用独立设置试用，把下面的 `make run` 换成 `./script/build_and_run.sh --preview`。这两条命令都会以 `--settings` 启动应用，打开「通用」页。
+请使用新版 Apple Command Line Tools 或 Xcode 提供的 Swift 6 和 Make。已随附 [KeyboardShortcuts](Vendor/KeyboardShortcuts/README.md) 源码，默认的 `make build` 可离线构建，不含更新器。如需用独立设置试用，把下面的 `make run` 换成 `./script/build_and_run.sh --preview`。这两条命令都会以 `--settings` 启动应用，打开「通用」页。
 
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
 cd OneclickAI &&
-git switch --detach v1.9.0 &&
+git switch --detach v1.9.1 &&
 make run
 ```
 
-也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。
 
 </details>
 
@@ -148,11 +150,13 @@ make run
 
 ### 这段文字会发给谁
 
-打开**应用**，选择自己的编辑器，核对首选 Agent、供应商和完成方式。点**调用路径**，查看多个供应商的尝试顺序或并发范围。按 **⌥⌘P** 在调用路径和应用规则之间切换。
+首次安装时，**应用**列表为空，全局快捷键照常可用。要为某个编辑器配置规则，点**添加应用**选中它，核对首选 Agent、供应商和完成方式。点**调用路径**，查看多个供应商的尝试顺序或并发范围。按 **⌥⌘P** 在调用路径和应用规则之间切换。
 
 <p align="center"><img src="docs/images/zh/action-applications.png" width="100%" alt="应用规则与本地试运行，在选中的例文旁预览翻译结果。"></p>
 
 在应用规则页点**试运行**或按 **⌘R**，使用内置例文体验菜单和结果窗口。演示不会读取真实选区、调用模型、修改剪贴板或写回原文。调整规则会立即保存。首选 Agent 和完成方式只对当前应用生效，按钮布局适用于所有应用。
+
+点**应用 → 清空全部**并确认后，会移除列表及所有应用专属规则和快捷键，重启后仍为空。全局设置、Agent 和工作流都会保留。
 
 ### 供应商与工作流
 
@@ -210,7 +214,7 @@ make run
 
 ### 离线审阅页
 
-**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh/meeting)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · **[下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-offline.html)** · [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-offline.html.sha256)
+**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh/meeting)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · **[下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-offline.html)** · [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-offline.html.sha256)
 
 上面两个网页示例只用虚构草稿。要对比自己的两份文本，请先[校验下载的 HTML](Portable/README.md#check-the-download--核对下载文件)，再从磁盘用桌面浏览器打开。每侧最多 128 KiB。离线页不联网，不保存历史。所有改动默认勾选，提醒可能漏报，保存前请逐项检查。下载的文件未经加密，关闭或刷新前请确认文件已保存。[操作指南与常见问题](Portable/README.md)
 
@@ -221,7 +225,7 @@ make run
 <details>
 <summary>下载源码，用两份示例文件试跑</summary>
 
-下载 [v1.9.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip.sha256)。[校验](docs/CLI.md#get-the-source--获取源码)后解压，在含 `Makefile` 的目录运行以下命令。
+下载 [v1.9.1 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.1/OneclickAI-1.9.1-source.zip.sha256)。[校验](docs/CLI.md#get-the-source--获取源码)后解压，在含 `Makefile` 的目录运行以下命令。
 
 ```sh
 make cli &&
@@ -264,6 +268,6 @@ make test check-cli check-package check-replays
 make verify integration
 ```
 
-如需构建同时支持 arm64 与 x86_64 的应用，请使用支持这两种架构的 Mac SDK 运行 `make universal`。
+如需构建同时支持 arm64 与 x86_64 的应用，请使用支持这两种架构的 Mac SDK 运行 `make universal`。DMG 发行版通过 [`make update-release`](docs/RELEASE_CHECKLIST.md) 集成 [Sparkle 2.11.2](ACKNOWLEDGEMENTS.md)。
 
 图片来自真实界面，内容和模型回复均为虚构示例。[参与贡献](CONTRIBUTING.md) · [提交问题或建议](https://github.com/linw-dev/OneclickAI/issues/new/choose) · [更新记录](CHANGELOG.md) · [发布检查](docs/RELEASE_CHECKLIST.md) · [致谢](ACKNOWLEDGEMENTS.md) · [第三方许可](Sources/OneclickAI/Resources/ThirdPartyNotices.txt) · [MIT](LICENSE)

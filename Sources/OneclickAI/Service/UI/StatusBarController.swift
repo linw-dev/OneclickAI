@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -7,6 +8,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
+    private var updateReminder: AnyCancellable?
     private var launcher: StatusLauncherPanel?
     private var launchTarget: FrontmostApplicationInfo?
     private(set) var lastExternalApplication: FrontmostApplicationInfo?
@@ -122,8 +124,16 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
-        button.image = makeStatusBarImage()
-        button.imagePosition = .imageOnly
+        updateReminder = SoftwareUpdates.shared.$availableVersion.sink { [weak button] version in
+            let title = version.map { tr("发现新版本 \($0)") } ?? "OneclickAI"
+            let image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: title)
+            image?.isTemplate = true
+            button?.image = image
+            button?.setAccessibilityLabel(title)
+            button?.toolTip = version == nil ? tr("单击打开快捷菜单，右键查看详情") : title
+            button?.title = version == nil ? "" : "•"
+            button?.imagePosition = version == nil ? .imageOnly : .imageLeading
+        }
         button.target = self
         button.action = #selector(statusItemButtonTapped)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -135,9 +145,6 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         gestures.drag = { [weak self] point in self?.launcher?.dragStatusItem(to: point) }
         gestures.release = { [weak self] point in self?.launcher?.releaseStatusItem(at: point) }
         button.addSubview(gestures)
-        if #available(macOS 14.0, *) {
-            button.toolTip = tr("单击打开快捷菜单，右键查看详情")
-        }
     }
 
     private func configurePopover() {
@@ -146,12 +153,6 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         // dismiss the popover before the user has selected a menu item.
         popover.behavior = .transient
         popover.animates = true
-    }
-
-    private func makeStatusBarImage() -> NSImage? {
-        let image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "OneclickAI")
-        image?.isTemplate = true
-        return image
     }
 
     private func observeFrontmostApplication() {
