@@ -5,29 +5,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>OneclickAI</title>
         <sparkle:bundleIdentifier>com.oneclickai.menubar</sparkle:bundleIdentifier>
         <item>
-            <title>1.9.2</title>
-            <pubDate>Thu, 31 Dec 2026 04:50:45 +0100</pubDate>
+            <title>1.9.3</title>
+            <pubDate>Thu, 31 Dec 2026 08:51:23 +0100</pubDate>
             <sparkle:fullReleaseNotesLink>https://github.com/linw-dev/OneclickAI/releases</sparkle:fullReleaseNotesLink>
-            <sparkle:version>192</sparkle:version>
-            <sparkle:shortVersionString>1.9.2</sparkle:shortVersionString>
+            <sparkle:version>193</sparkle:version>
+            <sparkle:shortVersionString>1.9.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="plain-text"><![CDATA[OneclickAI 1.9.2
+            <description sparkle:format="plain-text"><![CDATA[OneclickAI 1.9.3
 
-更新提醒和应用内安装
-在「通用 → 软件更新」开启定期检查。发现新版时，菜单栏星光旁会有圆点。保存草稿后再确认安装并重新启动。此版本使用临时签名，未经 Apple 公证。
+单击菜单栏星光，搜索 AI 动作或 HTTP 工作流，按回车执行。右键查看应用详情和趋势。已移除扇形菜单和拖动手势。
 
-应用规则
-新安装从空列表开始。已有自定义规则保留，支持单项移除和确认后清空全部。
+供应商列表直接显示启用状态。「应用」区分专属规则和继承设置。「通用」可预览结果窗口和菜单栏。
 
-Updates and app rules
-Choose daily checks in General → Updates. A dot next to the menu bar sparkle indicates an update. Save your work before installing and restarting. This preview is ad hoc signed and has no Apple notarization.
+请先保存草稿，再安装并重启。此预览版使用临时签名，未经 Apple 公证。升级后可能需要重新授权辅助功能。
 
-New installations start without app rules. You can remove individual rules or confirm Clear all. Upgrades keep your custom rules.
+Click the menu bar sparkle to search for an AI action or HTTP workflow. Press Return to run it. Right-click for app details and trends. The fan menu and drag gestures have been removed.
+
+See enabled providers at a glance, distinguish custom app rules from inherited settings, and preview the result panel and menu bar in General.
+
+Save your drafts before installing and restarting. This ad hoc signed preview has no Apple notarization. macOS may ask you to renew Accessibility access.
 ]]></description>
-            <enclosure url="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.2/OneclickAI-1.9.2-macOS-universal-adhoc.dmg" length="7542847" type="application/octet-stream" sparkle:edSignature="E20mND2XUV/v51evhVCtD7Y/jw9eoZTKcIOfhVm/nBWSNm22P9+/Uj2siITyAGnUfrUKNc+Eg0oHz9YitUYwCg=="></enclosure>
+            <enclosure url="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-macOS-universal-adhoc.dmg" length="8534832" type="application/octet-stream" sparkle:edSignature="k20Pr5edm6iEf8JC6F2FWOgZcNw9OZMIQK6MKx1vjaJerIszUQ9Ba5NhOzjalxhWV2whZdEDQjR4Dd80zf8mAg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Xn0WjRRHZy46aJV8+juzXL95PYRA2MlAoAsi1MkA+4DziNZtjk/WURgd5uWSeXuIEpy4EtzibGzm8Hl5C91EAA==
-length: 2094
+edSignature: +tAn59Q+8H3dvT+1m9K1UauBLKoOIfxyVb9TpBjINuTD14QNH2ZoGuuXxD2XCCBA7cEN5Iyb7dGh1fCnXvWRAw==
+length: 2302
 -->
