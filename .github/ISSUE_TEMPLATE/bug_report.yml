@@ -42,7 +42,7 @@ body:
         在访达中选中 OneclickAI.app，按 ⌘I「显示简介」查看版本。网页演示请填语言及操作或示例名称。
         For the offline reviewer, open Help. For the CLI, run `--version` or write “generator unknown” for an old export. Never attach the HTML.
         离线审阅页请看帮助，命令行请在实际使用的程序路径后加 `--version`。旧版导出页可填“生成版本未知”，请勿上传 HTML。
-      placeholder: "v1.8.0"
+      placeholder: "v1.9.3"
     validations:
       required: true
   - type: input

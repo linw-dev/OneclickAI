@@ -1,6 +1,6 @@
 # OneclickAI 动作面板 · Action Palette
 
-动作面板已包含在 [v1.9.2 Mac 版](../README_ZH.md#mac-应用)中。安装后可从菜单栏或快捷键打开，无需编译。
+动作面板已包含在 [v1.9.3 Mac 版](../README_ZH.md#mac-应用)中。安装后可从菜单栏或快捷键打开，无需编译。
 
 ## 菜单栏和动作库
 
@@ -38,7 +38,7 @@
 
 ## English
 
-The [v1.9.2 Mac app](../README.md#mac-app) includes the action palette. Install the DMG to use the menu or the global shortcut.
+The [v1.9.3 Mac app](../README.md#mac-app) includes the action palette. Install the DMG to use the menu or the global shortcut.
 
 For development, run `./script/build_and_run.sh --actions` to build the isolated preview. It uses its own preferences and Keychain service and may need separate Accessibility permission. Avoid assigning the same global shortcut to two running builds.
 

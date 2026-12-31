@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.9.3](https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.3) · A simpler menu and clearer settings · 精简菜单栏与设置改版 · 2026-12-31
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+- Click the menu bar sparkle to search AI actions and HTTP workflows, then press Return to run one. Right-click for app details and trends. The fan menu and drag gestures are gone.
+- Review enabled providers at a glance. Apps separates custom rules from inherited settings. General previews the result panel and menu bar.
+- 单击菜单栏星光，搜索 AI 动作或 HTTP 工作流，按回车执行。右键可查看应用详情与趋势。已移除扇形菜单和拖动手势。
+- 在供应商列表中直接查看启用状态，在「应用」中区分专属规则和继承设置，在「通用」中预览结果窗口和菜单栏。
+
+**Installed the v1.9.2 DMG?** Save your work and choose **General → Updates**. For v1.9.0 or earlier, [install the DMG manually](README.md#mac-app).
+
+**已安装 v1.9.2 下载版？** 保存草稿后，可在「通用 → 软件更新」中升级。v1.9.0 及更早版本请[手动安装 DMG](README_ZH.md#mac-应用)。
+
+[Offline HTML · 离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-offline.html) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-offline.html.sha256)) · [Source ZIP · 源码](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-source.zip) ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.3/OneclickAI-1.9.3-source.zip.sha256)) · [Changes · 版本差异](https://github.com/linw-dev/OneclickAI/compare/v1.9.2...v1.9.3)
+
 ## [1.9.2](https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.2) · In-app updates and optional app rules · 应用内更新与应用规则清理 · 2026-12-31
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.2/OneclickAI-1.9.2-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.2/OneclickAI-1.9.2-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
