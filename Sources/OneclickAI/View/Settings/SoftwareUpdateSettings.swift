@@ -38,7 +38,7 @@ struct SoftwareUpdateSettings: View {
                     }
                     Divider()
                     Toggle(tr("自动检查更新"), isOn: Binding(
-                        get: { updates.automatic }, set: updates.setAutomatic
+                        get: { updates.automatic }, set: { updates.setAutomatic($0) }
                     )).toggleStyle(.switch)
                     Text(tr("开启后，应用运行期间约每天向 GitHub 检查一次版本。有新版时，菜单栏星光旁会出现圆点。经你确认后才会下载和安装。"))
                         .foregroundStyle(.secondary)

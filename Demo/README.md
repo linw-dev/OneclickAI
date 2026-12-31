@@ -80,7 +80,7 @@ Search for `review_link_unicode_start` in either language. Select the Swift comp
 
 在搜索框输入「价格」或 `review_price_percent`，点**展开本项读数**核对五轮结果。比较两列中位数时，用时增加约 5 微秒。多出的一处勾选可以让你单独保留百分比。用**本项链接**分享这一项，只带语言和指标编号，不含搜索词和排序方式。用键盘选中一项后按 **Enter** 查看详情，按 **Esc** 返回列表。焦点在读数表内时，先按 **Esc** 收起表格。
 
-From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.9.1 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
+From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.9.2 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
 
 ```sh
 python3 -IB Demo/Benchmarks/build.py
@@ -88,7 +88,7 @@ python3 -IB Demo/Benchmarks/build.py
 
 Open `Build/Demo/benchmarks/index.html` locally. The [builder](Benchmarks/build.py) checks the six CSVs against their published digests. `make check-package` rebuilds from the source archive and compares all 208 items with the two summary scripts. On macOS, `make check-demo` also checks [links, readings, keyboard focus and narrow layouts](Benchmarks/check.js) in WebKit.
 
-性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.9.1 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
+性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.9.2 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
 
 ## How it works · 实现
 

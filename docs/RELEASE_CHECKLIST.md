@@ -1,11 +1,11 @@
 # Release checklist · 发布前检查
 
-v1.9.1 is a pre-release with an unnotarized universal Mac DMG, a standalone offline HTML reviewer and a source ZIP. Each download has a SHA-256 file. The hosted page opens with a Mac menu simulation and offers separate HTML reviewer samples. Both use only fictional text and preset actions. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
+v1.9.2 is a pre-release with an unnotarized universal Mac DMG, a standalone offline HTML reviewer and a source ZIP. Each download has a SHA-256 file. The hosted page opens with a Mac menu simulation and offers separate HTML reviewer samples. Both use only fictional text and preset actions. The [verification workflow](../.github/workflows/verify.yml) has read-only repository permissions. It never publishes artifacts or creates tags.
 
 ## Review the candidate · 核对候选版本
 
 - [ ] Check the diff against the previous tag, including generated assets, the staged file list and author addresses. Exclude editor state, credentials, paths, live requests and personal screenshots.
-- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.9.1, verify `CFBundleShortVersionString` is `1.9.1` and `CFBundleVersion` is `191`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
+- [ ] Match `VERSION`, the CLI version, both READMEs and the changelog with the intended tag. For v1.9.2, verify `CFBundleShortVersionString` is `1.9.2` and `CFBundleVersion` is `192`. Review the MIT license, [Mac dependencies](../Sources/OneclickAI/Resources/ThirdPartyNotices.txt), [WebAssembly runtime notices](../Portable/NOTICE.txt) and [private reporting link](../SECURITY.md).
 - [ ] Use a full checkout for [performance comparisons](PERFORMANCE.md). Record fixture size, hardware, OS, toolchain, baseline, edits or preview counts and exact output checks. Distinguish the full JSON diagnosis from locating an already known error. Separate local decoding from end-to-end latency.
 - [ ] Render both languages with `make screenshots`. Inspect `.build/screenshots/en` and `.build/screenshots/zh-Hans`. `make screenshots-review` reruns just the private WebKit example with the staged CLI. Use the unchanged fictional files in `Demo`. Copy only reviewed synthetic images, then check the [English](images/social-preview.png) and [Chinese](images/zh/social-preview.png) share cards. Public PNGs must use sRGB with no private metadata.
 - [ ] On macOS, check that `make verify` passes in both Debug and Release, including localization under the SwiftPM test runner. Use `make test-release` for a Release-only rerun.
@@ -122,10 +122,10 @@ make -C "$scratch/OneclickAI" verify-portable PORTABLE_HTML="$PWD/Build/Portable
 
 ```sh
 downloads="$(mktemp -d)"
-gh release download v1.9.1 --repo linw-dev/OneclickAI --dir "$downloads" \
-  --pattern 'OneclickAI-1.9.1-source.zip*' --pattern 'OneclickAI-1.9.1-offline.html*'
-python3 Scripts/verify_source.py --ref v1.9.1 "$downloads/OneclickAI-1.9.1-source.zip"
-make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.9.1-offline.html"
+gh release download v1.9.2 --repo linw-dev/OneclickAI --dir "$downloads" \
+  --pattern 'OneclickAI-1.9.2-source.zip*' --pattern 'OneclickAI-1.9.2-offline.html*'
+python3 Scripts/verify_source.py --ref v1.9.2 "$downloads/OneclickAI-1.9.2-source.zip"
+make verify-portable PORTABLE_HTML="$downloads/OneclickAI-1.9.2-offline.html"
 ```
 
 - [ ] Compare these four asset names, sizes, digests and bytes with the local builds. Inspect public README links, images, Quick Start, issue forms and release notes. Treat delayed traffic statistics and maintainer downloads separately from external adoption.
@@ -139,9 +139,9 @@ Keep earlier assets and tags intact. Match the DMG and checksum links in the [En
 - [ ] Retrieve the public pair into an empty directory. Compare both files byte for byte with the reviewed copies. Check the digest against the release record before mounting the image read-only. Eject it after checking the bundle.
 
 ```sh
-dmg=OneclickAI-1.9.1-macOS-universal-adhoc.dmg
+dmg=OneclickAI-1.9.2-macOS-universal-adhoc.dmg
 images="$(mktemp -d)"
-gh release download v1.9.1 --repo linw-dev/OneclickAI --dir "$images" \
+gh release download v1.9.2 --repo linw-dev/OneclickAI --dir "$images" \
   --pattern "$dmg" --pattern "$dmg.sha256"
 (cd "$images" && shasum -a 256 -c "$dmg.sha256" && hdiutil verify "$dmg")
 ```
