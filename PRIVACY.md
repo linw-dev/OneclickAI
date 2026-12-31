@@ -4,9 +4,11 @@ OneclickAI runs on your device. This source tree contains no project-operated ac
 
 ## When data leaves your device
 
+**[Action palette](docs/ACTIONS.md)** — Opening and searching the palette does not read the selection or send text. Running an action sends its input and any temporary instruction to the configured destination. Manual input supplies the entire text for workflow variables and skips history and editor write-back. An action can override an app rule, including automatic copy to the system clipboard. Exported JSON files contain unencrypted instructions or request bodies and mappings. Check those fields before sharing. Dedicated URL, header, provider binding and shortcut settings are excluded.
+
 | Action | Data and recipient |
 | --- | --- |
-| [Mac menu demo](https://linw-dev.github.io/OneclickAI/#en) | GitHub Pages receives a normal web request when you open the site. Choosing a fan segment and applying a result affect only the built-in example. The page accepts no real selections, calls no external model, writes nothing to the system clipboard and makes no changes to other apps. There is no analytics script. Documentation and download links contact GitHub and its file hosts. |
+| [Mac menu demo](https://linw-dev.github.io/OneclickAI/#en) | GitHub Pages receives a normal web request when you open the site. The action list, fan, HTTP lookup and write-back use only fictional examples in the browser. The page accepts no real selections, calls no external model, writes nothing to the system clipboard and makes no changes to other apps. There is no analytics script. Documentation and download links contact GitHub and its file hosts. |
 | [Draft comparison examples](Demo/README.md) | The separate meeting and task examples use fictional drafts. Review choices and the optional preset sentence stay in page memory. Reloading resets them. The locally built demo works offline. |
 | [Benchmark explorer](https://linw-dev.github.io/OneclickAI/benchmarks/#en) | GitHub Pages serves one page of published measurements. Filtering runs locally. The page has no analytics and puts only the language and a public case ID in task links. It does not send or store the search text. Report, source and CSV links open GitHub. |
 | [Downloaded reviewer](Portable/README.md) | Open the release HTML directly from disk. It contains the program and fictional examples. It makes no network requests. A local worker can prepare the Swift engine in advance and receives your two drafts only when you compare. Decisions and hand edits stay in the tab. Saving requests a separate unencrypted text download. The page never writes to the source files. |
@@ -15,10 +17,10 @@ OneclickAI runs on your device. This source tree contains no project-operated ac
 | [Private review file](docs/CLI.md#offline-review--离线审阅) | `review --html NEW.html` writes both drafts and their review data to a new local file. The contents are **unencrypted**. The page makes no requests, keeps choices in memory and requests a separate text download only when you save. Reloading resets choices. The HTML still contains both drafts. The browser, extensions, downloads, backups or cloud sync may retain copies or paths. Never share the page or attach it to an issue. |
 | Find models | One explicit GET for a model list on the same scheme, host and effective port, with the configured query and saved authentication. No selected text or Agent instruction is included. |
 | Provider connection test | A single request with a fixed `ping` and fixed instruction, model and saved authentication goes to the configured endpoint. A call may be billable. |
-| Apps → Preview in Mac settings | The fan and result panel use local samples. They do not read the selection, contact a provider, update the clipboard or write to the editor. Changes to your app rules and button layout are saved immediately. |
+| Apps → Preview in Mac settings | The action list, fan and result panel use local samples. They do not read the selection, contact a provider, update the clipboard or write to the editor. Changes to your app rules and button layout are saved immediately. |
 | Result panel sample | The sample runs locally with fictional results. Follow-ups and write-back are simulated. Copy updates the system clipboard. |
 | Cross-app Agent | Eligible providers receive the processed input, Agent instructions, model parameters and configured authentication. Sequential fallback may contact multiple providers. Parallel review schedules all distinct configurations, with 2–4 requests in flight. Retries and compatibility attempts may send the input again. |
-| Floating result | Changing the Agent requests a new result for the original input and updates the preferred Agent for that app. A follow-up sends the processed original, chosen output and new instruction to eligible providers. After a failed follow-up, retry uses the last successful output and your new instruction. |
+| Floating result | Changing the Agent requests a new result for the original input and leaves the app’s preferred Agent unchanged. A follow-up sends the processed original, chosen output and new instruction to eligible providers. After a failed follow-up, retry uses the last successful output and your new instruction. |
 | HTTP workflow | The selected method, configured headers and rendered body go to the specified URL. Templates can include raw or processed text, language, segments, app name and bundle ID, workflow metadata and explicit full-text references. |
 | Workflow example, offline preview and response replay | Use the test input for both selection and full text and a fictional app identity. No Keychain lookup or network request by the preview. In a saved workflow, choosing a field stores its path in preferences. |
 | Live workflow test | Sends one request with test input, the sample identity and saved headers. A remote action can incur charges, modify data or delete it. Only reuse responses you can safely display. |
@@ -38,13 +40,13 @@ Closing the panel or choosing another answer before a follow-up or Agent change 
 - **Migration.** On launch the app tries to move legacy plain-text credentials to the Keychain. It reads the saved values back and checks their UTF-8 bytes before replacing the old preferences. If the write or verification fails, the old preferences still contain plain text. Unlock the Keychain or allow access, then choose **Retry migration** in the affected settings tab. Editing and execution for that category pause until migration succeeds. Previous copies and backups remain unchanged. Ad-hoc rebuilds can prompt macOS to ask for access again.
 - **Unreadable settings.** A broken provider or workflow archive stays on disk. Duplicate credential owners or a legacy value alongside a saved reference can also cause this pause. The app leaves the affected category read-only and keeps the other category available. Check your app version and restore the affected settings from a trusted backup before reopening. Never post preferences, Keychain data or personal text in an issue.
 - **Preferences.** Interface language, app configuration, provider URLs and header prefixes, parameters, Agent prompts/icons, workflow URLs, header names, templates, mappings, accessibility-related choices, shortcut rules and managed app paths use `UserDefaults`. These fields have no application-level encryption. Keep secrets in the dedicated credential controls. Removing saved credentials locally does not revoke them with the issuing service. Removing the app alone may leave preferences and Keychain items behind.
-- **Upgrading.** Before using an Agent or workflow in another app, right-click the menu bar sparkle to open the details panel. Check **App**, **After AI runs** and **History on** or **History off**. Starting with 1.5.0, a missing history setting defaults to off. If there is no saved global action or legacy auto-replace choice, the default is **Preview only**. An app-specific action can still override it. Settings saved by earlier versions, including their defaults, stay in effect. Existing history is retained.
+- **Upgrading.** Before using an Agent or workflow in another app, right-click the menu bar sparkle to open the details panel. Check **App**, **After AI runs** and **History on** or **History off**. Starting with 1.5.0, a missing history setting defaults to off. If there is no saved global action or legacy auto-replace choice, the default is **Preview only**. App rules can override the global default. An explicit choice under Actions takes priority over both. Settings saved by earlier versions, including their defaults, stay in effect. Existing history is retained.
 - **History** starts off on a new installation. When enabled, the latest 100 successful cross-app Agent or workflow operations can include source and result, time, application and bundle ID, Agent or workflow, provider, language, automatic write-back status and notes. New follow-up notes omit the instruction. Older records may contain part of it.
 - **Automatic write confirmed** describes only the automatic action at completion. A “No” can also mean preview or an unconfirmed edit. New records distinguish blocked and unconfirmed automatic writes in Notes. Manual edits leave the record unchanged.
 - **Recording starts with the action.** Turning on history during a request leaves that request out. Pausing or clearing history prevents pending requests from adding records, even after recording resumes. Pausing retains existing records.
 - **Saving history.** At 1 MiB of text across the archive, new entries appear immediately while the app encodes the latest history in the background. A crash or force quit can lose pending changes. Pausing, deleting and quitting normally submit the latest changes to preferences before returning. Clearing removes the preference immediately. Earlier background work may briefly hold a copy in memory but cannot restore it. If encoding fails, the previous archive remains. Open History and choose **Retry save**.
 - **Temporary data.** Test inputs, sample responses and the fetched model list are transient. Saving a workflow or choosing a model saves the configuration, including any field names or model ID. Keep secrets out of these names.
-- **Copy** replaces the system clipboard. In a workflow result it copies the visible field. Replace and Append use the mapped write-back, which can differ.
+- **Copy** replaces the system clipboard. In a workflow result it copies the visible field. Automatic copy, Replace and Append use the mapped write-back field, which can differ. Automatic copy falls back to a preview if the clipboard changed while waiting for a response.
 - **Language detection.** A saved history record or a workflow that includes language metadata uses Apple's on-device recognizer on the first 768 characters of processed text.
 
 ## macOS permissions
@@ -71,9 +73,11 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 
 ## 哪些操作会发送数据
 
+**[动作面板](docs/ACTIONS.md)**　打开面板、搜索动作都不会读取选区或发送文本。运行时才会把输入和临时指令发送到配置的目标。手动输入仅使用填写的内容作为工作流选区和全文，不记录历史，也不写回原应用。单个动作可以覆盖应用规则，包括自动复制到系统剪贴板。导出的 JSON 模板会明文保存指令或请求体与字段映射，分享前请检查内容。单独设置的地址、请求头、供应商绑定和快捷键不会导出。
+
 | 操作 | 接收方与内容 |
 | --- | --- |
-| [Mac 菜单操作演示](https://linw-dev.github.io/OneclickAI/#zh) | 打开网站时，GitHub Pages 会收到常规网页请求。切换扇叶和回填结果只会改变预设例文。网页不接收真实选文、不调用外部模型、不写系统剪贴板，也不改动其他应用。页面没有统计脚本。打开文档或下载文件时会访问 GitHub 及其文件服务 |
+| [Mac 菜单操作演示](https://linw-dev.github.io/OneclickAI/#zh) | 打开网站时，GitHub Pages 会收到常规网页请求。动作列表、扇形菜单、HTTP 示例和回填操作都在本机模拟，仅使用虚构数据。网页不接收真实选文、不调用外部模型、不写系统剪贴板，也不改动其他应用。页面没有统计脚本。打开文档或下载文件时会访问 GitHub 及其文件服务 |
 | [草稿对比示例](Demo/README.md) | 独立的会议通知、任务等示例只用虚构草稿。审阅选择与可选的预设示例句留在页面内存中，刷新后重置。本地构建的演示页可离线使用 |
 | [性能实测](https://linw-dev.github.io/OneclickAI/benchmarks/#zh) | GitHub Pages 提供内含公开测量数据的单个页面，筛选在本机进行。页面没有统计脚本，不发送或存储搜索词。单项链接只带语言和公开指标编号。查看报告、源码或 CSV 时会访问 GitHub |
 | [下载的单文件离线版](Portable/README.md) | 从本机直接打开。发布的 HTML 只含程序和虚构示例，不请求网络。后台线程可提前准备 Swift 引擎，开始对比时才会收到两份稿件。勾选和手动修改留在标签页内，保存时另行请求下载未加密的纯文本，不改写原文件 |
@@ -82,10 +86,10 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 | [命令行生成的私用审阅页](docs/CLI.md#offline-review--离线审阅) | `review --html 新文件.html` 将两份完整草稿和审阅数据写入新文件，**内容未经加密**。页面本身不发起网络请求，选择保存在内存中，点击保存时才请求另行下载定稿。刷新后勾选重置，HTML 仍含有两稿。浏览器、扩展、下载记录、备份或云同步可能保留文件或路径。请勿分享审阅页或上传到公开反馈 |
 | 查询模型 | 主动点击后向同协议、主机、有效端口的模型列表地址发出一次 GET，保留查询参数及已保存的鉴权，不发送选区或提示词 |
 | 测试供应商连接 | 仅向当前地址发送一次固定的 `ping`、固定指令、模型名及已保存的鉴权信息，可能计费 |
-| Mac 设置中的「应用 → 预览」 | 扇形菜单和结果窗口使用本地例文，不读取选区、不调用供应商、不改剪贴板，也不写入编辑器。对应用规则和按钮布局的修改会立即保存 |
+| Mac 设置中的「应用 → 预览」 | 动作列表、扇形菜单和结果窗口使用本地例文，不读取选区、不调用供应商、不改剪贴板，也不写入编辑器。对应用规则和按钮布局的修改会立即保存 |
 | 结果窗口示例 | 使用虚构内容在本机练习。追问、回填替换和增添仅模拟，复制会更新系统剪贴板 |
 | 跨应用 Agent | 符合条件的供应商会收到处理后的输入、Agent 提示词、实际模型参数和配置的鉴权信息。顺序回退可能联系多个供应商。并发比较会调度全部符合条件的不同配置，同时最多 2 到 4 个。重试或兼容性降级可能再次发送同一内容 |
-| 浮窗结果 | 切换 Agent 会用原文重新请求并更新该应用的首选 Agent。追问会向符合条件的供应商发送处理后的原文、已采用的结果和新指令。追问失败后重试时，会沿用上次成功的结果和新输入的要求 |
+| 浮窗结果 | 切换 Agent 会用原文重新请求，保留该应用的首选 Agent。追问会向符合条件的供应商发送处理后的原文、已采用的结果和新指令。追问失败后重试时，会沿用上次成功的结果和新输入的要求 |
 | HTTP 工作流 | 指定地址收到所选方法、请求头和渲染后的请求体。模板可引用原文、处理后文本、语言、分段、应用名称、Bundle ID、工作流信息以及明确引用的全文或字段 |
 | 工作流示例、本地预览、复用响应 | 测试文本代替选区和全文，使用虚构的应用身份。预览本身不访问钥匙串、不联网。在已保存的工作流中选择字段会保存路径 |
 | 实际请求 | 使用测试文本、示例应用身份和已保存的请求头发送一次请求。服务端可能产生费用、修改或删除数据。复用响应前请确认内容可安全显示 |
@@ -105,13 +109,13 @@ OneclickAI 在本机运行，项目没有自营账号、分析、遥测或请求
 - **旧配置迁移**。启动时尝试将旧版明文凭据移入钥匙串，写入并回读核对 UTF-8 字节后才会更新偏好设置。写入或校验失败时，旧数据仍含明文，该类配置暂停编辑和执行。请解锁钥匙串或允许访问，再到对应设置页点击**重新迁移**。旧副本和备份不受影响。临时签名的应用重新构建后，系统可能再次询问钥匙串访问权限。
 - **配置读取失败**。供应商或工作流存档损坏、凭据归属重复、同一行同时有旧明文和已保存凭据引用时，应用会保留原存档，暂停使用和编辑受影响的那类配置。另一类配置仍可用。请核对应用版本，从可信备份恢复受影响的配置后重新打开。请勿在公开反馈中附上偏好设置、钥匙串数据或个人原文。
 - **偏好设置**。界面语言、URL、鉴权前缀、模型参数、Agent 提示词和图标、工作流请求头名称、模板和映射、权限相关偏好、快捷键、应用规则及受管理应用路径均保存在 `UserDefaults`。这些字段没有应用层加密，请勿放入密钥。本机移除凭据不会使服务端密钥失效。仅删除应用也可能留下偏好设置和钥匙串项目。
-- **旧版升级**。首次从其他应用调用 Agent 或工作流前，请右键点菜单栏的星光图标，在详情面板核对**选中应用**、**AI 完成后动作**和**记录已开**或**不记历史**。从 1.5.0 开始，没有历史开关记录时默认不记历史。没有保存全局完成动作、也没有旧版自动替换设置时，默认**仅浮窗显示**。针对某个应用的规则仍可覆盖全局选项。旧版写入的设置会继续生效，包括旧版保存的默认值。已有历史不会被清空。
+- **旧版升级**。首次从其他应用调用 Agent 或工作流前，请右键点菜单栏的星光图标，在详情面板核对**选中应用**、**AI 完成后动作**和**记录已开**或**不记历史**。从 1.5.0 开始，没有历史开关记录时默认不记历史。没有保存全局完成动作、也没有旧版自动替换设置时，默认**仅浮窗显示**。应用规则可覆盖全局选项，动作库中单独指定的完成方式优先于两者。旧版写入的设置会继续生效，包括旧版保存的默认值。已有历史不会被清空。
 - **历史记录**在新安装时默认关闭。开启后最多保存最近 100 次跨应用 Agent 或工作流成功记录，可能包含原文、结果、时间、应用和 Bundle ID、Agent 或工作流、供应商、语言、自动写回状态和备注。新版追问备注不再保存指令片段，旧记录可能含有。
 - **已确认自动写回**只说明完成时的自动操作。“否”也可能是仅预览或写回未确认。新记录会在备注中区分自动写回未发起和已发起但未确认。之后手动写回不会改动记录。
 - **记录时机由触发操作时的开关决定。** 请求途中开启历史不会补记当前操作。暂停或清空会阻止已有请求再写入，即使随后恢复记录也一样。暂停后旧记录仍在。
 - **历史保存**。历史文本总量达到 1 MiB 后，新增条目会先在界面显示，应用在后台编码最新的记录。崩溃或强制退出可能丢失尚未提交的更改。暂停、删除或正常退出时，应用会同步向偏好设置提交最新变更。清空会立即移除对应的偏好项。已启动的编码工作可能暂时持有内存副本，但无法恢复已清空的历史。编码失败时，旧记录仍在，可到历史页面点**重试保存**。
 - **临时数据**。测试文本、示例响应和查询到的模型列表仅临时保留。保存的工作流路径和选中的模型 ID 会写入设置，请勿把敏感信息作为字段名。
-- **复制**会替换系统剪贴板。工作流浮窗复制当前可见字段，替换和增添始终使用映射的写回值，两者可能不同。
+- **复制**会替换系统剪贴板。工作流浮窗的复制按钮使用可见字段。自动复制、替换和增添使用写回字段，两者可能不同。等待响应期间剪贴板有变化时，自动复制改为显示浮窗。
 - **语言识别**。保存历史或工作流引用语言信息时，用 Apple 本机识别器分析处理后文本的前 768 个字符。
 
 ## 权限和剪贴板

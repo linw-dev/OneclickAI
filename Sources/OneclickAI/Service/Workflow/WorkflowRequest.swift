@@ -86,7 +86,7 @@ enum RequestTemplateRenderer {
               isBoundary(selection.location), isBoundary(NSMaxRange(selection)) else { return nil }
         guard selection.length == 0 else { return selection }
         let full = NSRange(template.startIndex..., in: template)
-        if selection.location == 0 && template == CustomWorkflow.defaultBodyTemplate {
+        if selection.location == 0 && (template == CustomWorkflow.defaultBodyTemplate || template == CustomWorkflow.legacyBodyTemplate) {
             return placeholderRegex.firstMatch(in: template, range: full)?.range ?? selection
         }
         var result = selection

@@ -86,7 +86,7 @@ import Testing
     let original = draft
     NativeTextPane(text: draft, monospaced: true, editor: editor) { draft = $0 }
         .apply(to: scroll, coordinator: coordinator)
-    let token = "{{selection.rawText}}"
+    let token = "{{selection.processed.text}}"
     // Model two separate menu actions. In the app the main run loop closes
     // the undo group at the end of each event.
     coordinator.undo.groupsByEvent = false
@@ -96,7 +96,7 @@ import Testing
         return editor.insert(token, in: draft) { RequestTemplateRenderer.insertionRange(in: draft, selection: $0) }
     }
     #expect(insert(token))
-    #expect(draft == original.replacingOccurrences(of: "{{selection.processed.text}}", with: token))
+    #expect(draft == original.replacingOccurrences(of: "{{selection.rawText}}", with: token))
     #expect(coordinator.undo.canUndo)
     let location = (draft as NSString).range(of: token).location
     editor.focus(selecting: NSRange(location: location + 6, length: 0))
@@ -105,7 +105,7 @@ import Testing
     #expect(draft.contains("{{workflow.name}}"))
     coordinator.undo.undo()
     #expect(draft.contains(token))
-    let body = try RequestTemplateRenderer.render(template: draft, context: ["selection": ["rawText": "茶 🌱"]], mode: .json)
+    let body = try RequestTemplateRenderer.render(template: draft, context: ["selection": ["processed": ["text": "茶 🌱"]]], mode: .json)
     #expect(body.text == #"{"text":"茶 🌱"}"#)
 }
 

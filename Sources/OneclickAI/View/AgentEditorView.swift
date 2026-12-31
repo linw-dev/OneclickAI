@@ -20,23 +20,7 @@ struct AgentFormSections: View {
                 SettingsTextField(tr("Agent 名称"), text: $draft.name)
 
                 Divider()
-                SettingsTextField(tr("Agent 图标（1-2 个字符或 Emoji）"), text: iconBinding)
-                HStack(spacing: 10) {
-                    AgentIconBadgeView(imageData: draft.iconImagePNGData, text: draft.resolvedIconText, size: 32)
-                    Button(tr("上传 PNG 图标")) {
-                        isImportingPNGIcon = true
-                    }
-
-                    if draft.hasCustomImageIcon {
-                        Button(tr("移除图片"), role: .destructive) {
-                            draft.iconImagePNGData = nil
-                        }
-                    }
-                }
-                .buttonStyle(SettingsActionStyle())
-                Text(tr("示例：译、润、总、码、✨、🌐。上传 PNG 后将优先显示图片；留空时会自动使用默认或名称首字符。"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.settingsMuted)
+                iconRow
             }
 
             SettingsGroup(tr("系统 Prompt")) {
@@ -44,6 +28,7 @@ struct AgentFormSections: View {
                     .font(.system(.body, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 260)
+                    .settingsEditor()
             }
 
             if showsDefaultModelParameters {
@@ -98,6 +83,30 @@ struct AgentFormSections: View {
             }
             if let data = try? Data(contentsOf: url), NSImage(data: data) != nil {
                 draft.iconImagePNGData = data
+            }
+        }
+    }
+
+    private var iconRow: some View {
+        let title = tr("Agent 图标（1-2 个字符或 Emoji）")
+        return SettingsFieldRow(tr("Agent 图标")) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    TextField("", text: iconBinding)
+                        .accessibilityLabel(title)
+                        .settingsInput().help(title)
+                        .frame(width: 84)
+                    AgentIconBadgeView(imageData: draft.iconImagePNGData, text: draft.resolvedIconText, size: 32)
+                    Button(tr("上传 PNG 图标")) { isImportingPNGIcon = true }
+                    if draft.hasCustomImageIcon {
+                        Button(tr("移除图片"), role: .destructive) { draft.iconImagePNGData = nil }
+                    }
+                }
+                .buttonStyle(SettingsActionStyle())
+                Text(tr("输入 1–2 个字符或表情，留空使用默认图标或名称首字。上传的 PNG 优先显示。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

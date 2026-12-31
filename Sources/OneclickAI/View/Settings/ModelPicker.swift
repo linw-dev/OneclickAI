@@ -19,6 +19,8 @@ struct ModelPicker: View {
     var body: some View {
         HStack(spacing: 8) {
             TextField("Model", text: $service.model)
+                .settingsInput(invalid: service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                               service.openAIModelIssue != nil)
             Button(tr("查询模型")) {
                 isPresented = true
                 fetch()
@@ -66,8 +68,7 @@ struct ModelPicker: View {
             } else {
                 let results = matches
                 TextField(tr("搜索模型 ID"), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($searching)
+                    .settingsInput(focus: $searching)
                     .onAppear { searching = true }
                     .onSubmit { if let first = results.first { choose(first) } }
                 ScrollView {

@@ -11,21 +11,21 @@ extension Color {
         })
     }
 
-    static let settingsAccent = settingsTone(0x006D69, 0x6DE1CE)
-    static let settingsMuted = settingsTone(0x58636F, 0xA9B4BF)
-    static let settingsLine = settingsTone(0xDFE4E8, 0x343A42)
-    static let settingsCanvas = settingsTone(0xF8F9FB, 0x181C21)
-    static let settingsSurface = settingsTone(0xFFFFFF, 0x20252B)
-    static let settingsSidebar = settingsTone(0xEBEFF3, 0x101318)
-    static let settingsSelection = settingsTone(0xD3E6E6, 0x1B373A)
-    static let settingsOnAccent = settingsTone(0xFFFFFF, 0x092825)
+    static let settingsAccent = settingsTone(0x0867D8, 0x77B8FF)
+    static let settingsMuted = settingsTone(0x606672, 0xB2B6C0)
+    static let settingsLine = settingsTone(0xE0E3E9, 0x404349)
+    static let settingsCanvas = settingsTone(0xF8F9FB, 0x202125)
+    static let settingsSurface = settingsTone(0xFFFFFF, 0x2B2D32)
+    static let settingsSidebar = settingsTone(0xEFF1F5, 0x25272C)
+    static let settingsSelection = settingsTone(0xDDEBFF, 0x213F65)
+    static let settingsOnAccent = settingsTone(0xFFFFFF, 0x061D39)
 }
 
 extension View {
     func settingsSurface() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         return background(Color.settingsSurface, in: shape)
-            .overlay(shape.strokeBorder(Color.settingsLine).allowsHitTesting(false))
+            .overlay(shape.strokeBorder(Color.settingsLine, lineWidth: 0.8).allowsHitTesting(false))
     }
 }
 
@@ -44,14 +44,14 @@ struct SettingsActionStyle: ButtonStyle {
         @ViewState private var hovering = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
             let accent: Color = configuration.role == .destructive && hovering ? .red : .settingsAccent
             configuration.label
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(prominent ? Color.settingsOnAccent : hovering && enabled ? accent : .primary)
                 .padding(.horizontal, 10)
-                .frame(minWidth: 30, minHeight: 30)
+                .frame(minWidth: 32, minHeight: SettingsFieldMetrics.height)
                 .background(prominent ? accent : Color.settingsSurface, in: shape)
                 .overlay(shape.strokeBorder(prominent ? .clear : hovering && enabled ? accent.opacity(0.6) : .settingsLine))
                 .overlay(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.10 : 0)))
@@ -80,7 +80,10 @@ struct SettingsPageHeader<Object: View, Actions: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(page.title).font(.system(size: 19, weight: .semibold))
+            if page == .agents || page == .workflows {
+                ActionLibraryBackButton()
+            }
+            Text(page.title).font(.system(size: 20, weight: .semibold))
                 .fixedSize().accessibilityAddTraits(.isHeader)
             if Object.self != EmptyView.self {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
@@ -189,10 +192,10 @@ struct SettingsGroup<Header: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header.font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 10) { content }
+            VStack(alignment: .leading, spacing: 12) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 13)
+                .padding(.vertical, 14)
                 .settingsSurface()
         }
     }
@@ -235,24 +238,50 @@ struct SettingsToggle: View {
     }
 }
 
-struct SettingsTextField: View {
-    let title: String
-    @Binding var text: String
+/// Preserve the same visual identity in the library, menu and keyboard palette.
+struct ActionMark: View {
+    let symbol: String
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    init(_ title: String, text: Binding<String>) {
-        self.title = title
-        self._text = text
+    private var tone: Color {
+        switch symbol {
+        case "pencil", "pencil.line": .teal
+        case "chevron.left.forwardslash.chevron.right": .indigo
+        case "text.alignleft": .orange
+        case "arrow.triangle.branch", "square.3.layers.3d": .cyan
+        case "sparkles": .purple
+        default: .settingsAccent
+        }
     }
 
     var body: some View {
-        HStack(spacing: 16) {
-            Text(title).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            TextField("", text: $text).accessibilityLabel(title)
-                .textFieldStyle(.roundedBorder).labelsHidden()
-                .frame(minWidth: 168, maxWidth: 350)
-                .layoutPriority(1)
+        let shape = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
+        let foreground = contrast == .increased ? Color.primary : tone
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.49, weight: .medium))
+            .foregroundStyle(foreground)
+            .brightness(contrast == .increased ? 0 : scheme == .dark ? 0.11 : -0.07)
+            .frame(width: size, height: size)
+            .background(tone.opacity(scheme == .dark ? 0.18 : 0.105), in: shape)
+            .accessibilityHidden(true)
+    }
+}
+
+struct SettingsApplicationMonogram: View {
+    let name: String
+    var body: some View {
+        GeometryReader { space in
+            let length = min(space.size.width, space.size.height) * 0.82
+            let shape = RoundedRectangle(cornerRadius: length * 0.26, style: .continuous)
+            Text(verbatim: String(name.prefix(1)).uppercased())
+                .font(.system(size: length * 0.52, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.settingsMuted)
+                .frame(width: length, height: length)
+                .background(Color.settingsSurface, in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minHeight: 30)
     }
 }

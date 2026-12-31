@@ -225,8 +225,7 @@ private struct WorkflowSampleEditor: View {
                            inset: NSSize(width: 7, height: 9), editor: editor, onEdit: { text = $0 })
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .frame(height: 80)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.settingsLine))
+                .settingsPane()
         }
     }
 }

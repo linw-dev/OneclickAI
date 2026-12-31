@@ -3,6 +3,10 @@ import SwiftUI
 struct EndpointNotice: View {
     let address: String
 
+    static func isInvalid(_ address: String) -> Bool {
+        !address.isEmpty && (try? HTTPTransport.endpoint(address)) == nil
+    }
+
     var body: some View {
         if let url = try? HTTPTransport.endpoint(address) {
             if url.scheme?.lowercased() == "http" {

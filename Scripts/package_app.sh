@@ -7,6 +7,9 @@ VERSION="$(cat VERSION)"
 BUILD_DIR="Build"
 BUILD_FLAGS=(-c release)
 case "${1:-}" in
+  --actions)
+    BUNDLE_ID="com.oneclickai.preview.actions"
+    BUILD_DIR="$BUILD_DIR/Preview/Actions" ;;
   --preview)
     BUNDLE_ID="com.oneclickai.preview"
     BUILD_DIR="$BUILD_DIR/Preview" ;;

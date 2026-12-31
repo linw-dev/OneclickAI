@@ -47,6 +47,7 @@ func agentOverridesStayInsideTheirPane(width: Int, multiple: Bool) async throws 
     let detail = try #require(fields.first?.enclosingScrollView)
     let clip = detail.contentView
     let rects = fields.map { $0.convert($0.bounds, to: clip) }
+    #expect(rects[2].width > rects[0].width)
     for rect in rects {
         #expect(rect.minX >= clip.bounds.minX && rect.maxX <= clip.bounds.maxX)
         #expect(abs(rect.maxX - rects[0].maxX) <= 1)

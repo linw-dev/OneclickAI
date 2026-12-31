@@ -37,7 +37,7 @@ private struct AppCommandsScene: Scene {
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button(tr("设置…")) { AppState.shared.openSettings(.general) }
+                Button(tr("设置…")) { AppState.shared.openSettings(AppState.landingTab) }
                     .keyboardShortcut(",", modifiers: [.command])
             }
         }
@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { AppState.shared.openSettings(.general) }
+        if !flag { AppState.shared.openSettings(AppState.landingTab) }
         return true
     }
 

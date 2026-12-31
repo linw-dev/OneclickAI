@@ -9,6 +9,7 @@ cd "$ROOT_DIR"
 APP_BUNDLE="$ROOT_DIR/Build/$APP_NAME.app"
 
 case "$MODE" in
+  --actions) APP_BUNDLE="$ROOT_DIR/Build/Preview/Actions/$APP_NAME.app" ;;
   --preview) APP_BUNDLE="$ROOT_DIR/Build/Preview/$APP_NAME.app" ;;
   --verify|verify)
     mkdir -p Build
@@ -17,7 +18,7 @@ case "$MODE" in
     [[ "$VERIFY_DIR" =~ ^Build/\.verify\.[a-zA-Z0-9]{8}$ ]] || exit 1
     APP_BUNDLE="$ROOT_DIR/$VERIFY_DIR/$APP_NAME.app" ;;
   run|--debug|debug|--logs|logs|--telemetry|telemetry) ;;
-  *) echo "usage: $0 [run|--preview|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
+  *) echo "usage: $0 [run|--preview|--actions|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
 esac
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
@@ -43,13 +44,13 @@ finish_check() {
 }
 
 case "$MODE" in
-  --preview|--verify|verify)
-    if [[ "$MODE" != "--preview" ]]; then trap finish_check EXIT; fi
+  --actions|--preview|--verify|verify)
+    if [[ "$MODE" != "--preview" && "$MODE" != "--actions" ]]; then trap finish_check EXIT; fi
     make icon
     swift build -c release --product "$APP_NAME"
-    if [[ "$MODE" == "--preview" ]]; then
+    if [[ "$MODE" == "--preview" || "$MODE" == "--actions" ]]; then
       for pid in $(project_pids); do kill -TERM "$pid"; done
-      bash Scripts/package_app.sh --preview
+      bash Scripts/package_app.sh "$MODE"
     else
       bash Scripts/package_app.sh --verify "$VERIFY_DIR"
     fi
@@ -79,6 +80,10 @@ if [[ "$MODE" == "--verify" || "$MODE" == "verify" ]]; then
 fi
 if [[ "$MODE" == "--debug" || "$MODE" == "debug" ]]; then
   exec lldb -- "$APP_BINARY"
+fi
+if [[ "$MODE" == "--actions" ]]; then
+  /usr/bin/open -n "$APP_BUNDLE" --args --actions
+  exit 0
 fi
 /usr/bin/open -n "$APP_BUNDLE" --args --settings
 case "$MODE" in

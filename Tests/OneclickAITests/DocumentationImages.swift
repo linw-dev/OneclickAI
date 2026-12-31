@@ -12,6 +12,19 @@ func renderDocumentationImages() async throws {
         UserDefaults.standard.register(defaults: [InterfaceLanguage.preferenceKey: language])
         try #require(InterfaceLanguage.current.rawValue == language)
     }
+    // Keep the example binding deterministic without changing saved shortcuts.
+    let defaults = UserDefaults.standard
+    let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    let renderActions = ProcessInfo.processInfo.environment["ONECLICK_ACTIONS_ONLY"] == "1"
+    if renderActions {
+        var overrides = arguments
+        let shortcut = try JSONEncoder().encode(ActionPaletteShortcutBinding.suggested)
+        overrides["KeyboardShortcuts_oneclickAIActionPalette"] = String(decoding: shortcut, as: UTF8.self)
+        defaults.setVolatileDomain(overrides, forName: UserDefaults.argumentDomain)
+    }
+    defer {
+        if renderActions { defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
+    }
     let app = NSApplication.shared
     guard !["com.oneclickai.menubar", "com.oneclickai.preview"].contains(Bundle.main.bundleIdentifier ?? "") else {
         throw CocoaError(.validationMissingMandatoryProperty)
@@ -80,6 +93,74 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    if renderActions {
+        let demo = FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit", processIdentifier: -1)
+        func captureMenu(_ name: String, dark: Bool) async throws {
+            let catalog = StatusCommandCatalog(agents: agents.agents, services: registry.enabledServices,
+                                               workflows: workflows.workflows)
+            let size = StatusSearchView.size(for: catalog)
+            let menu = StatusSearchView(state: StatusSearchState(catalog: catalog), application: "TextEdit",
+                                        mode: tr("仅预览"), appIcon: app.applicationIconImage, activate: { _ in }, back: {})
+            try await capture(environment(menu), name: name, width: size.width, height: size.height, dark: dark)
+        }
+        state.selectedSettingsTab = .actions
+        try await capture(environment(SettingsView()), name: "first-actions", width: 1150, height: 690, dark: true)
+        try await captureMenu("bar-setup", dark: false)
+        let detailSize = StatusBarMenu.menuSize(hasHistory: false)
+        try await capture(environment(StatusBarMenu(currentApplication: demo)), name: "bar-empty",
+                          width: detailSize.width, height: detailSize.height, dark: false)
+        let provider = try #require(registry.services.first(where: { $0.providerKind == .openAI }))
+        registry.setEnabled(true, for: provider.id)
+        state.selectedSettingsTab = .actions
+        var action = CustomWorkflow(name: english ? "Look up ticket" : "查询工单", endpointURL: "https://issues.example.com/ticket",
+                                    responseDisplayPath: "data.title", responseApplyPath: "data.url", responseErrorPath: "error.message")
+        action.outputMode = .showFloatingPanel
+        workflows.upsert(action)
+        var polish = agents.agents[1]
+        polish.outputMode = .replaceSelection
+        agents.update(polish)
+        var explain = agents.agents[3]
+        explain.outputMode = .appendAfterSelection
+        agents.update(explain)
+        try await captureMenu("bar-list", dark: false)
+        try await captureMenu("bar-list-dark", dark: true)
+        try await capture(environment(StatusBarMenu(currentApplication: demo)), name: "bar-details",
+                          width: detailSize.width, height: detailSize.height, dark: true)
+        try await capture(environment(SettingsView()), name: "action-library", width: 1056, height: 668, dark: false)
+        try await capture(environment(SettingsView()), name: "action-library-dark", width: 870, height: 560, dark: true)
+        try await capture(environment(HTTPActionWizard { _ in }), name: "http-action", width: 580, height: 526, dark: false)
+        for page in [SettingsTab.agents, .workflows, .applications, .services, .general] {
+            state.selectedSettingsTab = page
+            state.agentSettingsSection = .shortcuts
+            try await capture(environment(SettingsView()), name: "action-" + page.rawValue, width: 870, height: 560, dark: false)
+            guard page == .agents || page == .services || page == .workflows else { continue }
+            let name = page == .agents ? "action-agent-basic" : "action-" + page.rawValue
+            if page == .agents {
+                state.agentSettingsSection = .profile
+                try await capture(environment(SettingsView()), name: name, width: 870, height: 560, dark: false)
+            } else if page == .workflows {
+                // Include the response fields below the fold at the minimum settings width.
+                try await capture(environment(SettingsView()), name: "action-workflow-fields", width: 870, height: 1470, dark: false)
+            }
+            try await capture(environment(SettingsView()), name: name + "-wide", width: 1090, height: 720, dark: true)
+        }
+        try #require(fixture.backend.accessCount == 0)
+        let sampleApp = KnownApplicationPreset(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit")
+        try await capture(environment(ApplicationSettingsPreview(application: sampleApp, initialPane: .menu)),
+                          name: "menu-simulation", width: 432, height: 520, dark: false)
+        history.isRecording = true
+        let sample = HistoryFixture()
+        for i in 0..<15 {
+            var item = sample.item(i, at: Date().addingTimeInterval(-Double(i) * 18000))
+            item.agentName = agents.agents[i % 4].name
+            history.add(item)
+        }
+        let chartSize = StatusBarMenu.menuSize(hasHistory: true)
+        try await capture(environment(StatusBarMenu(currentApplication: demo)), name: "bar-history",
+                          width: chartSize.width, height: chartSize.height, dark: false)
+        return
+    }
+
     if ProcessInfo.processInfo.environment["ONECLICK_SETTINGS_ONLY"] == "1" {
         let app = KnownApplicationPreset(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit")
         let provider = try #require(registry.services.first(where: { $0.providerKind == .openAI }))
@@ -113,7 +194,7 @@ func renderDocumentationImages() async throws {
         state.agentSettingsSection = .profile
         try await capture(environment(SettingsView()), name: "settings-profile", width: 870, height: 560, dark: false)
         for result in [false, true] {
-            try await capture(environment(ApplicationSettingsPreview(application: app, showingResult: .constant(result))),
+            try await capture(environment(ApplicationSettingsPreview(application: app, initialPane: result ? .result : .menu)),
                               name: result ? "settings-result" : "settings-fan", width: 474, height: 414, dark: result)
         }
         state.selectedSettingsTab = .applications
@@ -121,7 +202,7 @@ func renderDocumentationImages() async throws {
         for compact in [true, false] {
             let window = SettingsView()
             try await capture(environment(window), name: compact ? "settings-preview-small" : "settings-preview",
-                              width: compact ? 870 : 1036, height: compact ? 560 : 700, dark: false)
+                              width: compact ? 870 : 1150, height: compact ? 560 : 690, dark: false)
         }
         state.showingApplicationPreview = false
         registry.setEnabled(false, for: provider.id)
@@ -250,7 +331,7 @@ func renderDocumentationImages() async throws {
     try await capture(environment(HistorySettingsTab().padding(12)), name: "history-empty", width: 800, height: 470, dark: false)
     let demo = FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit", processIdentifier: -1)
     func menu() -> some View { environment(StatusBarMenu(currentApplication: demo)) }
-    try await capture(menu(), name: "menu-empty", width: 318, height: StatusBarMenu.emptyHeight, dark: false)
+    try await capture(menu(), name: "menu-empty", width: StatusBarMenu.menuSize(hasHistory: false).width, height: StatusBarMenu.emptyHeight, dark: false)
     registry.setEnabled(true, for: registry.services[0].id)
     registry.setEnabled(true, for: registry.services[1].id)
     history.isRecording = true
@@ -268,7 +349,7 @@ func renderDocumentationImages() async throws {
             n += 1
         }
     }
-    try await capture(menu(), name: "menu", width: 318, height: StatusBarMenu.historyHeight, dark: true)
+    try await capture(menu(), name: "menu", width: StatusBarMenu.menuSize(hasHistory: true).width, height: StatusBarMenu.historyHeight, dark: true)
 
     try await capture(environment(AgentManagementTab().padding(12)), name: "agents", width: 800, height: 470, dark: false)
     var latest = samples.item(n, at: start.addingTimeInterval(9 * 3600))

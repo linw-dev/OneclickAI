@@ -151,7 +151,7 @@ import Testing
 @Test func missingLegacyFieldsAndOptionalCredentialsRemainReadable() throws {
     let workflow = try JSONDecoder().decode(CustomWorkflow.self, from: Data(#"{"apiKey":null}"#.utf8))
     #expect(workflow.httpMethod == .post && workflow.customHeaders.isEmpty && !workflow.allowsInsecureTLS)
-    #expect(workflow.requestBodyTemplate == CustomWorkflow.defaultBodyTemplate)
+    #expect(workflow.requestBodyTemplate == CustomWorkflow.legacyBodyTemplate)
     let header = CustomWorkflowHeader(name: "X-Optional")
     let encoded = try JSONEncoder().encode(header)
     var fields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])

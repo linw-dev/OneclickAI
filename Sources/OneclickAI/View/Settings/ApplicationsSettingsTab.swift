@@ -8,10 +8,10 @@ struct ApplicationsSettingsTab: View {
     @EnvironmentObject private var autoSelectionManager: AutoSelectionManager
     @EnvironmentObject private var resultHandlingManager: ResultHandlingManager
 
-    @ViewState private var choosingApp = false
     @ViewState private var addingApp = false
     @ViewState private var confirmingRemoval = false
-    @ViewState private var resultPreview = false
+    @ViewState private var runNumber = 0
+    @ViewState private var previewOpen = true
     @ViewState private var station = ApplicationRouteStation.provider
     @ViewState private var appIcon: NSImage?
 
@@ -24,10 +24,11 @@ struct ApplicationsSettingsTab: View {
         VStack(spacing: 0) {
             if let application = selectedApplication {
                 header(application)
-                ApplicationConfigurationDetailView(application: application, appIcon: appIcon, station: $station,
-                                                   showingPreview: appState.showingApplicationPreview, resultPreview: $resultPreview) {
-                    confirmingRemoval = true
-                }
+                ApplicationConfigurationDetailView(
+                    application: application, appIcon: appIcon, station: $station,
+                    previewOpen: previewOpen, runNumber: runNumber,
+                    add: { addingApp = true }, remove: { confirmingRemoval = true }
+                )
                 .id(application.id)
             } else {
                 SettingsPageHeader(.applications) {
@@ -40,9 +41,13 @@ struct ApplicationsSettingsTab: View {
             }
         }
         .task(id: selectedApplication?.id) {
+            runNumber = 0
             appIcon = selectedApplication.flatMap {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleIdentifier)
             }.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        }
+        .onChange(of: appState.showingApplicationPreview) { active in
+            if !active { runNumber = 0 }
         }
         .sheet(isPresented: $addingApp) {
             AddManagedApplicationSheet(isPresented: $addingApp) { application in
@@ -59,43 +64,49 @@ struct ApplicationsSettingsTab: View {
         }
     }
 
-    private func header(_ application: KnownApplicationPreset) -> some View {
-        SettingsPageHeader(.applications) {
-            Button { choosingApp.toggle() } label: {
-                HStack(spacing: 9) {
-                    if let appIcon {
-                        Image(nsImage: appIcon).resizable().frame(width: 27, height: 27)
-                    } else {
-                        Image(systemName: "app.dashed").font(.title2).foregroundStyle(Color.settingsAccent)
-                    }
-                    Text(application.displayName).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.settingsMuted)
-                }
-                .contentShape(Rectangle())
+    @ViewBuilder private func header(_ application: KnownApplicationPreset) -> some View {
+        if appState.showingApplicationPreview {
+            SettingsPageHeader(.applications) { headerActions }
+        } else {
+            SettingsPageHeader(.applications) {
+                ApplicationSwitcher(application: application, appIcon: appIcon, large: false) { addingApp = true }
+            } actions: {
+                headerActions
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut("f", modifiers: .command)
-            .help(tr("切换或添加应用") + " (⌘F)")
-            .popover(isPresented: $choosingApp, arrowEdge: .bottom) {
-                ApplicationRoutePicker(selected: application.id, close: { choosingApp = false }) { id in
-                    choosingApp = false
-                    appState.selectedApplicationSettingsBundleIdentifier = id
-                } add: {
-                    choosingApp = false
-                    addingApp = true
-                }
-            }
-        } actions: {
+        }
+    }
+
+    @ViewBuilder private var headerActions: some View {
+        Button { addingApp = true } label: {
+            Label(tr("添加应用"), systemImage: "plus").labelStyle(.iconOnly)
+        }
+        .help(tr("添加应用"))
+        Button {
+            appState.showingApplicationPreview.toggle()
+        } label: {
+            Label(appState.showingApplicationPreview ? tr("调用路径") : tr("返回应用规则"),
+                  systemImage: appState.showingApplicationPreview ? "point.3.connected.trianglepath.dotted" : "chevron.backward")
+        }
+        .keyboardShortcut("p", modifiers: [.command, .option])
+        if appState.showingApplicationPreview {
             Button {
-                if !appState.showingApplicationPreview { resultPreview = station == .result }
-                appState.showingApplicationPreview.toggle()
+                runNumber = 0
+                previewOpen.toggle()
             } label: {
-                Label(appState.showingApplicationPreview ? tr("返回调用路径") : tr("预览"),
-                      systemImage: appState.showingApplicationPreview ? "arrow.uturn.backward" : "slider.horizontal.3")
+                Image(systemName: "sidebar.right")
+                    .foregroundStyle(previewOpen ? Color.settingsAccent : Color.secondary)
             }
-            .keyboardShortcut("p", modifiers: [.command, .option])
-            .help(tr("切换预览 (⌥⌘P)"))
+            .help(previewOpen ? tr("收起预览") : tr("展开预览"))
+            .accessibilityLabel(previewOpen ? tr("收起预览") : tr("展开预览"))
+            Button {
+                previewOpen = true
+                runNumber += 1
+            } label: {
+                Label(tr("试运行"), systemImage: "play.fill")
+            }
+            .buttonStyle(SettingsActionStyle(prominent: true))
+            .keyboardShortcut("r", modifiers: .command)
+            .help(tr("仅使用内置例文试运行") + " (⌘R)")
         }
     }
 
@@ -110,6 +121,44 @@ struct ApplicationsSettingsTab: View {
         resultHandlingManager.removeAssignment(for: application)
         managedApplicationsStore.remove(application)
         appState.selectedApplicationSettingsBundleIdentifier = managedApplicationsStore.managedApplications.first?.id
+    }
+}
+
+struct ApplicationSwitcher: View {
+    @EnvironmentObject private var appState: AppState
+    let application: KnownApplicationPreset
+    let appIcon: NSImage?
+    let large: Bool
+    let add: () -> Void
+    @ViewState private var choosing = false
+
+    var body: some View {
+        Button { choosing.toggle() } label: {
+            HStack(spacing: 8) {
+                if !large, let appIcon {
+                    Image(nsImage: appIcon).resizable().frame(width: 27, height: 27)
+                }
+                Text(application.displayName)
+                    .font(.system(size: large ? 21 : 16, weight: .semibold))
+                    .lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down.circle.fill")
+                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: large ? 17 : 14)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("f", modifiers: .command)
+        .help(tr("切换或添加应用") + " (⌘F)")
+        .popover(isPresented: $choosing, arrowEdge: .bottom) {
+            ApplicationRoutePicker(selected: application.id, close: { choosing = false }) { id in
+                choosing = false
+                appState.selectedApplicationSettingsBundleIdentifier = id
+            } add: {
+                choosing = false
+                add()
+            }
+        }
     }
 }
 
@@ -171,19 +220,26 @@ private struct ApplicationConfigurationDetailView: View {
     let application: KnownApplicationPreset
     let appIcon: NSImage?
     @Binding var station: ApplicationRouteStation
-    let showingPreview: Bool
-    @Binding var resultPreview: Bool
+    let previewOpen: Bool
+    let runNumber: Int
+    let add: () -> Void
     let remove: () -> Void
 
     var body: some View {
         let agent = StatusCommandCatalog.menuAgent(
             for: application.routeTarget, agents: agentManager.agents, hotkeys: hotkeyManager
         )
-        let mode = resultHandlingManager.mode(for: application.routeTarget)
-        if showingPreview {
-            ApplicationPreviewEditor(application: application, agents: agentManager.agents,
-                                     preferred: preferredAgentID, handling: resultHandlingBinding,
-                                     showingResult: $resultPreview)
+        let mode = agent?.outputMode ?? resultHandlingManager.mode(for: application.routeTarget)
+        if appState.showingApplicationPreview {
+            ApplicationPreviewEditor(
+                application: application, icon: appIcon, preferredAgent: agent,
+                preferred: preferredAgentID, handling: resultHandlingBinding,
+                previewOpen: previewOpen, runNumber: runNumber,
+                add: add, remove: remove, inspect: { destination in
+                    station = destination
+                    appState.showingApplicationPreview = false
+                }
+            )
         } else {
             path(agent: agent, mode: mode)
         }
@@ -522,7 +578,7 @@ private struct AddManagedApplicationSheet: View {
             }
 
             TextField(tr("搜索应用名称或 Bundle Identifier"), text: $searchText)
-                .textFieldStyle(.roundedBorder)
+                .settingsInput()
 
             let applications = managedApplicationsStore.availableApplications(searchText: searchText)
             List(applications) { application in

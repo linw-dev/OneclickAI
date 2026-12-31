@@ -172,7 +172,7 @@ private struct ProviderPicker: View {
                 submit: { if let active { choose(active) } },
                 cancel: { dismiss() }
             )
-            .frame(height: 26)
+            .frame(height: SettingsFieldMetrics.searchHeight)
             ScrollViewReader { proxy in
                 List {
                     ForEach(list.services) { service in
@@ -283,7 +283,6 @@ private struct ServiceConfigurationDetailView: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 20)
-            .textFieldStyle(.roundedBorder)
         }
     }
 
@@ -329,8 +328,10 @@ private struct ServiceConfigurationDetailView: View {
             }
             Color.settingsLine.frame(height: 1)
             settingsRow(tr("请求地址"), symbol: "link") {
+                let endpointIssue = service.chatEndpointIssue
                 TextField("Base URL", text: $service.baseURL)
-                if let issue = service.chatEndpointIssue {
+                    .settingsInput(invalid: endpointIssue != nil)
+                if let issue = endpointIssue {
                     SettingsRequestWarning(message: issue)
                 } else {
                     EndpointNotice(address: service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -348,14 +349,8 @@ private struct ServiceConfigurationDetailView: View {
     private func settingsRow<Content: View>(
         _ title: String, symbol: String, @ViewBuilder content: () -> Content
     ) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            optionLabel(title, symbol: symbol)
-                .frame(width: 140, alignment: .leading)
-                .frame(minHeight: 26)
-            VStack(alignment: .leading, spacing: 6, content: content)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 12)
+        SettingsFieldRow(title, symbol: symbol, content: content)
+            .padding(.vertical, 12)
     }
 
     @ViewBuilder private var modelGuidance: some View {
@@ -430,17 +425,17 @@ private struct ServiceConfigurationDetailView: View {
             DisclosureGroup(isExpanded: $showingAdvanced) {
                 VStack(alignment: .leading, spacing: 0) {
                     settingsRow(tr("显示名称"), symbol: "pencil") {
-                        TextField(tr("显示名称"), text: $service.displayName)
+                        TextField(tr("显示名称"), text: $service.displayName).settingsInput()
                         Text(tr("供应商类型") + " · " + service.providerKind.rawValue)
                             .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     }
                     Color.settingsLine.frame(height: 1)
                     settingsRow(tr("Header 名称"), symbol: "textformat") {
-                        TextField(tr("Header 名称"), text: $service.apiKeyHeaderName)
+                        TextField(tr("Header 名称"), text: $service.apiKeyHeaderName).settingsInput()
                     }
                     Color.settingsLine.frame(height: 1)
                     settingsRow(tr("Header 前缀"), symbol: "textformat") {
-                        TextField(tr("Header 前缀"), text: $service.apiKeyPrefix)
+                        TextField(tr("Header 前缀"), text: $service.apiKeyPrefix).settingsInput()
                     }
                     Color.settingsLine.frame(height: 1)
                     HStack(spacing: 24) {
@@ -517,8 +512,8 @@ private struct ServiceModelParameterDefinitionRow: View {
         SettingsRuleCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    TextField(tr("显示名称"), text: $parameter.displayName)
-                    TextField(tr("参数 key"), text: $parameter.key)
+                    TextField(tr("显示名称"), text: $parameter.displayName).settingsInput()
+                    TextField(tr("参数 key"), text: $parameter.key).settingsInput()
                     Button(role: .destructive, action: onDelete) {
                         Label(tr("删除"), systemImage: "trash")
                     }
@@ -526,7 +521,6 @@ private struct ServiceModelParameterDefinitionRow: View {
                     .buttonStyle(.borderless)
                     .help(tr("删除"))
                 }
-                .textFieldStyle(.roundedBorder)
 
                 HStack(spacing: 12) {
                     Picker(tr("类型"), selection: $parameter.valueType) {
@@ -559,13 +553,12 @@ private struct ServiceModelParameterDefinitionRow: View {
         switch parameter.valueType {
         case .double:
             TextField(tr("默认小数值"), value: $parameter.doubleValue, format: .number)
-                .textFieldStyle(.roundedBorder)
+                .settingsInput().frame(width: SettingsFieldMetrics.numberWidth)
         case .integer:
             TextField(tr("默认整数值"), value: $parameter.integerValue, format: .number)
-                .textFieldStyle(.roundedBorder)
+                .settingsInput().frame(width: SettingsFieldMetrics.numberWidth)
         case .string:
-            TextField(tr("默认文本值"), text: $parameter.stringValue)
-                .textFieldStyle(.roundedBorder)
+            TextField(tr("默认文本值"), text: $parameter.stringValue).settingsInput()
         case .boolean:
             Toggle(parameter.boolValue ? "true" : "false", isOn: $parameter.boolValue)
                 .toggleStyle(.switch)

@@ -4,14 +4,18 @@ A workflow can show a short explanation in the result panel and insert a differe
 
 工作流可以在浮窗里显示摘要，写回另一段正文。用本地示例就能检查这两个字段，无需 AI 供应商、密钥或系统授权。实际请求会使用工作流自己的 URL 和请求头。处理其他应用里的选区时需要辅助功能权限。
 
+**[Action palette](ACTIONS.md)** — Open **Actions → New Action → HTTP workflow** to map a sample response. Click a saved workflow to edit its headers and test it. You can also use the built-in offline example below.
+
+**[动作面板](ACTIONS.md)**　打开**动作库 → 新建动作 → HTTP 工作流**，即可使用样例响应选择字段。点已保存的工作流编辑请求头和测试请求。也可以按下方步骤使用内置的离线示例。
+
 ## Try it offline · 先在本机试用
 
-1. Open **Workflows**. If you have no saved workflows, **Try a workflow offline** runs a local preview automatically. Change the sample response or a field, then click **Offline preview** again. Only **Use template** creates a workflow. It saves the template and field paths with an empty URL. The test input and response stay out of settings.
-2. If you already have workflows, choose **Add workflow → Test workflow** and keep **Offline preview** selected. Leave the URL empty. Enter `The design review is on Friday.` in **Test input** and choose **Insert sample response**. Select `summary`, `text` and `error` for the three fields. Click **Offline preview**. Field choices in a saved workflow update its configuration.
+1. Open **Actions**. If you have no saved workflows, **Try a workflow offline** runs a local preview automatically. Change the sample response or a field, then click **Offline preview** again. Only **Use template** creates a workflow. It saves the template and field paths with an empty URL. The test input and response stay out of settings.
+2. If you already have workflows, choose **Actions → New Action → Blank Workflow → Test workflow** and keep **Offline preview** selected. Leave the URL empty. Enter `The design review is on Friday.` in **Test input** and choose **Insert sample response**. Select `summary`, `text` and `error` for the three fields. Click **Offline preview**. Field choices in a saved workflow update its configuration.
 3. Check the rendered request, display value and write-back value. Clear the sample response to preview just the request body. The screenshots show **Test workflow** on a saved workflow. Only saved workflows offer **Live request**.
 
-1. 打开**工作流**。还没有保存过工作流时，**试用离线示例**会自动运行一次本地预览。修改示例响应或字段后，点**本地预览**重试。点**从模板创建**才会把示例存为工作流，只保存模板和字段路径，地址留空，不保存测试文本或响应。
-2. 已有工作流时，点**新增工作流 → 测试工作流**，保持选中**本地预览**，地址留空。在**测试文本**中输入「本周五进行设计评审。」，点**填入示例响应**。依次选择 `summary`、`text` 和 `error`，再点**本地预览**。已保存的工作流会记住你选的字段路径。
+1. 打开**动作库**。还没有保存过工作流时，**试用离线示例**会自动运行一次本地预览。修改示例响应或字段后，点**本地预览**重试。点**从模板创建**才会把示例存为工作流，只保存模板和字段路径，地址留空，不保存测试文本或响应。
+2. 已有工作流时，点**动作库 → 新建动作 → 空白工作流 → 测试工作流**，保持选中**本地预览**，地址留空。在**测试文本**中输入「本周五进行设计评审。」，点**填入示例响应**。依次选择 `summary`、`text` 和 `error`，再点**本地预览**。已保存的工作流会记住你选的字段路径。
 3. 核对渲染后的请求体、显示字段和写回字段。清空示例响应即可只检查请求体。下图展示已保存工作流的**测试工作流**页。保存工作流后才会出现**实际请求**选项。
 
 <p align="center">
@@ -23,7 +27,7 @@ A workflow can show a short explanation in the result panel and insert a differe
 <img src="images/zh/mapping.png" width="620" alt="本地映射通过，显示设计评审，写回周五下午三点">
 </details>
 
-The example uses this JSON body template. A new blank workflow starts with `text` and `selection.processed.text` instead. **Insert a variable** replaces a selection, swaps the placeholder containing the caret, or inserts at the caret. In the original starter template, inserting at the very start replaces its example variable. In JSON mode the renderer adds the quotes and escaping.
+The example uses this JSON body template. A new blank workflow uses `text` with `selection.rawText` in v1.9.0. The v1.8.0 default was `selection.processed.text`. Saved templates keep their current variables. **Insert a variable** replaces a selection, swaps the placeholder containing the caret, or inserts at the caret. In the original starter template, inserting at the very start replaces its example variable. In JSON mode the renderer adds the quotes and escaping.
 
 ```text
 {"note":{{selection.rawText}}}
@@ -39,7 +43,7 @@ The example uses this JSON body template. A new blank workflow starts with `text
 | Write-back · 写回 | `text` | Replace or append uses “Friday at 3 pm”. |
 | Error · 错误 | `error` | A missing or null value allows the other fields to be checked. |
 
-示例请求体使用 `note` 和 `selection.rawText`，空白新建的默认模板使用 `text` 和 `selection.processed.text`。**一键插入变量**可以替换选区或光标所在的变量，也可以在光标处插入。在默认模板最开头操作会替换示例变量。JSON 模式会自动处理引号与转义。
+示例请求体使用 `note` 和 `selection.rawText`，v1.9.0 新建的默认模板使用 `text` 和 `selection.rawText`。v1.8.0 的默认值为 `selection.processed.text`。已有模板保留原有变量。**一键插入变量**可以替换选区或光标所在的变量，也可以在光标处插入。在默认模板最开头操作会替换示例变量。JSON 模式会自动处理引号与转义。
 
 ## Map a nested response · 嵌套字段
 

@@ -5,6 +5,7 @@ import KeyboardShortcuts
 
 extension KeyboardShortcuts.Name {
     static let oneclickAITrigger = Self("oneclickAITrigger")
+    static let oneclickAIActionPalette = Self("oneclickAIActionPalette", default: ActionPaletteShortcutBinding.suggested)
     static let oneclickAIFocusResult = Self("oneclickAIFocusResult", default: .init(.j, modifiers: [.control, .shift]))
 
     static func oneclickAIAppTrigger(bundleIdentifier: String) -> Self {
@@ -29,6 +30,7 @@ final class HotkeyManager: ObservableObject {
     @Published private(set) var shortcutConflictMessages: [UUID: String] = [:]
     @Published private(set) var configuredShortcuts = ShortcutSetup()
     @Published private(set) var resultFocusBinding = ResultFocusBinding()
+    @Published private(set) var paletteBinding = ActionPaletteShortcutBinding()
 
     // A newly added keyboard rule is only a placeholder until a key is recorded.
     struct ShortcutSetup: Equatable {
@@ -137,7 +139,31 @@ final class HotkeyManager: ObservableObject {
     }
 
     var onTrigger: ((ExecutionTriggerTarget, FrontmostApplicationInfo) -> Void)?
+    var onOpenPalette: (() -> Void)? {
+        didSet {
+            syncPaletteRegistration()
+            syncLocalPaletteMonitor()
+        }
+    }
+    private var localPaletteMonitor: Any?
     private var resultFocusHandler: (() -> Void)?
+    private var palettePress = ActionPaletteKeyPress()
+    private var paletteIsPresented = false
+
+    /// Carbon can deliver a key from the nonactivating panel to the original
+    /// editor's action. Leave the palette toggle alone, suspend direct triggers.
+    func setPalettePresented(_ presented: Bool) {
+        guard paletteIsPresented != presented else { return }
+        paletteIsPresented = presented
+        pendingFnTarget = nil
+        if presented {
+            KeyboardShortcuts.disable(triggerNames + [.oneclickAIFocusResult])
+        } else {
+            refreshResultFocusShortcut()
+        }
+    }
+    private var systemUsesPaletteDefault = ActionPaletteShortcutBinding.systemUsesSuggestedShortcut()
+    private var voiceOverObservation: AnyCancellable?
 
     private var fnMonitor: FnKeyEventTap?
     private var registeredAgentShortcutIDs = Set<UUID>()
@@ -188,8 +214,19 @@ final class HotkeyManager: ObservableObject {
 
         resetLegacyPrimaryTriggers(from: legacyAssignments)
         sanitizeStoredKeyboardShortcuts()
+        // Install once. Recording, permission changes and reloading shortcuts
+        // adjust the registration only, never the number of handlers.
+        KeyboardShortcuts.onKeyDown(for: .oneclickAIActionPalette) { [weak self] in
+            guard let self, !self.isRecording else { return }
+            self.palettePress.begin(self.paletteBinding)
+        }
+        KeyboardShortcuts.onKeyUp(for: .oneclickAIActionPalette) { [weak self] in
+            guard let self, self.palettePress.finish(self.paletteBinding), !self.isRecording,
+                  Self.allowsPalette(in: NSApp?.keyWindow) else { return }
+            self.onOpenPalette?()
+        }
         KeyboardShortcuts.onKeyUp(for: .oneclickAIFocusResult) { [weak self] in
-            guard let self, self.resultFocusBinding.availableShortcut != nil else { return }
+            guard let self, !self.paletteIsPresented, self.resultFocusBinding.availableShortcut != nil else { return }
             self.resultFocusHandler?()
         }
         refreshShortcutState()
@@ -226,7 +263,76 @@ final class HotkeyManager: ObservableObject {
     }
 
     func start() {
+        if voiceOverObservation == nil {
+            voiceOverObservation = NSWorkspace.shared.publisher(for: \.isVoiceOverEnabled, options: [.new])
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.refreshResultFocusShortcut() }
+        }
         refreshRegistration()
+    }
+
+    var paletteShortcutLabel: String? { paletteBinding.availableShortcut?.description }
+
+    private func paletteCandidate(_ shortcut: KeyboardShortcuts.Shortcut?,
+                                  assigned: Set<KeyboardShortcuts.Shortcut>) -> ActionPaletteShortcutBinding {
+        let voiceOver = NSWorkspace.shared.isVoiceOverEnabled &&
+            shortcut?.modifiers.contains([.control, .option]) == true
+        let reserved = voiceOver || (shortcut == ActionPaletteShortcutBinding.suggested && systemUsesPaletteDefault)
+        return ActionPaletteShortcutBinding(
+            shortcut, assigned: assigned, focus: KeyboardShortcuts.Name.oneclickAIFocusResult.shortcut,
+            matchesResult: shortcut.map { ResultKeyBinding.matchesAny($0) } ?? false,
+            systemReserved: reserved
+        )
+    }
+
+    func updatePaletteShortcut(_ shortcut: KeyboardShortcuts.Shortcut?) -> String? {
+        let name = KeyboardShortcuts.Name.oneclickAIActionPalette
+        let candidate = paletteCandidate(shortcut, assigned: Set(triggerNames.compactMap { $0.shortcut }))
+        // KeyboardShortcuts.Recorder already wrote the candidate. Roll back a conflict
+        // before re-enabling any keys, including the previous user assignment.
+        let accepted = candidate.conflict == nil ? shortcut : paletteBinding.shortcut
+        if name.shortcut != accepted { name.shortcut = accepted }
+        refreshResultFocusShortcut()
+        return candidate.conflict?.message
+    }
+
+    private func syncPaletteRegistration() {
+        guard !isRecording, !paletteBinding.sharesRegistration else { return }
+        if onOpenPalette != nil, paletteBinding.availableShortcut != nil {
+            KeyboardShortcuts.enable(.oneclickAIActionPalette)
+        } else {
+            KeyboardShortcuts.disable(.oneclickAIActionPalette)
+        }
+    }
+
+    private static func allowsPalette(in window: NSWindow?) -> Bool {
+        NSApp?.modalWindow == nil && window?.attachedSheet == nil && window?.sheetParent == nil &&
+            (window?.firstResponder as? NSTextView)?.hasMarkedText() != true
+    }
+
+    // A key event delivered directly to our own window can bypass Carbon.
+    // Only use a local fallback. Other apps still use the registered hotkey.
+    static func matchesLocalPaletteKey(_ event: NSEvent, binding: ActionPaletteShortcutBinding) -> Bool {
+        guard event.type == .keyDown, let shortcut = binding.availableShortcut,
+              event.keyCode == shortcut.carbonKeyCode, KeyboardShortcuts.Shortcut(event: event) == shortcut,
+              let window = event.window ?? NSApp?.keyWindow, window.isKeyWindow else { return false }
+        return allowsPalette(in: window)
+    }
+
+    private func syncLocalPaletteMonitor() {
+        if onOpenPalette == nil {
+            if let localPaletteMonitor { NSEvent.removeMonitor(localPaletteMonitor) }
+            localPaletteMonitor = nil
+        } else if localPaletteMonitor == nil {
+            localPaletteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, !self.isRecording,
+                      Self.matchesLocalPaletteKey(event, binding: self.paletteBinding) else { return event }
+                // Consume a paired Carbon release if this event also began a global press.
+                self.palettePress.cancel()
+                if !event.isARepeat { self.onOpenPalette?() }
+                return nil
+            }
+        }
     }
 
     var resultFocusShortcutDescription: String? {
@@ -245,7 +351,7 @@ final class HotkeyManager: ObservableObject {
             // App-directed events can bypass Carbon. Handle the same shortcut
             // in our own windows, respecting sheets, recorders and marked text.
             localFocusMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, !self.isRecording, let window = event.window, window.isKeyWindow,
+                guard let self, !self.paletteIsPresented, !self.isRecording, let window = event.window, window.isKeyWindow,
                       window.attachedSheet == nil, window.sheetParent == nil,
                       let shortcut = self.resultFocusBinding.availableShortcut,
                       KeyboardShortcuts.Shortcut(event: event) == shortcut,
@@ -261,29 +367,34 @@ final class HotkeyManager: ObservableObject {
     }
 
     var configuredGlobalKeys: Set<KeyboardShortcuts.Shortcut> {
-        Set((triggerNames + [.oneclickAIFocusResult]).compactMap { $0.shortcut })
+        var keys = Set((triggerNames + [.oneclickAIFocusResult]).compactMap { $0.shortcut })
+        if let shortcut = paletteBinding.availableShortcut { keys.insert(shortcut) }
+        return keys
     }
 
     func conflictsWithGlobalShortcut(_ shortcut: KeyboardShortcuts.Shortcut) -> Bool {
         configuredGlobalKeys.contains(shortcut)
     }
 
-    private func focusBinding(for shortcut: KeyboardShortcuts.Shortcut?) -> ResultFocusBinding {
+    private func focusBinding(for shortcut: KeyboardShortcuts.Shortcut?,
+                              assigned: Set<KeyboardShortcuts.Shortcut>) -> ResultFocusBinding {
         ResultFocusBinding(
-            shortcut,
-            assigned: Set(triggerNames.compactMap { $0.shortcut }),
+            shortcut, assigned: assigned,
             matchesAction: shortcut.map { ResultKeyBinding.matchesAny($0) } ?? false
         )
     }
 
     func updateResultFocusShortcut(_ shortcut: KeyboardShortcuts.Shortcut?) -> String? {
         let name = KeyboardShortcuts.Name.oneclickAIFocusResult
-        let candidate = focusBinding(for: shortcut)
+        let candidate = focusBinding(for: shortcut, assigned: Set(triggerNames.compactMap { $0.shortcut }))
+        let conflict = shortcut != nil && shortcut == paletteBinding.availableShortcut
+            ? tr("这个快捷键已用于打开动作面板，请改用其他组合键。")
+            : candidate.conflict?.message
         // Recorder saves before notifying us. Restore the previous binding on conflict.
-        let accepted = candidate.conflict == nil ? shortcut : resultFocusBinding.shortcut
+        let accepted = conflict == nil ? shortcut : resultFocusBinding.shortcut
         if name.shortcut != accepted { name.shortcut = accepted }
         refreshResultFocusShortcut()
-        return candidate.conflict?.message
+        return conflict
     }
 
     private var recorderObservation: AnyCancellable?
@@ -298,14 +409,15 @@ final class HotkeyManager: ObservableObject {
 
     private func syncRecorderRegistration() {
         if isRecording {
-            KeyboardShortcuts.disable(triggerNames + [.oneclickAIFocusResult])
+            palettePress.cancel()
+            KeyboardShortcuts.disable(triggerNames + [.oneclickAIFocusResult, .oneclickAIActionPalette])
         } else {
             refreshResultFocusShortcut()
         }
     }
 
     func syncResultFocusRegistration() {
-        guard !isRecording else { return }
+        guard !isRecording, !paletteIsPresented else { return }
         let visible = resultFocusHandler != nil && NSApp?.isHidden != true
         if resultFocusBinding.needsRegistration(panelVisible: visible) {
             KeyboardShortcuts.enable(.oneclickAIFocusResult)
@@ -322,13 +434,26 @@ final class HotkeyManager: ObservableObject {
     func refreshResultFocusShortcut() {
         // Recording or clearing a shared key unregisters the combination for
         // every name. Re-enable affected triggers even after rejected recordings.
-        if !isRecording { KeyboardShortcuts.enable(triggerNames) }
-        let binding = focusBinding(for: KeyboardShortcuts.Name.oneclickAIFocusResult.shortcut)
+        let triggers = triggerNames
+        if !isRecording && !paletteIsPresented { KeyboardShortcuts.enable(triggers) }
+        let assigned = Set(triggers.compactMap { $0.shortcut })
+        let binding = focusBinding(for: KeyboardShortcuts.Name.oneclickAIFocusResult.shortcut, assigned: assigned)
         if resultFocusBinding != binding { resultFocusBinding = binding }
         syncResultFocusRegistration()
+        let palette = paletteCandidate(KeyboardShortcuts.Name.oneclickAIActionPalette.shortcut, assigned: assigned)
+        if paletteBinding != palette {
+            palettePress.cancel()
+            paletteBinding = palette
+        }
+        syncPaletteRegistration()
     }
 
     func refreshRegistration() {
+        let reserved = ActionPaletteShortcutBinding.systemUsesSuggestedShortcut()
+        if reserved != systemUsesPaletteDefault {
+            systemUsesPaletteDefault = reserved
+            refreshResultFocusShortcut()
+        }
         guard requiresFnEventTap else {
             _ = enableFnMonitor(false)
             isFnEventTapEnabled = false
@@ -874,6 +999,8 @@ final class HotkeyManager: ObservableObject {
         let conflictMessage: String
         if let message = keyboardShortcutConflictMessage(for: rule, shortcut: shortcut) {
             conflictMessage = message
+        } else if paletteBinding.availableShortcut == shortcut {
+            conflictMessage = tr("这个快捷键已用于打开动作面板，请改用其他组合键。")
         } else if resultFocusBinding.availableShortcut == shortcut {
             conflictMessage = tr("该组合键已用于聚焦结果，请改用其他快捷键。")
         } else if ResultFocusBinding.fixedPanelKeys.contains(shortcut) || ResultKeyBinding.matchesAny(shortcut) {
@@ -910,7 +1037,7 @@ final class HotkeyManager: ObservableObject {
     }
 
     private func handleFnPress() -> Bool {
-        guard pendingFnTarget == nil else { return false }
+        guard !paletteIsPresented, !isRecording, pendingFnTarget == nil else { return false }
         guard let application = currentFrontmostApplication(),
               let target = resolvedFnTriggerTarget(for: application) else { return false }
         pendingFnTarget = (target, application)
@@ -920,7 +1047,7 @@ final class HotkeyManager: ObservableObject {
     private func handleFnRelease() {
         guard let pendingFnTarget else { return }
         self.pendingFnTarget = nil
-        guard FrontmostApplication.isCurrent(pendingFnTarget.application) else { return }
+        guard !paletteIsPresented, !isRecording, FrontmostApplication.isCurrent(pendingFnTarget.application) else { return }
         onTrigger?(pendingFnTarget.target, pendingFnTarget.application)
     }
 
@@ -939,7 +1066,7 @@ final class HotkeyManager: ObservableObject {
     }
 
     private func handleKeyboardShortcutTrigger(for rule: ResolvedRule) {
-        guard rule.mode == .keyboardShortcut else { return }
+        guard !paletteIsPresented, !isRecording, rule.mode == .keyboardShortcut else { return }
         let application = currentFrontmostApplication()
 
         if let bundleIdentifier = rule.bundleIdentifier, !bundleIdentifier.isEmpty {

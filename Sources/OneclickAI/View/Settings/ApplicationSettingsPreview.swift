@@ -1,233 +1,327 @@
 import AppKit
 import SwiftUI
 
-/// The controls save normal preferences. Only the adjacent simulated desktop
-/// uses fictitious input. Keep both visible even at the 870 pt window minimum.
-struct ApplicationPreviewEditor: View {
-    let application: KnownApplicationPreset
-    let agents: [AIAgent]
-    @Binding var preferred: UUID?
-    @Binding var handling: AIResultHandlingAppOption
-    @Binding var showingResult: Bool
-    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var layout = ResultWindowActionLayout.followMouse.rawValue
-
-    var body: some View {
-        GeometryReader { geometry in
-            HStack(alignment: .top, spacing: 16) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(tr("应用专属设置")).font(.system(size: 14, weight: .semibold))
-                        field(tr("首选 Agent"), symbol: "sparkles") {
-                            Picker(tr("首选 Agent"), selection: $preferred) {
-                                Text(tr("自动选择")).tag(nil as UUID?)
-                                ForEach(agents) { agent in
-                                    Text(agent.name.isEmpty ? tr("未命名 Agent") : agent.name).tag(Optional(agent.id))
-                                }
-                            }
-                        }
-                        field(tr("完成动作"), symbol: "arrow.turn.down.right") {
-                            Picker(tr("完成动作"), selection: $handling) {
-                                ForEach(AIResultHandlingAppOption.allCases) { option in
-                                    Text(option.resolvedMode?.displayName ?? tr("跟随全局")).tag(option)
-                                }
-                            }
-                        }
-                        Divider()
-                        Text(tr("所有应用")).font(.system(size: 14, weight: .semibold))
-                        field(tr("操作按钮布局"), symbol: "rectangle.split.3x1") {
-                            Picker(tr("操作按钮布局"), selection: $layout) {
-                                ForEach(ResultWindowActionLayout.allCases) { option in
-                                    Text(option.displayName).tag(option.rawValue)
-                                }
-                            }
-                        }
-                        Text(tr("左侧设置立即保存。右侧仅演示效果。"))
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, 10)
-                    .padding(.trailing, 4)
-                }
-                ApplicationSettingsPreview(application: application, showingResult: $showingResult)
-                    .frame(width: min(max(438, geometry.size.width * 0.61), geometry.size.width - 198))
-                    .frame(maxHeight: 560)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 20)
-        .onChange(of: preferred) { _ in showingResult = false }
-        .onChange(of: handling) { _ in showingResult = true }
-        .onChange(of: layout) { _ in showingResult = true }
-    }
-
-    private func field<Control: View>(_ label: String, symbol: String, @ViewBuilder content: () -> Control) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(label, systemImage: symbol).foregroundStyle(Color.settingsMuted)
-            content().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+enum ApplicationSamplePane: CaseIterable {
+    case source, menu, result
+    var title: String {
+        switch self {
+        case .source: tr("原文")
+        case .menu: tr("菜单栏")
+        case .result: tr("结果窗口")
         }
     }
 }
 
-/// A rehearsal with no execution target. The fan receives local callbacks only,
-/// and the result actions can only change the local example.
+/// A one-off menu choice is not a preference. Edits only affect the displayed
+/// example. There is intentionally no API, AX, event tap or pasteboard here.
+struct ApplicationRehearsal: Equatable {
+    var pane: ApplicationSamplePane = .result
+    private(set) var temporaryAgentID: UUID?
+    private(set) var edit: ResultDockAction?
+    private(set) var restored = false
+    private(set) var copied = false
+    private(set) var leading = false
+
+    mutating func select(_ pane: ApplicationSamplePane) {
+        if pane == .menu { self = .init(pane: .menu) }
+        else { self.pane = pane }
+    }
+
+    mutating func run(agentID: UUID? = nil, leading: Bool = false) {
+        self = .init(temporaryAgentID: agentID, leading: leading)
+    }
+
+    mutating func perform(_ action: ResultDockAction) {
+        copied = action == .copy
+        if !copied { edit = action }
+    }
+
+    mutating func finishCopyFeedback() { copied = false }
+
+    mutating func undo() {
+        edit = nil
+        copied = false
+        restored = true
+    }
+
+    func effect(default mode: AIResultHandlingMode) -> AIResultHandlingMode {
+        guard pane == .result, !restored else { return .showFloatingPanel }
+        switch edit {
+        case .append: return .appendAfterSelection
+        case .replace: return .replaceSelection
+        case nil, .copy: return mode
+        }
+    }
+}
+
 struct ApplicationSettingsPreview: View {
     let application: KnownApplicationPreset
-
+    let icon: NSImage?
+    let runNumber: Int
     @EnvironmentObject private var agents: AIAgentManager
     @EnvironmentObject private var services: AIServiceRegistry
     @EnvironmentObject private var workflows: CustomWorkflowManager
     @EnvironmentObject private var hotkeys: HotkeyManager
     @EnvironmentObject private var results: ResultHandlingManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var layout = ResultWindowActionLayout.followMouse.rawValue
+    @ViewState private var rehearsal: ApplicationRehearsal
+    @ViewState private var didRun = false
 
-    @Binding var showingResult: Bool
-    @ViewState private var simulatedAgentID: UUID?
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    init(application: KnownApplicationPreset, icon: NSImage? = nil, runNumber: Int = 0,
+         initialPane: ApplicationSamplePane = .result) {
+        self.application = application
+        self.icon = icon
+        self.runNumber = runNumber
+        _rehearsal = ViewState(initialValue: ApplicationRehearsal(pane: initialPane))
+    }
+
+    private var preferred: AIAgent? {
+        StatusCommandCatalog.menuAgent(for: application.routeTarget, agents: agents.agents, hotkeys: hotkeys)
+    }
+
+    private var mode: AIResultHandlingMode { results.mode(for: application.routeTarget) }
 
     var body: some View {
-        let target = application.routeTarget
-        let mode = results.mode(for: target)
-        let preferred = StatusCommandCatalog.menuAgent(for: target, agents: agents.agents, hotkeys: hotkeys)
-        VStack(spacing: 12) {
-            Picker(tr("本地预览"), selection: $showingResult) {
-                Text(tr("菜单栏")).tag(false)
-                Text(tr("结果窗口")).tag(true)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 242)
-
-            Group {
-                if showingResult {
-                    let agent = agents.agents.first { $0.id == simulatedAgentID } ?? preferred
-                    ResultExampleView(application: application.displayName, agent: agent, mode: mode)
-                        .id(mode.rawValue)
-                } else {
-                    let catalog = StatusCommandCatalog(
-                        agents: agents.agents, services: services.enabledServices, workflows: workflows.workflows,
-                        selectedAgentID: preferred?.id, agentsDamaged: agents.isDamaged,
-                        workflowsBlocked: workflows.blockingIssue != nil
-                    )
-                    MenuExampleView(catalog: catalog, application: application.displayName, mode: mode) { id in
-                        simulatedAgentID = id
-                        showingResult = true
+        GeometryReader { proxy in
+            let compact = proxy.size.height < 510
+            VStack(spacing: compact ? 8 : 14) {
+                tabs
+                Group {
+                    if rehearsal.pane == .menu {
+                        menu
+                    } else {
+                        sample(width: proxy.size.width, compact: compact)
+                            .id(runNumber)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Label(didRun ? tr("试运行完成，未发送请求") : tr("本地示例，不读取选区、不发送请求"),
+                      systemImage: didRun ? "checkmark" : "lock")
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    .padding(.vertical, 6).padding(.horizontal, 12)
+                    .background(.regularMaterial, in: Capsule())
             }
-            .frame(width: StatusFanGeometry.size.width, height: 300)
-            Label(tr("本地示例，不读取选区、不发送请求"), systemImage: "lock")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            .padding(.vertical, compact ? 13 : 20)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(alignment: .bottom) {
-            if !reduceTransparency { SettingsContours().frame(height: 125).opacity(0.32) }
+        .background { FusionWallpaper() }
+        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: rehearsal.pane)
+        .onChange(of: preferred?.id) { _ in rehearsal.run() }
+        .onChange(of: results.option(for: application)) { _ in rehearsal.run() }
+        .onChange(of: mode) { _ in rehearsal.run() }
+        .onChange(of: layout) { _ in rehearsal.run() }
+        .task(id: rehearsal.copied) {
+            guard rehearsal.copied else { return }
+            try? await Task.sleep(for: .milliseconds(1500))
+            if !Task.isCancelled { rehearsal.finishCopyFeedback() }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .settingsSurface()
-        .onChange(of: showingResult) { visible in
-            if !visible { simulatedAgentID = nil }
+        .task(id: runNumber) {
+            guard runNumber > 0 else { return }
+            rehearsal.run()
+            didRun = true
+            try? await Task.sleep(for: .milliseconds(1500))
+            if !Task.isCancelled { didRun = false }
         }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ForEach(ApplicationSamplePane.allCases, id: \.self) { item in
+                let selected = item == rehearsal.pane
+                Button {
+                    rehearsal.select(item)
+                } label: {
+                    Text(item.title)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .lineLimit(1).frame(minWidth: 74, minHeight: 28)
+                        .padding(.horizontal, 6)
+                        .background(selected ? Color.settingsSurface : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(.thinMaterial, in: Capsule())
+        .background(Color.primary.opacity(0.11), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.45)))
+        .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
+    }
+
+    private func sample(width: CGFloat, compact: Bool) -> some View {
+        let agent = agents.agents.first { $0.id == rehearsal.temporaryAgentID } ?? preferred
+        let mode = agent?.outputMode ?? self.mode
+        let route = ApplicationRoute(agent: agent, services: services.enabledServices, mode: mode,
+                                     compare: false, maximumConcurrent: 1)
+        let model = (route.firstUsable ?? route.targets.first)?.model
+        return ApplicationSampleDocument(
+            application: application, icon: icon, agent: agent, model: model, mode: mode,
+            layout: ResultWindowActionLayout(rawValue: layout) ?? .followMouse,
+            compact: compact, width: min(490, width * 0.89),
+            temporary: agent?.id != preferred?.id, rehearsal: $rehearsal
+        )
+    }
+
+    private var menu: some View {
+        let catalog = StatusCommandCatalog(
+            agents: agents.agents, services: services.enabledServices, workflows: workflows.workflows,
+            selectedAgentID: preferred?.id, agentsDamaged: agents.isDamaged, workflowsBlocked: workflows.blockingIssue != nil
+        )
+        return MenuExampleView(catalog: catalog, application: application.displayName,
+                               mode: mode == .showFloatingPanel ? tr("仅预览") : mode.displayName) { id in
+            rehearsal.run(agentID: id)
+        }
+        // Refresh the menu's immutable snapshot only when its visible data changes.
+        // Resizing or changing focus should preserve the query and highlighted row.
+        .id(catalog.commands.map(MenuExampleKey.init))
+    }
+}
+
+private struct MenuExampleKey: Hashable {
+    let id: StatusCommand.ID
+    let title: String
+    let output: AIResultHandlingMode?
+
+    init(_ command: StatusCommand) {
+        id = command.id
+        title = command.title
+        output = command.outputMode
     }
 }
 
 private struct MenuExampleView: View {
     let catalog: StatusCommandCatalog
     let application: String
-    let mode: AIResultHandlingMode
+    let mode: String
     let simulate: (UUID) -> Void
 
     @AppStorage(PreferenceKeys.recordHistory) private var recording = false
-    @ViewState private var highlighted: Int? = 2
-    @ViewState private var searching = false
-    @ViewState private var query = ""
+    @ViewState private var highlighted = 2
+    @ViewState private var showingFan = false
     @ViewState private var notice: String?
-    @FocusState private var focused: Bool
 
     var body: some View {
-        if searching {
-            search
-        } else {
-            VStack(spacing: 0) {
-                StatusFanView(
-                    commands: catalog.fan, highlighted: highlighted, application: application,
-                    mode: mode == .showFloatingPanel ? tr("仅预览") : mode.displayName,
-                    historyCount: 0, recording: recording, appIcon: NSApp.applicationIconImage,
-                    onHoverIndex: { highlighted = $0 ?? 2 },
-                    onActivate: { index in
-                        if let command = catalog.fan[index] { select(command) }
-                    },
-                    onSearch: showSearch,
-                    onHistory: { explain(tr("历史记录")) },
-                    onSettings: { explain(tr("设置")) },
-                    onDetails: { explain(tr("详情")) }
-                )
+        GeometryReader { area in
+            let size = showingFan ? StatusFanGeometry.size : StatusSearchView.size(for: catalog)
+            let scale = max(0.1, min(1, (area.size.width - 24) / size.width, (area.size.height - 30) / size.height))
+            VStack(spacing: 8) {
+                Group {
+                    if showingFan {
+                        fan
+                    } else {
+                        MenuListExample(catalog: catalog, application: application, mode: mode, activate: select) {
+                            notice = nil
+                            highlighted = 2
+                            showingFan = true
+                        }
+                        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+                    }
+                }
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(scale)
+                .frame(width: size.width * scale, height: size.height * scale)
                 Text(notice ?? hint)
                     .font(.callout)
                     .lineLimit(1)
-                    .frame(height: 20)
+                    .truncationMode(.middle)
+                    .padding(.horizontal, 10)
+                    .frame(height: 22)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.horizontal, 10)
             }
+            .frame(width: area.size.width, height: area.size.height)
         }
+    }
+
+    private var fan: some View {
+        StatusFanView(
+            commands: catalog.fan, highlighted: highlighted, application: application,
+            mode: catalog.fan[highlighted]?.outputTitle(default: mode) ?? mode,
+            historyCount: 0, recording: recording, appIcon: NSApp.applicationIconImage,
+            onHoverIndex: { highlighted = $0 ?? 2 },
+            onActivate: { index in
+                if let command = catalog.fan[index] { select(command.id) }
+            },
+            onSearch: { select(.more) },
+            onHistory: { select(.history) },
+            onSettings: { select(.settings) },
+            onDetails: { select(.details) }
+        )
     }
 
     private var hint: String {
         catalog.commands.contains(where: \.isAgent) ? tr("点选 Agent 试看示例结果") : tr("还没有可用的 Agent，可切换到结果窗口试用")
     }
 
-    private var search: some View {
-        let matches = catalog.matching(query)
-        return VStack(spacing: 10) {
-            HStack {
-                Button(action: { searching = false }) {
-                    Label(tr("返回扇形菜单"), systemImage: "chevron.left")
-                }
-                .labelStyle(.iconOnly)
-                TextField(tr("搜索 Agent 或工作流"), text: $query)
-                    .focused($focused)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { if let first = matches.first { select(first) } }
-            }
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    ForEach(matches) { command in
-                        Button { select(command) } label: {
-                            Label(command.title, systemImage: command.symbol)
-                                .lineLimit(1)
-                                .padding(8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .overlay {
-                if matches.isEmpty { Text(tr("没有匹配的操作")).foregroundStyle(.secondary) }
-            }
-        }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .onAppear { focused = true }
-        .onExitCommand { searching = false }
-    }
-
-    private func showSearch() {
-        query = ""
-        notice = nil
-        searching = true
-    }
-
-    private func select(_ command: StatusCommand) {
-        switch command.id {
-        case .agent(let id): simulate(id)
-        case .more: showSearch()
-        default: explain(command.title)
+    // Intentionally no connection to the actual launcher or its action handlers.
+    private func select(_ id: StatusCommand.ID) {
+        switch id {
+        case .agent(let agent): simulate(agent)
+        case .more:
+            notice = nil
+            showingFan = false
+        default:
+            let title = catalog.commands.first { $0.id == id }?.title ?? tr("菜单栏")
+            notice = title + " · " + tr("预览中不会执行此操作")
         }
     }
+}
 
-    private func explain(_ name: String) {
-        searching = false
-        notice = name + " · " + tr("预览中不会执行此操作")
+private struct MenuListExample: View {
+    @StateObject private var input: PreviewInput
+    let application: String
+    let mode: String
+    let activate: (StatusCommand.ID) -> Void
+    let back: () -> Void
+
+    init(catalog: StatusCommandCatalog, application: String, mode: String,
+         activate: @escaping (StatusCommand.ID) -> Void, back: @escaping () -> Void) {
+        _input = StateObject(wrappedValue: PreviewInput(catalog: catalog, activate: activate))
+        self.application = application
+        self.mode = mode
+        self.activate = activate
+        self.back = back
+    }
+
+    var body: some View {
+        StatusSearchView(state: input.search, application: application, mode: mode,
+                         appIcon: NSApp.applicationIconImage, activate: activate, back: back)
+    }
+
+    /// The embedded example has no launcher window to dispatch navigation.
+    /// Only its own field consumes keys, never the surrounding editor.
+    @MainActor
+    private final class PreviewInput: NSObject, ObservableObject, NSTextFieldDelegate {
+        let search: StatusSearchState
+        let activate: (StatusCommand.ID) -> Void
+
+        init(catalog: StatusCommandCatalog, activate: @escaping (StatusCommand.ID) -> Void) {
+            search = StatusSearchState(catalog: catalog)
+            self.activate = activate
+            super.init()
+            search.field.delegate = self
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            search.controlTextDidChange(notification)
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.moveUp(_:)): search.move(-1)
+            case #selector(NSResponder.moveDown(_:)): search.move(1)
+            case #selector(NSResponder.insertNewline(_:)):
+                if let item = search.visibleCommand(at: search.selection) { activate(item.id) }
+            case #selector(NSResponder.cancelOperation(_:)): search.clear()
+            default: return false
+            }
+            return true
+        }
     }
 }
 
@@ -243,6 +337,9 @@ struct SettingsPreviewExample {
         case AIAgent.translateID:
             input = InterfaceLanguage.current == .english ? "本周五进行设计评审。" : "The design review is on Friday."
             output = tr("本周五进行设计评审。")
+        case AIAgent.summaryID:
+            input = tr("周四下班前发来新稿，周五下午开会评审。")
+            output = tr("周四交稿，周五评审。")
         case AIAgent.codeExplainID:
             input = "items.prefix(3)"
             output = tr("取出列表中的前 3 个元素。")
@@ -263,93 +360,9 @@ struct SettingsPreviewExample {
         case .copy, nil: mode
         }
         return switch effect {
-        case .showFloatingPanel: input
+        case .showFloatingPanel, .copyResult: input
         case .replaceSelection: output
         case .appendAfterSelection: input + "\n" + output
-        }
-    }
-}
-
-private struct ResultExampleView: View {
-    let application: String
-    let agent: AIAgent?
-    let mode: AIResultHandlingMode
-
-    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var layoutValue = ResultWindowActionLayout.followMouse.rawValue
-    @ViewState private var edit: ResultDockAction?
-    @ViewState private var copied = false
-
-    private var feedback: String? {
-        if copied { return tr("仅模拟复制，剪贴板未变") }
-        switch edit {
-        case .replace: return tr("练习 · 已模拟替换，原文未变")
-        case .append: return tr("练习 · 已模拟增添，原文未变")
-        default: return nil
-        }
-    }
-
-    var body: some View {
-        let layout = ResultWindowActionLayout(rawValue: layoutValue) ?? .followMouse
-        let example = SettingsPreviewExample(agentID: agent?.id, mode: mode)
-        VStack(spacing: 12) {
-            HStack {
-                Label(application, systemImage: "doc.text")
-                Spacer()
-                Text(mode.displayName).foregroundStyle(.secondary)
-                Button {
-                    edit = nil
-                    copied = false
-                } label: {
-                    Label(tr("重置示例"), systemImage: "arrow.counterclockwise")
-                }
-                .labelStyle(.iconOnly)
-            }
-            .lineLimit(1)
-            Text(verbatim: example.document(after: edit))
-                .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-                .padding(.horizontal, 12)
-                .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
-
-            // For smart docking the example assumes a pointer to the left.
-            // Never track the user's pointer or present the real floating panel.
-            let stack = layout.usesSideRail ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
-            stack {
-                if layout.usesSideRail { buttons(example, layout: layout) }
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(agent?.name ?? tr("结果"), systemImage: "sparkles")
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(verbatim: example.output)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(10)
-                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
-                }
-                if !layout.usesSideRail { buttons(example, layout: layout) }
-            }
-            .padding(12)
-            .background {
-                RoundedRectangle(cornerRadius: ResultPanelState.outerPanelCornerRadius)
-                    .fill(.regularMaterial)
-                    .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-            }
-            Text(feedback ?? layout.displayName)
-                .font(.callout)
-        }
-    }
-
-    private func buttons(_ example: SettingsPreviewExample, layout: ResultWindowActionLayout) -> some View {
-        let prominent = layout == .followMouse ? (agent?.dockAction ?? .copy) : example.actions.last
-        let stack = layout.usesSideRail
-            ? AnyLayout(VStackLayout(spacing: ResultPanelState.actionRailButtonSpacing))
-            : AnyLayout(HStackLayout(spacing: ResultPanelState.horizontalActionBarSpacing))
-        return stack {
-            ForEach(example.actions, id: \.self) { action in
-                ResultActionButton(title: action.title, prominent: prominent == action, inColumn: layout.usesSideRail,
-                                   enabled: true) {
-                    copied = action == .copy
-                    if !copied { edit = action }
-                }
-            }
         }
     }
 }

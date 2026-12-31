@@ -15,6 +15,7 @@ struct ApplicationRoutePath: View {
 
     private var result: (String, String, String) {
         switch mode {
+        case .copyResult: (tr("复制到剪贴板"), tr("不修改原文"), "doc.on.doc")
         case .showFloatingPanel: (tr("仅预览"), tr("不修改原文"), "eye")
         case .replaceSelection: (mode.displayName, tr("完成后自动写回"), "arrow.triangle.2.circlepath")
         case .appendAfterSelection: (mode.displayName, tr("完成后自动写回"), "text.append")

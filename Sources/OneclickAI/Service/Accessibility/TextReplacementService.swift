@@ -14,7 +14,7 @@ final class TextReplacementService {
         _ resultText: String, mode: AIResultHandlingMode, snapshot: SelectionSnapshot,
         manual: Bool = false, isCurrent: @MainActor () -> Bool = { true }
     ) async -> WriteBackOutcome {
-        guard mode != .showFloatingPanel, !isWriting, !Task.isCancelled,
+        guard !snapshot.isManualInput, mode == .replaceSelection || mode == .appendAfterSelection, !isWriting, !Task.isCancelled,
               resultText.contains(where: { !$0.isWhitespace }) else { return .notSent }
         isWriting = true
         defer { isWriting = false }

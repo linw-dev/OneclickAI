@@ -51,7 +51,8 @@ private func launcherProvider() -> AIServiceConfig {
     var disabled = launcherProvider()
     disabled.isEnabled = false
     let setup = StatusCommandCatalog(agents: AIAgent.defaults, services: [disabled], workflows: [valid, invalid])
-    #expect(setup.fan[2]?.id == .setupServices)
+    #expect(setup.fan[2]?.id == .palette)
+    #expect(setup.commands.contains { $0.id == .setupServices })
     #expect(!setup.fan.contains { $0?.id == .workflow(valid.id) })
     #expect(setup.matching(" send   HTTP ").map(\.id) == [.workflow(valid.id)])
     #expect(setup.matching("private-address").isEmpty)
@@ -90,4 +91,17 @@ private func launcherProvider() -> AIServiceConfig {
     let safe: Set<StatusCommand.ID> = [.cancel, .history, .settings, .details]
     #expect(Set(busy.commands.map(\.id)) == safe)
     #expect(Set(busy.fan.compactMap { $0?.id }) == safe.union([.more]))
+}
+
+@Test func librarySearchMatchesActionNamesAliasesAndTypesOnly() {
+    var ai = AIAgent.defaults[0]
+    ai.systemPrompt = "private-instructions"
+    let workflow = CustomWorkflow(id: ai.id, name: "Ticket", endpointURL: "https://private-host.invalid")
+    #expect(LibraryCategory.ai.matches(.agent(ai), query: "  AI  fy "))
+    #expect(!LibraryCategory.ai.matches(.workflow(workflow), query: ""))
+    #expect(LibraryCategory.http.matches(.workflow(workflow), query: " http tick "))
+    #expect(!LibraryCategory.http.matches(.agent(ai), query: ""))
+    #expect(LibraryCategory.all.matches(.workflow(workflow), query: "工作流"))
+    #expect(!LibraryCategory.all.matches(.workflow(workflow), query: "private-host"))
+    #expect(!LibraryCategory.all.matches(.agent(ai), query: "private-instructions"))
 }

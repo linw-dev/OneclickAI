@@ -16,7 +16,7 @@ test "$MINIMUM" = 13.0
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$CONTENTS/Info.plist")" = OneclickAI
 IDENTITY="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$CONTENTS/Info.plist")"
 case "$IDENTITY" in
-  com.oneclickai.menubar|com.oneclickai.preview) ;;
+  com.oneclickai.menubar|com.oneclickai.preview|com.oneclickai.preview.actions) ;;
   com.oneclickai.preview.*)
     [[ "$IDENTITY" =~ ^com\.oneclickai\.preview\.[a-zA-Z0-9]{8}$ ]]
     [[ "$(basename "$(dirname "$APP")")" == ".verify.${IDENTITY##*.}" ]] ;;

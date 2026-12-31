@@ -139,33 +139,16 @@ private struct CustomWorkflowConfigurationDetailView: View {
 
     private var configuration: some View {
         SettingsForm {
-            SettingsGroup {
-                if let globalShortcutAssignment {
-                    WorkflowGlobalShortcutRuleRow(
-                        assignment: globalShortcutAssignment,
-                    ) {
-                        hotkeyManager.removeWorkflowShortcut(globalShortcutAssignment.id)
-                    }
-                } else {
-                    Text(tr("可直接从菜单栏使用此工作流。全局快捷键和针对某个应用的快捷键均为可选。"))
-                        .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
-                }
-            } header: {
-                SettingsSectionActionHeader(
-                    title: tr("全局调用快捷键"),
-                    buttonHelp: tr("新增全局快捷键"),
-                    disabledButtonHelp: tr("该工作流已配置全局快捷键"),
-                    isButtonEnabled: globalShortcutAssignment == nil
-                ) {
-                    _ = hotkeyManager.addGlobalWorkflowShortcut(workflowID: workflow.id)
-                }
-            }
-
             SettingsGroup(tr("基础配置")) {
                 SettingsTextField(tr("工作流名称"), text: $workflow.name)
                 Divider()
-                SettingsTextField(tr("请求 URL"), text: $workflow.endpointURL)
-                EndpointNotice(address: workflow.trimmedEndpointURL)
+                SettingsFieldRow(tr("请求 URL")) {
+                    TextField(tr("请求 URL"), text: $workflow.endpointURL,
+                              prompt: Text(verbatim: "https://").foregroundColor(.secondary))
+                        .accessibilityLabel(tr("请求 URL"))
+                        .settingsInput(invalid: EndpointNotice.isInvalid(workflow.trimmedEndpointURL))
+                    EndpointNotice(address: workflow.trimmedEndpointURL)
+                }
                 if workflow.requiresFullText {
                     Label(tr("模板引用了全文。调用时会尝试读取并发送当前输入框的全部内容或相应字段。"), systemImage: "doc.text.magnifyingglass")
                         .font(.system(size: 12)).foregroundStyle(.orange)
@@ -195,10 +178,25 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         .font(.system(size: 12)).foregroundStyle(.orange)
                 }
 
-                Text(tr("工作流不绑定供应商，会直接把请求发往上方 URL。若需要鉴权或其他请求头，请在下方自定义请求头中自行添加；完成动作遵循通用页 / 应用页中的规则。"))
+                Text(tr("工作流直接请求上方 URL，无需 AI 供应商。可在下方添加鉴权请求头。"))
                     .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
-                Text(tr("这些配置项决定了工作流如何发请求、如何解释响应：可覆盖 GET / POST、JSON / 纯文本 / Form URL Encoded、纯文本提取方式，以及是否允许连接自签名证书接口。"))
-                    .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
+            }
+
+            SettingsGroup(tr("快捷键与结果")) {
+                ActionOutputPicker(mode: $workflow.outputMode)
+                Divider()
+                if let globalShortcutAssignment {
+                    WorkflowGlobalShortcutRuleRow(assignment: globalShortcutAssignment) {
+                        hotkeyManager.removeWorkflowShortcut(globalShortcutAssignment.id)
+                    }
+                } else {
+                    LabeledContent(tr("全局快捷键")) {
+                        Button(tr("新增全局快捷键")) {
+                            _ = hotkeyManager.addGlobalWorkflowShortcut(workflowID: workflow.id)
+                        }
+                        .buttonStyle(SettingsActionStyle())
+                    }
+                }
             }
 
             SettingsGroup {
@@ -253,8 +251,7 @@ private struct CustomWorkflowConfigurationDetailView: View {
                         workflow.requestBodyTemplate = text
                     }
                     .frame(minHeight: 150)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.settingsLine))
+                    .settingsPane()
                     Text(tr("在光标处插入，或替换选中的内容。点击变量内部可以更换变量。"))
                         .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     Text(requestBodyTemplatePrimaryHint)
@@ -266,11 +263,14 @@ private struct CustomWorkflowConfigurationDetailView: View {
 
             SettingsGroup(tr("响应映射")) {
                 if workflow.responseBodyMode == .json {
-                    SettingsTextField(tr("结果窗口显示字段路径（留空则显示整包 JSON）"), text: $workflow.responseDisplayPath)
+                    SettingsTextField(tr("显示字段"), text: $workflow.responseDisplayPath, prompt: tr("整包 JSON"))
+                        .help(tr("结果窗口显示字段路径（留空则显示整包 JSON）"))
                     Divider()
-                    SettingsTextField(tr("写回 / 增添字段路径（留空则沿用显示字段）"), text: $workflow.responseApplyPath)
+                    SettingsTextField(tr("写回字段"), text: $workflow.responseApplyPath, prompt: tr("沿用显示字段"))
+                        .help(tr("写回 / 增添字段路径（留空则沿用显示字段）"))
                     Divider()
-                    SettingsTextField(tr("错误字段路径（可选）"), text: $workflow.responseErrorPath)
+                    SettingsTextField(tr("错误字段"), text: $workflow.responseErrorPath, prompt: tr("可选"))
+                        .help(tr("错误字段路径（可选）"))
 
                     Text(tr("路径支持 `data.answer`、`result.output.text`、`choices[0].message.content` 这类点路径与数组下标写法。"))
                         .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
@@ -286,11 +286,15 @@ private struct CustomWorkflowConfigurationDetailView: View {
                             .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     } else {
                         Divider()
-                        SettingsTextField(responseDisplayExpressionPlaceholder, text: $workflow.responseDisplayPath)
+                        SettingsTextField(tr("显示表达式"), text: $workflow.responseDisplayPath,
+                                          prompt: workflow.responseTextExtractionMode.displayName)
+                            .help(responseDisplayExpressionPlaceholder)
                         Divider()
-                        SettingsTextField(responseApplyExpressionPlaceholder, text: $workflow.responseApplyPath)
+                        SettingsTextField(tr("写回表达式"), text: $workflow.responseApplyPath, prompt: tr("沿用显示结果"))
+                            .help(responseApplyExpressionPlaceholder)
                         Divider()
-                        SettingsTextField(responseErrorExpressionPlaceholder, text: $workflow.responseErrorPath)
+                        SettingsTextField(tr("错误表达式"), text: $workflow.responseErrorPath, prompt: tr("可选"))
+                            .help(responseErrorExpressionPlaceholder)
                     }
 
                     Text(responseTextExtractionHint)
@@ -433,10 +437,7 @@ private struct WorkflowHeaderRow: View {
                     Button(tr("取消"), role: .cancel) {}
                 }
             }
-            HStack(spacing: 16) {
-                if !manager.isPendingMigration(header.credential) {
-                    Text(tr("Header 值"))
-                }
+            SettingsFieldRow(tr("Header 值")) {
                 CredentialEditor(
                     title: tr("Header 值"), reference: header.credential, endpoint: endpoint,
                     isPendingMigration: manager.isPendingMigration(header.credential)

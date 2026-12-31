@@ -16,7 +16,7 @@ struct StatusBarMenu: View {
     @AppStorage(PreferenceKeys.statusMenuTrendRange) private var trendRangeRawValue = StatusMenuTrendRange.days7.rawValue
     @AppStorage(PreferenceKeys.statusMenuTrendMetric) private var trendMetricRawValue = StatusMenuTrendMetric.invocations.rawValue
     @AppStorage(PreferenceKeys.statusMenuChartStyle) private var chartStyleRawValue = StatusMenuChartStyle.line.rawValue
-    @ViewState private var activeHeaderEditor: StatusMenuHeaderEditor?
+    @ViewState private var editingShortcut = false
 
     private var trendRange: StatusMenuTrendRange {
         get { StatusMenuTrendRange(rawValue: trendRangeRawValue) ?? .days7 }
@@ -64,13 +64,13 @@ struct StatusBarMenu: View {
         return hotkeyManager.shortcutDescription(for: assignment)
     }
 
-    static let emptyHeight: CGFloat = 282
-    static let historyHeight: CGFloat = 604
+    static let emptyHeight: CGFloat = 320
+    static let historyHeight: CGFloat = 590
 
     static func menuSize(hasHistory: Bool) -> NSSize {
         let preferred = hasHistory ? historyHeight : emptyHeight
         let available = (NSScreen.main?.visibleFrame.height ?? 750) - 42
-        return NSSize(width: 318, height: min(preferred, available))
+        return NSSize(width: 356, height: min(preferred, max(1, available)))
     }
 
     private func agentSummaryColumns(_ counts: HistoryStatistics.Counts) -> [[StatusMenuAgentSummary]] {
@@ -100,137 +100,187 @@ struct StatusBarMenu: View {
     var body: some View {
         let size = Self.menuSize(hasHistory: !historyStore.items.isEmpty)
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
-                    HStack {
-                        Text("OneclickAI").font(.system(size: 16, weight: .bold))
-                        Spacer()
-                        Button {
-                            if historyStore.isDamaged {
-                                StatusBarController.shared.closePopover()
-                                appState.openSettings(.history)
-                            } else {
-                                historyStore.isRecording.toggle()
-                            }
-                        } label: {
-                            Label(historyStore.isRecording ? tr("记录已开") : tr("不记历史"),
-                                  systemImage: historyStore.isRecording ? "clock" : "eye.slash")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help(historyStore.isDamaged ? tr("无法读取本机历史，已暂停记录。") : tr("切换本机历史记录，不影响已有内容"))
-                    }
-                    header
-                    quickActionButton
-                    if historyStore.items.isEmpty {
-                        if !appState.hasAccessibilityPermission {
-                            Button {
-                                StatusBarController.shared.closePopover()
-                                appState.presentPermissionGuideIfNeeded()
-                            } label: {
-                                Label(tr("授权辅助功能以处理其他应用的选区"), systemImage: "lock.shield")
-                                    .font(.callout)
-                            }
-                            .buttonStyle(.link)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
+                        masthead
+                        header
+                        quickActionButton
+                        if historyStore.items.isEmpty {
+                            guidance
                         } else {
-                            Text(tr("先在其他应用中选中文本，再选择操作。")).foregroundStyle(.secondary).font(.callout)
+                            let statistics = historyStore.statistics(for: trendRange)
+                            overviewStrip(statistics.total)
+                            Divider()
+                            agentStatisticsSection(statistics.total)
+                            trendSection(statistics)
                         }
-                    } else {
-                        let statistics = historyStore.statistics(for: trendRange)
-                        overviewStrip(statistics.total)
-                        agentStatisticsSection(statistics.total)
-                        trendSection(statistics)
                     }
+                    .padding(StatusMenuStyle.outerPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(StatusMenuStyle.outerPadding)
+                .onChange(of: editingShortcut) { isOpen in
+                    if isOpen { scroll.scrollTo("shortcutEditor") }
+                }
             }
-
             Divider()
-                .overlay(Color.white.opacity(0.08))
-
             footer
                 .padding(.horizontal, StatusMenuStyle.outerPadding)
-                .padding(.vertical, StatusMenuStyle.footerVerticalPadding)
+                .frame(height: 44)
         }
         .frame(width: size.width, height: size.height)
         .background(.regularMaterial)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: StatusMenuStyle.compactSpacing) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: StatusMenuStyle.compactSpacing),
-                    GridItem(.flexible(), spacing: StatusMenuStyle.compactSpacing),
-                ],
-                spacing: StatusMenuStyle.compactSpacing
-            ) {
-                Button {
-                    openCurrentApplicationConfiguration()
-                } label: {
-                    StatusMenuHeaderCard(
-                        title: tr("选中应用"),
-                        value: currentApplication.map { compactApplicationName($0.displayName) } ?? tr("未检测到应用"),
-                        isSelected: false,
-                        isInteractive: currentManagedPreset != nil
-                    )
+    private var masthead: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+            Text("OneclickAI").font(.system(size: 15, weight: .semibold))
+            Spacer()
+            Button {
+                if historyStore.isDamaged {
+                    StatusBarController.shared.closePopover()
+                    appState.openSettings(.history)
+                } else {
+                    historyStore.isRecording.toggle()
                 }
-                .buttonStyle(.plain)
-                .disabled(currentManagedPreset == nil)
-
-                Button {
-                    toggleHeaderEditor(.agent)
-                } label: {
-                    StatusMenuHeaderCard(
-                        title: "Agent",
-                        value: menuAgent?.name ?? tr("未选择"),
-                        isSelected: activeHeaderEditor == .agent,
-                        isInteractive: currentManagedPreset != nil
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(currentManagedPreset == nil)
-
-                Button {
-                    toggleHeaderEditor(.shortcut)
-                } label: {
-                    StatusMenuHeaderCard(
-                        title: tr("快捷键"),
-                        value: displayedShortcutValue,
-                        isSelected: activeHeaderEditor == .shortcut,
-                        isInteractive: currentManagedPreset != nil
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(currentManagedPreset == nil)
-
-                Button {
-                    toggleHeaderEditor(.resultHandling)
-                } label: {
-                    StatusMenuHeaderCard(
-                        title: tr("AI 完成后动作"),
-                        value: resultHandlingManager.mode(for: currentApplication).displayName,
-                        isSelected: activeHeaderEditor == .resultHandling,
-                        isInteractive: currentManagedPreset != nil
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(currentManagedPreset == nil)
+            } label: {
+                Label(historyStore.isRecording ? tr("记录已开") : tr("不记历史"),
+                      systemImage: historyStore.isRecording ? "clock" : "eye.slash")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(historyStore.isRecording ? Color.accentColor : .secondary)
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
             }
-
-            if let preset = currentManagedPreset, let activeHeaderEditor {
-                headerQuickEditor(for: activeHeaderEditor, preset: preset)
-                    .transition(
-                        reduceMotion
-                            ? .identity
-                            : .asymmetric(
-                                insertion: .move(edge: .top).combined(with: .opacity),
-                                removal: .opacity
-                            )
-                    )
-            }
+            .buttonStyle(.plain)
+            .help(historyStore.isDamaged ? tr("无法读取本机历史，已暂停记录。") : tr("切换本机历史记录，不影响已有内容"))
         }
+    }
+
+    @ViewBuilder
+    private var guidance: some View {
+        if !appState.hasAccessibilityPermission {
+            Button {
+                StatusBarController.shared.closePopover()
+                appState.presentPermissionGuideIfNeeded()
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "lock.shield")
+                    Text(tr("授权辅助功能以处理其他应用的选区"))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").imageScale(.small)
+                }
+                .font(.callout)
+                .foregroundStyle(.tint)
+                .frame(minHeight: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text(tr("先在其他应用中选中文本，再选择操作。"))
+                .foregroundStyle(.secondary)
+                .font(.callout)
+                .frame(minHeight: 22)
+        }
+    }
+
+    private var header: some View {
+        let preset = currentManagedPreset
+        let agent = menuAgent
+        return VStack(spacing: 0) {
+            Button {
+                openCurrentApplicationConfiguration()
+            } label: {
+                StatusMenuRule(title: tr("当前应用"), symbol: "macwindow", color: .blue,
+                               value: currentApplication.map { compactApplicationName($0.displayName) } ?? tr("未检测到应用"),
+                               indicator: "chevron.right")
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 36)
+            Menu {
+                if let preset {
+                    Picker(tr("当前应用 Agent"), selection: Binding(
+                        get: { menuAgent?.id },
+                        set: { id in
+                            guard let id, agentManager.agents.contains(where: { $0.id == id }) else { return }
+                            ensureManagedApplication(preset)
+                            hotkeyManager.setPreferredAgent(id, for: preset)
+                        }
+                    )) {
+                        ForEach(agentManager.agents) { item in
+                            Text(verbatim: agentDisplayName(for: item.id)).tag(Optional(item.id))
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Button(tr("打开应用页")) { openCurrentApplicationConfiguration() }
+                }
+            } label: {
+                StatusMenuRule(title: tr("首选 Agent"), symbol: "sparkles", color: .indigo,
+                               value: agent?.name ?? tr("未选择"))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            Divider().padding(.leading, 36)
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.14)) {
+                    editingShortcut.toggle()
+                }
+            } label: {
+                StatusMenuRule(title: tr("快捷键"), symbol: "keyboard", color: .secondary,
+                               value: displayedShortcutValue, indicator: editingShortcut ? "chevron.up" : "chevron.down")
+            }
+            .buttonStyle(.plain)
+            if editingShortcut, preset != nil {
+                shortcutEditor
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .id("shortcutEditor")
+            }
+            Divider().padding(.leading, 36)
+            Menu {
+                if let preset {
+                    if let override = agent?.outputMode {
+                        Text(tr("首选动作已单独设置为「\(override.displayName)」，优先于应用规则。"))
+                        Divider()
+                    }
+                    Picker(tr("完成后动作"), selection: Binding(
+                        get: { resultHandlingManager.option(for: preset) },
+                        set: { option in
+                            ensureManagedApplication(preset)
+                            resultHandlingManager.setOption(option, for: preset)
+                        }
+                    )) {
+                        ForEach(AIResultHandlingAppOption.allCases) { option in
+                            Text(option.title(globalMode: resultHandlingManager.defaultMode)).tag(option)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    if agent?.outputMode != nil {
+                        Divider()
+                        Button(tr("动作库")) {
+                            StatusBarController.shared.closePopover()
+                            appState.openSettings(.actions)
+                        }
+                    }
+                }
+            } label: {
+                StatusMenuRule(title: tr("完成后"), symbol: "arrow.turn.down.right", color: .teal,
+                               value: (agent?.outputMode ?? resultHandlingManager.mode(for: currentApplication)).displayName)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+        }
+        .disabled(preset == nil)
+        .padding(3)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
 
     private func runSelection(_ trigger: ExecutionTriggerTarget?) {
@@ -241,31 +291,53 @@ struct StatusBarMenu: View {
     }
 
     private var quickActionButton: some View {
-        HStack(spacing: 6) {
+        let running = appState.isProcessing
+        let setup = quickSetup
+        let agent = menuAgent
+        // An HTTP-only user can select a workflow without setting up an AI service.
+        // A generic button must never run a workflow implicitly.
+        let choose = setup != nil && workflowManager.blockingIssue == nil &&
+            workflowManager.workflows.contains { $0.selectionSetupIssue == nil }
+        let title: String = {
+            if running { return tr("取消当前请求") }
+            if choose { return tr("打开动作面板") }
+            if let setup { return setup.title }
+            let name = agent?.name ?? tr("选择 Agent")
+            return tr("处理选区 · \(name)")
+        }()
+        return HStack(spacing: 6) {
             Button {
-                if appState.isProcessing {
+                // Bind the click to the operation shown. A late cancellation
+                // must not become a new request if processing just finished.
+                guard running == appState.isProcessing else { return }
+                if running {
                     appState.cancelCurrentProcessing()
-                } else if let setup = quickSetup {
+                } else if choose {
+                    appState.openPalette(for: currentApplication)
+                } else if let setup {
                     StatusBarController.shared.closePopover()
                     appState.openSettings(setup.tab)
-                } else {
-                    let target = menuAgent.map { ExecutionTriggerTarget.agent($0.id) }
-                    runSelection(target)
+                } else if let agent, agent.id == menuAgent?.id {
+                    runSelection(.agent(agent.id))
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: appState.isProcessing ? "stop.circle" : "sparkles")
-                    Text(quickTitle).font(.callout.weight(.semibold)).lineLimit(1)
-                    Spacer()
+                    Image(systemName: running ? "stop.circle" : "sparkles")
+                    Text(verbatim: title).font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
                     Image(systemName: "arrow.right")
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .statusMenuAccentActionSurface()
+                .padding(.horizontal, 4)
+                .frame(height: 25)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderedProminent)
+            .tint(appState.isProcessing ? Color.red : Color.accentColor)
+            .controlSize(.regular)
             Menu {
-                if let setup = quickSetup {
+                Button(tr("打开动作面板")) { appState.openPalette(for: currentApplication) }
+                Divider()
+                if let setup {
                     Button(setup.title) {
                         StatusBarController.shared.closePopover()
                         appState.openSettings(setup.tab)
@@ -294,7 +366,11 @@ struct StatusBarMenu: View {
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis.circle").frame(width: 24, height: 30)
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 34, height: 32)
+                    .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -306,17 +382,10 @@ struct StatusBarMenu: View {
     }
 
     private var quickSetup: (title: String, tab: SettingsTab)? {
-        if agentManager.isDamaged { return (tr("检查 Agent 设置"), .agents) }
+        if agentManager.isDamaged || agentManager.agents.isEmpty { return (tr("检查 Agent 设置"), .agents) }
         if serviceRegistry.blockingIssue != nil { return (tr("检查供应商设置"), .services) }
         if serviceRegistry.enabledServices.isEmpty { return (tr("配置 AI 供应商"), .services) }
         return nil
-    }
-
-    private var quickTitle: String {
-        if appState.isProcessing { return tr("取消当前请求") }
-        if let setup = quickSetup { return setup.title }
-        let name = menuAgent?.name ?? tr("选择 Agent")
-        return tr("处理选区 · \(name)")
     }
 
     private func overviewStrip(_ totals: HistoryStatistics.Counts) -> some View {
@@ -377,9 +446,6 @@ struct StatusBarMenu: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 8)
-                .statusMenuSectionSurface()
             }
         }
     }
@@ -434,7 +500,7 @@ struct StatusBarMenu: View {
                                 x: .value(tr("日期"), point.date),
                                 y: .value(tr("次数"), point.counts[metric])
                             )
-                            .symbolSize(compact ? 20 : 50)
+                            .symbolSize(compact ? 8 : 26)
                             .foregroundStyle(Color.accentColor)
                         case .bar:
                             BarMark(
@@ -442,7 +508,7 @@ struct StatusBarMenu: View {
                                 y: .value(tr("次数"), point.counts[metric]),
                                 width: .fixed(compact ? 5.5 : 16)
                             )
-                            .foregroundStyle(Color.accentColor.gradient)
+                            .foregroundStyle(Color.accentColor.opacity(0.84))
                             .cornerRadius(6)
                         }
                     }
@@ -453,7 +519,6 @@ struct StatusBarMenu: View {
                     .chartXAxis {
                         // Each mark is a day, not the interval until the next tick.
                         AxisMarks(preset: .aligned, values: statistics.axisDates) { value in
-                            AxisGridLine()
                             AxisTick()
                             AxisValueLabel {
                                 if let date = value.as(Date.self) {
@@ -465,8 +530,7 @@ struct StatusBarMenu: View {
                     .frame(height: StatusMenuStyle.trendContentHeight)
                 }
             }
-            .padding(8)
-            .statusMenuSectionSurface()
+            .padding(.horizontal, 2)
 
             HStack {
                 Text(tr("总计 \(statistics.total[metric])"))
@@ -480,49 +544,34 @@ struct StatusBarMenu: View {
     }
 
     private var footer: some View {
-        HStack(spacing: StatusMenuStyle.compactSpacing) {
+        HStack(spacing: 16) {
             Button {
                 StatusBarController.shared.closePopover()
                 appState.openSettings(.general)
             } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: StatusMenuStyle.footerButtonSide, height: StatusMenuStyle.footerButtonSide)
-                    .statusMenuSmallButtonSurface()
+                Label(tr("设置"), systemImage: "gearshape")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tr("打开设置"))
             .help(tr("打开设置"))
-
-            Spacer()
-
             Button {
                 StatusBarController.shared.closePopover()
                 appState.openSettings(.history)
             } label: {
-                Image(systemName: "chart.bar.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: StatusMenuStyle.footerButtonSide, height: StatusMenuStyle.footerButtonSide)
-                    .statusMenuSmallButtonSurface()
+                Label(tr("历史记录"), systemImage: "clock")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tr("打开历史记录"))
             .help(tr("打开历史记录"))
-
-            Spacer().frame(width: 2)
-
+            Spacer()
+            Divider().frame(height: 16)
             Button {
                 StatusBarController.shared.closePopover()
                 NSApp.terminate(nil)
             } label: {
-                Text(tr("退出应用"))
-                    .font(StatusMenuStyle.bodyFont)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .statusMenuSmallButtonSurface()
+                Label(tr("退出应用"), systemImage: "power")
             }
-            .buttonStyle(.plain)
         }
+        .buttonStyle(.borderless)
+        .tint(Color.secondary)
+        .font(.system(size: 12, weight: .medium))
+        .lineLimit(1)
     }
 
     private func compactApplicationName(_ name: String) -> String {
@@ -536,119 +585,57 @@ struct StatusBarMenu: View {
         }
     }
 
-    private func toggleHeaderEditor(_ editor: StatusMenuHeaderEditor) {
-        if reduceMotion {
-            activeHeaderEditor = activeHeaderEditor == editor ? nil : editor
-        } else {
-            withAnimation(.easeInOut(duration: 0.16)) {
-                activeHeaderEditor = activeHeaderEditor == editor ? nil : editor
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func headerQuickEditor(for editor: StatusMenuHeaderEditor, preset: KnownApplicationPreset) -> some View {
-        switch editor {
-        case .agent:
-            StatusMenuQuickEditorCard(title: tr("当前应用 Agent"), trailingTitle: tr("打开应用页")) {
-                openCurrentApplicationConfiguration()
-            } content: {
-                StatusMenuSelectionGroup {
-                    StatusMenuHorizontalSelectionStrip {
-                        ForEach(agentManager.agents) { agent in
-                            StatusMenuSelectionChip(
-                                title: agentDisplayName(for: agent.id),
-                                isSelected: menuAgent?.id == agent.id,
-                                fillsWidth: false
-                            ) {
-                                ensureManagedApplication(preset)
-                                hotkeyManager.setPreferredAgent(agent.id, for: preset)
-                                toggleHeaderEditor(.agent)
-                            }
-                        }
-                    }
-                }
-            }
-        case .shortcut:
-            StatusMenuQuickEditorCard(
-                title: tr("当前 Agent 快捷键"),
-                trailingTitle: displayedAgentAssignment.map { $0.isGlobal ? tr("打开 Agent 页") : tr("打开应用页") },
-                trailingAction: {
-                    if displayedAgentAssignment?.isGlobal == true {
+    private var shortcutEditor: some View {
+        let current = displayedAgentAssignment
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(tr("当前 Agent 快捷键")).foregroundStyle(.secondary)
+                Spacer()
+                Button(current.map { $0.isGlobal ? tr("打开 Agent 页") : tr("打开应用页") } ?? tr("打开应用页")) {
+                    if current?.isGlobal == true {
                         StatusBarController.shared.closePopover()
                         appState.openSettings(.agents)
                     } else {
                         openCurrentApplicationConfiguration()
                     }
                 }
-            ) {
-                StatusMenuSelectionGroup {
-                    if let assignment = displayedAgentAssignment {
-                        VStack(alignment: .leading, spacing: StatusMenuStyle.compactSpacing) {
-                            StatusMenuHorizontalSelectionStrip {
-                                StatusMenuSelectionChip(
-                                    title: "Fn",
-                                    isSelected: assignment.mode == .fnKey,
-                                    fillsWidth: false
-                                ) {
-                                    hotkeyManager.updateAgentShortcutMode(assignment.id, mode: .fnKey)
-                                }
-                                .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
-
-                                StatusMenuSelectionChip(
-                                    title: tr("组合键"),
-                                    isSelected: assignment.mode == .keyboardShortcut,
-                                    fillsWidth: false
-                                ) {
-                                    hotkeyManager.updateAgentShortcutMode(assignment.id, mode: .keyboardShortcut)
-                                }
-                                StatusMenuShortcutSettingChip(
-                                    title: tr("设置快捷键"),
-                                    name: hotkeyManager.keyboardShortcutName(for: assignment),
-                                    shortcutText: hotkeyManager.shortcutDescription(for: assignment),
-                                    isEnabled: assignment.mode == .keyboardShortcut,
-                                    onChange: { shortcut in
-                                        hotkeyManager.handleKeyboardShortcutRecorderChange(for: assignment, shortcut: shortcut)
-                                    }
-                                )
-                            }
-
-                            if let hint = hotkeyManager.shortcutConflictHint(for: assignment) {
-                                Text(hint)
-                                    .font(.caption2)
-                                    .foregroundStyle(.red)
-                            } else if let hint = hotkeyManager.fnUsageHint(for: assignment) {
-                                Text(hint)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    } else {
-                        Text(tr("此 Agent 没有快捷键。可直接使用菜单栏处理选区，或在应用页设置快捷键。"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                .buttonStyle(.link)
             }
-        case .resultHandling:
-            StatusMenuQuickEditorCard(title: tr("完成后动作")) {
-                StatusMenuSelectionGroup {
-                    StatusMenuHorizontalSelectionStrip {
-                        ForEach(AIResultHandlingAppOption.allCases) { option in
-                            StatusMenuSelectionChip(
-                                title: option == .followGlobal ? tr("跟随全局") : option.resolvedMode?.displayName ?? option.rawValue,
-                                isSelected: resultHandlingManager.option(for: preset) == option,
-                                fillsWidth: false
-                            ) {
-                                ensureManagedApplication(preset)
-                                resultHandlingManager.setOption(option, for: preset)
-                                toggleHeaderEditor(.resultHandling)
-                            }
+            if let assignment = current {
+                HStack {
+                    Picker(tr("快捷键"), selection: Binding(
+                        get: { assignment.mode },
+                        set: { mode in
+                            guard mode != .fnKey || hotkeyManager.canSelectFn(for: assignment) else { return }
+                            hotkeyManager.updateAgentShortcutMode(assignment.id, mode: mode)
                         }
+                    )) {
+                        Text("Fn").tag(ShortcutMode.fnKey)
+                            .disabled(!hotkeyManager.canSelectFn(for: assignment) && assignment.mode != .fnKey)
+                        Text(tr("组合键")).tag(ShortcutMode.keyboardShortcut)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    if assignment.mode == .keyboardShortcut {
+                        KeyboardShortcuts.Recorder(for: hotkeyManager.keyboardShortcutName(for: assignment)) { shortcut in
+                            hotkeyManager.handleKeyboardShortcutRecorderChange(for: assignment, shortcut: shortcut)
+                        }
+                        .controlSize(.small)
+                        .accessibilityLabel(tr("设置快捷键"))
                     }
                 }
+                if let hint = hotkeyManager.shortcutConflictHint(for: assignment) {
+                    Text(hint).foregroundStyle(.red)
+                } else if let hint = hotkeyManager.fnUsageHint(for: assignment) {
+                    Text(hint).foregroundStyle(.secondary)
+                }
+            } else {
+                Text(tr("此 Agent 没有快捷键。可直接使用菜单栏处理选区，或在应用页设置快捷键。"))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .font(.callout)
     }
 
     private func ensureManagedApplication(_ preset: KnownApplicationPreset) {
@@ -671,171 +658,56 @@ struct StatusBarMenu: View {
     }
 }
 
-private enum StatusMenuHeaderEditor: Hashable {
-    case agent
-    case shortcut
-    case resultHandling
-}
-
 private enum StatusMenuStyle {
-    static let outerPadding: CGFloat = 13
-    static let footerVerticalPadding: CGFloat = 4
-    static let sectionSpacing: CGFloat = 9
+    static let outerPadding: CGFloat = 14
+    static let sectionSpacing: CGFloat = 11
     static let compactSpacing: CGFloat = 6
-    static let trendContentHeight: CGFloat = 104
-    static let footerButtonSide: CGFloat = 28
-    static let sectionCardRadius: CGFloat = 16
-    static let controlCardRadius: CGFloat = 14
-    static let chipRadius: CGFloat = 11
-    static let smallButtonRadius: CGFloat = 9
-    static let stripCornerRadius: CGFloat = chipRadius
-    static let stripEdgeFadeWidth: CGFloat = 10
-
-    static let sectionTitleFont = Font.system(size: 16, weight: .semibold)
-    static let metaFont = Font.system(size: 10, weight: .medium)
-    static let smallLabelFont = Font.system(size: 11, weight: .medium)
-    static let bodyFont = Font.system(size: 12, weight: .semibold)
-    static let cardValueFont = Font.system(size: 13, weight: .semibold)
-    static let summaryValueFont = Font.system(size: 16, weight: .bold)
+    static let trendContentHeight: CGFloat = 90
+    static let sectionTitleFont = Font.system(size: 13, weight: .semibold)
+    static let metaFont = Font.system(size: 11)
+    static let smallLabelFont = Font.system(size: 11)
+    static let bodyFont = Font.system(size: 12, weight: .medium)
+    static let summaryValueFont = Font.system(size: 18, weight: .semibold, design: .rounded)
 }
 
-private extension View {
-    func statusMenuSectionSurface() -> some View {
-        background(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.sectionCardRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.082),
-                            Color.white.opacity(0.040),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.sectionCardRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.095))
-        )
-        .shadow(color: Color.black.opacity(0.09), radius: 8, y: 3)
-    }
+private struct StatusMenuRule: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let value: String
+    var indicator: String = "chevron.up.chevron.down"
+    @ViewState private var hovered = false
+    @Environment(\.isEnabled) private var enabled
 
-    func statusMenuControlSurface(selected: Bool = false) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.controlCardRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: selected
-                            ? [
-                                Color.accentColor.opacity(0.16),
-                                Color.accentColor.opacity(0.07),
-                            ]
-                            : [
-                                Color.white.opacity(0.082),
-                                Color.white.opacity(0.035),
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.controlCardRadius, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor.opacity(0.30) : Color.white.opacity(0.085), lineWidth: selected ? 1.1 : 1)
-        )
-        .shadow(
-            color: selected ? Color.accentColor.opacity(0.10) : Color.black.opacity(0.06),
-            radius: selected ? 7 : 5,
-            y: selected ? 2 : 2
-        )
-    }
-
-    func statusMenuInsetSurface(radius: CGFloat) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.045),
-                            Color.black.opacity(0.045),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.055))
-        )
-    }
-
-    func statusMenuChipSurface(selected: Bool = false) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.chipRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: selected
-                            ? [
-                                Color.accentColor.opacity(0.20),
-                                Color.accentColor.opacity(0.08),
-                            ]
-                            : [
-                                Color.white.opacity(0.09),
-                                Color.white.opacity(0.02),
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.chipRadius, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor.opacity(0.32) : Color.white.opacity(0.07))
-        )
-        .shadow(color: selected ? Color.accentColor.opacity(0.09) : .clear, radius: 4, y: 1)
-    }
-
-    func statusMenuSmallButtonSurface() -> some View {
-        background(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.smallButtonRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.10),
-                            Color.white.opacity(0.045),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.smallButtonRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.07))
-        )
-    }
-
-    func statusMenuAccentActionSurface() -> some View {
-        background(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.controlCardRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.accentColor.opacity(0.18),
-                            Color.accentColor.opacity(0.08),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: StatusMenuStyle.controlCardRadius, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.18))
-        )
-        .shadow(color: Color.accentColor.opacity(0.09), radius: 6, y: 2)
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(color)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            Text(title).foregroundStyle(.secondary).layoutPriority(1)
+            Spacer(minLength: 2)
+            Text(verbatim: value)
+                .fontWeight(.medium)
+                .foregroundStyle(.primary)
+                .truncationMode(.middle)
+            Image(systemName: indicator)
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 12)
+                .foregroundStyle(.secondary)
+                .opacity(enabled ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+        .font(.system(size: 13))
+        .lineLimit(1)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 31)
+        .background(Color.primary.opacity(hovered && enabled ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .combine)
+        .help(value)
     }
 }
 
@@ -844,7 +716,7 @@ private struct StatusMenuSummaryCard: View {
     let value: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(spacing: 3) {
             Text(value)
                 .font(StatusMenuStyle.summaryValueFont)
                 .lineLimit(1)
@@ -858,214 +730,8 @@ private struct StatusMenuSummaryCard: View {
                 .minimumScaleFactor(0.55)
                 .allowsTightening(true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .statusMenuSectionSurface()
-    }
-}
-
-private struct StatusMenuHeaderCard: View {
-    let title: String
-    let value: String
-    var isSelected = false
-    var isInteractive = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(StatusMenuStyle.smallLabelFont)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            Text(value)
-                .font(StatusMenuStyle.cardValueFont)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(.primary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .statusMenuControlSurface(selected: isSelected)
-        .saturation(isInteractive ? 1 : 0.94)
-        .contentShape(RoundedRectangle(cornerRadius: StatusMenuStyle.controlCardRadius, style: .continuous))
-    }
-}
-
-private struct StatusMenuQuickEditorCard<Content: View>: View {
-    let title: String
-    var trailingTitle: String? = nil
-    var trailingAction: (() -> Void)? = nil
-    let content: Content
-
-    init(
-        title: String,
-        trailingTitle: String? = nil,
-        trailingAction: (() -> Void)? = nil,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.title = title
-        self.trailingTitle = trailingTitle
-        self.trailingAction = trailingAction
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: StatusMenuStyle.compactSpacing) {
-            HStack {
-                Text(title)
-                    .font(StatusMenuStyle.metaFont.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if let trailingTitle, let trailingAction {
-                    Button(trailingTitle, action: trailingAction)
-                        .buttonStyle(.plain)
-                        .font(StatusMenuStyle.metaFont.weight(.semibold))
-                        .foregroundStyle(.tint)
-                }
-            }
-
-            content
-        }
-        .padding(8)
-        .statusMenuSectionSurface()
-    }
-}
-
-private struct StatusMenuSelectionGroup<Content: View>: View {
-    let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .padding(5)
-            .statusMenuInsetSurface(radius: StatusMenuStyle.controlCardRadius)
-    }
-}
-
-private struct StatusMenuSelectionChip: View {
-    let title: String
-    let isSelected: Bool
-    var fillsWidth = true
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(StatusMenuStyle.bodyFont)
-                .frame(maxWidth: fillsWidth ? .infinity : nil)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.92))
-                .statusMenuChipSurface(selected: isSelected)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct StatusMenuHorizontalSelectionStrip<Content: View>: View {
-    let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: StatusMenuStyle.compactSpacing) {
-                content
-            }
-            .padding(.horizontal, 1)
-        }
-        .mask(
-            HStack(spacing: 0) {
-                LinearGradient(
-                    colors: [.clear, .black],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: StatusMenuStyle.stripEdgeFadeWidth)
-
-                Rectangle()
-                    .fill(Color.black)
-
-                LinearGradient(
-                    colors: [.black, .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: StatusMenuStyle.stripEdgeFadeWidth)
-            }
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct StatusMenuShortcutRecorderChip: View {
-    let name: KeyboardShortcuts.Name
-    let isSelected: Bool
-    let onActivate: () -> Void
-    let onChange: (KeyboardShortcuts.Shortcut?) -> Void
-
-    var body: some View {
-        HStack {
-            Spacer(minLength: 0)
-            KeyboardShortcuts.Recorder(for: name) { shortcut in
-                onChange(shortcut)
-            }
-            .controlSize(.small)
-            .scaleEffect(0.88)
-            .fixedSize()
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, minHeight: 30, alignment: .center)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 4)
-        .statusMenuChipSurface(selected: isSelected)
-        .contentShape(RoundedRectangle(cornerRadius: StatusMenuStyle.chipRadius, style: .continuous))
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                onActivate()
-            }
-        )
-    }
-}
-
-private struct StatusMenuShortcutSettingChip: View {
-    let title: String
-    let name: KeyboardShortcuts.Name
-    let shortcutText: String
-    let isEnabled: Bool
-    let onChange: (KeyboardShortcuts.Shortcut?) -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(StatusMenuStyle.bodyFont)
-                .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
-
-            if isEnabled {
-                KeyboardShortcuts.Recorder(for: name) { shortcut in
-                    onChange(shortcut)
-                }
-                .controlSize(.small)
-                .scaleEffect(0.84)
-                .fixedSize()
-            } else {
-                Text(shortcutText == ShortcutMode.keyboardShortcut.displayName ? tr("待录制") : shortcutText)
-                    .font(StatusMenuStyle.smallLabelFont)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .statusMenuChipSurface(selected: isEnabled)
-        .opacity(isEnabled ? 1 : 0.82)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1116,7 +782,6 @@ private struct StatusMenuEmptyState: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        .statusMenuSectionSurface()
     }
 }
 

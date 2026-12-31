@@ -459,20 +459,22 @@ private struct AgentServiceParameterOverrideRow: View {
         }
     }
 
+    @ViewBuilder
     private var fields: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                titleToggle
-                    .frame(minWidth: 120, idealWidth: 120, maxWidth: .infinity, alignment: .leading)
-                valueEditor
-                    .frame(width: definition.valueType == .boolean ? 48 : 120, alignment: .trailing)
-            }
+        if definition.valueType == .string {
             VStack(alignment: .leading, spacing: 8) {
                 titleToggle
                 valueEditor
+                    .frame(minWidth: 0, maxWidth: .infinity)
+            }
+        } else {
+            HStack(spacing: 10) {
+                titleToggle
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                valueEditor
+                    .frame(width: definition.valueType == .boolean ? 48 : SettingsFieldMetrics.numberWidth, alignment: .trailing)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var valueEditor: some View {
@@ -509,13 +511,13 @@ private struct AgentServiceParameterOverrideRow: View {
         switch definition.valueType {
         case .double:
             TextField(tr("数值"), value: $override.doubleValue, format: .number)
-                .textFieldStyle(.roundedBorder)
+                .settingsInput()
         case .integer:
             TextField(tr("整数"), value: $override.integerValue, format: .number)
-                .textFieldStyle(.roundedBorder)
+                .settingsInput()
         case .string:
             TextField(tr("文本"), text: $override.stringValue)
-                .textFieldStyle(.roundedBorder)
+                .settingsInput()
         case .boolean:
             Toggle("", isOn: $override.boolValue)
                 .labelsHidden()

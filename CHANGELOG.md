@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.9.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.0) · Action palette and HTTP workflows · 动作面板与 HTTP 工作流 · 2026-12-31
+
+**[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
+
+[Action Palette · 动作面板](docs/ACTIONS.md)
+
+- Provider, Agent and workflow settings share larger text fields. URLs and field paths expand with the window while short values keep compact editors.
+- 供应商、Agent 与工作流设置统一增大输入框。请求地址和响应路径随窗口伸展，图标和数值保留短输入框。
+
+- Click the menu bar sparkle to search actions. Press and drag for the fan, or right-click for app rules and history. Filter the action library by type and edit direct shortcuts in place.
+- 单击菜单栏星光图标搜索动作，按住拖动使用扇形菜单，右键查看应用规则和历史趋势。动作库支持按类型筛选和直接录制快捷键。
+
+- Open a searchable list of AI and HTTP actions with **Control-Shift-Space**. Type input with **⌘T**, supply a one-time AI instruction with **⌘I** or keep using existing direct shortcuts.
+- Set preview, replace, append or copy per action. Manual input always opens a preview and stays out of history. Automatic copy checks for clipboard changes first.
+- Map a sample JSON response offline, then choose separate display and write-back fields. New HTTP actions keep the raw selection. Existing templates stay unchanged. Shared templates omit saved connections, headers and shortcuts.
+- 在任意支持的应用里选中文字，按 **⌃⇧空格** 搜索 AI 和 HTTP 动作。用 **⌘T** 手动输入，用 **⌘I** 添加临时指令，也可以继续使用原来的直达键。
+- 在动作库中分别选择预览、替换、增添或复制。手动输入只预览，不写历史。自动复制前会检查剪贴板是否已变化。
+- HTTP 向导支持用样例 JSON 离线映射显示字段和写回字段。新建工作流默认保留原始选区，已有模板保持原样。分享模板会排除已保存的连接、请求头和快捷键。
+
 ## [1.8.0](https://github.com/linw-dev/OneclickAI/releases/tag/v1.8.0) · Fan menu and searchable settings · 扇形菜单与设置搜索 · 2026-12-29
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。

@@ -2,7 +2,7 @@ import AppKit
 
 /// No global key tap. These bindings are resolved only by the key launcher window.
 enum StatusLauncherInput: Equatable {
-    case search, type, move(Int), step(Int), run, number(Int), escape, settings
+    case search, type, move(Int), step(Int), run, number(Int), escape, settings, manual
 
     static func resolve(_ event: NSEvent, searching: Bool, composing: Bool) -> Self? {
         guard event.type == .keyDown, !composing else { return nil }
@@ -11,6 +11,7 @@ enum StatusLauncherInput: Equatable {
         if modifiers == .command {
             if text.lowercased() == "f" { return .search }
             if text == "," { return .settings }
+            if text.lowercased() == "t" { return .manual }
             if let n = Int(text), (1...9).contains(n) { return .number(n - 1) }
             return nil
         }

@@ -3,11 +3,19 @@ import Foundation
 struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
     static let defaultBodyTemplate = """
     {
+      "text": {{selection.rawText}}
+    }
+    """
+
+    // Archives from before request templates inherited identifier splitting.
+    static let legacyBodyTemplate = """
+    {
       "text": {{selection.processed.text}}
     }
     """
 
     var id: UUID
+    var outputMode: AIResultHandlingMode?
     var name: String
     @RequestString var endpointURL: String
     var httpMethod: CustomWorkflowHTTPMethod
@@ -23,6 +31,7 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id
+        case outputMode
         case name
         case endpointURL
         case httpMethod
@@ -72,6 +81,8 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // A missing preference inherits the application rule. Invalid data must never enable a write.
+        outputMode = container.contains(.outputMode) ? try container.decode(AIResultHandlingMode.self, forKey: .outputMode) : nil
         id = try container.decode(.id, defaultIfMissing: UUID())
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         endpointURL = try container.decode(.endpointURL, defaultIfMissing: "")
@@ -81,7 +92,7 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
         responseTextExtractionMode = try container.decode(.responseTextExtractionMode, defaultIfMissing: .fullText)
         allowsInsecureTLS = try container.decode(.allowsInsecureTLS, defaultIfMissing: false)
         customHeaders = try container.decode(.customHeaders, defaultIfMissing: [])
-        requestBodyTemplate = try container.decode(.requestBodyTemplate, defaultIfMissing: Self.defaultBodyTemplate)
+        requestBodyTemplate = try container.decode(.requestBodyTemplate, defaultIfMissing: Self.legacyBodyTemplate)
         responseDisplayPath = try container.decode(.responseDisplayPath, defaultIfMissing: "")
         responseApplyPath = try container.decode(.responseApplyPath, defaultIfMissing: "")
         responseErrorPath = try container.decode(.responseErrorPath, defaultIfMissing: "")
@@ -103,6 +114,7 @@ struct CustomWorkflow: Identifiable, Codable, Hashable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(outputMode, forKey: .outputMode)
         try container.encode(name, forKey: .name)
         try container.encode(endpointURL, forKey: .endpointURL)
         try container.encode(httpMethod, forKey: .httpMethod)

@@ -22,6 +22,7 @@ struct SettingsSearchEntry: Identifiable, Equatable {
             case .agents: "agent prompt"
             case .workflows: "工作流 workflow http"
             case .history: "历史记录 history"
+            case .actions: "动作库 动作面板 快捷键 HTTP palette shortcuts actions"
             case .general: "通用 general"
             }
             return Self(id: .tab(tab), title: tab.title, section: tab, keywords: aliases)
@@ -111,10 +112,11 @@ struct SettingsSearch: View {
             appState.selectedWorkflowSettingsID = id
             appState.selectedSettingsTab = .workflows
         case .application(let bundle):
+            appState.showingApplicationPreview = true
             appState.selectedApplicationSettingsBundleIdentifier = bundle
             appState.selectedSettingsTab = .applications
         case .tab(let tab):
-            if tab == .applications { appState.showingApplicationPreview = false }
+            if tab == .applications { appState.showingApplicationPreview = true }
             appState.selectedSettingsTab = tab
         }
     }
@@ -145,7 +147,7 @@ struct SettingsPickerList<Item: Identifiable, Row: View>: View {
                                    }
                                },
                                submit: { if !items.isEmpty { choose(items[selected]) } }, cancel: close)
-                .frame(height: 26)
+                .frame(height: SettingsFieldMetrics.searchHeight)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
@@ -218,6 +220,8 @@ struct SettingsQueryField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
+        field.controlSize = .large
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
         field.placeholderString = placeholder
         field.setAccessibilityLabel(placeholder)
         field.delegate = field

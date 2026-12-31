@@ -32,7 +32,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if !hasAttachedSheet { navigate() }
         if windowController == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 1_036, height: 700),
+                contentRect: NSRect(x: 0, y: 0, width: 1_150, height: 690),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
@@ -44,7 +44,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.setFrameAutosaveName("OneclickAI.SettingsWindow")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.backgroundColor = NSColor(Color.settingsSidebar)
+            window.backgroundColor = NSColor(Color.settingsCanvas)
             window.delegate = self
             window.contentView = NSHostingView(rootView:
                 SettingsView()

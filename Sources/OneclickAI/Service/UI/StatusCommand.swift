@@ -6,13 +6,25 @@ struct StatusCommand: Identifiable, Equatable, Sendable {
     enum ID: Hashable, Sendable {
         case agent(UUID), workflow(UUID)
         case setupAgents, setupServices, setupWorkflows, cancel, more
-        case permissions, settings, history, details, quit
+        case permissions, settings, history, details, quit, palette, manual
     }
 
     let id: ID
     let title: String
     let symbol: String
     let keywords: String
+    var outputMode: AIResultHandlingMode?
+
+    func outputTitle(default fallback: String) -> String {
+        guard let outputMode else { return fallback }
+        return outputMode == .showFloatingPanel ? tr("仅预览") : outputMode.displayName
+    }
+
+    fileprivate static let palette = Self(id: .palette, title: tr("动作面板"), symbol: "bolt.fill",
+                                          keywords: "actions palette 输入 动作 快捷键")
+
+    fileprivate static let manual = Self(id: .manual, title: tr("手动输入"), symbol: "text.cursor",
+                                         keywords: "type paste input manual 输入 shuru")
 
     var isAgent: Bool {
         if case .agent = id { return true }
@@ -38,7 +50,13 @@ struct StatusCommand: Identifiable, Equatable, Sendable {
                                          keywords: "details menu shortcuts statistics 详情 菜单 快捷键 统计 xiangqing")
     fileprivate static let quit = Self(id: .quit, title: tr("退出应用"), symbol: "power", keywords: "quit exit 退出 tuichu")
 
-    fileprivate static func agent(_ agent: AIAgent) -> Self {
+    static func workflow(_ workflow: CustomWorkflow) -> Self {
+        Self(id: .workflow(workflow.id), title: workflow.resolvedName,
+             symbol: "arrow.triangle.branch", keywords: "workflow http 工作流 gongzuoliu",
+             outputMode: workflow.outputMode)
+    }
+
+    static func agent(_ agent: AIAgent) -> Self {
         let title = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let symbol: String
         let aliases: String
@@ -55,7 +73,7 @@ struct StatusCommand: Identifiable, Equatable, Sendable {
             (symbol, aliases) = ("sparkles", "")
         }
         return Self(id: .agent(agent.id), title: title.isEmpty ? tr("未命名 Agent") : title,
-                    symbol: symbol, keywords: "agent " + aliases)
+                    symbol: symbol, keywords: "agent " + aliases, outputMode: agent.outputMode)
     }
 }
 
@@ -104,10 +122,15 @@ struct StatusCommandCatalog: Sendable {
         let available = agentsDamaged ? [] : agents.filter { agent in
             ready.contains { agent.isServiceIncluded($0.id) && $0.parameterIssue(for: agent) == nil }
         }.map(StatusCommand.agent)
+        let runnableWorkflows = workflowsBlocked ? [] : workflows.filter { $0.selectionSetupIssue == nil }
         let selected = selectedAgentID ?? agents.first?.id
         let primary: StatusCommand
         if let selected, let resolved = available.first(where: { $0.id == .agent(selected) }) {
             primary = resolved
+        } else if available.isEmpty, !runnableWorkflows.isEmpty {
+            // An HTTP-only setup should open the same explicit picker. Never
+            // dispatch a remote request from an implicit or fallback fan slot.
+            primary = .palette
         } else if agentsDamaged || agents.isEmpty {
             primary = .setupAgents
         } else if enabled.isEmpty {
@@ -121,13 +144,10 @@ struct StatusCommandCatalog: Sendable {
         let others = available.filter { $0.id != primary.id }
         fan = Self.slots(primary: primary, others: others)
         var list = [primary] + others
-        if !workflowsBlocked {
-            for workflow in workflows where workflow.selectionSetupIssue == nil {
-                list.append(.init(id: .workflow(workflow.id), title: workflow.resolvedName,
-                                  symbol: "arrow.triangle.branch", keywords: "workflow http 工作流 gongzuoliu"))
-            }
+        for workflow in runnableWorkflows {
+            list.append(.workflow(workflow))
         }
-        let actions: [StatusCommand] = [.settings, .permissions, .history, .details, .setupAgents,
+        let actions: [StatusCommand] = [.palette, .manual, .settings, .permissions, .history, .details, .setupAgents,
                                         .setupServices, .setupWorkflows, .quit]
         list.append(contentsOf: actions.filter { $0.id != primary.id })
         commands = list
@@ -146,6 +166,24 @@ struct StatusCommandCatalog: Sendable {
             slots[index] = choices.first { !slots.contains($0) }
         }
         return slots
+    }
+
+    /// The resting list prioritizes text actions. Keep a missing preferred
+    /// Agent's configuration at the top instead of silently retargeting Return.
+    var visibleActions: [StatusCommand] {
+        let actions = commands.filter {
+            switch $0.id {
+            case .agent, .workflow, .cancel: true
+            default: false
+            }
+        }
+        guard let primary = commands.first else { return actions }
+        switch primary.id {
+        case .setupAgents, .setupServices:
+            return [primary] + (actions.isEmpty ? [.setupWorkflows] : actions)
+        default:
+            return actions
+        }
     }
 
     /// Stable ordering within each rank keeps keyboard shortcuts predictable.

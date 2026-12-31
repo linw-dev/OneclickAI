@@ -12,14 +12,14 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#14181e" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#eaf3fc" media="(prefers-color-scheme: light)">
-  <title>OneclickAI · AI in your Mac menu bar</title>
-  <meta name="description" content="Select text, choose Translate, Polish or Summarize from the Mac menu bar and preview the result before writing it back. Try it with sample text.">
+  <title>OneclickAI · Text actions for Mac</title>
+  <meta name="description" content="Select text on Mac, choose an AI action or HTTP workflow and preview the result before writing it back. Try it with sample text.">
   <link rel="canonical" href="https://linw-dev.github.io/OneclickAI/">
   <link rel="icon" href="data:,">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://linw-dev.github.io/OneclickAI/">
-  <meta property="og:title" content="OneclickAI · AI in your Mac menu bar · 选中文字，一键交给 AI">
-  <meta property="og:description" content="Try the fan menu and preview a translation. 试用扇形菜单，预览译文并回填。">
+  <meta property="og:title" content="OneclickAI · Text actions for Mac · 选中文字，一键交给 AI">
+  <meta property="og:description" content="Try a translation or a sample HTTP workflow. 在动作面板试用翻译或工单查询，预览结果并写回。">
   <meta property="og:image" content="https://linw-dev.github.io/OneclickAI/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
@@ -29,6 +29,13 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="code-icon" viewBox="0 0 28 28"><path d="m8 7-7 7 7 7m12-14 7 7-7 7M17 4l-6 20"/></symbol>
+    <symbol id="polish-icon" viewBox="0 0 28 28"><path d="M3 25l2-6L19 5l4 4L9 23ZM21 3l4 4" fill="currentColor"/></symbol>
+    <symbol id="translate-icon" viewBox="0 0 28 28"><path d="M7 21H6a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-9l-6 5ZM10 17l4-10 4 10M12 14h4"/></symbol>
+    <symbol id="summary-icon" viewBox="0 0 28 28"><path d="M3 5h22M3 11h14M3 17h22M3 23h11"/></symbol>
+    <symbol id="more-icon" viewBox="0 0 28 28"><path d="M5 14h.1m9 0h.1m9 0h.1" stroke-width="4.5"/></symbol>
+    <symbol id="lookup-icon" viewBox="0 0 24 24"><path d="M5 6v4q0 2 2 2h10q2 0 2-2V6M12 12v6"/><circle cx="5" cy="4" r="2"/><circle cx="19" cy="4" r="2"/><circle cx="12" cy="20" r="2"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4Q10 13 1 13Q10 13 10 22Q10 13 19 13Q10 13 10 4ZM19 2v6m-3-3h6"/></symbol>
     <symbol id="pencil" viewBox="0 0 24 24"><path d="m16 4 4 4M3 21l4.5-1L21 6.5a2.8 2.8 0 0 0-4-4L4 15.5Z"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
@@ -67,7 +74,7 @@
   <main>
     <noscript>
       <section class="intro">
-        <h1>AI in your Mac menu bar</h1>
+        <h1>Text actions for Mac</h1>
         <p>Enable JavaScript to review the samples, or <a href="https://github.com/linw-dev/OneclickAI/blob/main/README.md#mac-app">try the Mac app</a>.</p>
         <p lang="zh-Hans">请启用 JavaScript 试用示例。<br>也可以<a href="https://github.com/linw-dev/OneclickAI/blob/main/README_ZH.md#mac-应用">查看 Mac 应用安装指南</a>。</p>
       </section>
@@ -94,7 +101,11 @@
             <button id="next-sample" data-mac="switchSample"></button>
           </div>
           <div class="commands">
-            <div id="wheel">
+            <div id="mac-tools">
+              <button id="launch"><svg aria-hidden="true"><use href="#spark"/></svg><span data-mac="palette"></span><kbd data-mac="keys"></kbd></button>
+              <button id="switch-menu"></button>
+            </div>
+            <div id="wheel" hidden>
               <svg id="fan" role="group" viewBox="0 0 420 215" aria-describedby="instruction">
                 <defs>
                   <linearGradient id="glass" x2="0" y2="1">
@@ -103,11 +114,6 @@
                   <linearGradient id="sea" x2="0.8" y2="1">
                     <stop stop-color="#008390"/><stop offset="1" stop-color="#005371"/>
                   </linearGradient>
-                  <symbol id="code-icon" viewBox="0 0 28 28"><path d="m8 7-7 7 7 7m12-14 7 7-7 7M17 4l-6 20"/></symbol>
-                  <symbol id="polish-icon" viewBox="0 0 28 28"><path d="M3 25l2-6L19 5l4 4L9 23ZM21 3l4 4" fill="currentColor"/></symbol>
-                  <symbol id="translate-icon" viewBox="0 0 28 28"><path d="M7 21H6a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-9l-6 5ZM10 17l4-10 4 10M12 14h4"/></symbol>
-                  <symbol id="summary-icon" viewBox="0 0 28 28"><path d="M3 5h22M3 11h14M3 17h22M3 23h11"/></symbol>
-                  <symbol id="more-icon" viewBox="0 0 28 28"><path d="M5 14h.1m9 0h.1m9 0h.1" stroke-width="4.5"/></symbol>
                 </defs>
               </svg>
               <div class="hub" aria-hidden="true"><img id="hub-icon" alt="" draggable="false"><span>TextEdit<small data-mac="preview"></small></span></div>
@@ -119,6 +125,7 @@
                 <h2 id="answer-title"></h2>
               </div>
               <p id="answer-text"></p>
+              <p id="mapped" hidden><span data-mac="mapped"></span> <code id="write-value"></code></p>
               <div class="answer-actions">
                 <button id="simulate-copy" data-mac="copy"></button>
                 <button id="append" data-mac="append"></button>
@@ -129,6 +136,7 @@
           </div>
         </div>
       </section>
+      <p class="demo-tip" data-mac="tip"></p>
       <p class="demo-note"><svg aria-hidden="true"><use href="#shield"/></svg><span data-mac="privacy"></span></p>
       <p class="mac-notice" data-mac="notice"></p>
     </div>

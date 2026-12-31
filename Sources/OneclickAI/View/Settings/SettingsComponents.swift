@@ -6,7 +6,6 @@ enum SettingsSidebarMetrics {
     static let outerHorizontalPadding: CGFloat = 10
     static let rowHorizontalPadding: CGFloat = 10
     static let rowVerticalPadding: CGFloat = 8
-    static let rowCornerRadius: CGFloat = 12
     static let listRowHorizontalInset: CGFloat = 6
     static let listRowVerticalInset: CGFloat = 4
 }
@@ -76,16 +75,7 @@ struct SettingsSidebarSearchField: View {
                 .help(tr("清除搜索"))
             }
         }
-        .padding(.horizontal, SettingsSidebarMetrics.rowHorizontalPadding)
-        .padding(.vertical, SettingsSidebarMetrics.rowVerticalPadding)
-        .background(
-            RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous)
-                .fill(Color.settingsSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowCornerRadius, style: .continuous)
-                .strokeBorder(Color.settingsLine)
-        )
+        .settingsSearch(focus: $focused)
         .padding(.horizontal, SettingsSidebarMetrics.outerHorizontalPadding)
     }
 }

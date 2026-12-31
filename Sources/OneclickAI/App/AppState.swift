@@ -11,7 +11,7 @@ final class AppState: ObservableObject {
     @Published var agentSettingsSection: AgentSettingsSection = .profile
     @Published var selectedAgentProviderID: UUID?
     @Published var selectedProviderSettingsID: UUID?
-    @Published var showingApplicationPreview = false
+    @Published var showingApplicationPreview = true
     @Published var selectedApplicationSettingsBundleIdentifier: String?
     @Published var selectedWorkflowSettingsID: UUID?
     @Published var lastStatusMessage = tr("准备就绪")
@@ -48,6 +48,10 @@ final class AppState: ObservableObject {
 
     private init() {}
 
+    static var landingTab: SettingsTab {
+        Bundle.main.bundleIdentifier == "com.oneclickai.preview.actions" ? .actions : .general
+    }
+
     func bootstrap() {
         guard !didBootstrap else { return }
         didBootstrap = true
@@ -56,9 +60,17 @@ final class AppState: ObservableObject {
             await customWorkflowManager.migrateIfNeeded()
         }
         applyAppearancePreference()
+        ActionPaletteController.shared.onPresentationChange = { [weak self] presented in
+            self?.hotkeyManager.setPalettePresented(presented)
+        }
+        hotkeyManager.onOpenPalette = { [weak self] in
+            self?.openPalette(for: FrontmostApplication.current(excludingSelf: true))
+        }
         hotkeyManager.onTrigger = { [weak self] target, application in
+            guard !ActionPaletteController.shared.isVisible else { return }
             let recorder = self?.historyStore.recorder
             Task { @MainActor in
+                guard !ActionPaletteController.shared.isVisible else { return }
                 await self?.processSelection(in: application, triggerTarget: target, recorder: recorder, fromShortcut: true)
             }
         }
@@ -71,7 +83,7 @@ final class AppState: ObservableObject {
         hotkeyManager.start()
         refreshPermissionStatus(reloadHotkeyRegistration: false)
         let launch = Self.launchPresentation(
-            store: .shared, settingsRequested: CommandLine.arguments.contains("--settings"),
+            store: .shared, settingsRequested: CommandLine.arguments.contains("--settings") || CommandLine.arguments.contains("--actions"),
             hasShortcuts: hotkeyManager.configuredShortcuts.hasAny, needsPermissionGuide: needsPermissionGuide
         )
         switch launch {
@@ -79,7 +91,7 @@ final class AppState: ObservableObject {
             break
         case .settings(let offerAccessibility):
             // Keep settings available behind the optional, nonmodal guide.
-            openSettings(.general)
+            openSettings(CommandLine.arguments.contains("--actions") ? .actions : Self.landingTab)
             if offerAccessibility { PermissionGuideWindowController.shared.show(firstLaunch: true) }
         case .shortcutGuide:
             presentPermissionGuideIfNeeded()
@@ -263,11 +275,52 @@ final class AppState: ObservableObject {
         return hotkeyManager.lastRegistrationMessage
     }
 
+    func openPalette(for target: FrontmostApplicationInfo?, manual: Bool = false,
+                     preferred: ExecutionTriggerTarget? = nil, instruction: String? = nil) {
+        let palette = ActionPaletteController.shared
+        if palette.isVisible { palette.dismiss(); return }
+        guard !isProcessing, !isSelectionProcessingInFlight else {
+            floatingPanel.showHint(text: tr("正在处理，请等待或先取消本次请求"))
+            return
+        }
+        StatusBarController.shared.closePopover()
+        let application = target ?? .manualInput
+        var plans: [ExecutionTriggerTarget: SelectionPlan] = [:]
+        let items = StatusCommandCatalog.current(for: target).commands.compactMap { command -> ActionPaletteItem? in
+            let trigger: ExecutionTriggerTarget
+            switch command.id {
+            case .agent(let id): trigger = .agent(id)
+            case .workflow(let id): trigger = .workflow(id)
+            default: return nil
+            }
+            guard let plan = try? selectionPlan(in: application, trigger: trigger),
+                  (try? plan.action.validate()) != nil else { return nil }
+            plans[trigger] = plan
+            return .init(target: trigger, title: command.title, symbol: command.symbol,
+                         keywords: command.keywords, destination: plan.destination, output: plan.output.displayName)
+        }
+        palette.present(application: target?.displayName ?? tr("手动输入"), items: items, manual: manual || target == nil,
+                        preferred: preferred, instruction: instruction, allowsSelection: target != nil,
+                        onRun: { [weak self, plans] trigger, input, instruction in
+            guard let self, let expected = plans[trigger] else { return }
+            guard input != nil || target != nil else {
+                self.floatingPanel.showHint(text: tr("请先在其他应用中选中文本"))
+                return
+            }
+            let recorder = input == nil ? self.historyStore.recorder : nil
+            Task { @MainActor in
+                await self.processSelection(in: application, triggerTarget: trigger, recorder: recorder,
+                                            fromShortcut: true, expected: expected, input: input, instruction: instruction)
+            }
+        }, onSettings: { [weak self] in self?.openSettings(.actions) })
+    }
+
     private func processSelection(
         in application: FrontmostApplicationInfo,
         triggerTarget: ExecutionTriggerTarget?,
         recorder: HistoryStore.Recorder?,
-        fromShortcut: Bool = false
+        fromShortcut: Bool = false,
+        expected: SelectionPlan? = nil, input: String? = nil, instruction: String? = nil
     ) async {
         guard !isSelectionProcessingInFlight else {
             floatingPanel.showHint(text: tr("正在处理，请等待或先取消本次请求"))
@@ -277,12 +330,16 @@ final class AppState: ObservableObject {
         defer { isSelectionProcessingInFlight = false }
         let position = UserDefaults.standard.string(forKey: PreferenceKeys.resultWindowPositionMode)
         var accessDenied = false
+        var missingSelection = false
         do {
+            let resolve = { @MainActor () throws(SelectionPlan.Failure) -> SelectionPlan in
+                try self.selectionPlan(in: application, trigger: triggerTarget)
+                    .prepared(expected: expected, manual: input != nil, instruction: instruction)
+            }
             let (action, selection) = try await SelectionPlan.capture(
-                resolve: { () throws(SelectionPlan.Failure) -> SelectionPlan in
-                    try self.selectionPlan(in: application, trigger: triggerTarget)
-                },
+                resolve: resolve,
                 activate: {
+                    if input != nil { return true }
                     self.refreshAccessibilityPermission(prompt: false)
                     guard self.accessibilityHelper.hasAccess(to: application.bundleIdentifier) else {
                         accessDenied = true
@@ -291,17 +348,20 @@ final class AppState: ObservableObject {
                     return await FrontmostApplication.ensureActive(application)
                 },
                 read: { mode, fullText in
+                    if let input { return try? SelectionSnapshot.manual(input) }
                     let snapshot = await self.accessibilityHelper.captureSelection(
                         in: application, autoSelectionMode: mode, includeFullText: fullText,
                         needsAnchor: position == ResultWindowPositionMode.inputCursorRight.rawValue
                     )
                     accessDenied = snapshot == nil && self.accessibilityHelper.lastSelectionAccessDenied
+                    missingSelection = snapshot == nil && !accessDenied
                     return snapshot
                 }
             )
             // Resolve focus once, after selection capture and before any provider work.
-            let focusResult = fromShortcut && UserDefaults.standard.bool(forKey: PreferenceKeys.resultKeyboardFirst)
-                && FrontmostApplication.isCurrent(selection.application)
+            let focusResult = selection.isManualInput || (fromShortcut
+                && UserDefaults.standard.bool(forKey: PreferenceKeys.resultKeyboardFirst)
+                && FrontmostApplication.isCurrent(selection.application))
             switch action {
             case .workflow(let workflow, let mode):
                 await executeCustomWorkflowProcessing(
@@ -313,7 +373,10 @@ final class AppState: ObservableObject {
             }
         } catch {
             guard !Task.isCancelled else { return }
-            if accessDenied && (application.bundleIdentifier == "unknown.bundle.identifier" || application.bundleIdentifier.isEmpty) {
+            if missingSelection && expected != nil && FrontmostApplication.isCurrent(application) {
+                // An empty selection is not permission to substitute clipboard contents.
+                Task { @MainActor [weak self] in self?.openPalette(for: application, manual: true, preferred: triggerTarget, instruction: instruction) }
+            } else if accessDenied && (application.bundleIdentifier == "unknown.bundle.identifier" || application.bundleIdentifier.isEmpty) {
                 showSelectionFailure(.init(tr("无法识别目标应用。请重新选中文字后再试。")), in: application)
             } else if accessDenied && accessibilityHelper.hasAccess(to: application.bundleIdentifier) {
                 showSelectionFailure(.init(tr("目标应用拒绝访问。请检查系统设置中的权限。")), in: application)
@@ -321,7 +384,7 @@ final class AppState: ObservableObject {
                 coach.stop()
                 permissionTarget = application
                 presentPermissionGuideIfNeeded()
-            } else if error.settings == nil && !hasAccessibilityPermission {
+            } else if input == nil && error.settings == nil && !hasAccessibilityPermission {
                 presentPermissionGuideIfNeeded()
             } else {
                 showSelectionFailure(error, in: application)
@@ -341,7 +404,7 @@ final class AppState: ObservableObject {
             guard let workflow = customWorkflowManager.workflows.first(where: { $0.id == id }) else {
                 throw .init(tr("指定的工作流不存在，请前往工作流页检查配置"), settings: .workflows)
             }
-            return .init(action: .workflow(workflow, mode), autoSelection: autoSelection)
+            return .init(action: .workflow(workflow, mode.overridden(by: workflow.outputMode)), autoSelection: autoSelection)
         }
         if agentManager.isDamaged {
             throw .init(tr("无法读取 Agent 配置，已暂停调用。"), settings: .agents)
@@ -357,7 +420,7 @@ final class AppState: ObservableObject {
             if trigger != nil { throw .init(tr("原 Agent 已删除，请重新选择 Agent"), settings: .agents) }
             throw .init(tr("请先在 Agent 页启用全局快捷键，或在当前应用里新增快捷键规则"), settings: .applications)
         }
-        let configuration = try providerConfiguration(for: agent, mode: mode)
+        let configuration = try providerConfiguration(for: agent, mode: mode.overridden(by: agent.outputMode))
         return .init(action: .agent(configuration), autoSelection: autoSelection)
     }
 
@@ -384,8 +447,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> (String) -> Void {
-        { [weak self] text in
+    private func writeAction(_ mode: AIResultHandlingMode, selection: SelectionSnapshot) -> ((String) -> Void)? {
+        guard !selection.isManualInput else { return nil }
+        return { [weak self] text in
             guard !text.isEmpty, let target = self?.floatingPanel.beginWrite() else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -446,6 +510,7 @@ final class AppState: ObservableObject {
         let resultHandlingMode = configuration.mode
         isProcessing = true
         currentProcessingCancellationRequested = false
+        let clipboardVersion = resultHandlingMode.clipboardVersion()
         let usesLargeWindowDuringProcessing = preserveCurrentWindowPosition || resultHandlingMode == .showFloatingPanel
         if usesLargeWindowDuringProcessing {
             let loadingActions = loadingActionTitles(for: resultHandlingMode)
@@ -456,7 +521,7 @@ final class AppState: ObservableObject {
                 providerName: loadingHeader.providerName,
                 summaryText: String(selection.processed.text.prefix(180)),
                 statusText: processingStatusText(for: query),
-                primaryWriteMode: resultHandlingMode.manualActions.primary, dockAction: agent.dockAction,
+                primaryWriteMode: selection.isManualInput ? nil : resultHandlingMode.manualActions.primary, dockAction: agent.dockAction,
                 primaryActionTitle: loadingActions.primary,
                 secondaryActionTitle: loadingActions.secondary,
                 onPrimaryAction: writeAction(resultHandlingMode.manualActions.primary, selection: selection),
@@ -484,7 +549,8 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
             let executionResult = executionBundle.primary
 
-            let outcome = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
+            let outcome = await deliver(executionResult.applyText, mode: resultHandlingMode,
+                                        selection: selection, clipboardVersion: clipboardVersion)
             guard !currentProcessingCancellationRequested else { return }
 
             lastStatusMessage = statusMessage(for: resultHandlingMode, outcome: outcome)
@@ -499,10 +565,10 @@ final class AppState: ObservableObject {
                     sourceText: selection.rawText,
                     outputText: executionResult.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionResult.displayText : executionResult.applyText,
                     detectedLanguage: selection.processed.detectedLanguage,
-                    autoApplied: outcome == .confirmed,
+                    autoApplied: outcome == .confirmed && resultHandlingMode != .copyResult,
                     notes: [
                         tr("完成动作：\(resultHandlingMode.displayName)"),
-                        resultHandlingMode != .showFloatingPanel && outcome != .confirmed ? outcome.message : nil,
+                        resultHandlingMode != .showFloatingPanel && outcome != .confirmed ? lastStatusMessage : nil,
                         selection.autoSelectedMode.map { tr("已自动选中\($0.displayName)") },
                         selection.processed.wasNormalized ? tr("已执行驼峰/下划线拆分") : nil,
                     ]
@@ -516,7 +582,7 @@ final class AppState: ObservableObject {
                         agent: agent,
                         executionBundle: executionBundle,
                         handlingMode: resultHandlingMode,
-                        writeBack: resultHandlingMode == .showFloatingPanel ? nil : outcome,
+                        writeBack: resultHandlingMode == .showFloatingPanel || resultHandlingMode == .copyResult ? nil : outcome,
                         selection: selection
                     ),
                     anchorRect: selection.preferredResultWindowAnchorBounds,
@@ -562,6 +628,7 @@ final class AppState: ObservableObject {
     ) async {
         let workflowService = CustomWorkflowService(workflow: workflow)
         let placeholderService = AIServiceConfig.workflowPlaceholder(for: workflow)
+        let clipboardVersion = resultHandlingMode.clipboardVersion()
         let usesLargeWindowDuringProcessing = resultHandlingMode == .showFloatingPanel
         isProcessing = true
         currentProcessingCancellationRequested = false
@@ -623,7 +690,8 @@ final class AppState: ObservableObject {
             guard !currentProcessingCancellationRequested else { return }
             let executionResult = executionBundle.primary
 
-            let outcome = await replacementService.applyResult(executionResult.applyText, mode: resultHandlingMode, snapshot: selection)
+            let outcome = await deliver(executionResult.applyText, mode: resultHandlingMode,
+                                        selection: selection, clipboardVersion: clipboardVersion)
             guard !currentProcessingCancellationRequested else { return }
 
             lastStatusMessage = statusMessage(for: resultHandlingMode, outcome: outcome)
@@ -638,11 +706,11 @@ final class AppState: ObservableObject {
                     sourceText: selection.rawText,
                     outputText: executionResult.applyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? executionResult.displayText : executionResult.applyText,
                     detectedLanguage: selection.processed.detectedLanguage,
-                    autoApplied: outcome == .confirmed,
+                    autoApplied: outcome == .confirmed && resultHandlingMode != .copyResult,
                     notes: [
                         tr("执行路径：工作流"),
                         tr("完成动作：\(resultHandlingMode.displayName)"),
-                        resultHandlingMode != .showFloatingPanel && outcome != .confirmed ? outcome.message : nil,
+                        resultHandlingMode != .showFloatingPanel && outcome != .confirmed ? lastStatusMessage : nil,
                         selection.autoSelectedMode.map { tr("已自动选中\($0.displayName)") },
                         selection.processed.wasNormalized ? tr("已执行驼峰/下划线拆分") : nil,
                     ]
@@ -657,7 +725,7 @@ final class AppState: ObservableObject {
                         workflow: workflow,
                         executionResult: executionResult,
                         handlingMode: resultHandlingMode,
-                        writeBack: resultHandlingMode == .showFloatingPanel ? nil : outcome,
+                        writeBack: resultHandlingMode == .showFloatingPanel || resultHandlingMode == .copyResult ? nil : outcome,
                         selection: selection
                     ),
                     anchorRect: selection.preferredResultWindowAnchorBounds
@@ -710,7 +778,6 @@ final class AppState: ObservableObject {
             return
         }
         guard let configuration = panelConfiguration(for: agent, mode: handlingMode, in: selection.application) else { return }
-        hotkeyManager.setPreferredAgent(agentID, for: applicationPreset(for: selection.application))
         await executeAgent(selection: selection, configuration: configuration, recorder: recorder,
                            preserveCurrentWindowPosition: true)
     }
@@ -742,7 +809,7 @@ final class AppState: ObservableObject {
 
     func openApplicationSettings(for application: KnownApplicationPreset) {
         openSettings(.applications) {
-            showingApplicationPreview = false
+            showingApplicationPreview = true
             ManagedApplicationsStore.shared.add(application)
             selectedApplicationSettingsBundleIdentifier = application.bundleIdentifier
         }
@@ -873,10 +940,22 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func deliver(_ text: String, mode: AIResultHandlingMode, selection: SelectionSnapshot,
+                         clipboardVersion: Int?) async -> WriteBackOutcome {
+        guard !selection.isManualInput, !currentProcessingCancellationRequested else { return .notSent }
+        if mode == .copyResult {
+            return PasteboardManager.shared.copyResult(text, ifUnchanged: clipboardVersion)
+        }
+        return await replacementService.applyResult(text, mode: mode, snapshot: selection)
+    }
+
     private func statusMessage(for mode: AIResultHandlingMode, outcome: WriteBackOutcome) -> String {
+        if mode == .copyResult, outcome != .confirmed { return tr("未自动复制，请在浮窗中手动复制") }
         if mode != .showFloatingPanel, outcome == .notSent { return outcome.message }
         guard outcome == .confirmed else {
             switch mode {
+            case .copyResult:
+                return tr("未自动复制，请在浮窗中手动复制")
             case .replaceSelection:
                 return tr("未确认写回，请检查原文后再操作")
             case .appendAfterSelection:
@@ -887,6 +966,8 @@ final class AppState: ObservableObject {
         }
 
         switch mode {
+        case .copyResult:
+            return tr("已复制到剪贴板")
         case .replaceSelection:
             return tr("处理完成并自动回填原文")
         case .appendAfterSelection:
@@ -902,7 +983,7 @@ final class AppState: ObservableObject {
             return (tr("回填替换"), tr("增添"))
         case .appendAfterSelection:
             return (tr("增添到原文后"), tr("回填替换"))
-        case .showFloatingPanel:
+        case .showFloatingPanel, .copyResult:
             return (tr("回填替换"), tr("增添"))
         }
     }
@@ -950,24 +1031,24 @@ final class AppState: ObservableObject {
             selectedAgentID: agent.id,
             text: resultText,
             actionText: executionBundle.primary.applyText,
-            statusText: tr("仅浮窗显示"),
+            statusText: handlingMode == .copyResult ? tr("未自动复制，请在浮窗中手动复制") : tr("仅浮窗显示"),
             statusSymbol: "sparkles",
             writeBackOutcome: writeBack,
             onAgentSelected: { [weak self] selectedAgentID in
                 guard selectedAgentID != agent.id else { return }
-                let recorder = self?.historyStore.recorder
+                let recorder = selection.isManualInput ? nil : self?.historyStore.recorder
                 self?.floatingPanel.enqueueRequest {
                     await self?.switchResultPanelAgent(
                         to: selectedAgentID,
                         selection: selection,
                         recorder: recorder,
-                        handlingMode: handlingMode
+                        handlingMode: .showFloatingPanel
                     )
                 }
             },
             inlinePromptPlaceholder: tr("继续调整\(agent.name)…"),
             onInlinePromptSubmit: { [weak self] instruction, currentDisplayedText in
-                let recorder = self?.historyStore.recorder
+                let recorder = selection.isManualInput ? nil : self?.historyStore.recorder
                 self?.floatingPanel.enqueueRequest {
                     await self?.reviseResultInFloatingPanel(
                         instruction: instruction,
@@ -979,7 +1060,7 @@ final class AppState: ObservableObject {
                     )
                 }
             },
-            primaryWriteMode: handlingMode.manualActions.primary, dockAction: agent.dockAction,
+            primaryWriteMode: selection.isManualInput ? nil : handlingMode.manualActions.primary, dockAction: agent.dockAction,
             primaryActionTitle: actions.primary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
             secondaryActionTitle: actions.secondary,
@@ -1016,10 +1097,10 @@ final class AppState: ObservableObject {
             providerName: tr("工作流调用"),
             text: executionResult.displayText,
             actionText: executionResult.applyText,
-            statusText: tr("仅浮窗显示"),
+            statusText: handlingMode == .copyResult ? tr("未自动复制，请在浮窗中手动复制") : tr("仅浮窗显示"),
             statusSymbol: "sparkles",
             writeBackOutcome: writeBack,
-            primaryWriteMode: handlingMode.manualActions.primary,
+            primaryWriteMode: selection.isManualInput ? nil : handlingMode.manualActions.primary,
             primaryActionTitle: actions.primary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
             secondaryActionTitle: actions.secondary,
@@ -1072,7 +1153,7 @@ final class AppState: ObservableObject {
             providerName: loadingHeader.providerName,
             summaryText: trimmedInstruction,
             statusText: tr("根据你的补充说明重新生成…"),
-            primaryWriteMode: handlingMode.manualActions.primary, dockAction: agent.dockAction,
+            primaryWriteMode: selection.isManualInput ? nil : handlingMode.manualActions.primary, dockAction: agent.dockAction,
             primaryActionTitle: loadingActions.primary,
             secondaryActionTitle: loadingActions.secondary,
             onPrimaryAction: writeAction(handlingMode.manualActions.primary, selection: selection),
@@ -1126,7 +1207,7 @@ final class AppState: ObservableObject {
                     statusSymbol: "exclamationmark.triangle.fill",
                     inlinePromptPlaceholder: tr("基于上次结果重试，请输入新要求…"),
                     onInlinePromptSubmit: { [weak self] newInstruction, _ in
-                        let recorder = self?.historyStore.recorder
+                        let recorder = selection.isManualInput ? nil : self?.historyStore.recorder
                         self?.floatingPanel.enqueueRequest {
                             await self?.reviseResultInFloatingPanel(
                                 instruction: newInstruction,

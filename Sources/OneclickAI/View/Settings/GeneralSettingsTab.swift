@@ -50,7 +50,7 @@ enum GeneralSettingsSection: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .permissions: "权限 辅助功能 输入监控 监控键盘输入 fn accessibility permission input monitoring"
-        case .workflow: "自动选中 并发比较供应商结果 默认动作 回填 服务策略 preview selection parallel processing"
+        case .workflow: "动作面板 面板快捷键 action palette shortcut 自动选中 并发比较供应商结果 默认动作 回填 服务策略 preview selection parallel processing"
         case .resultWindow: "结果窗口 操作按钮布局 智能停靠 快捷键 键盘优先 自动关闭 置顶 试一试 result panel sample layout docking keyboard shortcut"
         case .appearance: "语言 外观 统计图表 菜单栏 深色 英文 language appearance menu bar trend dark"
         }
@@ -179,6 +179,14 @@ private struct GeneralWorkflowDetailView: View {
 
     var body: some View {
         SettingsForm {
+            SettingsGroup(tr("动作面板")) {
+                ActionPaletteShortcutRow()
+                Text(tr("在任意应用中搜索动作，或输入文字后再处理。清除组合键可停用。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             SettingsGroup(tr("无选区时自动选中")) {
                 SettingsPicker(tr("默认行为"), selection: $autoSelectionManager.defaultMode) {
                     ForEach(AutoSelectionMode.allCases) { mode in
@@ -191,7 +199,7 @@ private struct GeneralWorkflowDetailView: View {
             }
 
             SettingsGroup(tr("默认动作")) {
-                SettingsPicker(tr("AI 完成后默认动作"), selection: $resultHandlingManager.defaultMode) {
+                SettingsPicker(tr("完成后默认动作"), selection: $resultHandlingManager.defaultMode) {
                     ForEach(AIResultHandlingMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
@@ -350,7 +358,7 @@ private struct GeneralAppearanceDetailView: View {
             }
 
             SettingsGroup(tr("菜单栏")) {
-                Text(tr("点星光图标打开扇形菜单，也可以按住图标滑向操作后松开。直接输入以搜索，右键查看详情和历史趋势。"))
+                Text(tr("单击星光图标搜索动作，按住并拖动使用扇形菜单。右键查看详情和历史趋势。"))
                     .font(.system(size: 12)).foregroundStyle(Color.settingsMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 Divider()

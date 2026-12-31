@@ -62,9 +62,7 @@ struct CredentialEditor: View {
 
     @ViewBuilder private var field: some View {
         if isPendingMigration {
-            LabeledContent(title) {
-                Label(tr("待迁移至钥匙串"), systemImage: "clock")
-            }
+            Label(tr("待迁移至钥匙串"), systemImage: "clock")
         } else if draftChanged != nil, let reference, reference.matches(endpoint), !editing, draft.isEmpty {
             HStack(spacing: 12) {
                 Spacer()
@@ -78,29 +76,39 @@ struct CredentialEditor: View {
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                SecureField(title, text: $draft, prompt: Text(reference == nil ? tr("未设置") : tr("输入新值")))
+            // Keep a full-width editor when replacement adds Cancel and Remove.
+            let layout = reference == nil
+                ? AnyLayout(HStackLayout(spacing: 8))
+                : AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
+            layout {
+                SecureField(title, text: $draft,
+                            prompt: Text(reference == nil ? tr("未设置") : tr("输入新值")).foregroundColor(.secondary))
                     .textContentType(.password)
+                    .settingsInput(invalid: issue != nil || reference?.matches(endpoint) == false)
                     .onChange(of: draft) { value in
                         issue = nil
                         if !value.isEmpty { didSave = false }
                     }
-                Button(tr("保存到钥匙串")) { commit(draft.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if editing {
-                    Button(tr("取消")) {
-                        draft = ""
-                        issue = nil
-                        editing = false
+                HStack(spacing: 8) {
+                    Button(tr("保存到钥匙串")) { commit(draft.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if editing {
+                        Button(tr("取消")) {
+                            draft = ""
+                            issue = nil
+                            editing = false
+                        }
+                    }
+                    if reference != nil {
+                        Button(tr("移除"), role: .destructive) { confirmDelete = true }
+                            .alert(tr("从钥匙串移除\(title)？"), isPresented: $confirmDelete) {
+                                Button(tr("移除"), role: .destructive) { commit(nil) }
+                                Button(tr("取消"), role: .cancel) {}
+                            } message: { Text(tr("不会撤销供应商端的凭据。")) }
                     }
                 }
-                if reference != nil {
-                    Button(tr("移除"), role: .destructive) { confirmDelete = true }
-                        .alert(tr("从钥匙串移除\(title)？"), isPresented: $confirmDelete) {
-                            Button(tr("移除"), role: .destructive) { commit(nil) }
-                            Button(tr("取消"), role: .cancel) {}
-                        } message: { Text(tr("不会撤销供应商端的凭据。")) }
-                }
+                .buttonStyle(SettingsActionStyle())
+                .fixedSize(horizontal: true, vertical: false)
             }
             .disabled(isSaving)
             if let issue {

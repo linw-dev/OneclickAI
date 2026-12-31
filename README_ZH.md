@@ -1,41 +1,44 @@
 <p align="center"><img src="docs/images/app-icon.png" width="78" alt="OneclickAI 图标"></p>
 <h1 align="center">OneclickAI</h1>
-<p align="center"><strong>在 Mac 上选中文字，从菜单栏翻译、润色或运行工作流。</strong></p>
+<p align="center"><strong>在 Mac 上选中文字，一键调用 AI 或你自己的 HTTP 服务。</strong></p>
 <p align="center">
-  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg"><img src="docs/images/zh/download-macos.svg" width="226" alt="下载 macOS 版 OneclickAI（DMG）"></a><br>
+  <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg"><img src="docs/images/zh/download-macos.svg" width="226" alt="下载 macOS 版 OneclickAI（DMG）"></a><br>
   Apple Silicon 与 Intel · <strong>未公证预览版</strong><br>
-  <a href="#mac-应用">首次打开指南</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
+  <a href="#mac-应用">首次打开指南</a> · <a href="https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256">SHA-256</a>
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.8.0">v1.8.0 发布说明</a> ·
-  <a href="https://linw-dev.github.io/OneclickAI/#zh"><strong>在线体验扇形菜单</strong></a> ·
+  <a href="https://github.com/linw-dev/OneclickAI/releases/tag/v1.9.0">v1.9.0 发布说明</a> ·
+  <a href="https://linw-dev.github.io/OneclickAI/#zh"><strong>在线试用</strong></a> ·
   <a href="PRIVACY.md#中文说明">隐私说明</a>
 </p>
 
-在编辑器里选中一段文字，点菜单栏的星光图标，选择「翻译」或「润色」。使用「仅浮窗显示」时，可以在原文旁核对结果，再决定复制、增添还是回填替换。也可以运行已配置的 HTTP 工作流，或用快捷键直接调用。
+在编辑器里选中文字，按 **⌃⇧空格**，或单击菜单栏的星光图标。选择**翻译**、**润色**、**代码解释**或 HTTP 工作流。结果可以在原文旁预览，也可以复制、替换选区或增添到原文后。
 
-<p align="center"><img src="docs/images/zh/fan.png" width="378" alt="扇形菜单显示当前应用、完成动作和五个快捷入口。"> <img src="docs/images/zh/commands-dark.png" width="378" alt="使用键盘搜索 Agent 和工作流。"></p>
+<p align="center"><img src="docs/images/zh/palette.png" width="430" alt="动作面板显示可用的 AI 动作和 HTTP 工作流、目标服务及结果处理方式。"> <img src="docs/images/zh/bar-list.png" width="338" alt="直接在 Mac 菜单栏中查找动作。"></p>
 
-**不用安装就能试。** [选一个扇叶，试试把结果填回例文](https://linw-dev.github.io/OneclickAI/#zh)。网页只用预设文案和回复，不读取真实选区、不调用模型、不改剪贴板，也不会写入其他应用。
+**[在线试用](https://linw-dev.github.io/OneclickAI/#zh)** · [配置第一个动作](#在原来的编辑器里使用) · [连接自己的服务](#供应商与工作流) · [动作面板指南](docs/ACTIONS.md)
+
+网页演示只使用虚构例文和预设回复，不读取真实选区、不调用模型、不改剪贴板，也不会写入其他应用。
 
 ## 快速开始
 
 ### Mac 应用
 
-**[下载 macOS 版 v1.8.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon 和 Intel · 面向 macOS 13 及以上版本。无需编译或安装 Xcode。
+**[下载 macOS 版 v1.9.0](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg)** · DMG · Apple Silicon 和 Intel · 面向 macOS 13 及以上版本。无需编译或安装 Xcode。
 
 **这是未公证的预览版。** 应用使用临时签名，没有 Developer ID 签名，macOS 可能会阻止首次打开。
 
-**从旧版升级？** 请先保存草稿，再退出旧版。安装包会沿用常规源码构建版的设置，首次使用前请[核对原有规则和历史记录](PRIVACY.md#哪些数据保存在本机)。
+**从旧版升级？** 请先保存草稿，再退出旧版，替换「应用程序」中的旧副本。安装包会沿用常规源码构建版的设置，首次使用前请[核对原有规则和历史记录](PRIVACY.md#哪些数据保存在本机)。
 
+- **v1.9.0** 单击星光打开可搜索的动作列表，按住拖动仍可使用扇形菜单。原来的 Agent 和工作流都能在「动作库」中找到。
 - **v1.7.0** 移除了文本工作台、配套的文件与草稿工具、Apple 本机模型模式和选区导入服务。现在直接在编辑器选中文字，从菜单栏操作。需要比较两份草稿时，可使用独立的[离线审阅页](#离线审阅页)。
 - **v1.7.1** 从 Mac 应用移除了「选区工具」和其中四个本地操作。[命令行工具和 Swift 库](#命令行与-swift)仍独立提供。
 
 **安装并首次启动**
 
 1. 确认下载来源可信并核对文件，打开 DMG，把 **OneclickAI** 拖到 **Applications（应用程序）**。
-2. 推出磁盘映像，从「应用程序」启动 **OneclickAI**。首次启动进入**通用**页。以后点菜单栏的星光图标，再点扇形菜单下方的齿轮即可返回。
+2. 推出磁盘映像，从「应用程序」启动 **OneclickAI**。首次启动进入**通用**页。以后点菜单栏的星光图标，再点列表下方的齿轮即可返回。
 3. 如果 macOS 仅提示无法验证开发者或无法检查恶意软件，请先关闭提示。确认信任这份应用且设备允许时，前往**系统设置 → 隐私与安全性**，找到 OneclickAI，点**仍要打开**并按提示确认。[Apple 说明](https://support.apple.com/zh-cn/102445)
 
 如提示文件损坏、含恶意软件、会损害电脑，或设备策略禁止打开，请停止安装。保持 Gatekeeper 开启。
@@ -82,10 +85,10 @@
 <details>
 <summary><strong>核对 DMG 的 SHA-256</strong></summary>
 
-把 [校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256) 与 DMG 放在同一文件夹。若保留了原文件名，在这个文件夹的终端中运行下列命令。应看到文件名和 `OK`。如果结果不匹配，请勿打开。校验值只能核对内容是否一致，请另外确认发布来源。
+把 [校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256) 与 DMG 放在同一文件夹。若保留了原文件名，在这个文件夹的终端中运行下列命令。应看到文件名和 `OK`。如果结果不匹配，请勿打开。校验值只能核对内容是否一致，请另外确认发布来源。
 
 ```sh
-shasum -a 256 -c OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256
+shasum -a 256 -c OneclickAI-1.9.0-macOS-universal-adhoc.dmg.sha256
 ```
 
 </details>
@@ -98,36 +101,38 @@ shasum -a 256 -c OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256
 ```sh
 git clone https://github.com/linw-dev/OneclickAI.git &&
 cd OneclickAI &&
-git switch --detach v1.8.0 &&
+git switch --detach v1.9.0 &&
 make run
 ```
 
-也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。
+也可以下载[源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip.sha256)。[校验下载文件](docs/CLI.md#get-the-source--获取源码)后解压，进入含 `Package.swift` 的目录运行 `make run`。命令会构建并打开使用本机临时签名的 `Build/OneclickAI.app`。
 
 </details>
 
 ### 菜单栏快捷操作
 
-**单击星光打开扇形菜单，右键点星光打开详情面板。** 点扇形中央的应用图标也能进入详情。搜索结果中的 Agent 和工作流须通过本地配置检查，实际连接需另行测试。
+| 操作 | 用法 |
+| --- | --- |
+| **⌃⇧空格** | 唤起动作面板。输入名称或拼音缩写，用 ↑↓ 选择、回车运行，或按 **⌘1–9** 执行当前可见的编号动作。 |
+| **单击星光** | 搜索动作列表。按 **Esc** 清空搜索词，搜索框为空时按 **Esc** 关闭。 |
+| **按住星光拖动** | 滑到目标扇叶上松开即可运行，松在空隙中可取消。 |
+| **右键点星光** | 查看当前应用、首选 Agent、快捷键、完成方式和历史记录。 |
+| **⌘T** | 在面板或菜单中切到手动输入，按 **⌘回车** 运行。手动输入始终先预览，不记历史，也不会覆盖原编辑器的内容。 |
+| **⌘I** | 在动作面板里临时替换本次 AI 指令，结果先在浮窗中显示。 |
 
-- **鼠标**　点击扇叶，或按住菜单栏图标滑向目标后松开。滑出扇叶或移回图标松开即可取消。未配置服务时，点中间的扇叶可进入设置。
-- **键盘**　用左右键选择扇叶，回车执行。直接打字、按 **/**、**⌘F** 或点「更多」进入搜索。用上下键选择并按回车，或按列表提示的 **⌘数字**。**Esc** 返回扇形菜单，再按一次关闭。
-- **固定方向**　点开详情可给应用指定首选 Agent。临时执行一次其他操作不会重新排列扇叶。HTTP 工作流从搜索列表中明确选择。打开菜单和搜索都不会读取选区或发送文字。
-- **记录与设置**　下方时钟可打开历史记录，划线的眼睛表示暂停记录。右键点星光图标可切换记录、查看趋势、修改完成动作或退出。
+打开面板或菜单、输入搜索词时不会读取选区。执行动作才会把输入发送给配置的服务。如果默认快捷键与其他功能冲突，可以在「动作库」顶部重新录制或清除组合键。
 
 ### 在原来的编辑器里使用
 
-<img align="right" src="docs/images/zh/menu-empty.png" width="235" alt="右键详情面板，尚未配置供应商，历史记录关闭。">
+1. 想用 AI 动作，先[连接供应商](#供应商与工作流)。要调用自己的服务，打开**动作库 → 新建动作 → HTTP 工作流**。工作流使用自己的网址和请求头，无需启用 AI 供应商。
+2. 在「动作库」每行的**完成后**选择结果处理方式。例如，翻译只预览，润色替换选区，代码解释增添到原文后。动作单独设置的优先级最高，其次是应用规则和全局默认。新安装时默认仅预览，升级沿用已有规则。
+3. 在支持的编辑器里选中一句话，按 **⌃⇧空格**，选择动作运行。对常用动作，点快捷键栏的「添加」录制直达键，下次可直接执行。
 
-1. 想用**翻译**或**润色**，先在「供应商」中[配置并启用一个服务](#供应商与工作流)，确认该 Agent 可以使用它。[HTTP 工作流](docs/WORKFLOWS.md)使用自己配置的 URL 和请求头，无需启用 AI 供应商。
-2. 在支持的应用中选中文字，右键点菜单栏的星光图标打开详情面板。运行前先核对**选中应用**、**AI 完成后动作**和历史开关。新安装时默认为**仅浮窗显示**，升级后沿用已有规则。
-3. 点主按钮运行当前 Agent，或点 **…** 选择其他 Agent 或已保存的工作流。也可以为它们设置快捷键。接收方、编辑器或选区变化时，写回可能被阻止。
+<p align="center"><img src="docs/images/zh/action-library.png" width="100%" alt="动作库列出 AI 动作和 HTTP 工作流的服务、快捷键与完成方式。"></p>
 
-**未发起写回**表示本次操作在向编辑器写入前已停止。**上次写回未确认**表示原文可能已经变更。重试前请先回原应用核对，尤其要避免重复增添。
+写回前会重新核对原编辑器和选区。**本次未发起写回**表示本次操作在向编辑器写入前已停止。**上次写回未确认**表示原文可能已经变更。重试前请先核对，尤其要避免重复增添。
 
-在**通用 → 外观与菜单栏**点选**跟随系统**、**浅色**或**深色**，外观立即生效。切换界面语言后需重启应用。在设置窗口按 **⌘K** 搜索设置项、应用、Agent、模型或工作流。用 **↑↓** 选择，按 **回车** 跳转，按 **Esc** 关闭。**⌘F** 在当前页查找。
-
-<br clear="right">
+在设置窗口按 **⌘K** 搜索设置项，按 **⌘F** 在当前列表查找。前往**通用 → 外观与菜单栏**切换主题，外观立即生效。更换界面语言后需重启应用。
 
 ### 智能停靠与键盘操作
 
@@ -141,32 +146,25 @@ make run
 - **Tab** 和 **⇧Tab** 选择操作，**空格**执行。用 **⌥↑ / ⌥↓** 浏览其他候选结果，按**空格**采用。
 - **/** 开始追问。输入框内按回车提交，按 **Esc** 收起并保留草稿。再按 **Esc** 离开浮窗，置顶时保留窗口。
 
-<details>
-<summary>查看快捷键设置</summary>
-
-<p align="center"><img src="docs/images/zh/result-settings.png" width="100%" alt="结果窗口设置中的键盘优先、快捷键与本地示例入口。"></p>
-
-</details>
-
 ### 这段文字会发给谁
 
-打开**应用**，点顶部应用名称切换应用。沿着「应用 → 首选 Agent → 供应商 → 完成动作」查看菜单栏默认操作，点任意一步即可编辑。使用多个供应商时，可以查看尝试顺序或并发范围。快捷键和独立 HTTP 工作流按各自的配置执行。
+打开**应用**，选择自己的编辑器，核对首选 Agent、供应商和完成方式。点**调用路径**，查看多个供应商的尝试顺序或并发范围。按 **⌥⌘P** 在调用路径和应用规则之间切换。
 
-<p align="center"><img src="docs/images/zh/settings-route.png" width="100%" alt="TextEdit 的翻译操作通过 OpenAI 处理，结果仅预览。"></p>
+<p align="center"><img src="docs/images/zh/action-applications.png" width="100%" alt="应用规则与本地试运行，在选中的例文旁预览翻译结果。"></p>
 
-点**预览**或按 **⌥⌘P** 试用扇形菜单和结果窗口。左侧的首选 Agent 和完成动作只对当前应用生效，按钮布局对所有应用生效，调整后立即保存。右侧使用内置例文，演示时不会读取选区、调用模型、修改剪贴板或写回原文。
+在应用规则页点**试运行**或按 **⌘R**，使用内置例文体验菜单和结果窗口。演示不会读取真实选区、调用模型、修改剪贴板或写回原文。调整规则会立即保存。首选 Agent 和完成方式只对当前应用生效，按钮布局适用于所有应用。
 
 ### 供应商与工作流
 
 <details>
 <summary><strong>连接供应商、限制 Agent 的发送范围和设置快捷键</strong></summary>
 
-<img src="docs/images/zh/provider.png" width="100%" alt="供应商配置分开显示启用开关、钥匙串、模型和连接测试状态">
+<img src="docs/images/zh/action-services.png" width="100%" alt="供应商配置分开显示启用开关、钥匙串、模型和连接测试状态">
 
 1. 打开**供应商**，核对**请求地址**和**模型**。需要鉴权时使用**保存到钥匙串**。新安装时 33 个可编辑的预置配置全部关闭。
 2. **查询模型**会使用已保存的凭据向同源地址发出一次 GET，不发送草稿。列表会略过规范等价但编码不同的同名选项，可以手动填写精确的模型 ID。**测试连接**只发送一次固定的 `ping`，可能计费。
 3. 打开**基础配置**右侧的开关。**已启用**只决定它能否参与请求，连接测试结果单独显示。新 Agent 默认包含所有已启用的供应商。
-4. 如需限制发送范围，打开 **Agent** 页选择目标 Agent。在**供应商与参数覆盖**中为目标供应商点**仅保留此供应商**。只启用一家时，页面直接显示它的参数。以后新启用的供应商不会自动加入。使用快捷键前请核对发送范围。
+4. 如需限制发送范围，打开「动作库」，点目标 AI 动作的名称。在**供应商与参数覆盖**中为目标供应商点**仅保留此供应商**。只启用一家时，页面直接显示它的参数。以后新启用的供应商不会自动加入。使用快捷键前请核对发送范围。
 
 **用 OpenAI 翻译文本**时，**请求地址**填 `https://api.openai.com/v1`，**模型**填 `gpt-5.4-mini`。`gpt-transcribe` 需要音频输入。遇到 404 时，检查模型 ID、聊天接口支持和项目访问权限。
 
@@ -174,20 +172,31 @@ make run
 
 客户端使用 OpenAI 兼容的 Chat Completions 协议。预置包括 Ollama、vLLM、LM Studio、OpenAI、Azure OpenAI、Claude、Gemini、DeepSeek、OpenRouter、Groq、Qwen、百度千帆、腾讯混元等。请核对实际地址、模型、协议和功能支持，部分服务需要兼容网关。瞬时错误时每个供应商最多重试两次。HTTP 400 后的兼容性尝试可能再次发送原文。
 
-可以调整提示词、供应商参数覆盖、快捷键和按应用区分的完成动作。不配置全局快捷键也能通过菜单操作。
+点开 AI 动作即可调整提示词和供应商参数。也可在动作库通过 **… → 导出动作模板** 分享指令，分享前请检查 JSON 文件中的隐私信息。[查看模板包含的内容](docs/ACTIONS.md)
 </details>
 
 在**通用 → 默认处理**中勾选**并发比较供应商结果**，完成动作设为**仅浮窗显示**时生效。可用配置去重后排队，并发上限可设为 2 至 4 个请求，先显示第一份成功返回的结果。多个服务可能收到同一段文字。关闭此选项或启用自动写回时，按优先级逐个尝试。追问会再次发送处理后的原文、当前结果和新指令。
 
-如需自行指定 HTTP 接口，可以先试[工作流离线示例](docs/WORKFLOWS.md)。实际请求会把配置的请求头和渲染后的请求体直接发送到指定 URL。
+**调用自己的服务。** 在**动作库 → 新建动作 → HTTP 工作流**中填写可信的 HTTPS 地址。新工作流默认把原始选区作为 JSON 发送。粘贴一份样例响应，就能在本机选择字段，预览时不会发送请求。
 
-工作流的两个字段不同时，**复制**取当前可见的内容，**增添**和**回填替换**均使用实际写回的字段。[查看两个字段的示例](docs/WORKFLOWS.md)
+例如，选中工单号 `DEV-2048`，让工单系统返回标题和链接。显示字段选 `data.title`，写回字段选 `data.url`，就能在浮窗中看到标题，写回时插入链接。**回填替换**、**增添**和自动复制都使用写回字段。浮窗中的**复制**按钮取当前可见内容。
+
+<details>
+<summary>查看 HTTP 向导和工作流设置</summary>
+
+<p align="center"><img src="docs/images/zh/http-action.png" width="530" alt="用样例 JSON 分别指定浮窗中显示的内容和写回原文的内容。"></p>
+
+点已保存的工作流可以编辑请求头、请求体模板和响应映射。实际运行时，请求会发送到所填网址，可能改变服务端数据。建议[先在本机检查请求](docs/WORKFLOWS.md)。
+
+<img src="docs/images/zh/action-workflows.png" width="100%" alt="工作流设置展示请求地址、请求方法、请求体类型与响应解析方式。">
+
+</details>
 
 ## 历史记录与隐私
 
-<img align="right" src="docs/images/zh/menu.png" width="196" alt="右键详情面板，历史记录已开启，显示七日趋势。">
+<img align="right" src="docs/images/zh/bar-history.png" width="196" alt="右键详情面板，历史记录已开启，显示七日趋势。">
 
-右键点菜单栏的星光图标，查看详情面板右上角的「不记历史」或「记录已开」。新安装时历史记录默认关闭。开启后最多保留最近 100 条跨应用 Agent 或工作流成功记录，包括原文和结果。可以搜索记录，单独复制原文或结果。暂停会保留已有记录。暂停或清空后，在途请求也不会补写历史。
+右键点菜单栏的星光图标，查看详情面板右上角的「不记历史」或「记录已开」。新安装时历史记录默认关闭。手动输入始终不记历史。开启后最多保留最近 100 条跨应用 Agent 或工作流成功记录，包括原文和结果。可以搜索记录，单独复制原文或结果。暂停会保留已有记录。暂停或清空后，在途请求也不会补写历史。
 
 较大的历史记录会在后台保存。正常退出时应用会补写，强制退出可能丢失最近尚未保存的记录。
 
@@ -197,11 +206,11 @@ make run
 
 ## 其他工具
 
-以下工具独立运行，无需安装 Mac 应用，也不在扇形菜单或设置中。
+以下工具独立运行，无需安装 Mac 应用，也不在动作库中。
 
 ### 离线审阅页
 
-**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh/meeting)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · **[下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html)** · [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-offline.html.sha256)
+**[试试会议通知](https://linw-dev.github.io/OneclickAI/#zh/meeting)** · [找回漏掉的任务](https://linw-dev.github.io/OneclickAI/#zh/tasks) · **[下载离线审阅页](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-offline.html)** · [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-offline.html.sha256)
 
 上面两个网页示例只用虚构草稿。要对比自己的两份文本，请先[校验下载的 HTML](Portable/README.md#check-the-download--核对下载文件)，再从磁盘用桌面浏览器打开。每侧最多 128 KiB。离线页不联网，不保存历史。所有改动默认勾选，提醒可能漏报，保存前请逐项检查。下载的文件未经加密，关闭或刷新前请确认文件已保存。[操作指南与常见问题](Portable/README.md)
 
@@ -212,7 +221,7 @@ make run
 <details>
 <summary>下载源码，用两份示例文件试跑</summary>
 
-下载 [v1.8.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-source.zip.sha256)。[校验](docs/CLI.md#get-the-source--获取源码)后解压，在含 `Makefile` 的目录运行以下命令。
+下载 [v1.9.0 源码 ZIP](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip) 和 [SHA-256 校验文件](https://github.com/linw-dev/OneclickAI/releases/download/v1.9.0/OneclickAI-1.9.0-source.zip.sha256)。[校验](docs/CLI.md#get-the-source--获取源码)后解压，在含 `Makefile` 的目录运行以下命令。
 
 ```sh
 make cli &&

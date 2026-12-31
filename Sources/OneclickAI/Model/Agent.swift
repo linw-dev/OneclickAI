@@ -2,6 +2,7 @@ import Foundation
 
 struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
+    var outputMode: AIResultHandlingMode?
     var name: String
     var dockAction: ResultDockAction = .copy
     @RequestString var systemPrompt: String
@@ -20,6 +21,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id
+        case outputMode
         case name
         case dockAction
         case systemPrompt
@@ -64,6 +66,8 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // A missing preference inherits the application rule. Invalid data must never enable a write.
+        outputMode = container.contains(.outputMode) ? try container.decode(AIResultHandlingMode.self, forKey: .outputMode) : nil
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         dockAction = try container.decodeIfPresent(ResultDockAction.self, forKey: .dockAction) ?? .copy
@@ -95,6 +99,7 @@ struct AIAgent: Identifiable, Codable, Hashable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(outputMode, forKey: .outputMode)
         try container.encode(name, forKey: .name)
         if dockAction != .copy { try container.encode(dockAction, forKey: .dockAction) }
         try container.encode(systemPrompt, forKey: .systemPrompt)

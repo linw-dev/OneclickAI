@@ -9,6 +9,7 @@ extension KeyedDecodingContainer {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case actions
     case general
     case services
     case agents
@@ -87,6 +88,7 @@ enum AutoSelectionMode: String, CaseIterable, Codable, Identifiable, Sendable {
 enum AIResultHandlingMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case replaceSelection
     case appendAfterSelection
+    case copyResult
     case showFloatingPanel
 
     var id: String { rawValue }
@@ -103,6 +105,8 @@ enum AIResultHandlingMode: String, CaseIterable, Codable, Identifiable, Sendable
             return tr("回填替换")
         case .appendAfterSelection:
             return tr("增添到原文后")
+        case .copyResult:
+            return tr("复制到剪贴板")
         case .showFloatingPanel:
             return tr("仅浮窗显示")
         }
@@ -315,6 +319,7 @@ enum AIResultHandlingAppOption: String, CaseIterable, Identifiable, Sendable {
     case followGlobal
     case replaceSelection
     case appendAfterSelection
+    case copyResult
     case showFloatingPanel
 
     var id: String { rawValue }
@@ -327,6 +332,8 @@ enum AIResultHandlingAppOption: String, CaseIterable, Identifiable, Sendable {
             return .replaceSelection
         case .appendAfterSelection:
             return .appendAfterSelection
+        case .copyResult:
+            return .copyResult
         case .showFloatingPanel:
             return .showFloatingPanel
         }
@@ -340,6 +347,8 @@ enum AIResultHandlingAppOption: String, CaseIterable, Identifiable, Sendable {
             return AIResultHandlingMode.replaceSelection.displayName
         case .appendAfterSelection:
             return AIResultHandlingMode.appendAfterSelection.displayName
+        case .copyResult:
+            return AIResultHandlingMode.copyResult.displayName
         case .showFloatingPanel:
             return AIResultHandlingMode.showFloatingPanel.displayName
         }

@@ -21,7 +21,9 @@ final class StatusLauncherPanel: NSPanel {
     private var context: Context?
     private var fan: NSHostingView<StatusFanView>?
     private var search: StatusSearchState?
+    var visibleActionCount: Int { search?.visibleRows.count ?? 0 }
     private var highlight: Int?
+    private var searchFromFan = false
     private var press: StatusItemPress?
     private var outsideClick: Any?
     var onAction: ((StatusCommand.ID, Bool) -> Void)?
@@ -46,8 +48,9 @@ final class StatusLauncherPanel: NSPanel {
     func present(_ snapshot: Context, pressOrigin: CGPoint?) {
         context = snapshot
         press = pressOrigin.map { StatusItemPress(origin: $0) }
-        showFan()
-        makeKeyAndOrderFront(nil)
+        // Avoid flashing the fan on a click. Wait for the drag threshold
+        // before showing it. VoiceOver and keyboard openings have no press.
+        if pressOrigin == nil { openList() }
         // Only a mouse-down outside this app. No global keyboard or motion monitoring.
         if outsideClick == nil {
             outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
@@ -69,6 +72,7 @@ final class StatusLauncherPanel: NSPanel {
             contentView = fan
             search = nil
         }
+        searchFromFan = false
         onDismiss?()
     }
 
@@ -77,9 +81,16 @@ final class StatusLauncherPanel: NSPanel {
         dismissLauncher()
     }
 
-    private func showFan() {
+    private func openList() {
+        showSearch(fromFan: false)
+        makeKeyAndOrderFront(nil)
+        if let search { makeFirstResponder(search.field) }
+    }
+
+    func showFan() {
         guard let context else { return }
         search = nil
+        hasShadow = false
         highlight = 2
         updateFan(context)
         if contentView !== fan { contentView = fan }
@@ -91,7 +102,7 @@ final class StatusLauncherPanel: NSPanel {
     private func updateFan(_ context: Context) {
         let view = StatusFanView(
             commands: context.catalog.fan, highlighted: highlight,
-            application: context.application, mode: context.mode,
+            application: context.application, mode: context.catalog.fan[highlight ?? 2]?.outputTitle(default: context.mode) ?? context.mode,
             historyCount: context.historyCount, recording: context.recording, appIcon: NSApp.applicationIconImage,
             onHoverIndex: { [weak self] index in
                 guard let self, self.press == nil, self.search == nil else { return }
@@ -134,6 +145,10 @@ final class StatusLauncherPanel: NSPanel {
         guard press != nil, search == nil else { return }
         press?.track(point)
         if press?.dragged == true {
+            if !isVisible {
+                showFan()
+                makeKeyAndOrderFront(nil)
+            }
             highlightSlot(StatusFanGeometry.index(at: StatusLauncherLayout.localPoint(point, frame: frame)))
         }
     }
@@ -142,20 +157,25 @@ final class StatusLauncherPanel: NSPanel {
         guard var press else { return }
         press.track(point)
         self.press = nil
+        // A release that first crossed the threshold cannot select a sector
+        // the user never saw. The previous panel frame may belong to the list.
+        guard !press.dragged || isVisible else { dismissLauncher(); return }
         switch press.release(at: point, frame: frame) {
         case .dismiss: dismissLauncher()
-        case .show: break
+        case .show: openList()
         case .select(let index): activateSlot(index)
         }
     }
 
-    private func showSearch(typing firstKey: NSEvent? = nil) {
+    private func showSearch(typing firstKey: NSEvent? = nil, fromFan: Bool = true) {
         guard let context else { return }
         press = nil
         if let search {
             search.field.selectText(nil)
             return
         }
+        searchFromFan = fromFan
+        hasShadow = true
         let state = StatusSearchState(catalog: context.catalog)
         search = state
         let view = StatusSearchView(state: state, application: context.application, mode: context.mode,
@@ -165,7 +185,7 @@ final class StatusLauncherPanel: NSPanel {
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         contentView = host
-        setFrame(StatusLauncherLayout.frame(size: StatusSearchView.size, button: context.buttonFrame,
+        setFrame(StatusLauncherLayout.frame(size: StatusSearchView.size(for: context.catalog), button: context.buttonFrame,
                                              visible: context.visibleFrame), display: true)
         host.layoutSubtreeIfNeeded()
         if makeFirstResponder(state.field), let firstKey {
@@ -186,6 +206,8 @@ final class StatusLauncherPanel: NSPanel {
         case .search: showSearch()
         case .type: showSearch(typing: event)
         case .settings: choose(.settings, keyboard: true)
+        case .manual:
+            if catalog.commands.contains(where: { $0.id == .manual }) { choose(.manual, keyboard: true) }
         case .move(let delta):
             if search == nil { showSearch() }
             search?.move(delta)
@@ -193,12 +215,13 @@ final class StatusLauncherPanel: NSPanel {
             highlightSlot(StatusLauncherLayout.next(in: catalog.fan, from: highlight ?? 2, step: delta))
         case .run:
             if let search {
-                if let current = search.current { choose(current.id, keyboard: true) }
+                if let current = search.visibleCommand(at: search.selection) { choose(current.id, keyboard: true) }
             } else if let highlight { activateSlot(highlight, keyboard: true) }
         case .number(let index):
             // Hidden numbered actions could otherwise invoke an unseen HTTP workflow.
-            if let commands = search?.matches, commands.indices.contains(index), commands[index].id != .quit {
-                choose(commands[index].id, keyboard: true)
+            if let search, search.matches.indices.contains(index), search.matches[index].id != .quit,
+               let command = search.visibleCommand(at: index) {
+                choose(command.id, keyboard: true)
             }
         }
         return true
@@ -222,6 +245,8 @@ final class StatusLauncherPanel: NSPanel {
 
     override func cancelOperation(_ sender: Any?) {
         guard (firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
-        if search != nil { showFan() } else { dismissLauncher() }
+        if search != nil && searchFromFan { showFan() }
+        else if let search, !search.field.stringValue.isEmpty { search.clear() }
+        else { dismissLauncher() }
     }
 }

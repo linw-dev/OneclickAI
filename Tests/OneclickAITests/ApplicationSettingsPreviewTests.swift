@@ -18,3 +18,44 @@ import Testing
     #expect(append.document(after: .replace) == append.output)
     #expect(append.actions == [.copy, .replace, .append])
 }
+
+@Test func rehearsalNeverPersistsFanOverridesOrEditsIntoAnotherRun() {
+    var state = ApplicationRehearsal()
+    state.select(.menu)
+    state.run(agentID: AIAgent.summaryID, leading: true)
+    #expect(state.pane == .result)
+    #expect(state.temporaryAgentID == AIAgent.summaryID)
+    #expect(state.leading)
+    state.perform(.copy)
+    #expect(state.copied)
+    #expect(state.effect(default: .showFloatingPanel) == .showFloatingPanel)
+    state.perform(.replace)
+    #expect(!state.copied)
+    #expect(state.effect(default: .showFloatingPanel) == .replaceSelection)
+    state.select(.source)
+    #expect(state.effect(default: .replaceSelection) == .showFloatingPanel)
+    state.select(.result)
+    #expect(state.temporaryAgentID == AIAgent.summaryID)
+    state.undo()
+    #expect(state.effect(default: .replaceSelection) == .showFloatingPanel)
+    state.run()
+    #expect(state == ApplicationRehearsal())
+    #expect(state.effect(default: .appendAfterSelection) == .appendAfterSelection)
+}
+
+@Test func rehearsalUsesTheSelectedModeAndAgentUntilReset() {
+    var state = ApplicationRehearsal()
+    for mode in AIResultHandlingMode.allCases {
+        state.run(agentID: AIAgent.polishID)
+        #expect(state.effect(default: mode) == mode)
+        state.perform(.append)
+        #expect(state.effect(default: mode) == .appendAfterSelection)
+        state.select(.menu)
+        #expect(state.temporaryAgentID == nil)
+        #expect(state.edit == nil)
+    }
+    let summary = SettingsPreviewExample(agentID: AIAgent.summaryID, mode: .showFloatingPanel)
+    let polish = SettingsPreviewExample(agentID: AIAgent.polishID, mode: .showFloatingPanel)
+    #expect(summary.output != polish.output)
+    #expect(summary.input.count > summary.output.count)
+}

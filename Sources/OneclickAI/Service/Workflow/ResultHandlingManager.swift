@@ -43,6 +43,8 @@ final class ResultHandlingManager: ObservableObject {
         switch mode {
         case .replaceSelection:
             return .replaceSelection
+        case .copyResult:
+            return .copyResult
         case .appendAfterSelection:
             return .appendAfterSelection
         case .showFloatingPanel:

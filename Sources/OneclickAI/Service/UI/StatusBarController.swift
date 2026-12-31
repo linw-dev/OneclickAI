@@ -34,6 +34,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             closePopover()
             return
         }
+        ActionPaletteController.shared.dismiss()
         guard let button = statusItem.button, let window = button.window,
               let screen = window.screen else { return }
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
@@ -49,6 +50,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         if launcher == nil {
             let panel = StatusLauncherPanel()
             panel.onDismiss = { [weak self] in
+                HotkeyManager.shared.setPalettePresented(false)
                 self?.launchTarget = nil
                 self?.statusItem.button?.highlight(false)
             }
@@ -59,6 +61,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         }
         launchTarget = target
         button.highlight(true)
+        HotkeyManager.shared.setPalettePresented(true)
         launcher?.present(snapshot, pressOrigin: pressOrigin)
     }
 
@@ -67,6 +70,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         launcher?.dismissLauncher()
         let state = AppState.shared
         switch id {
+        case .palette: state.openPalette(for: target)
+        case .manual: state.openPalette(for: target, manual: true)
         case .agent(let agent):
             run(.agent(agent), in: target, keyboard: keyboard)
         case .workflow(let workflow):
@@ -79,7 +84,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             state.refreshPermissionStatus(reloadHotkeyRegistration: false)
             if state.needsPermissionGuide { state.presentPermissionGuideIfNeeded() }
             else { state.openSettings(.general) }
-        case .settings: state.openSettings(.general)
+        case .settings: state.openSettings(AppState.landingTab)
         case .history: state.openSettings(.history)
         case .details: showDetails(for: target)
         case .quit: NSApp.terminate(nil)

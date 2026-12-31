@@ -59,30 +59,38 @@ async function checkPage(language, dark, step) {
   click("mac-reset");
   expect(id("selection").textContent === initial, "Mac reset failed");
   const fan = [...id("fan").querySelectorAll('[role="button"]')];
-  function choose(index) {
-    if (visible(id("wheel"))) {
-      fan[index].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    } else id("actions").children[index].click();
-  }
+  expect(visible(id("actions")) && !visible(id("wheel")), "Action list should open first");
+  for (const button of id("actions").children) fits(button);
+  for (const key of ["launch", "mac-tools", "mac", "mail"]) fits(id(key));
   if (step !== "large") {
+    click("switch-menu");
     expect(visible(id("wheel")) && fan.length === 5, "Missing Mac fan menu");
-    choose(4);
+    fan[4].dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(visible(id("actions")), "Missing More options");
-    click("choose-more");
+    click("switch-menu");
+    fan[2].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(visible(id("answer")), "Fan action did not run");
+    click("mac-back");
   }
-  for (const index of [0, 1, 2, 3]) {
-    choose(index);
+  for (const mode of ["translate", "polish", "summary", "code", "lookup"]) {
+    click("choose-" + mode);
     const original = id("selection").textContent, answer = id("answer-text").textContent;
     expect(visible(id("answer")) && answer && answer !== original, "Missing Mac result");
+    const applied = mode === "lookup" ? "https://issues.example.com/DEV-2048" : answer;
+    expect(Boolean(visible(id("mapped"))) === (mode === "lookup"), "Wrong HTTP mapping");
+    if (mode === "lookup") {
+      expect(original === "DEV-2048" && id("write-value").textContent === applied && applied !== answer,
+        "The ticket should display the title and apply the link");
+    }
     const hint = id("instruction").textContent;
     click("simulate-copy");
     expect(id("instruction").textContent !== hint && id("selection").textContent === original, "Copy changed example");
     click("replace");
-    expect(id("selection").textContent === answer, "Replace failed");
+    expect(id("selection").textContent === applied, "Replace failed");
     click("undo-mac");
     expect(id("selection").textContent === original, "Undo failed");
     click("append");
-    expect(id("selection").textContent === original + "\n" + answer, "Append failed");
+    expect(id("selection").textContent === original + "\n" + applied, "Append failed");
     for (const key of ["mac-download", "mac", "mail", "answer", "undo-mac"]) fits(id(key));
     expect(document.documentElement.scrollWidth <= innerWidth, "Mac demo horizontal scroll");
     click("undo-mac");

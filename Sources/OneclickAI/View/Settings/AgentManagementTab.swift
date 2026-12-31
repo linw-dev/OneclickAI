@@ -131,30 +131,23 @@ private struct AgentConfigurationDetailView: View {
 
     private var shortcuts: some View {
         SettingsForm {
-            SettingsGroup {
+            SettingsGroup(tr("全局调用快捷键")) {
                 if let globalShortcutAssignment {
-                    AgentGlobalShortcutRuleRow(
-                        assignment: globalShortcutAssignment,
-                    ) {
+                    AgentGlobalShortcutRuleRow(assignment: globalShortcutAssignment) {
                         hotkeyManager.removeAgentShortcut(globalShortcutAssignment.id)
                     }
                 } else {
-                    Text(tr("当前 Agent 暂未配置全局快捷键。每个 Agent 仅支持一个全局快捷键；应用页仍可为同一应用配置多个 Agent 快捷键。"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.settingsMuted)
-                }
-            } header: {
-                SettingsSectionActionHeader(
-                    title: tr("全局调用快捷键"),
-                    buttonHelp: tr("新增全局快捷键"),
-                    disabledButtonHelp: tr("该 Agent 已配置全局快捷键"),
-                    isButtonEnabled: globalShortcutAssignment == nil
-                ) {
-                    _ = hotkeyManager.addGlobalAgentShortcut(agentID: agent.id)
+                    LabeledContent(tr("直接运行这个动作，跳过动作面板。")) {
+                        Button(tr("新增全局快捷键")) {
+                            _ = hotkeyManager.addGlobalAgentShortcut(agentID: agent.id)
+                        }
+                        .buttonStyle(SettingsActionStyle())
+                    }
                 }
             }
 
             SettingsGroup(tr("结果窗口")) {
+                ActionOutputPicker(mode: $agent.outputMode)
                 SettingsPicker(tr("智能停靠优先靠近"), selection: $agent.dockAction) {
                     ForEach(ResultDockAction.allCases, id: \.self) { action in
                         Text(action.title).tag(action)

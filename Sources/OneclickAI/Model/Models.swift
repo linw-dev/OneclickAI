@@ -45,6 +45,7 @@ struct SelectionSnapshot {
     var insertionBounds: CGRect?
     var capturedAt: Date
     var autoSelectedMode: AutoSelectionMode?
+    var isManualInput = false
 
     var preferredResultWindowAnchorBounds: CGRect? {
         insertionBounds ?? selectionBounds

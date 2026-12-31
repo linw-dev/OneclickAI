@@ -1,24 +1,26 @@
 # Try OneclickAI · 试用 OneclickAI
 
-**[Try the Mac menu · English](https://linw-dev.github.io/OneclickAI/#en)** · **[试用 Mac 扇形菜单 · 中文](https://linw-dev.github.io/OneclickAI/#zh)** · [Install on Mac](../README.md#mac-app) · [安装与授权](../README_ZH.md#mac-应用)
+**[Try the Mac action palette · English](https://linw-dev.github.io/OneclickAI/#en)** · **[试用 Mac 动作面板 · 中文](https://linw-dev.github.io/OneclickAI/#zh)** · [Install on Mac](../README.md#mac-app) · [安装与授权](../README_ZH.md#mac-应用)
 
 ## From selection to result · 从选中文字到写回
 
-**Try the Mac menu**
+**Try the Mac action palette**
 
-1. Start with the highlighted sample. Choose **Translate**, **Polish**, **Summarize** or **Explain code** in the fan menu.
+1. Start with the highlighted sample. Choose **Translate**, **Polish**, **Summarize** or **Explain code** from the action list. Click the sparkle for the list or drag from it for the fan menu.
 2. Inspect the result in the floating panel. Try **Replace** to see the text change, then undo and try **Append** to keep the original alongside the result.
-3. Try **Copy**. This browser demo simulates the action. It uses fictional text and preset replies, with no access to your clipboard, other apps or an AI service.
+3. Choose **Look up ticket** to simulate an HTTP workflow. The preview shows the title in `data.title`. Replace and Append use the link in `data.url`.
+4. Try **Copy**. This browser demo simulates the action. It uses fictional text and preset replies, with no access to your clipboard, other apps or an AI service.
 
-**试用 Mac 菜单**
+**试用 Mac 动作面板**
 
-1. 从示例中高亮的文字开始，在扇形菜单选择**翻译**、**润色**、**总结**或**代码解释**。
+1. 从示例中高亮的文字开始，在动作列表选择**翻译**、**润色**、**总结**或**代码解释**。单击星光打开列表，按住拖动进入扇形菜单。
 2. 在浮窗中核对结果。试试**回填替换**，再撤销，改用**增添**，看看原文和结果如何同时保留。
-3. 试试**复制**。网页只模拟操作，使用虚构文字和预设回复，不读写剪贴板，不访问其他应用，也不调用模型。
+3. 点**查询工单**模拟 HTTP 工作流。预览使用 `data.title` 的标题，替换和增添使用 `data.url` 的链接。
+4. 试试**复制**。网页只模拟操作，使用虚构文字和预设回复，不读写剪贴板，不访问其他应用，也不调用模型。
 
-To process your own selection, install the Mac app from the universal DMG, configure a provider and grant Accessibility access. The preview uses an ad hoc signature and has no Apple notarization. See the installation guide above.
+To process your own selection, install the Mac app from the universal DMG, set up a provider or an HTTP workflow, then grant Accessibility access. Select text and press **⌃⇧Space**. The browser demo also supports keys **1–5** in the list if the running Mac app captures the shortcut. The preview uses an ad hoc signature and has no Apple notarization. See the installation guide above.
 
-要处理自己的选区，请按上方安装指南下载 Mac 通用 DMG，配置供应商并开启辅助功能权限。预览版使用临时签名，未经 Apple 公证。
+要处理自己的选区，请按上方安装指南下载 Mac 通用 DMG，配置供应商或 HTTP 工作流并开启辅助功能权限。选中文字后按 **⌃⇧空格** 调出动作面板。若已运行的 Mac 应用接管了快捷键，可以在网页示例列表中按 **1–5**。预览版使用临时签名，未经 Apple 公证。
 
 ## Separate HTML reviewer · 独立 HTML 审阅器
 
@@ -78,7 +80,7 @@ Search for `review_link_unicode_start` in either language. Select the Swift comp
 
 在搜索框输入「价格」或 `review_price_percent`，点**展开本项读数**核对五轮结果。比较两列中位数时，用时增加约 5 微秒。多出的一处勾选可以让你单独保留百分比。用**本项链接**分享这一项，只带语言和指标编号，不含搜索词和排序方式。用键盘选中一项后按 **Enter** 查看详情，按 **Esc** 返回列表。焦点在读数表内时，先按 **Esc** 收起表格。
 
-From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.8.0 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
+From a checkout that includes [the viewer sources](Benchmarks), `make demo` builds both pages. To build only the timings, use Python 3.9 or later with no external dependencies. The v1.9.0 source ZIP includes the viewer, the v1.6.0 measurements and the summary scripts.
 
 ```sh
 python3 -IB Demo/Benchmarks/build.py
@@ -86,7 +88,7 @@ python3 -IB Demo/Benchmarks/build.py
 
 Open `Build/Demo/benchmarks/index.html` locally. The [builder](Benchmarks/build.py) checks the six CSVs against their published digests. `make check-package` rebuilds from the source archive and compares all 208 items with the two summary scripts. On macOS, `make check-demo` also checks [links, readings, keyboard focus and narrow layouts](Benchmarks/check.js) in WebKit.
 
-性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.8.0 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
+性能页在 v1.6.0 发布后加入主分支。请在含 [Benchmarks](Benchmarks) 目录的源码中运行上面的命令，或用 `make benchmarks-page`。双击生成的 `Build/Demo/benchmarks/index.html` 即可离线筛选。只需 Python 3.9 或更新版本的标准库。v1.9.0 源码包中有性能页、v1.6.0 的六份 CSV 和复算脚本。
 
 ## How it works · 实现
 
@@ -100,7 +102,7 @@ On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and che
 
 在配有新版 WebKit 的 Mac 上运行 `make check-demo`。命令会在离屏窗口用两种外观检查所有勾选结果、任务提醒和微调恢复，同时检查窄窗口下的 32 像素最小字号。测试代码不随页面发布。
 
-- Open `#en` and `#zh`. Check all four menu actions, the result panel, simulated Copy, Replace, Append and undo. Verify that the DMG link opens the Mac download and the HTML link opens the standalone reviewer download.
+- Open `#en` and `#zh`. Check the action list, fan menu, four AI actions and sample HTTP mapping, the result panel, simulated Copy, Replace, Append and undo. Verify that the DMG link opens the Mac download and the HTML link opens the standalone reviewer download.
 - Open `#en/meeting` or `#zh/meeting`. Use the arrow keys, Home or End on the sample tabs. Tab to a checkbox and press Space. Check that the count, marks and reviewed text agree.
 - Try **Undo**, **Redo** and **Reset**. With focus in the demo, use ⌘Z or Ctrl+Z to undo and add Shift to redo. Reset is reversible.
 - Check both languages. Keep **15:00**, **$24.50** or **248.00 元**, `https://go.test/a` and **20°C**. Try all six mixed task choices. Use the location button, then toggle the focused box to clear the warning.
@@ -108,6 +110,6 @@ On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and che
 - Verify that the HTML, checksum and release links all use the same version. Check the offline guide and switch languages to confirm that the Mac installation instructions follow the selected language.
 - Try 32 px default text at a viewport width of 320 px. Check that the toolbar wraps and both amounts stay readable. Change tabs and confirm that the tab you just clicked stays under the pointer.
 
-从 `#zh` 和 `#en` 进入 Mac 演示，检查四种菜单操作、浮窗、模拟复制、回填替换、增添和撤销。确认 DMG、HTML 和校验文件属于同一版本，安装说明使用当前语言。
+从 `#zh` 和 `#en` 进入 Mac 演示，检查动作列表、扇形菜单、四种 AI 动作和 HTTP 示例映射、浮窗、模拟复制、回填替换、增添和撤销。确认 DMG、HTML 和校验文件属于同一版本，安装说明使用当前语言。
 
 在桌面和手机宽度下，检查键盘操作、勾选、重置与撤销。用两种语言分别保留时间、金额、原链接和温度。试遍六种混合调序，核对定位不会改变选择。添加示例句后返回，确认焦点、继续微调与撤销。改变勾选后分别试试恢复和放弃。刷新应停留在同一示例，清除之前的选择和微调。把默认字号调到 32 像素，在 320 像素宽的窗口确认工具栏能换行，标记不会遮住金额，切换示例时标签不会移位。
