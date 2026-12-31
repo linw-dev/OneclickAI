@@ -5,6 +5,7 @@ struct ApplicationsSettingsTab: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var managedApplicationsStore: ManagedApplicationsStore
 
+    @ViewState private var browsing = ApplicationRuleBrowsing()
     @ViewState private var addingApp = false
     @ViewState private var pendingRemoval: [KnownApplicationPreset]?
     @ViewState private var runNumber = 0
@@ -14,7 +15,6 @@ struct ApplicationsSettingsTab: View {
 
     private var selectedApplication: KnownApplicationPreset? {
         managedApplicationsStore.application(bundleIdentifier: appState.selectedApplicationSettingsBundleIdentifier)
-            ?? managedApplicationsStore.managedApplications.first
     }
 
     var body: some View {
@@ -28,13 +28,11 @@ struct ApplicationsSettingsTab: View {
                 )
                 .id(application.id)
             } else {
-                SettingsPageHeader(.applications) {
-                    Button { addingApp = true } label: { Label(tr("添加应用"), systemImage: "plus") }
-                        .buttonStyle(SettingsActionStyle(prominent: true))
-                }
-                SettingsEmptyStateView(
-                    title: tr("暂无应用规则"), systemImage: "app.dashed",
-                    message: tr("全局快捷键仍然可用。需要为某个应用单独设置快捷键、选区或结果处理方式时，再添加应用。")
+                ApplicationRulesOverview(
+                    browsing: browsing,
+                    add: { addingApp = true },
+                    clear: { pendingRemoval = managedApplicationsStore.managedApplications },
+                    open: open, remove: { pendingRemoval = [$0] }
                 )
             }
         }
@@ -50,36 +48,46 @@ struct ApplicationsSettingsTab: View {
         .sheet(isPresented: $addingApp) {
             AddManagedApplicationSheet(isPresented: $addingApp) { application in
                 managedApplicationsStore.add(application)
-                appState.selectedApplicationSettingsBundleIdentifier = application.id
-                appState.showingApplicationPreview = true
+                browsing = ApplicationRuleBrowsing()
+                open(application)
             }
             .environmentObject(managedApplicationsStore)
         }
         .modifier(ApplicationRuleRemovalConfirmation(pending: $pendingRemoval))
     }
 
-    @ViewBuilder private func header(_ application: KnownApplicationPreset) -> some View {
-        if appState.showingApplicationPreview {
-            SettingsPageHeader(.applications) { headerActions }
-        } else {
-            SettingsPageHeader(.applications) {
-                ApplicationSwitcher(application: application, appIcon: appIcon, large: false) { addingApp = true }
-            } actions: {
-                headerActions
+    private func open(_ application: KnownApplicationPreset) {
+        appState.selectedApplicationSettingsBundleIdentifier = application.id
+        appState.showingApplicationPreview = true
+        previewOpen = true
+        station = .provider
+    }
+
+    private func header(_ application: KnownApplicationPreset) -> some View {
+        HStack(spacing: 12) {
+            Button { appState.selectedApplicationSettingsBundleIdentifier = nil } label: {
+                Label(tr("应用"), systemImage: "chevron.left")
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.settingsAccent)
+            .keyboardShortcut("[", modifiers: .command)
+            .help(tr("返回应用列表") + " (⌘[)")
+            .fixedSize()
+            if !appState.showingApplicationPreview {
+                Color.settingsLine.frame(width: 1, height: 20)
+                ApplicationSwitcher(application: application, appIcon: appIcon, large: false) { addingApp = true }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) { headerActions }
+                .buttonStyle(SettingsActionStyle())
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .padding(.horizontal, 24)
+        .frame(height: 64)
+        .overlay(alignment: .bottom) { Color.settingsLine.frame(height: 1) }
     }
 
     @ViewBuilder private var headerActions: some View {
-        Button(tr("清空全部"), role: .destructive) {
-            pendingRemoval = managedApplicationsStore.managedApplications
-        }
-        .help(tr("清空应用规则"))
-        .accessibilityLabel(tr("清空应用规则"))
-        Button { addingApp = true } label: {
-            Label(tr("添加应用"), systemImage: "plus").labelStyle(.iconOnly)
-        }
-        .help(tr("添加应用"))
         Button {
             appState.showingApplicationPreview.toggle()
         } label: {
@@ -143,7 +151,7 @@ struct ApplicationRuleRemovalConfirmation: ViewModifier {
             results.assignments.removeAll { scope.includes($0.bundleIdentifier) }
         }
         if apps.application(bundleIdentifier: appState.selectedApplicationSettingsBundleIdentifier) == nil {
-            appState.selectedApplicationSettingsBundleIdentifier = apps.managedApplications.first?.id
+            appState.selectedApplicationSettingsBundleIdentifier = nil
         }
         if apps.managedApplications.isEmpty { appState.showingApplicationPreview = true }
     }
@@ -258,7 +266,7 @@ private struct ApplicationConfigurationDetailView: View {
         if appState.showingApplicationPreview {
             ApplicationPreviewEditor(
                 application: application, icon: appIcon, preferredAgent: agent,
-                preferred: preferredAgentID, handling: resultHandlingBinding,
+                preferred: preferredAgentID, handling: resultHandlingBinding, selection: autoSelectionBinding,
                 previewOpen: previewOpen, runNumber: runNumber,
                 add: add, remove: remove, inspect: { destination in
                     station = destination

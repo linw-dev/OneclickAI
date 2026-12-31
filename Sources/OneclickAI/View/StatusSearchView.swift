@@ -85,8 +85,8 @@ private struct VisibleStatusRows: PreferenceKey {
 struct StatusSearchView: View {
     private static let rowHeight: CGFloat = 44
     static let size = CGSize(width: 374, height: 146 + 4 * rowHeight)
-    static func size(for catalog: StatusCommandCatalog) -> CGSize {
-        let count = min(6, max(2, catalog.visibleActions.count))
+    static func size(for catalog: StatusCommandCatalog, maximumRows: Int = 6) -> CGSize {
+        let count = min(maximumRows, max(2, catalog.visibleActions.count))
         return CGSize(width: size.width, height: 146 + CGFloat(count) * rowHeight)
     }
 
@@ -100,14 +100,14 @@ struct StatusSearchView: View {
     let mode: String
     let appIcon: NSImage
     let activate: (StatusCommand.ID) -> Void
-    let back: () -> Void
     var showsUpdateReminder = false
+    var maximumRows = 6
 
     private var busy: Bool { state.catalog.commands.first?.id == .cancel }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-        let dimensions = Self.size(for: state.catalog)
+        let dimensions = Self.size(for: state.catalog, maximumRows: maximumRows)
         VStack(spacing: 0) {
             header
             filterBar
@@ -161,8 +161,6 @@ struct StatusSearchView: View {
             if state.hasQuery {
                 icon("xmark.circle.fill", tr("清除搜索"), state.clear)
             }
-            Divider().frame(height: 15)
-            icon("rays", tr("扇形菜单"), back)
         }
         .padding(.leading, 11).padding(.trailing, 4).frame(height: 36)
         .background(.primary.opacity(0.052), in: RoundedRectangle(cornerRadius: 10))

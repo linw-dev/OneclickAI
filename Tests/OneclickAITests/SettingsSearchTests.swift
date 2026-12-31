@@ -26,7 +26,10 @@ import Testing
     #expect(matches("input monitoring").first == .general(.permissions))
     #expect(matches("快捷键").contains(.general(.resultWindow)))
     #expect(matches("调用路径").first == .tab(.applications))
-    #expect(matches("preview").contains(.preview))
+    #expect(matches("结果窗口预览").first == .general(.resultWindow))
+    #expect(matches("菜单栏预览").first == .general(.appearance))
+    #expect(matches("menu preview").first == .general(.appearance))
+    #expect(matches("应用规则").first == .tab(.applications))
     #expect(matches("全局快捷键").first == .shortcuts)
     #expect(matches("   ").count == rows.count)
 }

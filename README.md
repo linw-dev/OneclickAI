@@ -33,7 +33,7 @@ The browser demo uses fictional text and preset replies. It never reads your sel
 
 **Future updates.** Open **Settings → General → Updates** or right-click the menu bar sparkle and choose **Check for Updates…**. On the second launch, Sparkle asks if you want automatic checks. If you opt in, Sparkle checks about once a day while OneclickAI is running. A dot beside the menu bar sparkle signals a new version. You choose when to download, install and restart. [How update checks work](PRIVACY.md#when-data-leaves-your-device)
 
-- **v1.9.0** opens a searchable action list on click. Press and drag for the fan. Find Agents and workflows together in **Actions**.
+- **v1.9.0** opens a searchable action list on click. Find Agents and workflows together in **Actions**.
 - **v1.7.0** removed the text workbench, its file and draft tools, Apple’s on-device model mode and the Service for importing selections. Start in your editor and use the menu bar. For two drafts, use the separate [offline reviewer](#offline-reviewer).
 - **v1.7.1** removed **Selection tools** and its four local actions from the Mac app. The [CLI and Swift libraries](#terminal-and-swift) remain available separately.
 
@@ -117,7 +117,6 @@ Or download the [source ZIP](https://github.com/linw-dev/OneclickAI/releases/dow
 | --- | --- |
 | **Control-Shift-Space** | Open the Action Palette. Search by name, then use ↑↓ and Return, or press **⌘1–9** for a visible numbered action. |
 | **Click the sparkle** | Search the action list. Press **Esc** to clear a query or close an empty search. |
-| **Press and drag** | Release over a fan segment to run it. Release in a gap to cancel. |
 | **Right-click** | Check the current app, preferred Agent, shortcut, output rule and history. |
 | **⌘T** in the palette or menu | Type or paste text. **⌘Return** runs the action. Manual input always opens a preview, skips history and cannot overwrite the editor. |
 | **⌘I** in the palette | Replace the AI instruction just for this run and preview the result. |
@@ -134,9 +133,11 @@ Opening the palette or menu and searching leave the selection untouched. Running
 
 OneclickAI checks the original editor and selection before writing back. **No edit sent** means the attempt stopped before writing to the editor. **Last edit unconfirmed** means the change may already be there. Check the original before retrying, especially after **Append**.
 
-**Find a setting** with **⌘K**. Search the current list with **⌘F**. Under **General → Appearance & menu bar**, theme changes take effect immediately. Relaunch to switch interface languages.
+**Find a setting** with **⌘K**. Search the current list with **⌘F**. In [General → Appearance & menu bar](docs/images/menu-settings.png), preview a click or right-click. Changing a trend setting opens a sample chart. Theme changes apply immediately. Relaunch to switch languages.
 
 ### Smart docking and keyboard controls
+
+In [General → Result panel](docs/images/result-settings.png), switch between short, long and multiple responses. Click around the sample text to see where the buttons dock. Copy, Append and Replace inside this preview are simulations.
 
 Open **General → Result panel → Try a sample**. No permissions, provider or API key required. Copy updates the clipboard. The sample simulates follow-ups, Replace and Append.
 
@@ -150,24 +151,26 @@ Open **General → Result panel → Try a sample**. No permissions, provider or 
 
 ### Where does my text go?
 
-The **Apps** list starts empty. Global shortcuts still work. To set rules for an editor, choose **Add app** and select it. Check the preferred Agent, providers and output rule. Click **Request path** to inspect the order of providers or see which ones may receive the same input in parallel. Press **⌥⌘P** to switch between the path and app rules.
+**Apps** groups app-specific rules separately from apps that inherit all defaults. Use **⌘F** to find an app or action. Compare shortcuts, behavior without a selection and default output. An explicit choice stays fixed even if it matches today’s global default. An action’s own output setting takes priority.
 
-<p align="center"><img src="docs/images/action-applications.png" width="100%" alt="App rules with a local simulation of a result panel beside selected text."></p>
+<p align="center"><img src="docs/images/action-applications.png" width="100%" alt="App rules showing shortcuts, disabled global actions, selection behavior and default output."></p>
 
-Choose **Try it** or press **⌘R** in the app rules view to use the built-in sample. The simulation leaves your selection, clipboard and editor alone and sends no requests. Rule changes save immediately. The preferred Agent and output rule apply to this app. The button layout applies to all apps.
+The list starts empty. Global shortcuts still work. Choose **Add app** or click a listed app to edit it. Open **Request path** to check the preferred Agent’s provider order or parallel requests. Press **⌥⌘P** to switch between the path and editor, or **⌘[** to return to the list.
 
-**Apps → Clear all** asks before removing the list and all app-specific rules and shortcuts. The list stays empty after a restart. Your global settings, Agents and workflows stay in place.
+Choose **Try it** or press **⌘R** in the app editor to use the built-in sample. The simulation leaves your selection, clipboard and editor alone and sends no requests. Rule changes save immediately.
+
+Right-click an app to remove its settings. **Apps → More → Clear all app rules** asks before removing the list and all app-specific rules and shortcuts. Global settings, Agents and workflows stay in place.
 
 ### Providers and workflows
 
 <details>
 <summary><strong>Configure a provider, restrict an Agent or set up shortcuts</strong></summary>
 
-<img src="docs/images/action-services.png" width="100%" alt="Provider settings show the enable switch, model, Keychain control and manual connection test">
+<img src="docs/images/action-services.png" width="100%" alt="Providers grouped by enabled status, with each model and switch shown beside the provider and drag handles for priority">
 
-1. In **Providers**, check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 33 editable presets start disabled.
+1. In **Providers**, press **⌘F** to find a name or model. Open its row and check the Base URL and model ID. For authenticated services use **Save to Keychain**. All 33 editable presets start disabled.
 2. **Find models** sends one GET to the same origin using any saved credentials, without your draft. The picker omits conflicting Unicode spellings. You can enter the exact model ID manually. **Test connection** sends a fixed `ping` once and may be billable.
-3. Turn on the switch beside **Configuration**. **Enabled** makes it eligible for requests. The connection test has its own status. New Agents include all enabled providers by default.
+3. Enable the provider in its row or in the editor. Press **⌘[** to go back. Clear the search and drag a handle to change priority. **Enabled** makes a provider eligible for requests. Test results are separate and last until you leave Providers. New Agents include all enabled providers by default.
 4. To limit where text goes, open **Actions** and click an AI action’s name. Under **Providers and parameter overrides**, choose **Only this provider** for the intended provider. If only one is enabled, its controls appear directly. Newly enabled providers stay out until you add them. Check the routing before using a shortcut.
 
 **For text translation with OpenAI**, set Base URL to `https://api.openai.com/v1` and Model to `gpt-5.4-mini`. `gpt-transcribe` requires audio input. For a 404, check the model ID, Chat Completions support and project access.

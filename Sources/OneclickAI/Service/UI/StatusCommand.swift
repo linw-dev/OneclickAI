@@ -5,7 +5,7 @@ import Foundation
 struct StatusCommand: Identifiable, Equatable, Sendable {
     enum ID: Hashable, Sendable {
         case agent(UUID), workflow(UUID)
-        case setupAgents, setupServices, setupWorkflows, cancel, more
+        case setupAgents, setupServices, setupWorkflows, cancel
         case permissions, settings, history, details, quit, palette, manual
     }
 
@@ -39,7 +39,6 @@ struct StatusCommand: Identifiable, Equatable, Sendable {
                                                 keywords: "workflow setup 工作流 配置 gongzuoliu")
     fileprivate static let cancel = Self(id: .cancel, title: tr("停止"), symbol: "stop.circle",
                                         keywords: "cancel stop 取消 停止 tingzhi")
-    fileprivate static let more = Self(id: .more, title: tr("更多"), symbol: "ellipsis", keywords: "")
     fileprivate static let permissions = Self(id: .permissions, title: tr("权限"), symbol: "lock.shield",
                                              keywords: "accessibility permission input monitoring 权限 辅助功能 输入监控 quanxian")
     fileprivate static let settings = Self(id: .settings, title: tr("设置"), symbol: "gearshape",
@@ -78,7 +77,6 @@ struct StatusCommand: Identifiable, Equatable, Sendable {
 }
 
 struct StatusCommandCatalog: Sendable {
-    let fan: [StatusCommand?]
     let commands: [StatusCommand]
 
     @MainActor
@@ -88,7 +86,7 @@ struct StatusCommandCatalog: Sendable {
         guard let bundle = application?.bundleIdentifier else { return agents.first }
         if let preferred = hotkeys.preferredAgentID(forBundleIdentifier: bundle),
            let agent = agents.first(where: { $0.id == preferred }) { return agent }
-        // A one-off run must not move the next gesture to a different sector.
+        // A one-off run must not reorder the action list.
         let firstID = hotkeys.effectiveAgentShortcuts(forBundleIdentifier: bundle).first?.agentID
         return agents.first(where: { $0.id == firstID }) ?? agents.first
     }
@@ -110,7 +108,6 @@ struct StatusCommandCatalog: Sendable {
         agentsDamaged: Bool = false, workflowsBlocked: Bool = false
     ) {
         if isProcessing {
-            fan = [.details, .history, .cancel, .settings, .more]
             commands = [.cancel, .details, .history, .settings]
             return
         }
@@ -128,8 +125,7 @@ struct StatusCommandCatalog: Sendable {
         if let selected, let resolved = available.first(where: { $0.id == .agent(selected) }) {
             primary = resolved
         } else if available.isEmpty, !runnableWorkflows.isEmpty {
-            // An HTTP-only setup should open the same explicit picker. Never
-            // dispatch a remote request from an implicit or fallback fan slot.
+            // Keep the palette searchable. Only explicit workflow rows can send HTTP requests.
             primary = .palette
         } else if agentsDamaged || agents.isEmpty {
             primary = .setupAgents
@@ -141,9 +137,8 @@ struct StatusCommandCatalog: Sendable {
             primary = enabled.contains { chosen?.isServiceIncluded($0.id) == true } ? .setupServices : .setupAgents
         }
 
-        let others = available.filter { $0.id != primary.id }
-        fan = Self.slots(primary: primary, others: others)
-        var list = [primary] + others
+        var list = [primary]
+        list.append(contentsOf: available.filter { $0.id != primary.id })
         for workflow in runnableWorkflows {
             list.append(.workflow(workflow))
         }
@@ -151,21 +146,6 @@ struct StatusCommandCatalog: Sendable {
                                         .setupServices, .setupWorkflows, .quit]
         list.append(contentsOf: actions.filter { $0.id != primary.id })
         commands = list
-    }
-
-    private static func slots(primary: StatusCommand, others: [StatusCommand]) -> [StatusCommand?] {
-        // Keep the familiar directions even if the user pins another Agent.
-        // HTTP workflows require an intentional choice from the search list.
-        var slots: [StatusCommand?] = [nil, nil, primary, nil, .more]
-        let defaults = [(0, AIAgent.codeExplainID), (1, AIAgent.polishID), (3, AIAgent.summaryID)]
-        for (index, id) in defaults {
-            slots[index] = others.first { $0.id == .agent(id) }
-        }
-        let choices = others + [.permissions, .setupAgents, .setupWorkflows, .details]
-        for index in [1, 3, 0] where slots[index] == nil {
-            slots[index] = choices.first { !slots.contains($0) }
-        }
-        return slots
     }
 
     /// The resting list prioritizes text actions. Keep a missing preferred

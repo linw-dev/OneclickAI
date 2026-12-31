@@ -5,7 +5,7 @@ import Testing
 
 /// Repeated opens, including root construction, layout and drawing into a bitmap at
 /// each menu's actual size. Excludes mouse dispatch, permission checks and onscreen
-/// presentation. This compares two different menus, not just their host strategies.
+/// presentation. Each opening builds a fresh list or details host as in the app.
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["ONECLICK_MENU_BENCHMARK"] == "1"))
 func benchmarkStatusMenu() async throws {
@@ -20,8 +20,7 @@ func benchmarkStatusMenu() async throws {
     let service = try #require(registry.services.first)
     registry.setEnabled(true, for: service.id)
 
-    // Change the target on every pair so reuse cannot yield
-    // an unchanged frame. The same synthetic records drive both views.
+    // Change the target on every pair and check that both menus redraw.
     let targets = [
         FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "test.textedit", processIdentifier: -1),
         FrontmostApplicationInfo(displayName: "Notes", bundleIdentifier: "test.notes", processIdentifier: -1)
@@ -50,39 +49,46 @@ func benchmarkStatusMenu() async throws {
         window.appearance = NSAppearance(named: .aqua)
         return window
     }
+    func catalog(for target: FrontmostApplicationInfo) -> StatusCommandCatalog {
+        let selected = StatusCommandCatalog.menuAgent(for: target, agents: agents.agents, hotkeys: .shared)
+        return StatusCommandCatalog(agents: agents.agents, services: registry.enabledServices,
+                                    workflows: workflows.workflows, selectedAgentID: selected?.id)
+    }
+    let listSize = StatusSearchView.size(for: catalog(for: targets[0]))
+    for target in targets {
+        let commands = catalog(for: target)
+        try #require(commands.visibleActions.first?.id == .agent(agents.agents[0].id))
+        try #require(StatusSearchView.size(for: commands) == listSize)
+    }
     let detailsSize = StatusBarMenu.menuSize(hasHistory: true)
     let detailsWindow = makeWindow(size: detailsSize)
-    let fanWindow = makeWindow(size: StatusFanGeometry.size)
+    let listWindow = makeWindow(size: listSize)
     defer {
         detailsWindow.close()
-        fanWindow.close()
+        listWindow.close()
     }
     let icon: NSImage = app.applicationIconImage
-    func fan(for target: FrontmostApplicationInfo) -> StatusFanView {
-        let selected = StatusCommandCatalog.menuAgent(for: target, agents: agents.agents, hotkeys: .shared)
-        let catalog = StatusCommandCatalog(agents: agents.agents, services: registry.enabledServices,
-                                           workflows: workflows.workflows, selectedAgentID: selected?.id)
-        return StatusFanView(
-            commands: catalog.fan, highlighted: 2, application: target.displayName,
-            mode: ResultHandlingManager.shared.mode(for: target).displayName,
-            historyCount: history.items.count, recording: history.isRecording, appIcon: icon,
-            onHoverIndex: { _ in }, onActivate: { _ in }, onSearch: {}, onHistory: {},
-            onSettings: {}, onDetails: {}
-        )
-    }
-    for target in targets {
-        try #require(fan(for: target).commands[2]?.id == .agent(agents.agents[0].id))
-    }
-    let fanHost = NSHostingView(rootView: fan(for: targets[1]))
-    fanWindow.contentView = fanHost
-    fanWindow.setContentSize(StatusFanGeometry.size)
 
-    func measure(_ target: FrontmostApplicationInfo, reuseFan: Bool) throws -> (Double, NSBitmapImageRep) {
-        let window = reuseFan ? fanWindow : detailsWindow
-        defer { if !reuseFan { window.contentViewController = nil } }
+    func measure(_ target: FrontmostApplicationInfo, actionList: Bool) throws -> (Double, NSBitmapImageRep) {
+        let window = actionList ? listWindow : detailsWindow
+        defer {
+            if actionList { window.contentView = nil }
+            else { window.contentViewController = nil }
+        }
         let start = DispatchTime.now().uptimeNanoseconds
-        if reuseFan {
-            fanHost.rootView = fan(for: target)
+        if actionList {
+            let commands = catalog(for: target)
+            let mode = ResultHandlingManager.shared.mode(for: target)
+            let root = StatusSearchView(
+                state: StatusSearchState(catalog: commands), application: target.displayName,
+                mode: mode == .showFloatingPanel ? tr("仅预览") : mode.displayName,
+                appIcon: icon, activate: { _ in }, showsUpdateReminder: true
+            )
+            .defaultAppStorage(fixture.defaults)
+            let host = NSHostingView(rootView: root)
+            host.sizingOptions = []
+            window.contentView = host
+            window.setContentSize(StatusSearchView.size(for: commands))
         } else {
             let root = StatusBarMenu(currentApplication: target)
                 .environmentObject(AppState.shared)
@@ -118,7 +124,7 @@ func benchmarkStatusMenu() async throws {
         let order = (i / 2).isMultiple(of: 2) ? [0, 1] : [1, 0]
         for variant in order {
             try autoreleasepool {
-                let (time, image) = try measure(targets[i % targets.count], reuseFan: variant == 1)
+                let (time, image) = try measure(targets[i % targets.count], actionList: variant == 1)
                 if i >= warmups {
                     samples[variant].append(time)
                     if i == warmups || i == warmups + 1 {
@@ -134,9 +140,9 @@ func benchmarkStatusMenu() async throws {
     try #require(fixture.backend.accessCount == 0)
     print("Menu offscreen layout + bitmap, \(pairs) pairs, \(warmups) warmups, 78 records, 4 Agents, " +
           "\(InterfaceLanguage.current.rawValue). Excludes input, permissions and presentation.")
-    for (index, name) in ["Details rebuilt", "Fan reused"].enumerated() {
+    for (index, name) in ["Right-click details", "Action list"].enumerated() {
         let values = samples[index].sorted()
-        let size = index == 0 ? detailsSize : StatusFanGeometry.size
+        let size = index == 0 ? detailsSize : listSize
         let median = (values[pairs / 2 - 1] + values[pairs / 2]) / 2
         let p95 = values[Int(ceil(Double(pairs) * 0.95)) - 1]
         print("\(name) \(Int(size.width))×\(Int(size.height)) pt " +

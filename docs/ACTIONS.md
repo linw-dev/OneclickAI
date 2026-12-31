@@ -5,9 +5,8 @@
 ## 菜单栏和动作库
 
 - 单击菜单栏星光图标，先看当前应用和可用动作。输入名称或拼音缩写筛选，用方向键和回车执行。按 **⌘T** 切到手动输入。列表未输入内容时按 **Esc** 关闭，已有搜索词时按一次先清空。
-- 按住图标拖动会出现扇形菜单，滑到目标上松开即可执行。松在空隙中会取消。也可以单击列表搜索框右侧的扇形菜单按钮。
 - 右键查看当前应用、首选 Agent、快捷键和完成方式。未配置服务时，可先连接模型，或单独配置 HTTP 工作流。
-- 在**动作库**按 **⌘F** 查找动作，用「全部 / AI / HTTP」筛选。点动作名称进入详情，点「添加」录制直达键，点「完成后」下的选项指定输出。**⌘K** 搜索整个设置。应用规则里的「菜单栏」页面只运行本地示例。
+- 在**动作库**按 **⌘F** 查找动作，用「全部 / AI / HTTP」筛选。点动作名称进入详情，点「添加」录制直达键，点「完成后」下的选项指定输出。**⌘K** 搜索整个设置。在**通用 → 外观与菜单栏**中可以用本地示例体验单击和右键菜单。
 
 ## 从选区开始
 
@@ -20,7 +19,7 @@
 
 ## 配置处理结果
 
-在**动作库**点动作名称编辑，点快捷键列设置直达键。**完成后**可选浮窗、替换、增添、复制，或跟随应用规则。优先级从高到低为动作单独设置、应用规则、全局默认。未设置时默认为浮窗。应用列表可以留空，全局快捷键照常可用。在**应用 → 添加应用**中选择需要单独设置的编辑器。点**清空全部**并确认后，专属规则和快捷键会被移除，全局设置、Agent 和工作流保留。
+在**动作库**点动作名称编辑，点快捷键列设置直达键。**完成后**可选浮窗、替换、增添、复制，或跟随应用规则。优先级从高到低为动作单独设置、应用规则、全局默认。未设置时默认为浮窗。应用列表可以留空，全局快捷键照常可用。在**应用 → 添加应用**中选择需要单独设置的编辑器。点**更多 → 清空应用规则**并确认后，专属规则和快捷键会被移除，全局设置、Agent 和工作流保留。
 
 例如在同一编辑器里，翻译可只预览，润色可替换，代码解释可增添到原选区下方。追加只修改本次选区。自动复制使用写回字段，请求期间剪贴板发生变化时改由用户在浮窗中复制。手动输入不记录历史，不能覆盖原应用的选区。
 
@@ -43,11 +42,11 @@ The [v1.9.2 Mac app](../README.md#mac-app) includes the action palette. Install 
 
 For development, run `./script/build_and_run.sh --actions` to build the isolated preview. It uses its own preferences and Keychain service and may need separate Accessibility permission. Avoid assigning the same global shortcut to two running builds.
 
-Click the menu bar sparkle for a searchable list. Type to filter, then use the arrows and Return. Esc clears the query, then closes the list. Press and drag the sparkle for the fan, or use the fan button beside the search field. Right-click the sparkle for app rules and activity. In **Actions**, use **Command-F** to find an action, choose All, AI or HTTP, and click **Add** to record a direct shortcut. **Command-K** searches all settings. The menu under **Apps** is a local simulation.
+Click the menu bar sparkle for a searchable list. Type to filter, then use the arrows and Return. Esc clears the query, then closes the list. Right-click the sparkle for app rules and activity. In **Actions**, use **Command-F** to find an action, choose All, AI or HTTP, and click **Add** to record a direct shortcut. **Command-K** searches all settings. Preview the click and right-click menus locally in **General → Appearance & menu bar**.
 
 1. Connect a model under **Providers** or create an independent HTTP action under **Actions → New Action**. Select text in a supported Mac app and press **Control-Shift-Space**. Choose an action with the arrow keys and Return, or use **Command-1–9** on visible rows. Press **Esc** to dismiss. Change or clear the shortcut under **Actions** if it conflicts with an existing binding.
 2. **Command-T** switches to typed or pasted input. Return inserts a newline, **Command-Return** runs the action, and **Command-F** focuses search. **Command-I** supplies a one-time AI instruction. Both modes preview the result. Manual input skips history and cannot write to another app.
 3. **When done** sets the action’s output. An explicit action choice overrides app rules, then global defaults. Append adds the write-back value below the selection. Automatic copy uses that same field and falls back to the panel if the clipboard changed. Manual copy in the panel copies the visible field.
 4. The HTTP wizard previews sample JSON locally. New POST templates use `{{selection.rawText}}` to preserve identifiers such as `DEV-2048`. Set separate display and write-back fields, then open [workflow settings](WORKFLOWS.md) for headers and testing. Live calls can change server data.
-5. App rules are optional. Global shortcuts work with an empty list. Use **Apps → Add app** for per-editor settings. Confirm **Clear all** to remove app-specific rules and shortcuts. Global settings, Agents and workflows stay in place.
+5. App rules are optional. Global shortcuts work with an empty list. Use **Apps → Add app** for per-editor settings. Confirm **More → Clear all app rules** to remove app-specific rules and shortcuts. Global settings, Agents and workflows stay in place.
 6. Use the row menu to export a template. Check the unencrypted prompt and body for private content. Under **New Action**, import a JSON template up to 256 KiB. Imports create disconnected actions with preview-only output and no shortcuts. Choose a provider or enter a URL before use.

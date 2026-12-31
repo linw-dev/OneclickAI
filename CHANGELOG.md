@@ -38,7 +38,7 @@ v1.9.1 是未发布的构建候选，未通过 Xcode 16.4 编译检查。请使�
 
 **[Mac DMG · 下载 Mac 预览版](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg)** ([SHA-256](https://github.com/linw-dev/OneclickAI/releases/download/v1.8.0/OneclickAI-1.8.0-macOS-universal-adhoc.dmg.sha256)) · Apple Silicon and Intel · macOS 13+ · Ad hoc signed, not notarized · 临时签名，未经 Apple 公证。
 
-[Try the fan menu](https://linw-dev.github.io/OneclickAI/#en) · [在线试用扇形菜单](https://linw-dev.github.io/OneclickAI/#zh)
+[Try the current demo](https://linw-dev.github.io/OneclickAI/#en) · [体验当前演示](https://linw-dev.github.io/OneclickAI/#zh)
 
 - Select text and click the menu bar sparkle to open the fan. Click an action or drag to it and release. Type to find an Agent or workflow. Right-click the sparkle for the detailed controls.
 - Press **⌘K** in Settings to find a setting, app, model or workflow. In **Apps**, check the preferred Agent, providers and result action. Use **⌥⌘P** to preview with sample text. The new app icon connects a line of text to a mint sparkle.

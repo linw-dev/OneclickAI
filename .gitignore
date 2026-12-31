@@ -47,6 +47,7 @@ docs/images/*
 !docs/images/first-launch.png
 !docs/images/first-launch-dark.png
 !docs/images/result-settings.png
+!docs/images/menu-settings.png
 !docs/images/keyboard-sample.png
 !docs/images/offline.png
 !docs/images/portable.png
@@ -68,7 +69,6 @@ docs/images/*
 !docs/images/http-action.png
 !docs/images/action-applications.png
 !docs/images/bar-history.png
-!docs/images/fan.png
 !docs/images/commands-dark.png
 !docs/images/menu-empty.png
 !docs/images/workflow-display.png
@@ -82,6 +82,7 @@ docs/images/zh/*
 !docs/images/zh/first-launch.png
 !docs/images/zh/first-launch-dark.png
 !docs/images/zh/result-settings.png
+!docs/images/zh/menu-settings.png
 !docs/images/zh/keyboard-sample.png
 !docs/images/zh/offline.png
 !docs/images/zh/portable.png
@@ -103,7 +104,6 @@ docs/images/zh/*
 !docs/images/zh/http-action.png
 !docs/images/zh/action-applications.png
 !docs/images/zh/bar-history.png
-!docs/images/zh/fan.png
 !docs/images/zh/commands-dark.png
 !docs/images/zh/menu-empty.png
 !docs/images/zh/workflow-display.png

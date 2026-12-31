@@ -455,7 +455,6 @@ struct StatusBarMenu: View {
 
     private func trendSection(_ statistics: HistoryStatistics) -> some View {
         let metric = trendMetric
-        let compact = trendRange == .days30
         let peak = statistics.days.map { $0.counts[metric] }.max() ?? 0
         return VStack(alignment: .leading, spacing: StatusMenuStyle.sectionSpacing) {
             HStack {
@@ -489,48 +488,8 @@ struct StatusBarMenu: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: StatusMenuStyle.trendContentHeight)
                 } else {
-                    Chart(statistics.days) { point in
-                        switch chartStyle {
-                        case .line:
-                            LineMark(
-                                x: .value(tr("日期"), point.date),
-                                y: .value(tr("次数"), point.counts[metric])
-                            )
-                            .interpolationMethod(.linear)
-                            .foregroundStyle(Color.accentColor)
-
-                            PointMark(
-                                x: .value(tr("日期"), point.date),
-                                y: .value(tr("次数"), point.counts[metric])
-                            )
-                            .symbolSize(compact ? 8 : 26)
-                            .foregroundStyle(Color.accentColor)
-                        case .bar:
-                            BarMark(
-                                x: .value(tr("日期"), point.date),
-                                y: .value(tr("次数"), point.counts[metric]),
-                                width: .fixed(compact ? 5.5 : 16)
-                            )
-                            .foregroundStyle(Color.accentColor.opacity(0.84))
-                            .cornerRadius(6)
-                        }
-                    }
-                    .chartXScale(range: .plotDimension(padding: 16))
-                    .chartYAxis {
-                        AxisMarks(position: .leading)
-                    }
-                    .chartXAxis {
-                        // Each mark is a day, not the interval until the next tick.
-                        AxisMarks(preset: .aligned, values: statistics.axisDates) { value in
-                            AxisTick()
-                            AxisValueLabel {
-                                if let date = value.as(Date.self) {
-                                    Text(date, format: .dateTime.month(.defaultDigits).day())
-                                }
-                            }
-                        }
-                    }
-                    .frame(height: StatusMenuStyle.trendContentHeight)
+                    StatusTrendChart(statistics: statistics, metric: metric, style: chartStyle)
+                        .frame(height: StatusMenuStyle.trendContentHeight)
                 }
             }
             .padding(.horizontal, 2)
@@ -807,5 +766,57 @@ private struct StatusMenuAgentSummary: Identifiable {
 
     var formattedCount: String {
         count.formatted(.number.notation(.compactName))
+    }
+}
+
+/// Both the menu and the local settings example use the same day buckets and axes.
+struct StatusTrendChart: View {
+    let statistics: HistoryStatistics
+    let metric: StatusMenuTrendMetric
+    let style: StatusMenuChartStyle
+
+    var body: some View {
+        let compact = statistics.days.count > 7
+        Chart(statistics.days) { point in
+            switch style {
+            case .line:
+                LineMark(
+                    x: .value(tr("日期"), point.date),
+                    y: .value(tr("次数"), point.counts[metric])
+                )
+                .interpolationMethod(.linear)
+                .foregroundStyle(Color.accentColor)
+
+                PointMark(
+                    x: .value(tr("日期"), point.date),
+                    y: .value(tr("次数"), point.counts[metric])
+                )
+                .symbolSize(compact ? 8 : 26)
+                .foregroundStyle(Color.accentColor)
+            case .bar:
+                BarMark(
+                    x: .value(tr("日期"), point.date),
+                    y: .value(tr("次数"), point.counts[metric]),
+                    width: .fixed(compact ? 5.5 : 16)
+                )
+                .foregroundStyle(Color.accentColor.opacity(0.84))
+                .cornerRadius(6)
+            }
+        }
+        .chartXScale(range: .plotDimension(padding: 16))
+        .chartYAxis {
+            AxisMarks(position: .leading)
+        }
+        .chartXAxis {
+            // Each mark is a day, not the interval until the next tick.
+            AxisMarks(preset: .aligned, values: statistics.axisDates) { value in
+                AxisTick()
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(date, format: .dateTime.month(.defaultDigits).day())
+                    }
+                }
+            }
+        }
     }
 }

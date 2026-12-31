@@ -33,7 +33,6 @@
     <symbol id="polish-icon" viewBox="0 0 28 28"><path d="M3 25l2-6L19 5l4 4L9 23ZM21 3l4 4" fill="currentColor"/></symbol>
     <symbol id="translate-icon" viewBox="0 0 28 28"><path d="M7 21H6a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-9l-6 5ZM10 17l4-10 4 10M12 14h4"/></symbol>
     <symbol id="summary-icon" viewBox="0 0 28 28"><path d="M3 5h22M3 11h14M3 17h22M3 23h11"/></symbol>
-    <symbol id="more-icon" viewBox="0 0 28 28"><path d="M5 14h.1m9 0h.1m9 0h.1" stroke-width="4.5"/></symbol>
     <symbol id="lookup-icon" viewBox="0 0 24 24"><path d="M5 6v4q0 2 2 2h10q2 0 2-2V6M12 12v6"/><circle cx="5" cy="4" r="2"/><circle cx="19" cy="4" r="2"/><circle cx="12" cy="20" r="2"/></symbol>
     <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4Q10 13 1 13Q10 13 10 22Q10 13 19 13Q10 13 10 4ZM19 2v6m-3-3h6"/></symbol>
     <symbol id="pencil" viewBox="0 0 24 24"><path d="m16 4 4 4M3 21l4.5-1L21 6.5a2.8 2.8 0 0 0-4-4L4 15.5Z"/></symbol>
@@ -101,24 +100,10 @@
             <button id="next-sample" data-mac="switchSample"></button>
           </div>
           <div class="commands">
-            <div id="mac-tools">
-              <button id="launch"><svg aria-hidden="true"><use href="#spark"/></svg><span data-mac="palette"></span><kbd data-mac="keys"></kbd></button>
-              <button id="switch-menu"></button>
-            </div>
-            <div id="wheel" hidden>
-              <svg id="fan" role="group" viewBox="0 0 420 215" aria-describedby="instruction">
-                <defs>
-                  <linearGradient id="glass" x2="0" y2="1">
-                    <stop class="glass-top"/><stop class="glass-base" offset="1"/>
-                  </linearGradient>
-                  <linearGradient id="sea" x2="0.8" y2="1">
-                    <stop stop-color="#008390"/><stop offset="1" stop-color="#005371"/>
-                  </linearGradient>
-                </defs>
-              </svg>
-              <div class="hub" aria-hidden="true"><img id="hub-icon" alt="" draggable="false"><span>TextEdit<small data-mac="preview"></small></span></div>
-            </div>
-            <div id="actions" hidden></div>
+            <button id="launch" aria-controls="actions" aria-keyshortcuts="Control+Shift+Space">
+              <svg aria-hidden="true"><use href="#spark"/></svg><span data-mac="palette"></span><kbd data-mac="keys" aria-hidden="true"></kbd>
+            </button>
+            <div id="actions" role="group" aria-describedby="instruction" hidden></div>
             <div id="answer" hidden>
               <div class="answer-head">
                 <button id="mac-back"><svg aria-hidden="true"><use href="#back"/></svg><span data-mac="back"></span></button>

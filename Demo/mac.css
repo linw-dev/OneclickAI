@@ -6,8 +6,6 @@
   --muted: #535f6c;
   --bar: #eef2f6;
   --glass: #f3f6f8;
-  --glass-base: #e5eaf0;
-  --edge: #fff;
   --selection: #bef4ec;
   --applied: #cde9ff;
   --teal: #006879;
@@ -120,51 +118,17 @@
 }
 #selection.applied { --selection: var(--applied); }
 .commands { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; align-items: center; padding: 1.49rem 1rem 1.2rem; min-height: 16.8rem; min-width: 0; }
-#wheel { position: relative; touch-action: none; -webkit-user-select: none; user-select: none; }
-#fan { display: block; width: 100%; height: auto; overflow: visible; }
-#fan [role="button"] { cursor: pointer; outline: none; }
-.glass-top { stop-color: var(--glass); }
-.glass-base { stop-color: var(--glass-base); }
-#fan [role="button"] > path {
-  fill: url(#glass);
-  stroke: var(--edge);
-  stroke-width: .9;
-  filter: drop-shadow(0 2px 5px #13263d24);
+#launch {
+  justify-self: start;
+  gap: .55em;
+  min-height: 44px;
+  margin-bottom: .5rem;
+  color: var(--teal);
+  font-size: .86rem;
+  font-weight: 520;
 }
-#fan [role="button"]:focus-visible > path { stroke: var(--focus); stroke-width: 2.7; }
-#fan text, #fan use { pointer-events: none; }
-#fan text { fill: currentColor; text-anchor: middle; font-size: 13px; font-weight: 620; stroke: none; }
-#fan:lang(zh) text { font-size: 15.8px; }
-#fan .return-key { visibility: hidden; }
-#wheel:not(.outside) .active { color: white; }
-#wheel:not(.outside) .active > path { fill: url(#sea); stroke: #20cacc; }
-#wheel:not(.outside) .active .return-key { visibility: visible; }
-.hub {
-  position: absolute;
-  inset: 1% 36% auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  line-height: 1.16;
-  font-size: clamp(.8rem, 1.5vw, .98rem);
-  font-weight: 600;
-}
-.hub img { width: 45%; height: auto; }
-.hub span {
-  background: linear-gradient(var(--glass), var(--glass-base));
-  border: 1px solid var(--edge);
-  box-shadow: 0 2px 12px #0e233627;
-  padding: .26em .65em;
-  border-radius: .76em;
-  white-space: nowrap;
-}
-.hub small { display: block; font-size: .73em; font-weight: 460; color: var(--muted); }
-#mac-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35em; margin-bottom: .5rem; }
-#mac-tools button { min-height: 44px; color: var(--teal); font-size: .86rem; font-weight: 520; }
-#launch { touch-action: none; gap: .55em; user-select: none; -webkit-user-select: none; }
 #launch svg { width: 1.4em; height: 1.4em; }
-#mac-tools button:hover { text-decoration: underline; }
+#launch:hover { text-decoration: underline; }
 #mac kbd { background: var(--bar); color: var(--muted); padding: .18em .52em; border-radius: .38em; font: 540 .88em system-ui, sans-serif; }
 #actions { display: grid; gap: .16rem; grid-template-columns: minmax(0, 1fr); }
 #actions button { justify-content: start; text-align: left; background: transparent; gap: .68em; }
@@ -176,7 +140,6 @@
 .demo-tip { margin-top: 1.2rem; text-wrap: balance; }
 @media (max-width: 27rem) {
   #mac kbd { display: none; }
-  #mac-tools { gap: 0; }
 }
 #answer { text-align: start; }
 .answer-head, .answer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
@@ -202,16 +165,14 @@
   .mac-page {
     background: radial-gradient(ellipse at 50% 70%, #113539, #10151e 70%);
     --ink: #eff5fb; --line: #414e5b; --muted: #b1c1d2; --panel: #1a202a;
-    --glass: #353e4b; --glass-base: #242d39; --bar: #272e39; --edge: #4e5d71;
+    --glass: #353e4b; --bar: #272e39;
     --selection: #14565c; --applied: #154374; --teal: #70ecda;
   }
   .mac-page #mac-download { background: #e8f4fe; color: #101929; }
   #waves { opacity: .16; }
 }
 @media (forced-colors: active) {
-  #fan [role="button"] > path { fill: ButtonFace; stroke: ButtonText; }
-  #fan text { fill: ButtonText; }
-  #fan .active > path { stroke-width: 4; }
+  #actions button.active { outline: 2px solid Highlight; }
   #selection { outline: 1px solid; }
 }
 @media (max-width: 61rem) {
@@ -236,7 +197,6 @@
   #mail { font-size: 1rem; }
   #mail p + p { margin-top: .56em; }
   .commands { min-height: 0; padding: 1.15rem .7rem; }
-  .hub { font-size: clamp(11px, 3.65vw, 16px); }
   .mac-page footer { justify-content: center; margin-top: .6rem; column-gap: .88rem; }
   .mac-page footer a:first-child { margin: 0; width: auto; }
   #waves { height: 10rem; opacity: .12; }

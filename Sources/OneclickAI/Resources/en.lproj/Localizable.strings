@@ -812,7 +812,6 @@
 
 /* Menu bar shortcuts */
 "仅预览" = "Preview only";
-"搜索 Agent 或工作流" = "Search Agents or workflows";
 "打开菜单详情" = "Show menu details";
 "更多" = "More";
 "详情" = "Details";
@@ -824,9 +823,7 @@
 "选择" = "Select";
 "运行" = "Run";
 "没有匹配的操作" = "No matching actions";
-"返回扇形菜单" = "Back to shortcuts";
 "单击打开快捷菜单，右键查看详情" = "Click for shortcuts or right-click for details";
-"点星光图标打开扇形菜单，也可以按住图标滑向操作后松开。直接输入以搜索，右键查看详情和历史趋势。" = "Click the sparkle or drag from it and release on an action. Type to search. Right-click the sparkle for details and history trends.";
 
 /* Settings navigation, local route and examples */
 "本地示例，不读取选区、不发送请求" = "Local sample. No selection read or request sent.";
@@ -995,12 +992,10 @@
 "全部" = "All";
 "动作" = "Action";
 "动作类型" = "Action type";
-"单击星光图标搜索动作，按住并拖动使用扇形菜单。右键查看详情和历史趋势。" = "Click the sparkle to search actions. Press and drag for the fan menu. Right-click for details and trends.";
 "可从菜单栏打开，也可以录制快捷键。" = "Open it from the menu bar or record a shortcut.";
 "将选中文字发送到自己的服务" = "Send selected text to your own service";
 "已展开" = "Expanded";
 "已收起" = "Collapsed";
-"扇形菜单" = "Fan menu";
 "直接运行这个动作，跳过动作面板。" = "Run this action directly without opening the palette.";
 "空格" = "Space";
 "选中文字后，按快捷键搜索并运行动作。" = "Select text and use this shortcut to find and run an action.";
@@ -1031,3 +1026,44 @@
 "更新服务未能启动。请重新打开应用，或从发布页获取新版。" = "The updater could not start. Reopen the app or download the latest version from Releases.";
 "此构建未包含更新器。安装官方 DMG 版本后可在应用内更新。" = "This build has no updater. Install the official DMG build to receive updates in the app.";
 "查看 GitHub 发布记录" = "View releases on GitHub";
+"搜索供应商或模型" = "Search providers or models";
+"返回供应商列表" = "Back to providers";
+"拖动调整优先级" = "Drag to reorder";
+"在供应商列表中拖动调整优先级。" = "Drag enabled providers in the list to change their priority.";
+"测试失败" = "Test failed";
+"丢弃尚未保存的 API Key？" = "Discard the unsaved API key?";
+"丢弃输入" = "Discard";
+"选择一个供应商，配置并测试后再启用。" = "Select a provider to configure and test it before enabling it.";
+"未填写模型" = "No model set";
+
+/* App rules overview and interactive previews */
+"管理全部快捷键" = "Manage all shortcuts";
+"无选区时" = "No selection";
+"已停用全局「%@」" = "Global “%@” disabled";
+"找不到 Agent" = "Missing Agent";
+"找不到工作流" = "Missing workflow";
+"搜索应用或动作" = "Search apps or actions";
+"全局默认" = "Global defaults";
+"编辑默认处理" = "Edit defaults";
+"有专属规则" = "App-specific rules";
+"仅跟随全局" = "Global defaults only";
+"已添加，未单独设置" = "Added without overrides";
+"快捷键与动作" = "Shortcuts and actions";
+"默认完成动作" = "Default output";
+"菜单栏首选 · %@" = "Menu · %@";
+"返回应用列表" = "Back to apps";
+"快捷键设置" = "Edit shortcuts";
+"置顶时不会自动关闭。" = "Pinned panels stay open.";
+"单击打开动作列表，右键查看详情。" = "Click for the action list. Right-click for details.";
+"单击" = "Click";
+"右键" = "Right-click";
+"示例数据" = "Sample data";
+"查询工单" = "Look up ticket";
+"设计评审安排在本周五。" = "Our design review is scheduled for Friday.";
+"会上我们会对照两个版本，看看第一次使用时，大家能否找到常用操作。" = "At the review, we’ll compare both versions and see how easily new users can find common actions.";
+"请准备一段简短的示例文字，并记录使用键盘和鼠标时遇到的问题。" = "Bring a short text sample and note any problems you encounter with the keyboard or mouse.";
+"评审结束后，我们会把建议整理到同一份文档里，并标出下周需要优先处理的事项。" = "After the review, we’ll collect the feedback in one document and set priorities for next week.";
+"短文" = "Short";
+"长文" = "Long";
+"多服务" = "Multiple";
+"按钮靠近唤起时的鼠标位置。" = "Actions dock near the pointer when the panel opens.";

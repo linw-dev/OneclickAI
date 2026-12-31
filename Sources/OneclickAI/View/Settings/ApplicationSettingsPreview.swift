@@ -128,28 +128,10 @@ struct ApplicationSettingsPreview: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 0) {
-            ForEach(ApplicationSamplePane.allCases, id: \.self) { item in
-                let selected = item == rehearsal.pane
-                Button {
-                    rehearsal.select(item)
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .lineLimit(1).frame(minWidth: 74, minHeight: 28)
-                        .padding(.horizontal, 6)
-                        .background(selected ? Color.settingsSurface : .clear, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(.thinMaterial, in: Capsule())
-        .background(Color.primary.opacity(0.11), in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.45)))
-        .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
+        LivePreviewTabs(
+            selection: Binding(get: { rehearsal.pane }, set: { rehearsal.select($0) }),
+            items: ApplicationSamplePane.allCases.map { ($0, $0.title) }
+        )
     }
 
     private func sample(width: CGFloat, compact: Bool) -> some View {
@@ -199,31 +181,18 @@ private struct MenuExampleView: View {
     let mode: String
     let simulate: (UUID) -> Void
 
-    @AppStorage(PreferenceKeys.recordHistory) private var recording = false
-    @ViewState private var highlighted = 2
-    @ViewState private var showingFan = false
     @ViewState private var notice: String?
 
     var body: some View {
         GeometryReader { area in
-            let size = showingFan ? StatusFanGeometry.size : StatusSearchView.size(for: catalog)
+            let size = StatusSearchView.size(for: catalog)
             let scale = max(0.1, min(1, (area.size.width - 24) / size.width, (area.size.height - 30) / size.height))
             VStack(spacing: 8) {
-                Group {
-                    if showingFan {
-                        fan
-                    } else {
-                        MenuListExample(catalog: catalog, application: application, mode: mode, activate: select) {
-                            notice = nil
-                            highlighted = 2
-                            showingFan = true
-                        }
-                        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-                    }
-                }
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(scale)
-                .frame(width: size.width * scale, height: size.height * scale)
+                MenuListExample(catalog: catalog, application: application, mode: mode, activate: select)
+                    .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(scale)
+                    .frame(width: size.width * scale, height: size.height * scale)
                 Text(notice ?? hint)
                     .font(.callout)
                     .lineLimit(1)
@@ -237,22 +206,6 @@ private struct MenuExampleView: View {
         }
     }
 
-    private var fan: some View {
-        StatusFanView(
-            commands: catalog.fan, highlighted: highlighted, application: application,
-            mode: catalog.fan[highlighted]?.outputTitle(default: mode) ?? mode,
-            historyCount: 0, recording: recording, appIcon: NSApp.applicationIconImage,
-            onHoverIndex: { highlighted = $0 ?? 2 },
-            onActivate: { index in
-                if let command = catalog.fan[index] { select(command.id) }
-            },
-            onSearch: { select(.more) },
-            onHistory: { select(.history) },
-            onSettings: { select(.settings) },
-            onDetails: { select(.details) }
-        )
-    }
-
     private var hint: String {
         catalog.commands.contains(where: \.isAgent) ? tr("点选 Agent 试看示例结果") : tr("还没有可用的 Agent，可切换到结果窗口试用")
     }
@@ -261,9 +214,6 @@ private struct MenuExampleView: View {
     private func select(_ id: StatusCommand.ID) {
         switch id {
         case .agent(let agent): simulate(agent)
-        case .more:
-            notice = nil
-            showingFan = false
         default:
             let title = catalog.commands.first { $0.id == id }?.title ?? tr("菜单栏")
             notice = title + " · " + tr("预览中不会执行此操作")
@@ -271,25 +221,25 @@ private struct MenuExampleView: View {
     }
 }
 
-private struct MenuListExample: View {
+struct MenuListExample: View {
     @StateObject private var input: PreviewInput
     let application: String
     let mode: String
     let activate: (StatusCommand.ID) -> Void
-    let back: () -> Void
+    let maximumRows: Int
 
-    init(catalog: StatusCommandCatalog, application: String, mode: String,
-         activate: @escaping (StatusCommand.ID) -> Void, back: @escaping () -> Void) {
+    init(catalog: StatusCommandCatalog, application: String, mode: String, maximumRows: Int = 6,
+         activate: @escaping (StatusCommand.ID) -> Void) {
         _input = StateObject(wrappedValue: PreviewInput(catalog: catalog, activate: activate))
         self.application = application
         self.mode = mode
         self.activate = activate
-        self.back = back
+        self.maximumRows = maximumRows
     }
 
     var body: some View {
         StatusSearchView(state: input.search, application: application, mode: mode,
-                         appIcon: NSApp.applicationIconImage, activate: activate, back: back)
+                         appIcon: NSApp.applicationIconImage, activate: activate, maximumRows: maximumRows)
     }
 
     /// The embedded example has no launcher window to dispatch navigation.

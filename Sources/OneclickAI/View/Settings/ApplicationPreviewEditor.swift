@@ -10,6 +10,7 @@ struct ApplicationPreviewEditor: View {
     let preferredAgent: AIAgent?
     @Binding var preferred: UUID?
     @Binding var handling: AIResultHandlingAppOption
+    @Binding var selection: AutoSelectionAppOption
     let previewOpen: Bool
     let runNumber: Int
     let add: () -> Void
@@ -21,7 +22,7 @@ struct ApplicationPreviewEditor: View {
     @EnvironmentObject private var hotkeys: HotkeyManager
     @EnvironmentObject private var results: ResultHandlingManager
     @EnvironmentObject private var appState: AppState
-    @AppStorage(PreferenceKeys.resultWindowActionLayout) private var layout = ResultWindowActionLayout.followMouse.rawValue
+    @EnvironmentObject private var selections: AutoSelectionManager
     @AppStorage(PreferenceKeys.useParallelServiceRace) private var compare = false
     @AppStorage(PreferenceKeys.parallelServiceMaxConcurrency) private var concurrency = 2
 
@@ -41,7 +42,10 @@ struct ApplicationPreviewEditor: View {
                             Label(tr("首选动作已单独设置为「\(override.displayName)」，优先于应用规则。"), systemImage: "info.circle")
                                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
-                        panelLayout(compact: compact)
+                        Button { inspect(.application) } label: {
+                            Label(tr("管理全部快捷键"), systemImage: "keyboard")
+                        }
+                        .buttonStyle(.link)
                     }
                     .padding(1)
                     .frame(maxWidth: previewOpen ? .infinity : 540)
@@ -80,7 +84,6 @@ struct ApplicationPreviewEditor: View {
             Spacer(minLength: 0)
             Menu {
                 Button(tr("应用信息")) { inspect(.application) }
-                Button(tr("无选区自动选中")) { inspect(.application) }
                 if let preferredAgent {
                     Button(tr("编辑 Agent")) { appState.showSettingsAgent(preferredAgent.id, section: .profile) }
                 }
@@ -145,6 +148,19 @@ struct ApplicationPreviewEditor: View {
             Divider()
             row(tr("供应商与模型"), value: routeLabel, height: height) { inspect(.provider) }
             Divider()
+            HStack(spacing: 5) {
+                Text(tr("无选区时")).fixedSize()
+                Spacer(minLength: 0)
+                Picker(tr("无选区时"), selection: $selection) {
+                    ForEach(AutoSelectionAppOption.allCases) { option in
+                        let inherited = tr("全局默认") + " · " + selections.defaultMode.displayName
+                        Text(option == .followGlobal ? inherited : option.title(globalMode: selections.defaultMode)).tag(option)
+                    }
+                }
+                .labelsHidden().pickerStyle(.menu)
+            }
+            .frame(minHeight: height)
+            Divider()
             if let agent = preferredAgent,
                hotkeys.globalAgentShortcut(for: agent.id) == nil {
                 ApplicationQuickShortcut(application: application, agentID: agent.id, height: height,
@@ -177,31 +193,6 @@ struct ApplicationPreviewEditor: View {
             .frame(minHeight: height).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(title + " · " + value)
-    }
-
-    private func panelLayout(compact: Bool) -> some View {
-        VStack(spacing: compact ? 6 : 8) {
-            HStack {
-                Text(tr("结果窗口")).font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Text(tr("所有应用")).font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 2)
-            group {
-                HStack(spacing: 4) {
-                    Text(tr("操作按钮布局")).fixedSize()
-                    Spacer(minLength: 0)
-                    Picker(tr("操作按钮布局"), selection: $layout) {
-                        ForEach(ResultWindowActionLayout.allCases) { option in
-                            Text(option.displayName).tag(option.rawValue)
-                        }
-                    }
-                    .labelsHidden().pickerStyle(.menu).fixedSize()
-                    .help((ResultWindowActionLayout(rawValue: layout) ?? .followMouse).descriptionText)
-                }
-                .frame(minHeight: compact ? 38 : 48)
-            }
-        }
     }
 
     private func group<Content: View>(@ViewBuilder content: () -> Content) -> some View {

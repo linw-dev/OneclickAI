@@ -31,7 +31,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         return lastExternalApplication
     }
 
-    private func toggleLauncher(pressOrigin: CGPoint? = nil) {
+    private func toggleLauncher() {
         if launcher?.isVisible == true || popover.isShown {
             closePopover()
             return
@@ -42,11 +42,9 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
         let target = targetApplication()
         let mode = ResultHandlingManager.shared.mode(for: target)
-        let history = HistoryStore.shared
         let snapshot = StatusLauncherPanel.Context(
             catalog: .current(for: target), application: target?.displayName ?? tr("未检测到应用"),
             mode: mode == .showFloatingPanel ? tr("仅预览") : mode.displayName,
-            historyCount: history.items.count, recording: history.isRecording,
             buttonFrame: rect, visibleFrame: screen.visibleFrame
         )
         if launcher == nil {
@@ -64,7 +62,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         launchTarget = target
         button.highlight(true)
         HotkeyManager.shared.setPalettePresented(true)
-        launcher?.present(snapshot, pressOrigin: pressOrigin)
+        launcher?.present(snapshot)
     }
 
     private func perform(_ id: StatusCommand.ID, keyboard: Bool) {
@@ -90,7 +88,6 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         case .history: state.openSettings(.history)
         case .details: showDetails(for: target)
         case .quit: NSApp.terminate(nil)
-        case .more: break // handled within the panel
         }
     }
 
@@ -138,13 +135,6 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         button.action = #selector(statusItemButtonTapped)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.appearsDisabled = false
-        let gestures = StatusItemGestureView(frame: button.bounds)
-        gestures.autoresizingMask = [.width, .height]
-        gestures.setAccessibilityElement(false)
-        gestures.press = { [weak self] point in self?.toggleLauncher(pressOrigin: point) }
-        gestures.drag = { [weak self] point in self?.launcher?.dragStatusItem(to: point) }
-        gestures.release = { [weak self] point in self?.launcher?.releaseStatusItem(at: point) }
-        button.addSubview(gestures)
     }
 
     private func configurePopover() {
@@ -181,13 +171,16 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func statusItemButtonTapped() {
-        if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+        let event = NSApp.currentEvent
+        switch StatusItemActivation.resolve(event?.type, modifiers: event?.modifierFlags ?? []) {
+        case .list:
+            toggleLauncher()
+        case .details:
             launcher?.dismissLauncher()
             if popover.isShown { closePopover() }
             else { showDetails(for: targetApplication()) }
-        } else {
-            // Keyboard and VoiceOver activation of the native status button.
-            toggleLauncher()
+        case nil:
+            break
         }
     }
 
@@ -218,30 +211,4 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         popover.contentViewController = nil
     }
-}
-
-/// Preserve AppKit's native right-click, accessibility and command-drag behavior.
-/// The receiving view owns the full down/drag/up sequence even outside its bounds.
-final class StatusItemGestureView: NSView {
-    var press: ((CGPoint) -> Void)?
-    var drag: ((CGPoint) -> Void)?
-    var release: ((CGPoint) -> Void)?
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        if let event = NSApp.currentEvent,
-           (event.type == .rightMouseDown || event.type == .rightMouseUp ||
-            !event.modifierFlags.intersection([.command, .control]).isEmpty) { return nil }
-        return super.hitTest(point)
-    }
-
-    private func screenPoint(_ event: NSEvent) -> NSPoint {
-        window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
-    }
-
-    override func mouseDown(with event: NSEvent) { press?(screenPoint(event)) }
-    override func mouseDragged(with event: NSEvent) { drag?(screenPoint(event)) }
-    override func mouseUp(with event: NSEvent) { release?(screenPoint(event)) }
 }

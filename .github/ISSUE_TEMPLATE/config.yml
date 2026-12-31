@@ -8,7 +8,7 @@ contact_links:
     about: Install the DMG and check Accessibility access. 了解 DMG 安装和辅助功能授权。
   - name: Mac demo in browser · 在线试用 Mac 菜单
     url: https://linw-dev.github.io/OneclickAI/
-    about: Try the menu and floating result with fictional text. 用虚构文字体验扇形菜单和结果浮窗。
+    about: Try the menu and floating result with fictional text. 用虚构文字体验动作列表和结果浮窗。
   - name: Offline reviewer help · 离线审阅页使用说明
     url: https://github.com/linw-dev/OneclickAI/blob/main/Portable/README.md
     about: Check the download and learn how to save the right copy. 校验下载文件，了解怎样保存勾选结果和微调稿。

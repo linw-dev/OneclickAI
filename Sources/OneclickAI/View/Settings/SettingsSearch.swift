@@ -4,7 +4,7 @@ import SwiftUI
 /// and history out of the cross-page index.
 struct SettingsSearchEntry: Identifiable, Equatable {
     enum Destination: Hashable {
-        case tab(SettingsTab), general(GeneralSettingsSection), bindings, shortcuts, preview
+        case tab(SettingsTab), general(GeneralSettingsSection), bindings, shortcuts
         case agent(UUID), workflow(UUID), provider(UUID), application(String)
     }
 
@@ -18,7 +18,7 @@ struct SettingsSearchEntry: Identifiable, Equatable {
         var rows = SettingsTab.allCases.map { tab in
             let aliases: String = switch tab {
             case .services: "供应商 服务 密钥 API Key 测试连接 provider model base url"
-            case .applications: "应用 调用路径 首选 route path apps"
+            case .applications: "应用 应用规则 调用路径 首选 试运行 rules route path apps"
             case .agents: "agent prompt"
             case .workflows: "工作流 workflow http"
             case .history: "历史记录 history"
@@ -34,8 +34,6 @@ struct SettingsSearchEntry: Identifiable, Equatable {
                          keywords: "绑定 供应商 模型参数 agent overrides parameters bindings"))
         rows.append(Self(id: .shortcuts, title: tr("快捷键与结果"), section: .agents,
                          keywords: "快捷键 全局快捷键 hotkey shortcut"))
-        rows.append(Self(id: .preview, title: tr("本地预览"), section: .applications,
-                         keywords: "菜单栏预览 结果窗口预览 预览 preview fan"))
         rows += agents.map {
             Self(id: .agent($0.id), title: $0.name.isEmpty ? tr("未命名 Agent") : $0.name, section: .agents)
         }
@@ -102,9 +100,6 @@ struct SettingsSearch: View {
         case .general(let section):
             appState.generalSection = section
             appState.selectedSettingsTab = .general
-        case .preview:
-            appState.showingApplicationPreview = true
-            appState.selectedSettingsTab = .applications
         case .shortcuts, .bindings:
             appState.agentSettingsSection = row.id == .shortcuts ? .shortcuts : .bindings
             appState.selectedSettingsTab = .agents
@@ -116,7 +111,8 @@ struct SettingsSearch: View {
             appState.selectedApplicationSettingsBundleIdentifier = bundle
             appState.selectedSettingsTab = .applications
         case .tab(let tab):
-            if tab == .applications { appState.showingApplicationPreview = true }
+            if tab == .services { appState.selectedProviderSettingsID = nil }
+            if tab == .applications { appState.selectedApplicationSettingsBundleIdentifier = nil }
             appState.selectedSettingsTab = tab
         }
     }
@@ -189,11 +185,25 @@ struct SettingsQueryField: NSViewRepresentable {
     let submit: () -> Void
     let cancel: () -> Void
 
+    // Popovers focus on mount. Persistent search fields restore their text
+    // after returning from detail and take focus only when requested.
+    var value: String? = nil
+    var focusRequest: Int? = nil
+
     final class Field: NSSearchField, NSSearchFieldDelegate {
         var actions: SettingsQueryField?
 
+        override var alignmentRectInsets: NSEdgeInsets {
+            actions?.value == nil ? super.alignmentRectInsets : NSEdgeInsetsZero
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if actions?.focusRequest == 0 { return }
+            requestFocus()
+        }
+
+        func requestFocus() {
             guard let window else { return }
             DispatchQueue.main.async { [weak self, weak window] in
                 guard let self, let window, self.window === window else { return }
@@ -229,7 +239,15 @@ struct SettingsQueryField: NSViewRepresentable {
         return field
     }
 
-    func updateNSView(_ field: Field, context: Context) { field.actions = self }
+    func updateNSView(_ field: Field, context: Context) {
+        let previous = field.actions?.focusRequest
+        field.actions = self
+        if let value, field.stringValue != value,
+           (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+            field.stringValue = value
+        }
+        if let previous, previous != focusRequest { field.requestFocus() }
+    }
 }
 
 /// A compact alternative to keeping a second, 300-point sidebar open.

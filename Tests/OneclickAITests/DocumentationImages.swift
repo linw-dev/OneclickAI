@@ -94,6 +94,57 @@ func renderDocumentationImages() async throws {
         #expect(data.count > 10_000)
     }
 
+    // Use the same shell and list as the app without registering any demo
+    // shortcuts or writing assignments to the user's preferences.
+    func rules() -> some View {
+        let examples: [ApplicationRuleSummary] = [
+            .init(application: .init(displayName: "Safari", bundleIdentifier: "com.apple.Safari"),
+                  preferred: tr("翻译"), shortcuts: [.init(name: tr("翻译"), key: "⌃⌥T")]),
+            .init(application: .init(displayName: english ? "Notes" : "备忘录", bundleIdentifier: "com.apple.Notes"),
+                  shortcuts: [.init(name: tr("润色"), key: "⌃⌥P")], selection: .currentParagraph, completion: .replaceSelection),
+            .init(application: .init(displayName: "VS Code", bundleIdentifier: "com.microsoft.VSCode"),
+                  shortcuts: [.init(name: english ? "Code review" : "代码审查", key: "⌃⌥R", workflow: true)],
+                  selection: .currentLine, completion: .copyResult),
+            .init(application: .init(displayName: english ? "Mail" : "邮件", bundleIdentifier: "com.apple.mail"),
+                  shortcuts: [.init(name: english ? "Summary" : "摘要", key: nil)], completion: .appendAfterSelection),
+            .init(application: .init(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit")),
+            .init(application: .init(displayName: "Pages", bundleIdentifier: "com.apple.iWork.Pages"))
+        ]
+        return environment(SettingsShell {
+            ApplicationRuleList(browsing: ApplicationRuleBrowsing(), rows: examples, add: {}, clear: {},
+                                open: { _ in }, remove: { _ in })
+        })
+    }
+
+    if ProcessInfo.processInfo.environment["ONECLICK_LIVE_SETTINGS"] == "1" {
+        for (suffix, width, height, dark) in [("", 1150.0, 690.0, false), ("-compact", 870, 560, false),
+                                               ("-dark", 1036, 700, true)] {
+            state.selectedSettingsTab = .applications
+            try await capture(rules(), name: "action-applications" + suffix, width: width, height: height, dark: dark)
+            state.selectedSettingsTab = .general
+            for section in [GeneralSettingsSection.resultWindow, .appearance] {
+                state.generalSection = section
+                let name = section == .resultWindow ? "result-settings" : "menu-settings"
+                try await capture(environment(SettingsView()), name: name + suffix, width: width, height: height, dark: dark)
+            }
+        }
+        try await capture(environment(MenuBarLivePreview(initialScene: .details)), name: "menu-details",
+                          width: 398, height: 378, dark: false)
+        for scene in [ResultWindowLivePreview.Scene.long, .services] {
+            try await capture(environment(ResultWindowLivePreview(initialScene: scene)), name: "result-\(scene)",
+                              width: 398, height: 378, dark: false)
+        }
+        state.selectedSettingsTab = .applications
+        try await capture(environment(SettingsView()), name: "action-applications-empty", width: 870, height: 560, dark: false)
+        let textEdit = KnownApplicationPreset(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit")
+        apps.add(textEdit)
+        try await capture(environment(SettingsView()), name: "rules-inherited", width: 870, height: 560, dark: false)
+        state.selectedApplicationSettingsBundleIdentifier = textEdit.id
+        try await capture(environment(SettingsView()), name: "rules-editor", width: 870, height: 560, dark: false)
+        try #require(fixture.backend.accessCount == 0)
+        return
+    }
+
     if renderActions {
         let demo = FrontmostApplicationInfo(displayName: "TextEdit", bundleIdentifier: "com.apple.TextEdit", processIdentifier: -1)
         func captureMenu(_ name: String, dark: Bool) async throws {
@@ -101,7 +152,7 @@ func renderDocumentationImages() async throws {
                                                workflows: workflows.workflows)
             let size = StatusSearchView.size(for: catalog)
             let menu = StatusSearchView(state: StatusSearchState(catalog: catalog), application: "TextEdit",
-                                        mode: tr("仅预览"), appIcon: app.applicationIconImage, activate: { _ in }, back: {})
+                                        mode: tr("仅预览"), appIcon: app.applicationIconImage, activate: { _ in })
             try await capture(environment(menu), name: name, width: size.width, height: size.height, dark: dark)
         }
         state.selectedSettingsTab = .general
@@ -113,6 +164,9 @@ func renderDocumentationImages() async throws {
         state.selectedSettingsTab = .applications
         try await capture(environment(SettingsView()), name: "action-applications-empty", width: 870, height: 560, dark: false)
         apps.add(KnownApplicationPreset(displayName: demo.displayName, bundleIdentifier: demo.bundleIdentifier))
+        state.selectedSettingsTab = .services
+        try await capture(environment(SettingsView()), name: "providers-new", width: 870, height: 560, dark: false)
+        state.selectedSettingsTab = .applications
         try await captureMenu("bar-setup", dark: false)
         let detailSize = StatusBarMenu.menuSize(hasHistory: false)
         try await capture(environment(StatusBarMenu(currentApplication: demo)), name: "bar-empty",
@@ -139,6 +193,25 @@ func renderDocumentationImages() async throws {
         try await capture(environment(HTTPActionWizard { _ in }), name: "http-action", width: 580, height: 526, dark: false)
         for page in [SettingsTab.agents, .workflows, .applications, .services, .general] {
             state.selectedSettingsTab = page
+            if page == .applications {
+                try await capture(rules(), name: "action-applications", width: 1150, height: 690, dark: false)
+                continue
+            }
+            if page == .services {
+                try await capture(environment(SettingsView()), name: "providers-single", width: 870, height: 560, dark: false)
+                // Only these offline examples are enabled. No models or credentials are queried.
+                for kind in [AIProviderKind.deepSeek, .ollama] {
+                    let entry = try #require(registry.services.first { $0.providerKind == kind })
+                    registry.setEnabled(true, for: entry.id)
+                }
+                for (index, kind) in [AIProviderKind.gemini, .claude, .qwen].enumerated() {
+                    let entry = try #require(registry.services.first { $0.providerKind == kind })
+                    registry.move(draggedServiceID: entry.id, to: registry.services[3 + index].id)
+                }
+                state.showSettingsProvider(provider.id)
+                try await capture(environment(SettingsView()), name: "provider-detail", width: 870, height: 560, dark: false)
+                state.selectedProviderSettingsID = nil
+            }
             state.agentSettingsSection = .shortcuts
             try await capture(environment(SettingsView()), name: "action-" + page.rawValue, width: 870, height: 560, dark: false)
             guard page == .agents || page == .services || page == .workflows else { continue }
@@ -204,7 +277,7 @@ func renderDocumentationImages() async throws {
         try await capture(environment(SettingsView()), name: "settings-profile", width: 870, height: 560, dark: false)
         for result in [false, true] {
             try await capture(environment(ApplicationSettingsPreview(application: app, initialPane: result ? .result : .menu)),
-                              name: result ? "settings-result" : "settings-fan", width: 474, height: 414, dark: result)
+                              name: result ? "settings-result" : "settings-menu", width: 474, height: 414, dark: result)
         }
         state.selectedSettingsTab = .applications
         state.showingApplicationPreview = true
@@ -247,25 +320,12 @@ func renderDocumentationImages() async throws {
     service.isEnabled = true
     service.baseURL = "https://example.invalid/v1"
     let catalog = StatusCommandCatalog(agents: AIAgent.defaults, services: [service])
-    let empty = StatusCommandCatalog(agents: AIAgent.defaults, services: [])
     let mode = tr("仅预览")
     for dark in [false, true] {
         let suffix = dark ? "-dark" : ""
-        for setup in [false, true] {
-            let fan = StatusFanView(
-                commands: setup ? empty.fan : catalog.fan, highlighted: 2,
-                application: "TextEdit", mode: mode, historyCount: setup ? 0 : 78,
-                recording: !setup, appIcon: app.applicationIconImage,
-                onHoverIndex: { _ in }, onActivate: { _ in }, onSearch: {},
-                onHistory: {}, onSettings: {}, onDetails: {}
-            )
-            let size = StatusFanGeometry.size
-            try await capture(fan, name: (setup ? "fan-setup" : "fan") + suffix,
-                              width: size.width, height: size.height, dark: dark)
-        }
-        let size = StatusSearchView.size
+        let size = StatusSearchView.size(for: catalog)
         let search = StatusSearchView(state: StatusSearchState(catalog: catalog), application: "TextEdit",
-                                      mode: mode, appIcon: app.applicationIconImage, activate: { _ in }, back: {})
+                                      mode: mode, appIcon: app.applicationIconImage, activate: { _ in })
         try await capture(search, name: "commands" + suffix, width: size.width, height: size.height, dark: dark)
     }
     if menuOnly { return }
@@ -312,8 +372,9 @@ func renderDocumentationImages() async throws {
         sample.setActionLayout(.followMouse, resolvedEdge: .trailing)
         try await capture(environment(ResultPanelView(model: sample)), name: "keyboard-sample",
                           width: 460, height: sample.preferredHeight(), dark: true)
-        try await capture(environment(GeneralResultWindowDetailView()), name: "result-settings",
-                          width: 450, height: 720, dark: false)
+        state.selectedSettingsTab = .general
+        state.generalSection = .resultWindow
+        try await capture(environment(SettingsView()), name: "result-settings", width: 1150, height: 690, dark: false)
         if previewOnly { return }
     }
 

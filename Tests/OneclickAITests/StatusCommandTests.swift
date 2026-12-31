@@ -9,39 +9,35 @@ private func launcherProvider() -> AIServiceConfig {
     return service
 }
 
-@Test func fanKeepsStableDirectionsAndSwapsOnlyThePreferredAgent() {
+@Test func actionListMovesThePreferredAgentFirstAndKeepsTheOtherActionsInOrder() {
     let agents = AIAgent.defaults
     let provider = launcherProvider()
     let normal = StatusCommandCatalog(agents: agents, services: [provider])
-    let order: [StatusCommand.ID] = [.agent(AIAgent.codeExplainID), .agent(AIAgent.polishID),
-                                     .agent(AIAgent.translateID), .agent(AIAgent.summaryID), .more]
-    #expect(normal.fan.compactMap { $0?.id } == order)
-    #expect(normal.commands.first == normal.fan[2])
-    #expect(!normal.commands.contains { $0.id == .more })
-    let pinned = StatusCommandCatalog(agents: agents, services: [provider], selectedAgentID: AIAgent.polishID)
-    var swapped = order
-    swapped.swapAt(1, 2)
-    #expect(pinned.fan.compactMap { $0?.id } == swapped)
-    #expect(pinned.commands.first?.id == .agent(AIAgent.polishID))
+    let order = agents.map { StatusCommand.ID.agent($0.id) }
+    #expect(normal.visibleActions.map(\.id) == order)
+    let preferred = StatusCommand.ID.agent(AIAgent.codeExplainID)
+    let pinned = StatusCommandCatalog(agents: agents, services: [provider], selectedAgentID: AIAgent.codeExplainID)
+    #expect(pinned.visibleActions.map(\.id) == [preferred] + order.filter { $0 != preferred })
+    #expect(pinned.commands.first?.id == preferred)
 }
 
-@Test func fanDoesNotSubstituteAnotherAgentWhenThePreferredOneCannotRun() {
+@Test func actionListDoesNotSubstituteAnotherAgentWhenThePreferredOneCannotRun() {
     var agents = AIAgent.defaults
     let valid = launcherProvider()
     agents[0].useOnly([], among: [valid.id])
     let catalog = StatusCommandCatalog(agents: agents, services: [valid])
-    #expect(catalog.fan[2]?.id == .setupAgents)
+    #expect(catalog.visibleActions.first?.id == .setupAgents)
     #expect(!catalog.commands.contains { $0.id == .agent(AIAgent.translateID) })
     #expect(catalog.commands.contains { $0.id == .agent(AIAgent.polishID) })
 
     var incomplete = launcherProvider()
     incomplete.model = ""
     let unavailable = StatusCommandCatalog(agents: AIAgent.defaults, services: [incomplete])
-    #expect(unavailable.fan[2]?.id == .setupServices)
+    #expect(unavailable.visibleActions.first?.id == .setupServices)
     let fallback = StatusCommandCatalog(agents: AIAgent.defaults, services: [incomplete, valid])
-    #expect(fallback.fan[2]?.id == .agent(AIAgent.translateID))
+    #expect(fallback.visibleActions.first?.id == .agent(AIAgent.translateID))
     let damaged = StatusCommandCatalog(agents: AIAgent.defaults, services: [valid], agentsDamaged: true)
-    #expect(damaged.fan[2]?.id == .setupAgents)
+    #expect(damaged.visibleActions.first?.id == .setupAgents)
     #expect(damaged.matching("fanyi").isEmpty)
 }
 
@@ -51,13 +47,12 @@ private func launcherProvider() -> AIServiceConfig {
     var disabled = launcherProvider()
     disabled.isEnabled = false
     let setup = StatusCommandCatalog(agents: AIAgent.defaults, services: [disabled], workflows: [valid, invalid])
-    #expect(setup.fan[2]?.id == .palette)
+    #expect(setup.visibleActions.map(\.id) == [.workflow(valid.id)])
+    #expect(setup.matching("palette").first?.id == .palette)
     #expect(setup.commands.contains { $0.id == .setupServices })
-    #expect(!setup.fan.contains { $0?.id == .workflow(valid.id) })
     #expect(setup.matching(" send   HTTP ").map(\.id) == [.workflow(valid.id)])
     #expect(setup.matching("private-address").isEmpty)
     #expect(setup.matching("Unfinished").isEmpty)
-    #expect(setup.fan.compactMap { $0 }.count == 5)
     #expect(Set(setup.commands.map(\.id)).count == setup.commands.count)
     let paused = StatusCommandCatalog(agents: [], services: [], workflows: [valid], workflowsBlocked: true)
     #expect(!paused.commands.contains { $0.id == .workflow(valid.id) })
@@ -86,11 +81,10 @@ private func launcherProvider() -> AIServiceConfig {
     let workflow = CustomWorkflow(name: "Send", endpointURL: "https://example.invalid/")
     let busy = StatusCommandCatalog(agents: AIAgent.defaults, services: [launcherProvider()],
                                     workflows: [workflow], isProcessing: true)
-    #expect(busy.fan[2]?.id == .cancel)
+    #expect(busy.visibleActions.map(\.id) == [.cancel])
     #expect(busy.commands.first?.id == .cancel)
     let safe: Set<StatusCommand.ID> = [.cancel, .history, .settings, .details]
     #expect(Set(busy.commands.map(\.id)) == safe)
-    #expect(Set(busy.fan.compactMap { $0?.id }) == safe.union([.more]))
 }
 
 @Test func librarySearchMatchesActionNamesAliasesAndTypesOnly() {

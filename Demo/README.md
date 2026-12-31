@@ -6,14 +6,14 @@
 
 **Try the Mac action palette**
 
-1. Start with the highlighted sample. Choose **Translate**, **Polish**, **Summarize** or **Explain code** from the action list. Click the sparkle for the list or drag from it for the fan menu.
+1. Start with the highlighted sample. Choose **Translate**, **Polish**, **Summarize** or **Explain code** from the action list. Click the sparkle to focus the suggested action, then use **↑** or **↓** and **Return**. Press **Esc** to return to the list.
 2. Inspect the result in the floating panel. Try **Replace** to see the text change, then undo and try **Append** to keep the original alongside the result.
 3. Choose **Look up ticket** to simulate an HTTP workflow. The preview shows the title in `data.title`. Replace and Append use the link in `data.url`.
 4. Try **Copy**. This browser demo simulates the action. It uses fictional text and preset replies, with no access to your clipboard, other apps or an AI service.
 
 **试用 Mac 动作面板**
 
-1. 从示例中高亮的文字开始，在动作列表选择**翻译**、**润色**、**总结**或**代码解释**。单击星光打开列表，按住拖动进入扇形菜单。
+1. 从示例中高亮的文字开始，在动作列表选择**翻译**、**润色**、**总结**或**代码解释**。点星光图标聚焦推荐动作，用 **↑** 或 **↓** 选择，按回车运行。按 **Esc** 返回列表。
 2. 在浮窗中核对结果。试试**回填替换**，再撤销，改用**增添**，看看原文和结果如何同时保留。
 3. 点**查询工单**模拟 HTTP 工作流。预览使用 `data.title` 的标题，替换和增添使用 `data.url` 的链接。
 4. 试试**复制**。网页只模拟操作，使用虚构文字和预设回复，不读写剪贴板，不访问其他应用，也不调用模型。
@@ -74,7 +74,7 @@ Open `Build/Demo/index.html` in a browser. The Mac demo follows the browser lang
 
 The measurements compare v1.5.0 and a v1.6.0 candidate. Import and preview timings cover the retired Mac workbench. For the current menu, see the separate [offscreen benchmark](../Tests/OneclickAITests/StatusMenuBenchmark.swift).
 
-这些数据对比 v1.5.0 与 v1.6.0 候选版。换稿和预览耗时来自已移除的 Mac 文本工作台。当前扇形菜单有独立的[离屏测试](../Tests/OneclickAITests/StatusMenuBenchmark.swift)。
+这些数据对比 v1.5.0 与 v1.6.0 候选版。换稿和预览耗时来自已移除的 Mac 文本工作台。当前菜单栏有独立的[离屏测试](../Tests/OneclickAITests/StatusMenuBenchmark.swift)。
 
 Search for `review_link_unicode_start` in either language. Select the Swift comparison, then follow **CLI pipe** to see what changes when a process also reads both drafts and writes the result. **Link to this case** gives you a bookmark with the language and public ID. Search terms and sort order stay in the tab. Use **Enter** on a task to move to the details. **Esc** returns to the list. In the readings, **Esc** closes the tables first.
 
@@ -102,7 +102,7 @@ On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and che
 
 在配有新版 WebKit 的 Mac 上运行 `make check-demo`。命令会在离屏窗口用两种外观检查所有勾选结果、任务提醒和微调恢复，同时检查窄窗口下的 32 像素最小字号。测试代码不随页面发布。
 
-- Open `#en` and `#zh`. Check the action list, fan menu, four AI actions and sample HTTP mapping, the result panel, simulated Copy, Replace, Append and undo. Verify that the DMG link opens the Mac download and the HTML link opens the standalone reviewer download.
+- Open `#en` and `#zh`. Check action list navigation with the keyboard, four AI actions and sample HTTP mapping, the result panel, simulated Copy, Replace, Append and undo. Verify that the DMG link opens the Mac download and the HTML link opens the standalone reviewer download.
 - Open `#en/meeting` or `#zh/meeting`. Use the arrow keys, Home or End on the sample tabs. Tab to a checkbox and press Space. Check that the count, marks and reviewed text agree.
 - Try **Undo**, **Redo** and **Reset**. With focus in the demo, use ⌘Z or Ctrl+Z to undo and add Shift to redo. Reset is reversible.
 - Check both languages. Keep **15:00**, **$24.50** or **248.00 元**, `https://go.test/a` and **20°C**. Try all six mixed task choices. Use the location button, then toggle the focused box to clear the warning.
@@ -110,6 +110,6 @@ On a Mac with recent WebKit, run `make check-demo`. It rebuilds the page and che
 - Verify that the HTML, checksum and release links all use the same version. Check the offline guide and switch languages to confirm that the Mac installation instructions follow the selected language.
 - Try 32 px default text at a viewport width of 320 px. Check that the toolbar wraps and both amounts stay readable. Change tabs and confirm that the tab you just clicked stays under the pointer.
 
-从 `#zh` 和 `#en` 进入 Mac 演示，检查动作列表、扇形菜单、四种 AI 动作和 HTTP 示例映射、浮窗、模拟复制、回填替换、增添和撤销。确认 DMG、HTML 和校验文件属于同一版本，安装说明使用当前语言。
+从 `#zh` 和 `#en` 进入 Mac 演示，检查动作列表的键盘导航、四种 AI 动作和 HTTP 示例映射、浮窗、模拟复制、回填替换、增添和撤销。确认 DMG、HTML 和校验文件属于同一版本，安装说明使用当前语言。
 
 在桌面和手机宽度下，检查键盘操作、勾选、重置与撤销。用两种语言分别保留时间、金额、原链接和温度。试遍六种混合调序，核对定位不会改变选择。添加示例句后返回，确认焦点、继续微调与撤销。改变勾选后分别试试恢复和放弃。刷新应停留在同一示例，清除之前的选择和微调。把默认字号调到 32 像素，在 320 像素宽的窗口确认工具栏能换行，标记不会遮住金额，切换示例时标签不会移位。

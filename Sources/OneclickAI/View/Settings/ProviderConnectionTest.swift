@@ -38,12 +38,30 @@ extension AIServiceConfig {
     }
 }
 
+/// Session only. The list never probes a provider or reads the Keychain.
+enum ProviderConnectionOutcome: Equatable {
+    case passed(milliseconds: Int64)
+    case failed
+
+    var passed: Bool {
+        if case .passed = self { return true }
+        return false
+    }
+
+    var label: String {
+        switch self {
+        case .passed(let milliseconds): tr("模型响应成功 · \(milliseconds) ms")
+        case .failed: tr("测试失败")
+        }
+    }
+}
+
 struct ProviderConnectionTest: View {
     let service: AIServiceConfig
     let hasCredentialDraft: Bool
     @ViewState private var task: Task<Void, Never>?
     @ViewState private var message: String?
-    @ViewState private var connected = false
+    @Binding var outcome: ProviderConnectionOutcome?
 
     private var address: String {
         HTTPTransport.displayOrigin(service.endpointURLString) ?? tr("配置的地址")
@@ -69,8 +87,8 @@ struct ProviderConnectionTest: View {
         }
         .padding(.vertical, 14)
         .onChange(of: service.connectionTestInputs) { _ in reset() }
-        .onChange(of: hasCredentialDraft) { _ in reset() }
-        .onDisappear { reset() }
+        .onChange(of: hasCredentialDraft) { _ in cancel() }
+        .onDisappear { cancel() }
     }
 
     @ViewBuilder private var status: some View {
@@ -83,9 +101,9 @@ struct ProviderConnectionTest: View {
                 ProgressView().controlSize(.small)
                 Text(tr("正在测试…"))
             }
-        } else if let message {
-            Label(message, systemImage: connected ? "checkmark.circle.fill" : "exclamationmark.circle")
-                .foregroundStyle(connected ? Color.green : Color.orange)
+        } else if let outcome {
+            Label(message ?? outcome.label, systemImage: outcome.passed ? "checkmark.circle.fill" : "exclamationmark.circle")
+                .foregroundStyle(outcome.passed ? Color.green : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         } else {
@@ -97,10 +115,14 @@ struct ProviderConnectionTest: View {
     }
 
     private func reset() {
+        cancel()
+        outcome = nil
+    }
+
+    private func cancel() {
         task?.cancel()
         task = nil
         message = nil
-        connected = false
     }
 
     private func test() {
@@ -114,10 +136,10 @@ struct ProviderConnectionTest: View {
                 try Task.checkCancellation()
                 let elapsed = start.duration(to: .now).components
                 let milliseconds = elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
-                connected = true
-                message = tr("模型响应成功 · \(milliseconds) ms")
+                outcome = .passed(milliseconds: milliseconds)
             } catch {
                 guard !Task.isCancelled else { return }
+                outcome = .failed
                 message = error.localizedDescription
             }
         }

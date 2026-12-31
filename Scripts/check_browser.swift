@@ -117,7 +117,7 @@ Task { @MainActor in
             for dark in [false, true] { try await render(file, fixture, language, dark: dark) }
         }
         switch fixture {
-        case .demo: print("Verified the Mac fan, preview and write-back in both languages, all 60 review choices, task warnings and sample edits at two sizes.")
+        case .demo: print("Verified the Mac action list, keyboard shortcuts, preview and write-back in both languages, all 60 review choices, task warnings and sample edits at two sizes.")
         case .benchmarks: print("Verified both benchmark languages, readings, filters, links and large text.")
         case .portable: print("Verified local comparisons, independent copies, recovery, download bytes and large text.")
         }

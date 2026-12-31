@@ -58,21 +58,39 @@ async function checkPage(language, dark, step) {
   expect(id("selection").textContent.includes(".filter"), "Missing Swift example");
   click("mac-reset");
   expect(id("selection").textContent === initial, "Mac reset failed");
-  const fan = [...id("fan").querySelectorAll('[role="button"]')];
-  expect(visible(id("actions")) && !visible(id("wheel")), "Action list should open first");
-  for (const button of id("actions").children) fits(button);
-  for (const key of ["launch", "mac-tools", "mac", "mail"]) fits(id(key));
-  if (step !== "large") {
-    click("switch-menu");
-    expect(visible(id("wheel")) && fan.length === 5, "Missing Mac fan menu");
-    fan[4].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(visible(id("actions")), "Missing More options");
-    click("switch-menu");
-    fan[2].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(visible(id("answer")), "Fan action did not run");
-    click("mac-back");
+  const modes = ["translate", "polish", "summary", "code", "lookup"];
+  const actions = id("actions");
+  expect(visible(actions) && actions.children.length === modes.length &&
+    actions.getAttribute("aria-label") === (zh ? "动作列表" : "Action list"), "Missing Mac action list");
+  modes.forEach((mode, index) => {
+    const button = actions.children[index];
+    expect(button.id === "choose-" + mode && button.getAttribute("aria-keyshortcuts") === String(index + 1),
+      "Wrong action order or shortcut for " + mode);
+    fits(button);
+  });
+  for (const key of ["launch", "mac", "mail"]) fits(id(key));
+  function press(key, options = {}) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options });
+    document.activeElement.dispatchEvent(event);
+    expect(event.defaultPrevented, "Unhandled Mac shortcut " + key);
   }
-  for (const mode of ["translate", "polish", "summary", "code", "lookup"]) {
+  click("launch");
+  expect(document.activeElement === id("choose-translate"), "Sparkle did not focus Translate");
+  press("ArrowUp");
+  expect(document.activeElement === id("choose-lookup"), "Up did not wrap to the HTTP workflow");
+  press("ArrowDown");
+  expect(document.activeElement === id("choose-translate"), "Down did not wrap to Translate");
+  press("5");
+  expect(visible(id("mapped")) && !visible(actions) && id("selection").textContent === "DEV-2048",
+    "Number key did not open the HTTP sample");
+  press("Escape");
+  expect(visible(actions) && document.activeElement === id("choose-lookup"), "Escape lost the ticket action");
+  press("4");
+  expect(visible(id("answer")) && id("selection").textContent.includes(".filter"), "Missing code shortcut");
+  press(" ", { code: "Space", ctrlKey: true, shiftKey: true });
+  expect(visible(actions) && document.activeElement === id("choose-code"), "Palette shortcut lost the code action");
+  click("mac-reset");
+  for (const mode of modes) {
     click("choose-" + mode);
     const original = id("selection").textContent, answer = id("answer-text").textContent;
     expect(visible(id("answer")) && answer && answer !== original, "Missing Mac result");
@@ -95,7 +113,7 @@ async function checkPage(language, dark, step) {
     expect(document.documentElement.scrollWidth <= innerWidth, "Mac demo horizontal scroll");
     click("undo-mac");
     click("mac-back");
-    expect(!visible(id("answer")), "Return to menu failed");
+    expect(!visible(id("answer")), "Return to action list failed");
   }
   click("mac-reset");
   await visit("review-link", "tour");

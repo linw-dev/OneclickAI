@@ -66,7 +66,28 @@ final class AIServiceRegistry: SecureConfigurations<AIServiceConfig> {
                   services[i].isEnabled != isEnabled else { return }
             var updated = services.remove(at: i)
             updated.isEnabled = isEnabled
-            services.insert(updated, at: services.firstIndex(where: { !$0.isEnabled }) ?? services.endIndex)
+            // Existing priorities may interleave enabled and disabled rows.
+            // Enabling another provider must never put it ahead of an active one.
+            let index = isEnabled
+                ? (services.lastIndex(where: \.isEnabled).map { $0 + 1 } ?? 0)
+                : (services.firstIndex(where: { !$0.isEnabled }) ?? services.endIndex)
+            services.insert(updated, at: index)
+            services = Self.ordered(services)
+        }
+    }
+
+    /// Offsets are relative to the unfiltered enabled section only. Leave
+    /// disabled providers in their saved slots even in a legacy mixed list.
+    func moveEnabled(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        var enabled = enabledServices
+        guard !offsets.isEmpty, offsets.allSatisfy(enabled.indices.contains),
+              (0...enabled.count).contains(destination) else { return }
+        enabled.move(fromOffsets: offsets, toOffset: destination)
+        edit { services in
+            let slots = services.indices.filter { services[$0].isEnabled }
+            for (index, service) in zip(slots, enabled) {
+                services[index] = service
+            }
             services = Self.ordered(services)
         }
     }

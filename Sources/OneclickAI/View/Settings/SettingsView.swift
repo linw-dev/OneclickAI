@@ -29,20 +29,8 @@ extension SettingsTab {
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
-    @ViewState private var collapsed = false
-
     var body: some View {
-        GeometryReader { proxy in
-            let width = min(228, max(168, (proxy.size.width - 870) * 0.19 + 168)).rounded()
-            HStack(spacing: 0) {
-                SettingsNavigation(collapsed: $collapsed, compact: proxy.size.height < 640)
-                    .frame(width: collapsed ? 64 : width)
-                detail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .background(Color.settingsCanvas)
-            .tint(Color.settingsAccent)
-        }
+        SettingsShell { detail }
     }
 
     @ViewBuilder private var detail: some View {
@@ -54,6 +42,25 @@ struct SettingsView: View {
         case .workflows: CustomWorkflowSettingsTab()
         case .applications: ApplicationsSettingsTab()
         case .history: HistorySettingsTab()
+        }
+    }
+}
+
+struct SettingsShell<Content: View>: View {
+    @ViewBuilder let detail: () -> Content
+    @ViewState private var collapsed = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = min(228, max(168, (proxy.size.width - 870) * 0.11 + 168)).rounded()
+            HStack(spacing: 0) {
+                SettingsNavigation(collapsed: $collapsed, compact: proxy.size.height < 640)
+                    .frame(width: collapsed ? 64 : width)
+                detail()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(Color.settingsCanvas)
+            .tint(Color.settingsAccent)
         }
     }
 }
@@ -80,8 +87,7 @@ private struct SettingsNavigation: View {
                 navigationButton(tab)
                     .padding(.bottom, 2)
             }
-            SettingsAppRules(collapsed: collapsed, compact: compact)
-                .padding(.top, compact ? 10 : 17)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, collapsed ? 10 : 11)
         .padding(.bottom, compact ? 8 : 12)
@@ -146,7 +152,7 @@ private struct SettingsNavigation: View {
         HStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable()
                 .frame(width: 32, height: 32).accessibilityHidden(true)
-            Text("OneclickAI").font(.system(size: 15, weight: .semibold))
+            Text("OneclickAI").font(.system(size: compact ? 15 : 17, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.82)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -156,6 +162,8 @@ private struct SettingsNavigation: View {
         let active = tab == appState.selectedSettingsTab || (tab == .actions && [.agents, .workflows].contains(appState.selectedSettingsTab))
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return Button {
+            if tab == .services { appState.selectedProviderSettingsID = nil }
+            if tab == .applications { appState.selectedApplicationSettingsBundleIdentifier = nil }
             appState.selectedSettingsTab = tab
         } label: {
             HStack(spacing: 10) {
@@ -166,7 +174,7 @@ private struct SettingsNavigation: View {
                     .accessibilityHidden(true)
                 if !collapsed {
                     Text(tab.title)
-                        .font(.system(size: 14, weight: active ? .semibold : .regular))
+                        .font(.system(size: compact ? 14 : 15, weight: active ? .semibold : .regular))
                         .foregroundStyle(active ? Color.settingsAccent : .primary)
                         .lineLimit(1)
                 }
@@ -184,129 +192,5 @@ private struct SettingsNavigation: View {
             if inside { hovered = tab } else if hovered == tab { hovered = nil }
         }
         .help(tab.title)
-    }
-}
-
-private struct SettingsAppRules: View {
-    @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var store: ManagedApplicationsStore
-    let collapsed: Bool
-    let compact: Bool
-
-    @ViewState private var expanded = true
-    @ViewState private var pendingRemoval: [KnownApplicationPreset]?
-
-    private var selection: String? {
-        guard appState.selectedSettingsTab == .applications else { return nil }
-        return store.application(bundleIdentifier: appState.selectedApplicationSettingsBundleIdentifier)?.id
-            ?? store.managedApplications.first?.id
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !store.managedApplications.isEmpty {
-                if collapsed {
-                    Divider().padding(.horizontal, 6)
-                } else {
-                    Button { expanded.toggle() } label: {
-                        HStack {
-                            Text(tr("应用规则")).font(.system(size: 12, weight: .medium))
-                            Spacer()
-                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                        }
-                        .foregroundStyle(Color.settingsMuted)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 23).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(expanded ? tr("已展开") : tr("已收起"))
-                }
-            }
-            if expanded || collapsed { rules }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onChange(of: selection) { id in
-            if id != nil { expanded = true }
-        }
-        .modifier(ApplicationRuleRemovalConfirmation(pending: $pendingRemoval))
-    }
-
-    private var rules: some View {
-        let current = selection
-        return ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(store.managedApplications) { app in
-                        SettingsAppButton(application: app, active: app.id == current,
-                                          collapsed: collapsed, compact: compact) {
-                            appState.selectedApplicationSettingsBundleIdentifier = app.id
-                            appState.showingApplicationPreview = true
-                            appState.selectedSettingsTab = .applications
-                        }
-                        .contextMenu {
-                            Button(tr("移除应用设置"), role: .destructive) { pendingRemoval = [app] }
-                            if store.managedApplications.count > 1 {
-                                Divider()
-                                Button(tr("清空应用规则"), role: .destructive) { pendingRemoval = store.managedApplications }
-                            }
-                        }
-                    }
-                }
-            }
-            .onAppear { if let current { proxy.scrollTo(current) } }
-            .onChange(of: current) { id in
-                if let id { proxy.scrollTo(id) }
-            }
-        }
-    }
-}
-
-private struct SettingsAppButton: View {
-    let application: KnownApplicationPreset
-    let active: Bool
-    let collapsed: Bool
-    let compact: Bool
-    let open: () -> Void
-    @ViewState private var icon: NSImage?
-    @ViewState private var hovered = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        Button(action: open) {
-            HStack(spacing: 9) {
-                Group {
-                    if let icon {
-                        Image(nsImage: icon).resizable()
-                    } else {
-                        SettingsApplicationMonogram(name: application.displayName)
-                    }
-                }
-                .frame(width: 23, height: 23)
-                .accessibilityHidden(true)
-                if !collapsed {
-                    Text(application.displayName).font(.system(size: compact ? 13 : 14, weight: active ? .medium : .regular))
-                        .minimumScaleFactor(0.88)
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    if active { Circle().fill(Color.settingsAccent).frame(width: 6, height: 6) }
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: compact ? 30 : 33,
-                   alignment: collapsed ? .center : .leading)
-            .background(Color.primary.opacity(active ? 0.09 : hovered ? 0.05 : 0), in: shape)
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(application.displayName)
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .help(application.displayName)
-        .onHover { hovered = $0 }
-        .task(id: application.id) {
-            guard icon == nil, !Task.isCancelled,
-                  let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: application.id) else { return }
-            icon = NSWorkspace.shared.icon(forFile: url.path)
-        }
     }
 }
